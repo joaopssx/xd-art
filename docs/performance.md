@@ -369,3 +369,19 @@ normal use) and the stages that work on it take a few milliseconds in total; the
 expensive stage is the blur on the full source, which has to see the whole source
 anyway because sampling reads all of it. Error diffusion also cannot be cut into
 regions without changing the result, since every pixel depends on everything before it.
+
+## Studio: compositing
+
+`cargo bench -p xd-art-bench --bench studio`. Four full RGBA layers of noise, one at
+70% with multiply and one with overlay; one frame.
+
+| sprite | whole frame | one 16x16 dab (dirty rectangle) |
+|---|---|---|
+| 256x256 | 2.94 ms | 10.1 µs |
+| 1024x1024 | 47.2 ms | 10.1 µs |
+
+The cost of an update follows the area that changed, not the sprite: a brush dab costs
+the same on both sizes. A whole 1024x1024 frame is slow because every pixel of every
+layer goes through the floating point blend; it only happens on opening, switching
+frames and whole-canvas operations, and the tile cache planned for large canvases
+(P2) is where that gets addressed.

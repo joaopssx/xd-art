@@ -7056,6 +7056,8 @@ dependencies = [
  "criterion",
  "fast_image_resize",
  "xd-art-core",
+ "xd-art-doc",
+ "xd-art-paint",
 ]
 
 [[package]]

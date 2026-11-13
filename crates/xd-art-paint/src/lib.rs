@@ -20,6 +20,7 @@
 
 pub mod blend;
 pub mod compose;
+pub mod dirty;
 pub mod error;
 
 pub use error::{Error, Result};
