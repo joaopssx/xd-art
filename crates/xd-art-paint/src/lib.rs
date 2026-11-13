@@ -34,5 +34,6 @@ pub mod shape;
 pub mod smudge;
 pub mod spray;
 pub mod stroke;
+pub mod symmetry;
 
 pub use error::{Error, Result};

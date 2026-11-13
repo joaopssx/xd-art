@@ -28,6 +28,7 @@ use xd_art_doc::sprite::Sprite;
 use crate::brush::{Brush, Mask};
 use crate::ink::Ink;
 use crate::line::line;
+use crate::symmetry::Symmetry;
 use crate::{Error, Result};
 
 /// How far past the drawn area a cel grows when it has to, so a stroke heading outward
@@ -48,6 +49,8 @@ pub struct Options {
     pub ink: Ink,
     /// Remove L shaped corners from freehand lines; only for one pixel brushes.
     pub pixel_perfect: bool,
+    /// Mirror everything drawn.
+    pub symmetry: Symmetry,
 }
 
 /// A stroke in progress.
@@ -59,6 +62,7 @@ pub struct Stroke {
     color: u32,
     bg: u32,
     ink: Ink,
+    symmetry: Symmetry,
     last: Option<(i32, i32)>,
     done: HashSet<(i32, i32)>,
     dirty: Rect,
@@ -142,6 +146,7 @@ impl Stroke {
             color: opts.color,
             bg: opts.bg,
             ink: opts.ink.clone(),
+            symmetry: opts.symmetry,
             last: None,
             done: HashSet::new(),
             dirty: Rect::default(),
@@ -258,7 +263,7 @@ impl Stroke {
         let sel = s.selection();
         let todo: Vec<(i32, i32)> = px
             .iter()
-            .copied()
+            .flat_map(|&p| self.symmetry.points(p))
             .filter(|&(x, y)| canvas.contains(x, y) && sel.is_none_or(|m| m.contains(x, y)))
             .filter(|p| self.done.insert(*p))
             .collect();
@@ -488,6 +493,21 @@ pub(crate) mod tests {
         one.end(&mut s);
         assert_eq!(text(&s, a), ["...1"]);
         assert_eq!(text(&s, b), ["2..2"]);
+    }
+
+    #[test]
+    fn symmetry_applies_to_everything_drawn() {
+        use crate::symmetry::{Mode, Symmetry};
+        let (mut s, l) = blank(6, 3);
+        let opts = Options {
+            symmetry: Symmetry::centered(Mode::Horizontal, 6, 3),
+            ..pencil(4)
+        };
+        let mut st = Stroke::begin(&mut s, l, 0, &opts, "pencil").unwrap();
+        st.to(&mut s, (0, 0));
+        st.to(&mut s, (1, 2));
+        st.end(&mut s);
+        assert_eq!(text(&s, l), ["4....4", ".4..4.", ".4..4."]);
     }
 
     #[test]
