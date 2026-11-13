@@ -21,6 +21,7 @@
 pub mod blend;
 pub mod brush;
 pub mod compose;
+pub mod curve;
 pub mod dirty;
 pub mod error;
 pub mod fill;
