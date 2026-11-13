@@ -1,0 +1,479 @@
+//! Sprite sheets: every frame in one PNG, with a JSON file saying where each one is.
+//!
+//! Layouts are a row, a column, a grid with a set number of columns, or packed: each
+//! frame trimmed to what is drawn in it and placed on shelves, tallest first, in a
+//! roughly square sheet. A packed frame records how far it was trimmed (`offset`), so a
+//! game can put it back where it was in the sprite.
+//!
+//! The JSON is written by hand here (a few fixed fields, no dependency); its layout is
+//! described in `docs/studio/format-xda.md` next to the `.xda` format.
+
+use std::fmt::Write;
+
+use xd_art_doc::color::{self, ColorMode};
+use xd_art_doc::image::{Image, Rect};
+use xd_art_doc::sprite::Sprite;
+use xd_art_paint::compose;
+
+use crate::container::Limits;
+use crate::png;
+use crate::{Error, Result};
+
+/// How frames are arranged.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Hash)]
+pub enum Layout {
+    /// One row.
+    #[default]
+    Horizontal,
+    /// One column.
+    Vertical,
+    /// Rows of this many frames.
+    Grid(u32),
+    /// Trimmed frames packed on shelves.
+    Packed,
+}
+
+/// Sheet settings.
+#[derive(Clone, Debug, Default, PartialEq, Eq)]
+pub struct Sheet {
+    /// The arrangement.
+    pub layout: Layout,
+    /// Pixels between frames.
+    pub spacing: u32,
+    /// Pixels around the whole sheet.
+    pub margin: u32,
+    /// Whole number scale, 0 or 1 for none.
+    pub scale: u32,
+    /// The frames to include, in order; empty for all of them.
+    pub frames: Vec<usize>,
+}
+
+/// A finished sheet.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct Output {
+    /// The PNG.
+    pub png: Vec<u8>,
+    /// The JSON description.
+    pub json: String,
+}
+
+/// Where one frame went.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+struct Placed {
+    frame: usize,
+    at: (u32, u32),
+    /// The part of the frame kept, in sprite pixels.
+    part: Rect,
+}
+
+fn json_str(out: &mut String, s: &str) {
+    out.push('"');
+    for c in s.chars() {
+        match c {
+            '"' => out.push_str("\\\""),
+            '\\' => out.push_str("\\\\"),
+            c if u32::from(c) < 0x20 => {
+                let _ = write!(out, "\\u{:04x}", u32::from(c));
+            }
+            c => out.push(c),
+        }
+    }
+    out.push('"');
+}
+
+/// Lays out frames of `s` per `sheet` and returns the PNG and its JSON. `image_name` is
+/// the PNG's file name as the JSON should refer to it.
+///
+/// # Errors
+///
+/// A frame index past the end, or a sheet too large to make.
+pub fn export(s: &Sprite, sheet: &Sheet, image_name: &str) -> Result<Output> {
+    let frames: Vec<usize> = if sheet.frames.is_empty() {
+        (0..s.frame_count()).collect()
+    } else {
+        sheet.frames.clone()
+    };
+    if frames.iter().any(|&f| f >= s.frame_count()) {
+        return Err(Error::Format("sheet frame out of range".into()));
+    }
+    let images: Vec<Image> = frames.iter().map(|&f| compose::frame_image(s, f)).collect();
+    let (w, h) = s.size();
+    let full = Rect::new(0, 0, w, h);
+    let parts: Vec<Rect> = images
+        .iter()
+        .map(|img| {
+            if sheet.layout == Layout::Packed {
+                img.content(0).unwrap_or(Rect::new(0, 0, 1, 1))
+            } else {
+                full
+            }
+        })
+        .collect();
+    let (placed, size) = arrange(&frames, &parts, sheet);
+    let mut out = Image::new(size.0.max(1), size.1.max(1), ColorMode::Rgba)?;
+    for (p, img) in placed.iter().zip(&images) {
+        let part = img.crop(p.part)?;
+        out.blit(&part, p.at.0 as i32, p.at.1 as i32);
+    }
+    let factor = sheet.scale.max(1);
+    let png = png::encode(&out, factor)?;
+    Ok(Output {
+        png,
+        json: describe(
+            s,
+            &placed,
+            (size.0 * factor, size.1 * factor),
+            factor,
+            image_name,
+        ),
+    })
+}
+
+/// Positions for every frame and the sheet size, before scaling.
+fn arrange(frames: &[usize], parts: &[Rect], sheet: &Sheet) -> (Vec<Placed>, (u32, u32)) {
+    let (sp, m) = (sheet.spacing, sheet.margin);
+    let mut placed = Vec::with_capacity(frames.len());
+    let n = frames.len() as u32;
+    let columns = match sheet.layout {
+        Layout::Horizontal => n,
+        Layout::Vertical => 1,
+        Layout::Grid(c) => c.clamp(1, n.max(1)),
+        Layout::Packed => {
+            // Shelves as wide as a square of the total area would be.
+            let area: u64 = parts
+                .iter()
+                .map(|r| u64::from(r.w + sp) * u64::from(r.h + sp))
+                .sum();
+            let side = ((area as f64).sqrt().ceil() as u32)
+                .max(parts.iter().map(|r| r.w).max().unwrap_or(1));
+            let mut order: Vec<usize> = (0..frames.len()).collect();
+            order.sort_by_key(|&i| std::cmp::Reverse(parts[i].h));
+            let (mut x, mut y, mut shelf, mut right) = (m, m, 0, 0);
+            let mut slots = vec![(0, 0); frames.len()];
+            for i in order {
+                let r = parts[i];
+                if x > m && x + r.w > m + side {
+                    x = m;
+                    y += shelf + sp;
+                    shelf = 0;
+                }
+                slots[i] = (x, y);
+                x += r.w + sp;
+                right = right.max(x - sp);
+                shelf = shelf.max(r.h);
+            }
+            for (i, &f) in frames.iter().enumerate() {
+                placed.push(Placed {
+                    frame: f,
+                    at: slots[i],
+                    part: parts[i],
+                });
+            }
+            return (placed, (right + m, y + shelf + m));
+        }
+    };
+    let (cw, ch) = (
+        parts.first().map_or(1, |r| r.w),
+        parts.first().map_or(1, |r| r.h),
+    );
+    for (i, &f) in frames.iter().enumerate() {
+        let (col, row) = (i as u32 % columns, i as u32 / columns);
+        placed.push(Placed {
+            frame: f,
+            at: (m + col * (cw + sp), m + row * (ch + sp)),
+            part: parts[i],
+        });
+    }
+    let rows = n.div_ceil(columns.max(1));
+    let width = 2 * m + columns * cw + columns.saturating_sub(1) * sp;
+    let height = 2 * m + rows * ch + rows.saturating_sub(1) * sp;
+    (placed, (width, height))
+}
+
+fn describe(s: &Sprite, placed: &[Placed], size: (u32, u32), k: u32, image: &str) -> String {
+    let mut j = String::from("{\n  \"image\": ");
+    json_str(&mut j, image);
+    let (w, h) = s.size();
+    let _ = write!(
+        j,
+        ",\n  \"size\": {{\"w\": {}, \"h\": {}}},\n  \"sprite\": {{\"w\": {}, \"h\": {}}},\n  \"scale\": {k},\n  \"frames\": [",
+        size.0,
+        size.1,
+        w * k,
+        h * k
+    );
+    for (i, p) in placed.iter().enumerate() {
+        let sep = if i == 0 { "" } else { "," };
+        let _ = write!(
+            j,
+            "{sep}\n    {{\"frame\": {}, \"x\": {}, \"y\": {}, \"w\": {}, \"h\": {}, \"offset\": {{\"x\": {}, \"y\": {}}}, \"duration\": {}}}",
+            p.frame,
+            p.at.0 * k,
+            p.at.1 * k,
+            p.part.w * k,
+            p.part.h * k,
+            p.part.x * k as i32,
+            p.part.y * k as i32,
+            s.frames()[p.frame].duration
+        );
+    }
+    j.push_str("\n  ],\n  \"tags\": [");
+    for (i, t) in s.tags().iter().enumerate() {
+        j.push_str(if i == 0 {
+            "\n    {\"name\": "
+        } else {
+            ",\n    {\"name\": "
+        });
+        json_str(&mut j, &t.name);
+        let _ = write!(
+            j,
+            ", \"from\": {}, \"to\": {}, \"direction\": \"{}\"}}",
+            t.from,
+            t.to,
+            t.direction.name()
+        );
+    }
+    j.push_str("\n  ],\n  \"slices\": [");
+    for (i, sl) in s.slices().iter().enumerate() {
+        j.push_str(if i == 0 {
+            "\n    {\"name\": "
+        } else {
+            ",\n    {\"name\": "
+        });
+        json_str(&mut j, &sl.name);
+        j.push_str(", \"keys\": [");
+        for (n, key) in sl.keys.iter().enumerate() {
+            let b = key.bounds;
+            let sep = if n == 0 { "" } else { ", " };
+            let _ = write!(
+                j,
+                "{sep}{{\"frame\": {}, \"x\": {}, \"y\": {}, \"w\": {}, \"h\": {}",
+                key.frame,
+                b.x * k as i32,
+                b.y * k as i32,
+                b.w * k,
+                b.h * k
+            );
+            if let Some(c) = key.center {
+                let _ = write!(
+                    j,
+                    ", \"center\": {{\"x\": {}, \"y\": {}, \"w\": {}, \"h\": {}}}",
+                    c.x * k as i32,
+                    c.y * k as i32,
+                    c.w * k,
+                    c.h * k
+                );
+            }
+            if let Some((x, y)) = key.pivot {
+                let _ = write!(
+                    j,
+                    ", \"pivot\": {{\"x\": {}, \"y\": {}}}",
+                    x * k as i32,
+                    y * k as i32
+                );
+            }
+            j.push('}');
+        }
+        j.push_str("]}");
+    }
+    j.push_str("\n  ]\n}\n");
+    j
+}
+
+/// A sprite from a sheet laid out as a grid: every `w` by `h` cell, left to right and
+/// top to bottom, becomes a frame; fully transparent cells at the end are dropped.
+///
+/// # Errors
+///
+/// Not a PNG, cells that do not fit, or larger than `limits`.
+pub fn import_grid(
+    bytes: &[u8],
+    cell: (u32, u32),
+    spacing: u32,
+    margin: u32,
+    limits: &Limits,
+) -> Result<Sprite> {
+    let (cw, ch) = cell;
+    if cw == 0 || ch == 0 {
+        return Err(Error::Format("cell size of zero".into()));
+    }
+    let d = png::decode(bytes, limits)?;
+    let rgba = xd_art_doc::sprite::convert(&[&d.image], &d.palette, ColorMode::Rgba)?
+        .0
+        .remove(0);
+    let fits = |len: u32, c: u32| (len.saturating_sub(2 * margin) + spacing) / (c + spacing);
+    let (cols, rows) = (fits(rgba.width(), cw), fits(rgba.height(), ch));
+    if cols == 0 || rows == 0 {
+        return Err(Error::Format("no whole cell in the sheet".into()));
+    }
+    let mut cells: Vec<Image> = Vec::new();
+    for r in 0..rows {
+        for c in 0..cols {
+            let at = Rect::new(
+                (margin + c * (cw + spacing)) as i32,
+                (margin + r * (ch + spacing)) as i32,
+                cw,
+                ch,
+            );
+            cells.push(rgba.crop(at)?);
+        }
+    }
+    while cells.len() > 1 && cells.last().is_some_and(|c| c.content(0).is_none()) {
+        cells.pop();
+    }
+    let mut s = Sprite::bare(cw, ch, ColorMode::Rgba, limits.side)?;
+    s.begin("open");
+    let result = (|| {
+        let l = s.add_layer("Layer 1", None, 0)?;
+        for (i, img) in cells.into_iter().enumerate() {
+            if i > 0 {
+                s.add_frame(i);
+            }
+            if img.content(color::pack([0; 4])).is_some() {
+                s.put_cel(l, i, img, (0, 0), 255)?;
+            }
+        }
+        Ok::<(), Error>(())
+    })();
+    s.commit();
+    s.clear_history();
+    result.map(|()| s)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use xd_art_doc::slice::Key;
+    use xd_art_doc::tag::{Direction, Tag};
+
+    /// Four 4x3 frames, frame `i` with a 1x1 dot at (i, i % 3).
+    fn dots() -> Sprite {
+        let mut s = Sprite::new(4, 3, ColorMode::Rgba).unwrap();
+        let l = s.image_layers()[0];
+        for f in 0..4 {
+            if f > 0 {
+                s.add_frame(f);
+            }
+            s.begin("x");
+            let r = Rect::new(f as i32, f as i32 % 3, 1, 1);
+            let id = s.ensure_cel(l, f, r).unwrap();
+            s.edit(id, Rect::new(0, 0, 1, 1))
+                .unwrap()
+                .fill(color::pack([200, 50, 50, 255]));
+            s.commit();
+        }
+        s.add_tag(Tag {
+            name: "run \"fast\"".into(),
+            from: 1,
+            to: 3,
+            color: [0; 3],
+            direction: Direction::Reverse,
+        })
+        .unwrap();
+        let key = Key {
+            frame: 0,
+            bounds: Rect::new(0, 0, 2, 2),
+            center: None,
+            pivot: Some((1, 2)),
+        };
+        s.add_slice("feet", [0; 3], key).unwrap();
+        s
+    }
+
+    fn sheet_size(o: &Output) -> (u32, u32) {
+        let s = png::sprite(&o.png, &Limits::default()).unwrap();
+        s.size()
+    }
+
+    #[test]
+    fn layouts() {
+        let s = dots();
+        let row = export(&s, &Sheet::default(), "a.png").unwrap();
+        assert_eq!(sheet_size(&row), (16, 3));
+        let col = export(
+            &s,
+            &Sheet {
+                layout: Layout::Vertical,
+                spacing: 1,
+                margin: 2,
+                ..Sheet::default()
+            },
+            "a.png",
+        )
+        .unwrap();
+        assert_eq!(sheet_size(&col), (8, 19));
+        let grid = export(
+            &s,
+            &Sheet {
+                layout: Layout::Grid(3),
+                scale: 2,
+                ..Sheet::default()
+            },
+            "a.png",
+        )
+        .unwrap();
+        assert_eq!(sheet_size(&grid), (24, 12));
+        assert!(
+            grid.json.contains("\"x\": 8, \"y\": 0, \"w\": 8, \"h\": 6"),
+            "{}",
+            grid.json
+        );
+        let packed = export(
+            &s,
+            &Sheet {
+                layout: Layout::Packed,
+                ..Sheet::default()
+            },
+            "a.png",
+        )
+        .unwrap();
+        let (pw, ph) = sheet_size(&packed);
+        assert!(pw * ph <= 4, "four one pixel frames: {pw}x{ph}");
+        assert!(
+            packed.json.contains("\"offset\": {\"x\": 3, \"y\": 0}"),
+            "{}",
+            packed.json
+        );
+    }
+
+    #[test]
+    fn json_has_frames_tags_and_slices() {
+        let o = export(&dots(), &Sheet::default(), "dots.png").unwrap();
+        let j = &o.json;
+        assert!(j.contains("\"image\": \"dots.png\""));
+        assert_eq!(j.matches("\"duration\": 100").count(), 4);
+        assert!(j.contains("\"name\": \"run \\\"fast\\\"\""), "{j}");
+        assert!(j.contains("\"direction\": \"reverse\""));
+        assert!(j.contains("\"pivot\": {\"x\": 1, \"y\": 2}"));
+        // Balanced brackets, so at least the shape is right.
+        assert_eq!(j.matches('{').count(), j.matches('}').count());
+        assert_eq!(j.matches('[').count(), j.matches(']').count());
+    }
+
+    #[test]
+    fn grids_import_back_into_frames() {
+        let s = dots();
+        let o = export(
+            &s,
+            &Sheet {
+                layout: Layout::Grid(2),
+                spacing: 1,
+                margin: 1,
+                ..Sheet::default()
+            },
+            "a.png",
+        )
+        .unwrap();
+        let back = import_grid(&o.png, (4, 3), 1, 1, &Limits::default()).unwrap();
+        assert_eq!(back.frame_count(), 4);
+        for f in 0..4 {
+            assert_eq!(
+                compose::frame_image(&back, f),
+                compose::frame_image(&s, f),
+                "frame {f}"
+            );
+        }
+        assert!(import_grid(&o.png, (40, 3), 0, 0, &Limits::default()).is_err());
+        assert!(import_grid(&o.png, (0, 3), 0, 0, &Limits::default()).is_err());
+    }
+}

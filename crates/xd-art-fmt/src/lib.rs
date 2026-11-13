@@ -20,6 +20,7 @@ pub mod container;
 pub mod error;
 pub mod gif;
 pub mod png;
+pub mod sheet;
 pub mod xda;
 
 pub use error::{Error, Result};
