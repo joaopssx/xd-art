@@ -6,6 +6,18 @@
 //! multiplies its whole content, not each child separately. The output is RGBA whatever
 //! the sprite's mode, with transparent pixels where nothing is drawn; the view puts the
 //! checkerboard under it.
+//!
+//! Indexed and gray sprites are shown the same way: indices become their palette
+//! colors, grays become equal channels, and the result is RGBA. When a result has to go
+//! back into the sprite's own mode (merging, flattening, exporting an indexed PNG):
+//!
+//! - Gray: every blend formula works per channel, so equal channels stay equal and the
+//!   gray value comes back exactly.
+//! - Indexed: where the pixel comes from one layer drawn plainly (normal mode, full
+//!   opacity for the layer, its groups and its cel, and an opaque palette color), its
+//!   index is kept as it is, even when the palette has the same color twice. Anywhere
+//!   else the blended color takes the closest palette color, and a pixel with alpha
+//!   under 128 becomes the transparent index.
 
 use xd_art_doc::color::{self, ColorMode};
 use xd_art_doc::image::{Image, Rect};
@@ -121,6 +133,72 @@ fn layer(
     }
 }
 
+/// Whether `id` is drawn plainly in `frame`: normal mode and full opacity for the layer,
+/// every group around it and its cel.
+fn plain(s: &Sprite, id: LayerId, frame: usize) -> bool {
+    let cel_opaque = s.cel(id, frame).is_none_or(|c| c.opacity == 255);
+    let mut at = s.layer(id);
+    while let Some(l) = at {
+        if l.blend != Blend::Normal || l.opacity != 255 {
+            return false;
+        }
+        at = l.parent.and_then(|p| s.layer(p));
+    }
+    cel_opaque
+}
+
+/// Whether index `v` is an opaque color of the palette.
+fn opaque_index(s: &Sprite, v: u32) -> bool {
+    s.palette().transparent() != Some(v as u8) && s.rgba(v)[3] == 255
+}
+
+/// `frame` in the sprite's own color mode, following the rules in the module
+/// documentation.
+#[must_use]
+pub fn frame_native(s: &Sprite, f: usize) -> Image {
+    let rgba = frame_image(s, f);
+    let (w, h) = s.size();
+    let Ok(mut out) = Image::new(w, h, s.mode()) else {
+        return rgba;
+    };
+    let layers: Vec<(LayerId, bool)> = s
+        .image_layers()
+        .into_iter()
+        .rev()
+        .filter(|&l| s.is_shown(l))
+        .map(|l| (l, plain(s, l, f)))
+        .collect();
+    for y in 0..h as i32 {
+        for x in 0..w as i32 {
+            let mixed = || s.value(color::unpack(rgba.at(x as u32, y as u32)));
+            let v = if s.mode() == ColorMode::Indexed {
+                indexed_pixel(s, &layers, f, x, y).unwrap_or_else(mixed)
+            } else {
+                mixed()
+            };
+            out.set(x, y, v);
+        }
+    }
+    out
+}
+
+/// The index kept as it is at `(x, y)`, if the topmost layer drawn there is plain.
+fn indexed_pixel(s: &Sprite, layers: &[(LayerId, bool)], f: usize, x: i32, y: i32) -> Option<u32> {
+    for &(l, is_plain) in layers {
+        let (Some(c), Some(img)) = (s.cel(l, f), s.cel_image(l, f)) else {
+            continue;
+        };
+        let Some(v) = img.get(x - c.x, y - c.y) else {
+            continue;
+        };
+        if s.rgba(v)[3] == 0 {
+            continue;
+        }
+        return (is_plain && opaque_index(s, v)).then_some(v);
+    }
+    Some(s.clear())
+}
+
 /// `a * b / 255`, rounded.
 #[must_use]
 pub fn mul(a: u8, b: u8) -> u8 {
@@ -162,6 +240,7 @@ pub fn merge_down(s: &mut Sprite, id: LayerId) -> Result<LayerId> {
             let target = s.ensure_cel(below, f, r)?;
             let at = *s.cel(below, f).ok_or(Error::NotDrawable)?;
             let opacity = mul(top.opacity, cel.opacity);
+            let keep = top.blend == Blend::Normal && opacity == 255;
             let px: Vec<(i32, i32, u32)> = (r.y..r.bottom())
                 .flat_map(|y| (r.x..r.right()).map(move |x| (x, y)))
                 .map(|(x, y)| {
@@ -169,9 +248,19 @@ pub fn merge_down(s: &mut Sprite, id: LayerId) -> Result<LayerId> {
                         .cel_image(below, f)
                         .and_then(|i| i.get(x - at.x, y - at.y))
                         .unwrap_or(0);
-                    let src = s.rgba(img.at((x - cel.x) as u32, (y - cel.y) as u32));
-                    let mixed = blend(top.blend, s.rgba(lower), src, opacity);
-                    (x - at.x, y - at.y, s.value(mixed))
+                    let v = img.at((x - cel.x) as u32, (y - cel.y) as u32);
+                    let src = s.rgba(v);
+                    let out = if src[3] == 0 {
+                        lower
+                    } else if keep
+                        && (s.mode() != ColorMode::Indexed || opaque_index(s, v))
+                        && src[3] == 255
+                    {
+                        v
+                    } else {
+                        s.value(blend(top.blend, s.rgba(lower), src, opacity))
+                    };
+                    (x - at.x, y - at.y, out)
                 })
                 .collect();
             let area = r.shift(-at.x, -at.y);
@@ -201,21 +290,19 @@ pub fn merge_down(s: &mut Sprite, id: LayerId) -> Result<LayerId> {
 pub fn flatten(s: &mut Sprite) -> Result<LayerId> {
     s.begin("flatten");
     let result = (|| {
-        let frames: Vec<Image> = (0..s.frame_count()).map(|f| frame_image(s, f)).collect();
+        let frames: Vec<Image> = (0..s.frame_count()).map(|f| frame_native(s, f)).collect();
         let old: Vec<LayerId> = s.children(None).to_vec();
         let flat = s.add_layer("Flattened", None, old.len())?;
         let (w, h) = s.size();
         let all = Rect::new(0, 0, w, h);
-        for (f, rgba) in frames.iter().enumerate() {
-            if rgba.content(0).is_none() {
+        let clear = s.clear();
+        for (f, native) in frames.iter().enumerate() {
+            if native.content(clear).is_none() {
                 continue;
             }
             let id = s.ensure_cel(flat, f, all)?;
-            let values: Vec<u32> = rgba.pixels().map(|v| s.value(color::unpack(v))).collect();
             if let Some(img) = s.edit(id, all) {
-                for (i, v) in values.into_iter().enumerate() {
-                    img.set((i as u32 % w) as i32, (i as u32 / w) as i32, v);
-                }
+                img.blit(native, 0, 0);
             }
         }
         for l in old {
@@ -320,6 +407,54 @@ mod tests {
         assert_eq!(frame_image(&s, 0), seen);
         s.undo();
         assert_eq!(s.image_layers().len(), 2);
+    }
+
+    #[test]
+    fn indexed_frames_keep_plain_indices() {
+        let mut s = Sprite::new(3, 1, ColorMode::Indexed).unwrap();
+        // Colors 1 and 2 are the same red: a plain pixel keeps whichever was used.
+        let mut p = xd_art_doc::palette::Palette::new([
+            [0, 0, 0, 0],
+            [255, 0, 0, 255],
+            [255, 0, 0, 255],
+            [0, 0, 255, 255],
+            [128, 0, 128, 255],
+        ]);
+        p.set_transparent(Some(0));
+        s.set_palette(p).unwrap();
+        let bottom = s.image_layers()[0];
+        fill(&mut s, bottom, Rect::new(0, 0, 2, 1), [0, 0, 255, 255]);
+        let top = s.add_layer("top", None, 1).unwrap();
+        s.begin("draw");
+        let id = s.ensure_cel(top, 0, Rect::new(1, 0, 2, 1)).unwrap();
+        s.edit(id, Rect::new(0, 0, 2, 1)).unwrap().set(0, 0, 2);
+        s.edit(id, Rect::new(0, 0, 2, 1)).unwrap().set(1, 0, 2);
+        s.commit();
+        let px = |s: &Sprite| frame_native(s, 0).pixels().collect::<Vec<_>>();
+        assert_eq!(px(&s), [3, 2, 2]);
+        // At half opacity the red over blue mixes to the purple entry; alone over
+        // nothing it stays half transparent red, closest to red 1.
+        s.set_layer(top, None, None, Some(128), None).unwrap();
+        assert_eq!(px(&s), [3, 4, 1]);
+        s.set_layer(top, None, None, Some(255), None).unwrap();
+        let flat = flatten(&mut s).unwrap();
+        assert_eq!(
+            s.cel_image(flat, 0).unwrap().pixels().collect::<Vec<_>>(),
+            [3, 2, 2]
+        );
+    }
+
+    #[test]
+    fn gray_comes_back_exactly() {
+        let mut s = Sprite::new(1, 1, ColorMode::Gray).unwrap();
+        let bottom = s.image_layers()[0];
+        fill(&mut s, bottom, Rect::new(0, 0, 1, 1), [200, 200, 200, 255]);
+        let top = s.add_layer("top", None, 1).unwrap();
+        fill(&mut s, top, Rect::new(0, 0, 1, 1), [100, 100, 100, 255]);
+        s.set_layer(top, None, None, None, Some(Blend::Multiply))
+            .unwrap();
+        let v = frame_native(&s, 0).at(0, 0);
+        assert_eq!(v, color::gray(78, 255));
     }
 
     #[test]
