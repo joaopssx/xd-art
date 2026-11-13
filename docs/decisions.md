@@ -362,3 +362,23 @@ re-exports `theme` and `assets` under their old paths, so the Convert code did n
 change. The theme gains the Studio tokens (the area around the sprite, the checkerboard,
 grid lines, the selection outline and the active layer row), all dark, with a test that
 they stay dark and that text on the active row keeps 4.5:1 contrast.
+
+## 2026-11-13: one window, two modes (V1)
+
+The window's root view is now a small shell that owns the Convert view and, from the
+first switch on, the Studio view. Both stay alive, so switching back and forth keeps the
+open image, the panels and whatever Studio has open. Studio is created on its first
+switch, so a start in Convert does no Studio work at all. The switch is a pair of tabs at
+the left of each mode's top bar and Ctrl+M (the action bubbles up to the shell from
+whichever mode has focus).
+
+Studio stays in the app crate, in `src/studio/`, instead of a crate of its own: it is a
+view like the others and shares the window, the config and the actions with Convert. The
+parts worth testing without a window live in `xd-art-doc`, `xd-art-paint`, `xd-art-fmt`
+and `xd-art-gen` anyway, so a separate crate would only hold gpui code.
+
+Running a debug build for this change found an old bug: with transitions turned off,
+the side panels were animated over zero milliseconds. gpui divides by the duration, the
+progress became NaN and a debug assertion inside gpui stopped the app at startup. Release
+builds skip that assertion, so the panel drew with an undefined opacity for a frame. The
+panels are now simply not animated when transitions are off.

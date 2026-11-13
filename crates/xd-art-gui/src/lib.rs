@@ -18,7 +18,9 @@ pub mod panels;
 pub mod preview;
 pub mod resident;
 pub mod retouch;
+pub mod shell;
 pub mod strip;
+pub mod studio;
 pub mod trace;
 pub mod variations;
 
@@ -115,7 +117,7 @@ pub fn run() {
                 if !paths.is_empty() {
                     root.update(cx, |root, cx| root.open_many(paths, window, cx));
                 }
-                root
+                cx.new(|_| shell::Shell::new(root))
             });
             if let Err(err) = opened {
                 eprintln!("could not open window: {err}");

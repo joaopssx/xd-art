@@ -1100,6 +1100,7 @@ impl Root {
             .bg(t.panel)
             .border_b_1()
             .border_color(t.border)
+            .child(crate::shell::mode_switch(crate::shell::Mode::Convert, t))
             .child(
                 button("toggle-left", "chevron-right", self.layout.left_open)
                     .on_click(cx.listener(|this, _, _, cx| this.toggle(Side::Left, cx))),
@@ -1130,7 +1131,7 @@ impl Root {
             )
     }
 
-    fn panel(&self, side: Side, t: Palette, cx: &mut Context<Self>) -> impl IntoElement {
+    fn panel(&self, side: Side, t: Palette, cx: &mut Context<Self>) -> AnyElement {
         let width = match side {
             Side::Left => self.layout.left_width,
             Side::Right => self.layout.right_width,
@@ -1200,15 +1201,14 @@ impl Root {
             },
             self.panel_opened as usize,
         );
-        let animation = Animation::new(
-            if self.config.reduced_motion || theme::system_reduced_motion() {
-                Duration::ZERO
-            } else {
-                TRANSITION
-            },
-        )
-        .with_easing(ease_out_quint());
+        // A zero length animation divides by zero inside gpui, so with transitions off
+        // the panel is not animated at all.
+        if self.config.reduced_motion || theme::system_reduced_motion() {
+            return row.into_any_element();
+        }
+        let animation = Animation::new(TRANSITION).with_easing(ease_out_quint());
         row.with_animation(id, animation, |el, d| el.opacity(d))
+            .into_any_element()
     }
 
     fn right_contents(&self, t: Palette) -> Vec<AnyElement> {

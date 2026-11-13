@@ -59,6 +59,8 @@ actions!(
         Quit,
         /// Switch between English and Portuguese.
         Language,
+        /// Switch between Convert and Studio.
+        SwitchMode,
     ]
 );
 
@@ -132,6 +134,11 @@ pub const SHORTCUTS: &[(&str, &str, &str)] = &[
         "cmd-shift-l",
         mark("language: English or Portuguese"),
     ),
+    (
+        "ctrl-m",
+        "cmd-alt-m",
+        mark("switch between Convert and Studio"),
+    ),
 ];
 
 /// The action of [`SHORTCUTS`] entry `i`, to run it from the command palette.
@@ -161,7 +168,8 @@ pub fn command(i: usize) -> Box<dyn Action> {
         21 => Box::new(DevOverlay),
         22 => Box::new(ToggleResident),
         23 => Box::new(Quit),
-        _ => Box::new(Language),
+        24 => Box::new(Language),
+        _ => Box::new(SwitchMode),
     }
 }
 
@@ -197,6 +205,7 @@ pub fn bind(cx: &mut App) {
         KeyBinding::new(k(22), ToggleResident, c),
         KeyBinding::new(k(23), Quit, c),
         KeyBinding::new(k(24), Language, c),
+        KeyBinding::new(k(25), SwitchMode, c),
     ]);
 }
 
@@ -208,7 +217,8 @@ mod tests {
     fn every_shortcut_has_a_command() {
         // command() falls through to the last action, so the list and the match have
         // to stay the same length; the names make a mismatch obvious.
-        assert_eq!(command(SHORTCUTS.len() - 1).name(), Language.name());
+        assert_eq!(command(SHORTCUTS.len() - 1).name(), SwitchMode.name());
+        assert_eq!(command(SHORTCUTS.len() - 2).name(), Language.name());
         assert_eq!(command(0).name(), Open.name());
     }
 }

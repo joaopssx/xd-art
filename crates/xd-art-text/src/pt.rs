@@ -31,6 +31,11 @@ pub(crate) static TABLE: &[(&str, &str)] = &[
     ("Retouch", "Retoque"),
     ("Sampling", "Amostragem"),
     ("Shortcuts", "Atalhos"),
+    ("Studio", "Studio"),
+    (
+        "Studio is not ready yet. Convert works as before.",
+        "O Studio ainda não está pronto. O Convert funciona como antes.",
+    ),
     ("a still GIF", "um GIF parado"),
     (
         "accent color from the image on or off",
@@ -374,6 +379,10 @@ pub(crate) static TABLE: &[(&str, &str)] = &[
     ),
     ("stop", "parar"),
     ("stray pixels", "pixels soltos"),
+    (
+        "switch between Convert and Studio",
+        "alternar entre Convert e Studio",
+    ),
     ("target colors", "cores-alvo"),
     (
         "the animation, skipped frames left out",

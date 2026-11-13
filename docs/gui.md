@@ -153,6 +153,7 @@ of Ctrl.
 | Ctrl+Shift+R | stay resident after closing, on or off |
 | Ctrl+Q | quit |
 | Ctrl+Shift+L | language: English or Portuguese |
+| Ctrl+M | switch between Convert and Studio |
 
 All of them are defined in one table, `crates/xd-art-gui/src/actions.rs`.
 
