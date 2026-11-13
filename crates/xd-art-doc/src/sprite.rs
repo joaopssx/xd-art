@@ -2,8 +2,11 @@
 
 use std::collections::{BTreeMap, HashMap, HashSet};
 
+use crate::cel::Cel;
 use crate::color::{self, ColorMode, Rgba};
+use crate::frame::Frame;
 use crate::image::Image;
+use crate::layer::LayerId;
 use crate::palette::{Entry, MAX_COLORS, Palette};
 use crate::{Error, Result};
 
@@ -26,6 +29,8 @@ pub(crate) struct Structure {
     pub height: u32,
     pub mode: ColorMode,
     pub palette: Palette,
+    pub frames: Vec<Frame>,
+    pub cels: BTreeMap<(LayerId, usize), Cel>,
     pub meta: Vec<(String, String)>,
 }
 
@@ -34,6 +39,7 @@ pub(crate) struct Structure {
 pub struct Sprite {
     pub(crate) s: Structure,
     pub(crate) images: BTreeMap<ImageId, Image>,
+    next_image: u32,
     limit: u32,
 }
 
@@ -70,9 +76,12 @@ impl Sprite {
                 height,
                 mode,
                 palette: Palette::default(),
+                frames: vec![Frame::default()],
+                cels: BTreeMap::new(),
                 meta: Vec::new(),
             },
             images: BTreeMap::new(),
+            next_image: 0,
             limit,
         })
     }
@@ -135,6 +144,19 @@ impl Sprite {
     #[must_use]
     pub fn rgba(&self, v: u32) -> Rgba {
         to_rgba(self.s.mode, &self.s.palette, v)
+    }
+
+    pub(crate) fn add_image(&mut self, image: Image) -> ImageId {
+        let id = ImageId(self.next_image);
+        self.next_image += 1;
+        self.images.insert(id, image);
+        id
+    }
+
+    /// Forgets images no cel uses.
+    pub(crate) fn drop_unused_images(&mut self) {
+        let used: HashSet<ImageId> = self.s.cels.values().map(|c| c.image).collect();
+        self.images.retain(|id, _| used.contains(id));
     }
 
     /// Moves every pixel of every indexed image from index `i` to `map[i]`.
@@ -473,7 +495,7 @@ mod tests {
         for x in 0..3 {
             img.set(x, 0, x as u32);
         }
-        s.images.insert(ImageId(0), img);
+        s.add_image(img);
         s
     }
 
@@ -539,8 +561,7 @@ mod tests {
     #[test]
     fn set_mode_converts_stored_images() {
         let mut s = Sprite::new(4, 1, ColorMode::Rgba).unwrap();
-        let id = ImageId(0);
-        s.images.insert(id, rgba_image(&[[1, 2, 3, 255]; 4]));
+        let id = s.add_image(rgba_image(&[[1, 2, 3, 255]; 4]));
         s.set_mode(ColorMode::Indexed).unwrap();
         assert_eq!(s.mode(), ColorMode::Indexed);
         assert_eq!(s.image(id).unwrap().mode(), ColorMode::Indexed);

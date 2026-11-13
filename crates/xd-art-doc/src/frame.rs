@@ -1,1 +1,242 @@
 //! Frames and their durations.
+
+use std::ops::RangeInclusive;
+
+use crate::sprite::Sprite;
+use crate::{Error, Result};
+
+/// How long a frame shows when nothing says otherwise, in milliseconds.
+pub const DEFAULT_DURATION: u16 = 100;
+
+/// One frame of the animation.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
+pub struct Frame {
+    /// How long it shows, in milliseconds, at least 1.
+    pub duration: u16,
+}
+
+impl Default for Frame {
+    fn default() -> Self {
+        Self {
+            duration: DEFAULT_DURATION,
+        }
+    }
+}
+
+impl Sprite {
+    /// The frames, in order. There is always at least one.
+    #[must_use]
+    pub fn frames(&self) -> &[Frame] {
+        &self.s.frames
+    }
+
+    /// Number of frames.
+    #[must_use]
+    pub fn frame_count(&self) -> usize {
+        self.s.frames.len()
+    }
+
+    /// Total length of the animation in milliseconds.
+    #[must_use]
+    pub fn total_duration(&self) -> u64 {
+        self.s.frames.iter().map(|f| u64::from(f.duration)).sum()
+    }
+
+    pub(crate) fn check_frame(&self, i: usize) -> Result<()> {
+        if i < self.s.frames.len() {
+            Ok(())
+        } else {
+            Err(Error::NoFrame(i))
+        }
+    }
+
+    fn check_range(&self, r: &RangeInclusive<usize>) -> Result<()> {
+        self.check_frame(*r.start())?;
+        self.check_frame(*r.end())?;
+        if r.start() > r.end() {
+            return Err(Error::Invalid("frame range"));
+        }
+        Ok(())
+    }
+
+    /// Sets the duration of every frame in `frames`; 0 becomes 1.
+    ///
+    /// # Errors
+    ///
+    /// The range is not inside the sprite.
+    pub fn set_duration(&mut self, frames: RangeInclusive<usize>, ms: u16) -> Result<()> {
+        self.check_range(&frames)?;
+        for f in &mut self.s.frames[frames] {
+            f.duration = ms.max(1);
+        }
+        Ok(())
+    }
+
+    /// Inserts an empty frame before `at` (at the end when past it) with the duration of
+    /// the frame it follows, and returns its index.
+    pub fn add_frame(&mut self, at: usize) -> usize {
+        let at = at.min(self.s.frames.len());
+        let like = self.s.frames[at.saturating_sub(1).min(self.s.frames.len() - 1)];
+        self.s.frames.insert(at, like);
+        self.reorder_frames(|f| if f >= at { f + 1 } else { f });
+        at
+    }
+
+    /// Inserts a copy of frame `i` right after it, with copies of its cels (a linked
+    /// cel stays linked to the same image). Returns the new frame's index.
+    ///
+    /// # Errors
+    ///
+    /// No frame `i`.
+    pub fn duplicate_frame(&mut self, i: usize) -> Result<usize> {
+        self.check_frame(i)?;
+        let at = self.add_frame(i + 1);
+        self.s.frames[at] = self.s.frames[i];
+        let cels: Vec<_> = self
+            .s
+            .cels
+            .iter()
+            .filter(|((_, f), _)| *f == i)
+            .map(|((l, _), c)| (*l, *c))
+            .collect();
+        for (layer, mut cel) in cels {
+            if !self.is_linked(cel.image) {
+                cel.image = self.copy_image(cel.image);
+            }
+            self.s.cels.insert((layer, at), cel);
+        }
+        Ok(at)
+    }
+
+    /// Removes frame `i` and its cels.
+    ///
+    /// # Errors
+    ///
+    /// No frame `i`, or it is the only one.
+    pub fn remove_frame(&mut self, i: usize) -> Result<()> {
+        self.check_frame(i)?;
+        if self.s.frames.len() == 1 {
+            return Err(Error::Invalid("removing the only frame"));
+        }
+        self.s.frames.remove(i);
+        self.s.cels.retain(|(_, f), _| *f != i);
+        self.reorder_frames(|f| if f > i { f - 1 } else { f });
+        self.drop_unused_images();
+        Ok(())
+    }
+
+    /// Moves frame `from` so it ends up at `to`, with its cels.
+    ///
+    /// # Errors
+    ///
+    /// Either index is past the last frame.
+    pub fn move_frame(&mut self, from: usize, to: usize) -> Result<()> {
+        self.check_frame(from)?;
+        self.check_frame(to)?;
+        let f = self.s.frames.remove(from);
+        self.s.frames.insert(to, f);
+        self.reorder_frames(|f| {
+            if f == from {
+                to
+            } else if from < to && f > from && f <= to {
+                f - 1
+            } else if to < from && f >= to && f < from {
+                f + 1
+            } else {
+                f
+            }
+        });
+        Ok(())
+    }
+
+    /// Reverses the order of the frames in `frames`, with their cels.
+    ///
+    /// # Errors
+    ///
+    /// The range is not inside the sprite.
+    pub fn reverse_frames(&mut self, frames: RangeInclusive<usize>) -> Result<()> {
+        self.check_range(&frames)?;
+        let (a, b) = (*frames.start(), *frames.end());
+        self.s.frames[a..=b].reverse();
+        self.reorder_frames(|f| if (a..=b).contains(&f) { a + b - f } else { f });
+        Ok(())
+    }
+
+    /// Moves every cel from frame `f` to frame `to(f)`. `to` must be a permutation of
+    /// the frames that exist afterwards.
+    pub(crate) fn reorder_frames(&mut self, to: impl Fn(usize) -> usize) {
+        let cels = std::mem::take(&mut self.s.cels);
+        self.s.cels = cels
+            .into_iter()
+            .map(|((l, f), c)| ((l, to(f)), c))
+            .collect();
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use crate::color::ColorMode;
+    use crate::layer::LayerId;
+    use crate::sprite::Sprite;
+
+    fn sprite(frames: usize) -> Sprite {
+        let mut s = Sprite::new(4, 4, ColorMode::Indexed).unwrap();
+        for i in 1..frames {
+            s.add_frame(i);
+        }
+        for f in 0..frames {
+            s.set_duration(f..=f, 10 * (f as u16 + 1)).unwrap();
+            let img = s
+                .ensure_cel(LayerId(0), f, crate::image::Rect::new(0, 0, 1, 1))
+                .unwrap();
+            s.images.get_mut(&img).unwrap().set(0, 0, f as u32 + 1);
+        }
+        s
+    }
+
+    /// The pixel each frame's cel holds, which says where the cel came from.
+    fn order(s: &Sprite) -> Vec<u32> {
+        (0..s.frame_count())
+            .map(|f| s.cel_image(LayerId(0), f).map_or(0, |i| i.at(0, 0)))
+            .collect()
+    }
+
+    fn durations(s: &Sprite) -> Vec<u16> {
+        s.frames().iter().map(|f| f.duration).collect()
+    }
+
+    #[test]
+    fn frames_move_with_their_cels() {
+        let mut s = sprite(4);
+        assert_eq!(s.total_duration(), 100);
+        s.move_frame(0, 2).unwrap();
+        assert_eq!(order(&s), [2, 3, 1, 4]);
+        assert_eq!(durations(&s), [20, 30, 10, 40]);
+        s.reverse_frames(1..=3).unwrap();
+        assert_eq!(order(&s), [2, 4, 1, 3]);
+        s.remove_frame(0).unwrap();
+        assert_eq!(order(&s), [4, 1, 3]);
+        let d = s.duplicate_frame(1).unwrap();
+        assert_eq!(d, 2);
+        assert_eq!(order(&s), [4, 1, 1, 3]);
+        assert_ne!(
+            s.cel(LayerId(0), 1).unwrap().image,
+            s.cel(LayerId(0), 2).unwrap().image
+        );
+        let e = s.add_frame(0);
+        assert_eq!((e, order(&s)), (0, vec![0, 4, 1, 1, 3]));
+    }
+
+    #[test]
+    fn bad_frames_are_refused() {
+        let mut s = sprite(2);
+        assert!(s.move_frame(0, 2).is_err());
+        let (a, b) = (1, 0);
+        assert!(s.set_duration(a..=b, 5).is_err());
+        assert!(s.reverse_frames(0..=5).is_err());
+        s.remove_frame(1).unwrap();
+        assert!(s.remove_frame(0).is_err());
+        s.set_duration(0..=0, 0).unwrap();
+        assert_eq!(durations(&s), [1]);
+    }
+}
