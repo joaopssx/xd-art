@@ -402,3 +402,12 @@ when a transaction closes.
 The alternatives were a command per operation with its own undo (forty inverse
 functions to get right and keep right) or copy-on-write images shared with the history
 (simple, but the first stroke after any structural change would copy the whole image).
+
+## 2026-11-13: a commit with a wrong test
+
+The selection commit went in with one of its tests failing. The code was right; the
+test expected a selection one row smaller than the one the operations really produce.
+I had fixed the expectation, but rustfmt had already wrapped that line differently, so
+my edit did not apply, and my commit command did not stop on the failed test run. The
+next commit (canvas operations) carries the corrected test, and commits now only go in
+through the script that refuses to commit when anything fails.

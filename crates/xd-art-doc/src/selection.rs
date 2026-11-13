@@ -376,11 +376,11 @@ mod tests {
             .unwrap();
         assert_eq!(
             shape(s.selection().unwrap()),
-            ["......", "..###.", "......"]
+            ["......", "..###.", "..#..."]
         );
-        assert_eq!(s.selection().unwrap().bounds(), Some(Rect::new(2, 1, 3, 1)));
+        assert_eq!(s.selection().unwrap().bounds(), Some(Rect::new(2, 1, 3, 2)));
         s.invert_selection();
-        assert_eq!(s.selection().unwrap().count(), 15);
+        assert_eq!(s.selection().unwrap().count(), 14);
         s.select(&Mask::new(6, 3), Op::Replace).unwrap();
         assert!(s.selection().is_none());
         s.select(&Mask::rect(6, 3, Rect::new(0, 0, 1, 1)), Op::Subtract)

@@ -288,6 +288,51 @@ impl Image {
         (!r.is_empty()).then_some(r)
     }
 
+    /// The image mirrored left to right (`horizontal`) or top to bottom.
+    #[must_use]
+    pub fn flipped(&self, horizontal: bool) -> Self {
+        let (w, h) = (self.width, self.height);
+        self.map(w, h, |x, y| {
+            if horizontal {
+                (w - 1 - x, y)
+            } else {
+                (x, h - 1 - y)
+            }
+        })
+    }
+
+    /// The image turned clockwise by `quarters` quarter turns.
+    #[must_use]
+    pub fn rotated(&self, quarters: u8) -> Self {
+        let (w, h) = (self.width, self.height);
+        match quarters % 4 {
+            1 => self.map(h, w, |x, y| (y, h - 1 - x)),
+            2 => self.map(w, h, |x, y| (w - 1 - x, h - 1 - y)),
+            3 => self.map(h, w, |x, y| (w - 1 - y, x)),
+            _ => self.clone(),
+        }
+    }
+
+    /// A `w` by `h` image whose pixel `(x, y)` is this one's pixel `src(x, y)`.
+    fn map(&self, w: u32, h: u32, src: impl Fn(u32, u32) -> (u32, u32)) -> Self {
+        let n = self.mode.bytes();
+        let mut data = vec![0; self.data.len()];
+        for y in 0..h {
+            for x in 0..w {
+                let (sx, sy) = src(x, y);
+                let s = self.offset(sx, sy);
+                let d = (y as usize * w as usize + x as usize) * n;
+                data[d..d + n].copy_from_slice(&self.data[s..s + n]);
+            }
+        }
+        Self {
+            width: w,
+            height: h,
+            mode: self.mode,
+            data,
+        }
+    }
+
     /// Bytes used by the pixels.
     #[must_use]
     pub fn heap_size(&self) -> usize {
@@ -359,6 +404,23 @@ mod tests {
         img.set(1, 2, 3);
         img.set(3, 1, 3);
         assert_eq!(img.content(0), Some(Rect::new(1, 1, 3, 2)));
+    }
+
+    #[test]
+    fn flips_and_turns() {
+        let mut img = Image::new(3, 2, ColorMode::Indexed).unwrap();
+        for (i, v) in [1, 2, 3, 4, 5, 6].into_iter().enumerate() {
+            img.set(i as i32 % 3, i as i32 / 3, v);
+        }
+        let px = |i: &Image| i.pixels().collect::<Vec<_>>();
+        assert_eq!(px(&img.flipped(true)), [3, 2, 1, 6, 5, 4]);
+        assert_eq!(px(&img.flipped(false)), [4, 5, 6, 1, 2, 3]);
+        let cw = img.rotated(1);
+        assert_eq!((cw.width(), cw.height()), (2, 3));
+        assert_eq!(px(&cw), [4, 1, 5, 2, 6, 3]);
+        assert_eq!(px(&img.rotated(2)), [6, 5, 4, 3, 2, 1]);
+        assert_eq!(px(&img.rotated(3)), [3, 6, 2, 5, 1, 4]);
+        assert_eq!(img.rotated(1).rotated(3), img);
     }
 
     #[test]

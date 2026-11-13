@@ -1,1 +1,356 @@
 //! Whole-sprite operations: resizing the canvas, cropping, trimming, flipping, rotating.
+//!
+//! Each one is a single undo step. Cel images are replaced by new ones (see
+//! [`crate::history`] for why), and cels, slices and the selection move with the
+//! pixels. Scaling the sprite needs the pixel art scalers and lives in `xd-art-paint`.
+
+use std::collections::HashMap;
+
+use crate::image::{Image, Rect};
+use crate::selection::Mask;
+use crate::sprite::{ImageId, Sprite, check_size};
+use crate::{Error, Result};
+
+/// Which part of the old canvas stays in place when its size changes.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Hash)]
+pub enum Anchor {
+    /// Top left corner.
+    TopLeft,
+    /// Middle of the top edge.
+    Top,
+    /// Top right corner.
+    TopRight,
+    /// Middle of the left edge.
+    Left,
+    /// The center.
+    #[default]
+    Center,
+    /// Middle of the right edge.
+    Right,
+    /// Bottom left corner.
+    BottomLeft,
+    /// Middle of the bottom edge.
+    Bottom,
+    /// Bottom right corner.
+    BottomRight,
+}
+
+impl Anchor {
+    /// Horizontal and vertical position: 0 start, 1 middle, 2 end.
+    fn parts(self) -> (i64, i64) {
+        match self {
+            Self::TopLeft => (0, 0),
+            Self::Top => (1, 0),
+            Self::TopRight => (2, 0),
+            Self::Left => (0, 1),
+            Self::Center => (1, 1),
+            Self::Right => (2, 1),
+            Self::BottomLeft => (0, 2),
+            Self::Bottom => (1, 2),
+            Self::BottomRight => (2, 2),
+        }
+    }
+}
+
+/// How pixels move in a flip or quarter turn of the whole canvas.
+#[derive(Clone, Copy)]
+enum Turn {
+    Flip(bool),
+    Quarters(u8),
+}
+
+impl Turn {
+    /// Where the rectangle `r` of a `w` by `h` canvas ends up.
+    fn rect(self, r: Rect, w: u32, h: u32) -> Rect {
+        let (w, h) = (w as i32, h as i32);
+        match self {
+            Self::Flip(true) => Rect::new(w - r.right(), r.y, r.w, r.h),
+            Self::Flip(false) => Rect::new(r.x, h - r.bottom(), r.w, r.h),
+            Self::Quarters(1) => Rect::new(h - r.bottom(), r.x, r.h, r.w),
+            Self::Quarters(2) => Rect::new(w - r.right(), h - r.bottom(), r.w, r.h),
+            Self::Quarters(3) => Rect::new(r.y, w - r.right(), r.h, r.w),
+            Self::Quarters(_) => r,
+        }
+    }
+
+    fn image(self, img: &Image) -> Image {
+        match self {
+            Self::Flip(h) => img.flipped(h),
+            Self::Quarters(q) => img.rotated(q),
+        }
+    }
+
+    fn swaps(self) -> bool {
+        matches!(self, Self::Quarters(1 | 3))
+    }
+}
+
+impl Sprite {
+    /// Changes the canvas size, keeping the part of the drawing at `anchor` in place.
+    /// Pixels that end up outside are cut off.
+    ///
+    /// # Errors
+    ///
+    /// The new size is zero or above the sprite's limit.
+    pub fn resize_canvas(&mut self, width: u32, height: u32, anchor: Anchor) -> Result<()> {
+        let (ax, ay) = anchor.parts();
+        let dx = (i64::from(width) - i64::from(self.s.width)) * ax / 2;
+        let dy = (i64::from(height) - i64::from(self.s.height)) * ay / 2;
+        self.crop(Rect::new(-dx as i32, -dy as i32, width, height))
+    }
+
+    /// Makes `r` (in current canvas coordinates, possibly reaching outside it) the new
+    /// canvas.
+    ///
+    /// # Errors
+    ///
+    /// The size of `r` is zero or above the sprite's limit.
+    pub fn crop(&mut self, r: Rect) -> Result<()> {
+        check_size(r.w, r.h, self.limit())?;
+        self.change("canvas size", |this| {
+            let canvas = Rect::new(0, 0, r.w, r.h);
+            let mut made: HashMap<(ImageId, i32, i32), Option<(ImageId, Rect)>> = HashMap::new();
+            let cels: Vec<_> = this.s.cels.iter().map(|(k, c)| (*k, *c)).collect();
+            for (key, cel) in cels {
+                let entry = if let Some(&e) = made.get(&(cel.image, cel.x, cel.y)) {
+                    e
+                } else {
+                    let img = &this.images[&cel.image];
+                    let moved = cel.rect(img).shift(-r.x, -r.y);
+                    let keep = moved.intersect(canvas);
+                    let e = if keep.is_empty() {
+                        None
+                    } else {
+                        let part = img.crop(keep.shift(-moved.x, -moved.y))?;
+                        Some((this.add_image(part), keep))
+                    };
+                    made.insert((cel.image, cel.x, cel.y), e);
+                    e
+                };
+                match entry {
+                    Some((id, at)) => {
+                        let c = this.s.cels.get_mut(&key).ok_or(Error::Invalid("cel"))?;
+                        (c.image, c.x, c.y) = (id, at.x, at.y);
+                    }
+                    None => {
+                        this.s.cels.remove(&key);
+                    }
+                }
+            }
+            for k in this.s.slices.iter_mut().flat_map(|s| &mut s.keys) {
+                k.bounds = k.bounds.shift(-r.x, -r.y);
+            }
+            (this.s.width, this.s.height) = (r.w, r.h);
+            let shift = |m: &Mask| {
+                let mut out = Mask::new(r.w, r.h);
+                for y in 0..r.h as i32 {
+                    for x in 0..r.w as i32 {
+                        out.set(x, y, m.get(x + r.x, y + r.y));
+                    }
+                }
+                out
+            };
+            this.selection = this.selection.as_ref().map(shift).filter(|m| !m.is_empty());
+            this.saved = this
+                .saved
+                .iter()
+                .map(|(n, m)| (n.clone(), shift(m)))
+                .collect();
+            Ok(())
+        })
+    }
+
+    /// Crops the canvas to the selection's bounds.
+    ///
+    /// # Errors
+    ///
+    /// Nothing is selected.
+    pub fn crop_to_selection(&mut self) -> Result<()> {
+        let r = self
+            .selection()
+            .and_then(Mask::bounds)
+            .ok_or(Error::Invalid("empty selection"))?;
+        self.crop(r)
+    }
+
+    /// Crops away the empty border around everything drawn, in every frame. Returns
+    /// whether anything was cut.
+    ///
+    /// # Errors
+    ///
+    /// Only from cropping, which cannot fail for a smaller rectangle.
+    pub fn trim(&mut self) -> Result<bool> {
+        let clear = self.clear();
+        let canvas = Rect::new(0, 0, self.s.width, self.s.height);
+        let used = self
+            .s
+            .cels
+            .values()
+            .filter_map(|c| {
+                let img = &self.images[&c.image];
+                img.content(clear).map(|r| r.shift(c.x, c.y))
+            })
+            .fold(Rect::default(), Rect::union)
+            .intersect(canvas);
+        if used.is_empty() || used == canvas {
+            return Ok(false);
+        }
+        self.crop(used)?;
+        Ok(true)
+    }
+
+    /// Mirrors the whole sprite, left to right when `horizontal`, else top to bottom.
+    pub fn flip(&mut self, horizontal: bool) {
+        self.turn(Turn::Flip(horizontal), "flip");
+    }
+
+    /// Turns the whole sprite clockwise by `quarters` quarter turns.
+    pub fn rotate(&mut self, quarters: u8) {
+        if !quarters.is_multiple_of(4) {
+            self.turn(Turn::Quarters(quarters % 4), "rotate");
+        }
+    }
+
+    fn turn(&mut self, t: Turn, label: &str) {
+        self.change(label, |this| {
+            let (w, h) = (this.s.width, this.s.height);
+            let mut made: HashMap<ImageId, ImageId> = HashMap::new();
+            let cels: Vec<_> = this.s.cels.keys().copied().collect();
+            for key in cels {
+                let cel = this.s.cels[&key];
+                let img = &this.images[&cel.image];
+                let to = t.rect(cel.rect(img), w, h);
+                let id = if let Some(&id) = made.get(&cel.image) {
+                    id
+                } else {
+                    let turned = t.image(img);
+                    let id = this.add_image(turned);
+                    made.insert(cel.image, id);
+                    id
+                };
+                if let Some(c) = this.s.cels.get_mut(&key) {
+                    (c.image, c.x, c.y) = (id, to.x, to.y);
+                }
+            }
+            for k in this.s.slices.iter_mut().flat_map(|s| &mut s.keys) {
+                let (bw, bh) = (k.bounds.w, k.bounds.h);
+                k.bounds = t.rect(k.bounds, w, h);
+                k.center = k.center.map(|c| t.rect(c, bw, bh));
+                k.pivot = k.pivot.map(|(x, y)| {
+                    let p = t.rect(Rect::new(x, y, 1, 1), bw, bh);
+                    (p.x, p.y)
+                });
+            }
+            if t.swaps() {
+                (this.s.width, this.s.height) = (h, w);
+            }
+            let (nw, nh) = (this.s.width, this.s.height);
+            let turn_mask = |m: &Mask| {
+                let mut out = Mask::new(nw, nh);
+                for y in 0..h as i32 {
+                    for x in 0..w as i32 {
+                        let p = t.rect(Rect::new(x, y, 1, 1), w, h);
+                        out.set(p.x, p.y, m.get(x, y));
+                    }
+                }
+                out
+            };
+            this.selection = this.selection.as_ref().map(turn_mask);
+            this.saved = this
+                .saved
+                .iter()
+                .map(|(n, m)| (n.clone(), turn_mask(m)))
+                .collect();
+        });
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::color::ColorMode;
+    use crate::selection::Op;
+    use crate::slice::Key;
+
+    /// A 4x3 indexed sprite with one cel at (1, 1) holding 1 2 / 3 4.
+    fn sprite() -> Sprite {
+        let mut s = Sprite::new(4, 3, ColorMode::Indexed).unwrap();
+        let l = s.image_layers()[0];
+        let id = s.ensure_cel(l, 0, Rect::new(1, 1, 2, 2)).unwrap();
+        let img = s.images.get_mut(&id).unwrap();
+        for (i, v) in [1, 2, 3, 4].into_iter().enumerate() {
+            img.set(i as i32 % 2, i as i32 / 2, v);
+        }
+        s.clear_history();
+        s
+    }
+
+    /// The whole canvas as text, one digit per pixel.
+    fn canvas(s: &Sprite) -> Vec<String> {
+        let (w, h) = s.size();
+        let l = s.image_layers()[0];
+        (0..h as i32)
+            .map(|y| {
+                (0..w as i32)
+                    .map(|x| {
+                        let v = s
+                            .cel(l, 0)
+                            .and_then(|c| s.cel_image(l, 0).unwrap().get(x - c.x, y - c.y));
+                        char::from_digit(v.unwrap_or(0), 10).unwrap()
+                    })
+                    .collect()
+            })
+            .collect()
+    }
+
+    #[test]
+    fn resize_keeps_the_anchor() {
+        let mut s = sprite();
+        s.resize_canvas(6, 3, Anchor::Right).unwrap();
+        assert_eq!(canvas(&s), ["000000", "000120", "000340"]);
+        s.undo();
+        s.resize_canvas(2, 2, Anchor::TopLeft).unwrap();
+        assert_eq!(canvas(&s), ["00", "01"]);
+        s.undo();
+        assert_eq!(canvas(&s), ["0000", "0120", "0340"]);
+        assert!(s.resize_canvas(0, 3, Anchor::Center).is_err());
+    }
+
+    #[test]
+    fn crop_and_trim() {
+        let mut s = sprite();
+        s.select(&Mask::rect(4, 3, Rect::new(2, 0, 2, 3)), Op::Replace)
+            .unwrap();
+        s.crop_to_selection().unwrap();
+        assert_eq!(canvas(&s), ["00", "20", "40"]);
+        assert_eq!(s.selection().unwrap().count(), 6);
+        assert!(s.trim().unwrap());
+        assert_eq!(canvas(&s), ["2", "4"]);
+        assert!(!s.trim().unwrap());
+    }
+
+    #[test]
+    fn flips_and_turns_move_everything() {
+        let mut s = sprite();
+        let key = Key {
+            frame: 0,
+            bounds: Rect::new(0, 0, 2, 1),
+            center: None,
+            pivot: Some((0, 0)),
+        };
+        s.add_slice("s", [0; 3], key).unwrap();
+        s.flip(true);
+        assert_eq!(canvas(&s), ["0000", "0210", "0430"]);
+        assert_eq!(s.slices()[0].keys[0].bounds, Rect::new(2, 0, 2, 1));
+        assert_eq!(s.slices()[0].keys[0].pivot, Some((1, 0)));
+        s.undo();
+        s.rotate(1);
+        assert_eq!(s.size(), (3, 4));
+        assert_eq!(canvas(&s), ["000", "310", "420", "000"]);
+        s.rotate(3);
+        assert_eq!(canvas(&s), ["0000", "0120", "0340"]);
+        s.rotate(2);
+        s.flip(false);
+        assert_eq!(canvas(&s), ["0000", "0210", "0430"]);
+    }
+}
