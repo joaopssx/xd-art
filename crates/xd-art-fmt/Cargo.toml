@@ -10,12 +10,14 @@ repository.workspace = true
 publish = false
 
 [dependencies]
-xd-art-doc = { path = "../xd-art-doc", default-features = false }
+# The quantizer builds GIF palettes for RGBA sprites.
+xd-art-doc = { path = "../xd-art-doc" }
 # Deflate for .xda chunks; already in the tree through png. See docs/decisions.md.
 miniz_oxide = "0.9.1"
 xd-art-paint = { path = "../xd-art-paint" }
 # PNG with indexed color and palettes; the same version the engine uses.
 png = "0.18.1"
+gif = { version = "0.14.2", default-features = false, features = ["std"] }
 
 [lints]
 workspace = true
