@@ -21,7 +21,6 @@ pub mod retouch;
 pub mod strip;
 pub mod trace;
 pub mod variations;
-pub mod widgets;
 
 pub use xd_art_ui::{assets, theme};
 

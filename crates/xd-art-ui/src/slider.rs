@@ -1,8 +1,8 @@
-//! Controls drawn with plain gpui elements.
+//! A slider with an editable value.
 //!
-//! The slider is the one most of the interface is made of. It shows its value as text
-//! that can be clicked and typed into, resets on double click, moves with the arrow keys
-//! (shift for bigger steps) and shows its range while it has focus.
+//! The slider is the one control most of the Convert panels are made of. It shows its
+//! value as text that can be clicked and typed into, resets on double click, moves with
+//! the arrow keys (shift for bigger steps) and shows its range while it has focus.
 
 use std::cell::Cell;
 use std::rc::Rc;

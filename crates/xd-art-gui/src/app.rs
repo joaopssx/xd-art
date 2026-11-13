@@ -32,8 +32,9 @@ use crate::panels::{Choice, Section, Toggle};
 use crate::preview::Viewer;
 use crate::strip::Strip;
 use crate::theme::{self, Palette, Theme};
-use crate::widgets::{Slider, SliderEvent, SliderSpec};
 use xd_art_text::{fill, mark, tr};
+use xd_art_ui::slider::{Slider, SliderEvent, SliderSpec};
+use xd_art_ui::widgets::{self, icon_button};
 
 /// What a dropped or opened file is, by its extension.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -91,7 +92,6 @@ pub enum Side {
 
 const PANEL_MIN: f32 = 200.0;
 const PANEL_MAX: f32 = 520.0;
-const FOOTER_URL: &str = "https://github.com/joaopssx";
 
 /// Panel sizes and visibility. Stored in the config file.
 #[derive(Clone, Copy, Debug, PartialEq)]
@@ -679,15 +679,7 @@ impl Root {
 
     /// Source size rows for the Input section.
     pub(crate) fn input_rows(&self, t: Palette) -> Vec<AnyElement> {
-        let row = |k: &str, v: String| {
-            div()
-                .flex()
-                .justify_between()
-                .text_size(theme::size::body())
-                .child(div().text_color(t.muted).child(k.to_string()))
-                .child(div().font(theme::number_font()).text_color(t.text).child(v))
-                .into_any_element()
-        };
+        let row = |k: &str, v: String| widgets::value_row(k.to_string(), v, t).into_any_element();
         match &self.doc {
             Doc::Ready { image, .. } => vec![
                 row(
@@ -1097,22 +1089,7 @@ impl Root {
     }
 
     fn top_bar(&self, t: Palette, cx: &mut Context<Self>) -> impl IntoElement {
-        let button = |id: &'static str, name: &'static str, on: bool| {
-            div()
-                .id(id)
-                .size(px(26.0))
-                .flex()
-                .items_center()
-                .justify_center()
-                .rounded(px(4.0))
-                .when(on, |d| d.bg(t.elevated))
-                .hover(|d| d.bg(t.elevated))
-                .child(svg().path(icon(name)).size(px(14.0)).text_color(if on {
-                    t.text
-                } else {
-                    t.muted
-                }))
-        };
+        let button = |id: &'static str, name: &'static str, on: bool| icon_button(id, name, on, t);
         div()
             .h(px(36.0))
             .flex_none()
@@ -1196,14 +1173,7 @@ impl Root {
                         v.extend(self.retouch_panel(t, cx));
                     }
                     if self.history.entries.len() > 1 {
-                        v.push(
-                            div()
-                                .mt_3()
-                                .text_size(theme::size::title())
-                                .text_color(t.text)
-                                .child(tr("History"))
-                                .into_any_element(),
-                        );
+                        v.push(widgets::title(tr("History"), t).mt_3().into_any_element());
                         v.extend(self.timeline(t, cx));
                     }
                     v
@@ -1242,15 +1212,7 @@ impl Root {
     }
 
     fn right_contents(&self, t: Palette) -> Vec<AnyElement> {
-        let row = |k: &str, v: String| {
-            div()
-                .flex()
-                .justify_between()
-                .text_size(theme::size::body())
-                .child(div().text_color(t.muted).child(k.to_string()))
-                .child(div().font(theme::number_font()).text_color(t.text).child(v))
-                .into_any_element()
-        };
+        let row = |k: &str, v: String| widgets::value_row(k.to_string(), v, t).into_any_element();
         match &self.doc {
             Doc::Ready { image, .. } => vec![
                 row(
@@ -1400,26 +1362,6 @@ impl Root {
                         .child(tr("preview, click for exact")),
                 )
             })
-    }
-
-    fn footer(t: Palette, cx: &mut Context<Self>) -> impl IntoElement {
-        div()
-            .h(px(20.0))
-            .flex_none()
-            .flex()
-            .items_center()
-            .justify_center()
-            .bg(t.base)
-            .child(
-                div()
-                    .id("footer-link")
-                    .cursor_pointer()
-                    .text_size(theme::size::small())
-                    .text_color(t.muted)
-                    .hover(|d| d.text_color(t.accent))
-                    .on_click(cx.listener(|_, _, _, cx| cx.open_url(FOOTER_URL)))
-                    .child("github/joaopssx"),
-            )
     }
 }
 
@@ -1755,7 +1697,7 @@ impl Render for Root {
             .when(!image_only, |d| d.child(self.top_bar(t, cx)))
             .child(middle)
             .when(!image_only, |d| {
-                d.child(self.status_bar(t, cx)).child(Self::footer(t, cx))
+                d.child(self.status_bar(t, cx)).child(widgets::footer(t))
             })
             .when(image_only && self.edge_hover, |d| {
                 d.child(
