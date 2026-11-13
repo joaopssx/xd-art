@@ -23,6 +23,8 @@ pub mod brush;
 pub mod compose;
 pub mod dirty;
 pub mod error;
+pub mod line;
 pub mod onion;
+pub mod stroke;
 
 pub use error::{Error, Result};
