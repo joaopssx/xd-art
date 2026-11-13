@@ -1,0 +1,238 @@
+//! Brush shapes: which pixels one dab covers.
+
+use xd_art_doc::image::Rect;
+
+/// Largest brush side.
+pub const MAX_SIZE: u32 = 64;
+
+/// The shape of a brush.
+#[derive(Clone, Debug, PartialEq, Eq, Hash)]
+pub enum Shape {
+    /// A disc.
+    Circle,
+    /// A square.
+    Square,
+    /// A one pixel thick line through the center, at `angle` degrees (0 is
+    /// horizontal, counter-clockwise), like a calligraphy pen.
+    Line {
+        /// Angle in degrees.
+        angle: u16,
+    },
+    /// Any pattern, from a selection or an image, see [`Mask::custom`].
+    Custom(Mask),
+}
+
+/// A brush: a shape and a size in pixels.
+#[derive(Clone, Debug, PartialEq, Eq, Hash)]
+pub struct Brush {
+    /// Shape.
+    pub shape: Shape,
+    /// Width and height of the shape, 1 to [`MAX_SIZE`]. Ignored by custom brushes.
+    pub size: u32,
+}
+
+impl Default for Brush {
+    fn default() -> Self {
+        Self {
+            shape: Shape::Circle,
+            size: 1,
+        }
+    }
+}
+
+/// The pixels of one dab, relative to the point being drawn.
+#[derive(Clone, Debug, PartialEq, Eq, Hash)]
+pub struct Mask {
+    /// Width.
+    pub w: u32,
+    /// Height.
+    pub h: u32,
+    /// Offset of the drawn point inside the mask, so a dab at `(x, y)` covers the
+    /// mask placed at `(x - cx, y - cy)`.
+    pub cx: i32,
+    /// See `cx`.
+    pub cy: i32,
+    /// One flag per pixel, row by row.
+    pub on: Vec<bool>,
+}
+
+impl Mask {
+    /// A mask from flags, centered. Rows must hold `w` flags each.
+    #[must_use]
+    pub fn custom(w: u32, h: u32, on: Vec<bool>) -> Self {
+        Self {
+            w,
+            h,
+            cx: (w as i32 - 1) / 2,
+            cy: (h as i32 - 1) / 2,
+            on,
+        }
+    }
+
+    /// The pixels a dab at `(x, y)` covers.
+    pub fn at(&self, x: i32, y: i32) -> impl Iterator<Item = (i32, i32)> + '_ {
+        let (ox, oy) = (x - self.cx, y - self.cy);
+        self.on
+            .iter()
+            .enumerate()
+            .filter(|(_, on)| **on)
+            .map(move |(i, _)| {
+                (
+                    ox + (i as u32 % self.w) as i32,
+                    oy + (i as u32 / self.w) as i32,
+                )
+            })
+    }
+
+    /// The area a dab at `(x, y)` can touch.
+    #[must_use]
+    pub fn rect(&self, x: i32, y: i32) -> Rect {
+        Rect::new(x - self.cx, y - self.cy, self.w, self.h)
+    }
+
+    /// Number of pixels covered.
+    #[must_use]
+    pub fn count(&self) -> usize {
+        self.on.iter().filter(|&&b| b).count()
+    }
+}
+
+impl Brush {
+    /// The pixels of one dab.
+    ///
+    /// ```
+    /// use xd_art_paint::brush::{Brush, Shape};
+    ///
+    /// let b = Brush { shape: Shape::Circle, size: 3 };
+    /// assert_eq!(b.mask().count(), 5);
+    /// assert_eq!(Brush { shape: Shape::Square, size: 3 }.mask().count(), 9);
+    /// ```
+    #[must_use]
+    pub fn mask(&self) -> Mask {
+        let n = self.size.clamp(1, MAX_SIZE);
+        let r = f64::from(n) / 2.0;
+        let flags = |f: &dyn Fn(f64, f64) -> bool| -> Vec<bool> {
+            (0..n * n)
+                .map(|i| {
+                    // Pixel centers relative to the brush center.
+                    let x = f64::from(i % n) + 0.5 - r;
+                    let y = f64::from(i / n) + 0.5 - r;
+                    f(x, y)
+                })
+                .collect()
+        };
+        match &self.shape {
+            Shape::Custom(m) => m.clone(),
+            Shape::Square => Mask::custom(n, n, vec![true; (n * n) as usize]),
+            Shape::Circle => {
+                // r^2 - r/2 instead of r^2 keeps small circles from turning into
+                // squares: size 3 is a plus, size 4 a square with its corners cut.
+                let limit = r * r - r * 0.5;
+                Mask::custom(n, n, flags(&|x, y| x * x + y * y <= limit))
+            }
+            Shape::Line { angle } => {
+                let a = f64::from(*angle).to_radians();
+                let (dx, dy) = (a.cos(), -a.sin());
+                // A pixel is on the line when its center is within half a pixel of it,
+                // measured across the line's main axis. The interval is half open so an
+                // even sized brush gets one row, not two.
+                let thin = 0.5 * dx.abs().max(dy.abs());
+                Mask::custom(
+                    n,
+                    n,
+                    flags(&|x, y| {
+                        let d = x * dy - y * dx;
+                        d >= -thin - 1e-9 && d < thin - 1e-9
+                    }),
+                )
+            }
+        }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn draw(m: &Mask) -> Vec<String> {
+        (0..m.h)
+            .map(|y| {
+                (0..m.w)
+                    .map(|x| {
+                        if m.on[(y * m.w + x) as usize] {
+                            '#'
+                        } else {
+                            '.'
+                        }
+                    })
+                    .collect()
+            })
+            .collect()
+    }
+
+    #[test]
+    fn circles_are_round_and_symmetric() {
+        let b = |n| {
+            Brush {
+                shape: Shape::Circle,
+                size: n,
+            }
+            .mask()
+        };
+        assert_eq!(draw(&b(1)), ["#"]);
+        assert_eq!(draw(&b(2)), ["##", "##"]);
+        assert_eq!(draw(&b(3)), [".#.", "###", ".#."]);
+        assert_eq!(draw(&b(4)), [".##.", "####", "####", ".##."]);
+        assert_eq!(draw(&b(5)), [".###.", "#####", "#####", "#####", ".###."]);
+        for n in 1..=MAX_SIZE {
+            let m = b(n);
+            for y in 0..n {
+                for x in 0..n {
+                    let at = |x: u32, y: u32| m.on[(y * n + x) as usize];
+                    assert_eq!(at(x, y), at(n - 1 - x, y), "size {n}");
+                    assert_eq!(at(x, y), at(y, x), "size {n}");
+                }
+            }
+        }
+    }
+
+    #[test]
+    fn lines_follow_their_angle() {
+        let b = |angle| {
+            Brush {
+                shape: Shape::Line { angle },
+                size: 5,
+            }
+            .mask()
+        };
+        assert_eq!(draw(&b(0)), [".....", ".....", "#####", ".....", "....."]);
+        assert_eq!(draw(&b(90)), ["..#..", "..#..", "..#..", "..#..", "..#.."]);
+        assert_eq!(draw(&b(45)), ["....#", "...#.", "..#..", ".#...", "#...."]);
+        let even = Brush {
+            shape: Shape::Line { angle: 0 },
+            size: 4,
+        }
+        .mask();
+        assert_eq!(even.count(), 4);
+    }
+
+    #[test]
+    fn dabs_are_centered() {
+        let m = Brush {
+            shape: Shape::Square,
+            size: 3,
+        }
+        .mask();
+        let mut px: Vec<_> = m.at(10, 10).collect();
+        px.sort_unstable();
+        assert_eq!(px.first(), Some(&(9, 9)));
+        assert_eq!(px.last(), Some(&(11, 11)));
+        assert_eq!(m.rect(10, 10), Rect::new(9, 9, 3, 3));
+        let even = Brush {
+            shape: Shape::Square,
+            size: 2,
+        }
+        .mask();
+        assert_eq!(even.rect(0, 0), Rect::new(0, 0, 2, 2));
+    }
+}

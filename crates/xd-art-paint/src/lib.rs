@@ -19,6 +19,7 @@
 #![allow(clippy::float_cmp)]
 
 pub mod blend;
+pub mod brush;
 pub mod compose;
 pub mod dirty;
 pub mod error;
