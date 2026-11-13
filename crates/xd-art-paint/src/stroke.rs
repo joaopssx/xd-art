@@ -284,9 +284,10 @@ impl Stroke {
                 .map(|&(x, y)| img.get(x - cel.x, y - cel.y))
                 .collect()
         };
-        let values: Vec<Option<u32>> = olds
+        let values: Vec<Option<u32>> = todo
             .iter()
-            .map(|o| o.map(|old| self.ink.apply(s, old, self.color, self.bg)))
+            .zip(&olds)
+            .map(|(&at, o)| o.map(|old| self.ink.apply(s, at, old, self.color, self.bg)))
             .collect();
         let keep = self.path.is_some();
         if let Some(img) = s.edit(cel.image, bounds.shift(-cel.x, -cel.y)) {

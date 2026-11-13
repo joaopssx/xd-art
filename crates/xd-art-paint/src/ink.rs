@@ -5,6 +5,8 @@
 //! in RGBA and brings the result back to the sprite's mode (closest palette color when
 //! indexed), the same way the compositor does.
 
+use xd_art_core::dither::threshold_map;
+use xd_art_core::settings::DitherMode;
 use xd_art_doc::color::ColorMode;
 use xd_art_doc::layer::Blend;
 use xd_art_doc::sprite::Sprite;
@@ -38,6 +40,29 @@ pub enum Ink {
         /// The value to replace.
         from: u32,
     },
+    /// An ordered dither pattern: where the matrix value at the pixel is under
+    /// `density`, the drawing color; elsewhere `other`, or the pixel as it was. The
+    /// matrices are the ones the conversion engine dithers with.
+    Pattern {
+        /// One of the ordered modes (Bayer or clustered dot). Other modes draw solid.
+        matrix: DitherMode,
+        /// How much of the pattern is the drawing color, 0 (none) to 255 (all).
+        density: u8,
+        /// The value for the other pixels, or `None` to leave them.
+        other: Option<u32>,
+    },
+}
+
+/// Whether the ordered `matrix` puts the first color at sprite pixel `(x, y)` for
+/// `density` (0 to 255). Modes without a matrix always do.
+#[must_use]
+pub fn pattern_on(matrix: DitherMode, density: u8, x: i32, y: i32) -> bool {
+    let Some((n, values)) = threshold_map(matrix) else {
+        return true;
+    };
+    let n = n as i32;
+    let t = values[(y.rem_euclid(n) * n + x.rem_euclid(n)) as usize];
+    t * 256.0 < f32::from(density)
 }
 
 impl Ink {
@@ -48,10 +73,10 @@ impl Ink {
         matches!(self, Self::Erase)
     }
 
-    /// What pixel `old` becomes when drawn on with `color` (`bg` is the background
-    /// color, for erasing).
+    /// What pixel `old` at `at` becomes when drawn on with `color` (`bg` is the
+    /// background color, for erasing).
     #[must_use]
-    pub fn apply(&self, s: &Sprite, old: u32, color: u32, bg: u32) -> u32 {
+    pub fn apply(&self, s: &Sprite, at: (i32, i32), old: u32, color: u32, bg: u32) -> u32 {
         match self {
             Self::Simple => color,
             Self::Alpha => {
@@ -80,6 +105,17 @@ impl Ink {
                     color
                 } else {
                     old
+                }
+            }
+            Self::Pattern {
+                matrix,
+                density,
+                other,
+            } => {
+                if pattern_on(*matrix, *density, at.0, at.1) {
+                    color
+                } else {
+                    other.unwrap_or(old)
                 }
             }
         }
@@ -152,28 +188,28 @@ mod tests {
         let s = Sprite::new(1, 1, ColorMode::Rgba).unwrap();
         let red = pack([255, 0, 0, 255]);
         let half_blue = pack([0, 0, 255, 128]);
-        assert_eq!(Ink::Simple.apply(&s, red, half_blue, 0), half_blue);
+        assert_eq!(Ink::Simple.apply(&s, (0, 0), red, half_blue, 0), half_blue);
         assert_eq!(
-            Ink::Alpha.apply(&s, red, half_blue, 0),
+            Ink::Alpha.apply(&s, (0, 0), red, half_blue, 0),
             pack([127, 0, 128, 255])
         );
         assert_eq!(
-            Ink::LockAlpha.apply(&s, pack([9, 9, 9, 40]), red, 0),
+            Ink::LockAlpha.apply(&s, (0, 0), pack([9, 9, 9, 40]), red, 0),
             pack([255, 0, 0, 40])
         );
-        assert_eq!(Ink::LockAlpha.apply(&s, 0, red, 0), 0);
-        assert_eq!(Ink::Erase.apply(&s, red, red, 0), 0);
+        assert_eq!(Ink::LockAlpha.apply(&s, (0, 0), 0, red, 0), 0);
+        assert_eq!(Ink::Erase.apply(&s, (0, 0), red, red, 0), 0);
     }
 
     #[test]
     fn gray_inks_keep_alpha_apart() {
         let s = Sprite::new(1, 1, ColorMode::Gray).unwrap();
         assert_eq!(
-            Ink::LockAlpha.apply(&s, gray(10, 99), gray(200, 255), 0),
+            Ink::LockAlpha.apply(&s, (0, 0), gray(10, 99), gray(200, 255), 0),
             gray(200, 99)
         );
         assert_eq!(
-            Ink::Alpha.apply(&s, gray(0, 255), gray(255, 128), 0),
+            Ink::Alpha.apply(&s, (0, 0), gray(0, 255), gray(255, 128), 0),
             gray(128, 255)
         );
     }
@@ -202,27 +238,56 @@ mod tests {
             ramp: (0, 3),
             step: -1,
         };
-        assert_eq!(light.apply(&s, 1, 0, 0), 2);
-        assert_eq!(light.apply(&s, 3, 0, 0), 3, "stops at the end");
-        assert_eq!(dark.apply(&s, 1, 0, 0), 0);
-        assert_eq!(light.apply(&s, 4, 0, 0), 4, "not in the ramp");
+        assert_eq!(light.apply(&s, (0, 0), 1, 0, 0), 2);
+        assert_eq!(light.apply(&s, (0, 0), 3, 0, 0), 3, "stops at the end");
+        assert_eq!(dark.apply(&s, (0, 0), 1, 0, 0), 0);
+        assert_eq!(light.apply(&s, (0, 0), 4, 0, 0), 4, "not in the ramp");
         let reversed = Ink::Shade {
             ramp: (3, 0),
             step: 1,
         };
-        assert_eq!(reversed.apply(&s, 2, 0, 0), 1);
+        assert_eq!(reversed.apply(&s, (0, 0), 2, 0, 0), 1);
         let rgba = ramp_sprite(ColorMode::Rgba);
         // An RGBA pixel close to the second gray moves to the third, keeping its alpha.
-        let v = light.apply(&rgba, pack([42, 38, 41, 200]), 0, 0);
+        let v = light.apply(&rgba, (0, 0), pack([42, 38, 41, 200]), 0, 0);
         assert_eq!(v, pack([90, 90, 90, 200]));
+    }
+
+    #[test]
+    fn patterns_follow_the_engine_matrices() {
+        let s = ramp_sprite(ColorMode::Indexed);
+        let ink = Ink::Pattern {
+            matrix: DitherMode::Bayer2,
+            density: 128,
+            other: Some(1),
+        };
+        let row = |y| {
+            (0..4)
+                .map(|x| ink.apply(&s, (x, y), 9, 4, 0))
+                .collect::<Vec<_>>()
+        };
+        assert_eq!(row(0), [4, 1, 4, 1]);
+        assert_eq!(row(1), [1, 4, 1, 4]);
+        let keep = Ink::Pattern {
+            matrix: DitherMode::Bayer4,
+            density: 0,
+            other: None,
+        };
+        assert_eq!(keep.apply(&s, (3, 3), 2, 4, 0), 2);
+        for m in [DitherMode::Bayer8, DitherMode::Cluster4] {
+            let on = (0..64).filter(|i| pattern_on(m, 64, i % 8, i / 8)).count();
+            assert_eq!(on, 16, "{m:?}: a quarter of the cells");
+        }
+        assert!(pattern_on(DitherMode::Floyd, 0, 0, 0));
+        assert!(pattern_on(DitherMode::Bayer2, 255, -1, -7));
     }
 
     #[test]
     fn replace_only_touches_one_value() {
         let s = ramp_sprite(ColorMode::Indexed);
         let ink = Ink::Replace { from: 2 };
-        assert_eq!(ink.apply(&s, 2, 4, 0), 4);
-        assert_eq!(ink.apply(&s, 1, 4, 0), 1);
+        assert_eq!(ink.apply(&s, (0, 0), 2, 4, 0), 4);
+        assert_eq!(ink.apply(&s, (0, 0), 1, 4, 0), 1);
     }
 
     #[test]
@@ -230,10 +295,14 @@ mod tests {
         let mut s = Sprite::new(1, 1, ColorMode::Indexed).unwrap();
         s.set_palette(Palette::new([[0, 0, 0, 255], [255, 255, 255, 255]]))
             .unwrap();
-        assert_eq!(Ink::Erase.apply(&s, 0, 0, 1), 1);
+        assert_eq!(Ink::Erase.apply(&s, (0, 0), 0, 0, 1), 1);
         s.set_transparent(Some(0));
-        assert_eq!(Ink::Erase.apply(&s, 1, 1, 1), 0);
-        assert_eq!(Ink::LockAlpha.apply(&s, 0, 1, 0), 0, "transparent stays");
-        assert_eq!(Ink::LockAlpha.apply(&s, 1, 1, 0), 1);
+        assert_eq!(Ink::Erase.apply(&s, (0, 0), 1, 1, 1), 0);
+        assert_eq!(
+            Ink::LockAlpha.apply(&s, (0, 0), 0, 1, 0),
+            0,
+            "transparent stays"
+        );
+        assert_eq!(Ink::LockAlpha.apply(&s, (0, 0), 1, 1, 0), 1);
     }
 }
