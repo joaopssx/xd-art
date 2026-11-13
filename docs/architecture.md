@@ -4,29 +4,43 @@ xd-art is a Cargo workspace. The engine knows nothing about windows, terminals o
 web; everything else is a front end that drives it.
 
 ```text
-                 xd-art-text (strings, en/pt)
-                   ^          ^
-                   |          |
- xd-art-gui (gpui) |   xd-art-cli ----> xd-art-lua (mlua, vendored Lua 5.4)
-        \          |      /                 /
-         \         |     /                 /
-          +--------+----+-----------------+
-                   v
-             xd-art-core  <---- xd-art-wasm (browser)
-                   ^
-                   |
-             xd-art-bench (benchmarks, speed check, doc pictures)
+                       xd-art-text (strings, en/pt)
+                          ^             ^
+                          |             |
+ xd-art-gui (app shell) --+--> xd-art-ui (gpui: theme, icons, widgets)
+   |  Convert, Studio     |
+   |                      |          xd-art-cli ----> xd-art-lua
+   |                      |              |               |
+   +----------+-----------+--------------+---------------+
+              |                          |
+              v                          v
+   xd-art-gen  xd-art-fmt  xd-art-paint ---> xd-art-doc
+        |                                        |
+        +------------> xd-art-core <-------------+ (quantize feature)
+                           ^
+                           |
+                 xd-art-wasm, xd-art-bench
 ```
 
 | crate | what it is |
 |---|---|
 | `xd-art-core` | the engine: image types, I/O, settings, the pipeline and every algorithm, palettes, presets, recipes, exporters |
-| `xd-art-gui` | the desktop app (`xd-art` binary) on gpui |
+| `xd-art-doc` | the Studio document: sprite, color modes, palette, layers and groups, frames, cels, tags, slices, selection, undo |
+| `xd-art-paint` | drawing on a document and compositing its layers |
+| `xd-art-fmt` | Studio file formats: `.xda`, PNG, GIF, sprite sheets, palettes |
+| `xd-art-gen` | generators: the engine, palettes, procedural patterns |
+| `xd-art-ui` | theme tokens, icons and widgets shared by both modes |
+| `xd-art-gui` | the desktop app (`xd-art` binary) on gpui: the window, Convert and Studio |
 | `xd-art-cli` | the command line tool (`xd-art-cli`) |
 | `xd-art-lua` | the Lua bridge used by `xd-art-cli run` |
 | `xd-art-wasm` | the engine for the browser, with `web/` around it |
 | `xd-art-text` | interface strings in English and Portuguese |
 | `xd-art-bench` | criterion benchmarks, the CI speed check, synthetic test images |
+
+Dependency rule: `xd-art-doc`, `xd-art-paint`, `xd-art-fmt` and `xd-art-gen` know
+nothing about gpui or any interface, and `xd-art-doc` does no file I/O. Only
+`xd-art-ui` and `xd-art-gui` depend on gpui. Editing logic is therefore tested without a
+window, and the command line tool and Lua scripts use exactly the code the app uses.
 
 ## The engine
 
@@ -66,7 +80,11 @@ Things the engine guarantees, each covered by tests:
 
 ## The desktop app
 
-One window, one root view (`app.rs`). Everything heavy runs on gpui's background
+One window. Its root view is a small shell (`shell.rs`) holding the two modes, Convert
+(`app.rs`) and Studio (`studio/`); both stay alive once created, so switching keeps their
+state. The rest of this section is about Convert.
+
+Convert is one root view (`app.rs`). Everything heavy runs on gpui's background
 executor; the UI thread only builds elements and draws a CPU upscaled copy of the
 visible part of the result (`preview.rs`). A settings change bumps a generation number
 and cancels the running conversion; a result whose generation is not the latest is

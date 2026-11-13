@@ -1,0 +1,11 @@
+//! Generators for xd-art Studio.
+//!
+//! A generator fills pixels from parameters: the conversion engine of xd-art (an image
+//! in, pixel art out), palette builders and procedural patterns. Each one implements the
+//! same small trait, which is also how programs outside xd-art can be plugged in.
+
+#![warn(clippy::pedantic)]
+
+pub mod error;
+
+pub use error::{Error, Result};

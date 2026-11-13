@@ -1,0 +1,16 @@
+[package]
+name = "xd-art-fmt"
+description = "File formats of xd-art Studio: the .xda document, PNG, GIF, sprite sheets, palettes"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+authors.workspace = true
+repository.workspace = true
+publish = false
+
+[dependencies]
+xd-art-doc = { path = "../xd-art-doc", default-features = false }
+
+[lints]
+workspace = true

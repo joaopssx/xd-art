@@ -7057,6 +7057,21 @@ dependencies = [
 ]
 
 [[package]]
+name = "xd-art-fmt"
+version = "0.1.0"
+dependencies = [
+ "xd-art-doc",
+]
+
+[[package]]
+name = "xd-art-gen"
+version = "0.1.0"
+dependencies = [
+ "xd-art-core",
+ "xd-art-doc",
+]
+
+[[package]]
 name = "xd-art-gui"
 version = "0.1.0"
 dependencies = [
@@ -7074,6 +7089,13 @@ dependencies = [
  "mlua",
  "serde_json",
  "xd-art-core",
+]
+
+[[package]]
+name = "xd-art-paint"
+version = "0.1.0"
+dependencies = [
+ "xd-art-doc",
 ]
 
 [[package]]
