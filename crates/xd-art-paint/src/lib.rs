@@ -19,6 +19,7 @@
 #![allow(clippy::float_cmp)]
 
 pub mod blend;
+pub mod compose;
 pub mod error;
 
 pub use error::{Error, Result};

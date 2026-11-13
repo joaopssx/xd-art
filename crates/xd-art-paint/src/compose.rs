@@ -1,0 +1,342 @@
+//! Compositing: turning a frame's layers into one RGBA image, and merging layers.
+//!
+//! Layers are drawn bottom to top, each blended onto what is below with its blend mode
+//! and opacity times its cel's opacity. A group is composited on its own first, into a
+//! transparent buffer, and the result is blended like a layer: a group with "multiply"
+//! multiplies its whole content, not each child separately. The output is RGBA whatever
+//! the sprite's mode, with transparent pixels where nothing is drawn; the view puts the
+//! checkerboard under it.
+
+use xd_art_doc::color::{self, ColorMode};
+use xd_art_doc::image::{Image, Rect};
+use xd_art_doc::layer::{Blend, Kind, LayerId};
+use xd_art_doc::sprite::Sprite;
+
+use crate::blend::blend;
+use crate::{Error, Result};
+
+/// A transparent RGBA image the size of the sprite.
+#[must_use]
+pub fn canvas(s: &Sprite) -> Image {
+    let (w, h) = s.size();
+    // A sprite's size is valid, so this cannot fail.
+    Image::new(w, h, ColorMode::Rgba).unwrap_or_else(|_| unreachable!())
+}
+
+/// Composites `frame` into `out`, an RGBA image the size of the sprite, inside `area`
+/// only. Pixels of `out` outside `area` are left as they are.
+pub fn frame(s: &Sprite, frame: usize, area: Rect, out: &mut Image) {
+    let area = area.intersect(out.rect());
+    if area.is_empty() {
+        return;
+    }
+    clear(out, area);
+    group(s, None, frame, area, out, (0, 0));
+}
+
+/// The whole of `frame` as a new RGBA image.
+#[must_use]
+pub fn frame_image(s: &Sprite, f: usize) -> Image {
+    let mut out = canvas(s);
+    let all = out.rect();
+    frame(s, f, all, &mut out);
+    out
+}
+
+fn clear(out: &mut Image, area: Rect) {
+    for y in area.y..area.bottom() {
+        for x in area.x..area.right() {
+            out.set(x, y, 0);
+        }
+    }
+}
+
+/// Composites the children of `parent` onto `out`. `origin` is where sprite pixel
+/// (0, 0) is in `out`, which differs for the scratch buffers of groups.
+fn group(
+    s: &Sprite,
+    parent: Option<LayerId>,
+    frame: usize,
+    area: Rect,
+    out: &mut Image,
+    origin: (i32, i32),
+) {
+    for &id in s.children(parent) {
+        let Some(l) = s.layer(id) else { continue };
+        if !l.visible {
+            continue;
+        }
+        match &l.kind {
+            Kind::Image => layer(s, id, frame, area, out, origin, l.blend, l.opacity),
+            Kind::Group(_) => {
+                let Ok(mut tmp) = Image::new(area.w, area.h, ColorMode::Rgba) else {
+                    continue;
+                };
+                let local = (-area.x, -area.y);
+                group(s, Some(id), frame, area, &mut tmp, local);
+                for y in 0..area.h as i32 {
+                    for x in 0..area.w as i32 {
+                        let src = color::unpack(tmp.at(x as u32, y as u32));
+                        let (ox, oy) = (area.x + x + origin.0, area.y + y + origin.1);
+                        let below = color::unpack(out.get(ox, oy).unwrap_or(0));
+                        out.set(ox, oy, color::pack(blend(l.blend, below, src, l.opacity)));
+                    }
+                }
+            }
+        }
+    }
+}
+
+#[allow(
+    clippy::too_many_arguments,
+    reason = "one call site, all of it is needed"
+)]
+fn layer(
+    s: &Sprite,
+    id: LayerId,
+    frame: usize,
+    area: Rect,
+    out: &mut Image,
+    origin: (i32, i32),
+    mode: Blend,
+    opacity: u8,
+) {
+    let (Some(cel), Some(img)) = (s.cel(id, frame), s.cel_image(id, frame)) else {
+        return;
+    };
+    let r = cel.rect(img).intersect(area);
+    let opacity = mul(opacity, cel.opacity);
+    for y in r.y..r.bottom() {
+        for x in r.x..r.right() {
+            let src = s.rgba(img.at((x - cel.x) as u32, (y - cel.y) as u32));
+            let (ox, oy) = (x + origin.0, y + origin.1);
+            let v = if mode == Blend::Normal && opacity == 255 && src[3] == 255 {
+                color::pack(src)
+            } else {
+                let below = color::unpack(out.get(ox, oy).unwrap_or(0));
+                color::pack(blend(mode, below, src, opacity))
+            };
+            out.set(ox, oy, v);
+        }
+    }
+}
+
+/// `a * b / 255`, rounded.
+#[must_use]
+pub fn mul(a: u8, b: u8) -> u8 {
+    ((u32::from(a) * u32::from(b) + 127) / 255) as u8
+}
+
+/// Merges image layer `id` into the image layer right below it, frame by frame, as one
+/// undo step. The result keeps the lower layer's name and settings; the merged layer's
+/// blend mode and opacity are applied while merging. In indexed and gray sprites the
+/// blended color is brought back to the sprite's mode (closest palette color, or
+/// lightness).
+///
+/// # Errors
+///
+/// `id` is not an image layer, or there is no image layer right below it.
+pub fn merge_down(s: &mut Sprite, id: LayerId) -> Result<LayerId> {
+    let top = s
+        .layer(id)
+        .cloned()
+        .ok_or(Error::Doc(xd_art_doc::Error::NoLayer(id.0)))?;
+    let siblings = s.children(top.parent);
+    let at = siblings.iter().position(|&c| c == id).unwrap_or(0);
+    let below = at
+        .checked_sub(1)
+        .map(|i| siblings[i])
+        .filter(|b| s.layer(*b).is_some_and(|l| l.kind == Kind::Image))
+        .ok_or(Error::NotDrawable)?;
+    if top.kind != Kind::Image {
+        return Err(Error::NotDrawable);
+    }
+    s.begin("merge down");
+    let result = (|| {
+        for f in 0..s.frame_count() {
+            let (Some(cel), Some(img)) = (s.cel(id, f).copied(), s.cel_image(id, f).cloned())
+            else {
+                continue;
+            };
+            let r = cel.rect(&img);
+            let target = s.ensure_cel(below, f, r)?;
+            let at = *s.cel(below, f).ok_or(Error::NotDrawable)?;
+            let opacity = mul(top.opacity, cel.opacity);
+            let px: Vec<(i32, i32, u32)> = (r.y..r.bottom())
+                .flat_map(|y| (r.x..r.right()).map(move |x| (x, y)))
+                .map(|(x, y)| {
+                    let lower = s
+                        .cel_image(below, f)
+                        .and_then(|i| i.get(x - at.x, y - at.y))
+                        .unwrap_or(0);
+                    let src = s.rgba(img.at((x - cel.x) as u32, (y - cel.y) as u32));
+                    let mixed = blend(top.blend, s.rgba(lower), src, opacity);
+                    (x - at.x, y - at.y, s.value(mixed))
+                })
+                .collect();
+            let area = r.shift(-at.x, -at.y);
+            if let Some(dst) = s.edit(target, area) {
+                for (x, y, v) in px {
+                    dst.set(x, y, v);
+                }
+            }
+        }
+        s.remove_layer(id)?;
+        Ok(below)
+    })();
+    match result {
+        Ok(_) => s.commit(),
+        Err(_) => s.rollback(),
+    }
+    result
+}
+
+/// Replaces every layer with one image layer holding what is visible in each frame, as
+/// one undo step. Hidden layers are dropped. Returns the new layer.
+///
+/// # Errors
+///
+/// Only if the document refuses the new layer, which does not happen for a valid
+/// sprite.
+pub fn flatten(s: &mut Sprite) -> Result<LayerId> {
+    s.begin("flatten");
+    let result = (|| {
+        let frames: Vec<Image> = (0..s.frame_count()).map(|f| frame_image(s, f)).collect();
+        let old: Vec<LayerId> = s.children(None).to_vec();
+        let flat = s.add_layer("Flattened", None, old.len())?;
+        let (w, h) = s.size();
+        let all = Rect::new(0, 0, w, h);
+        for (f, rgba) in frames.iter().enumerate() {
+            if rgba.content(0).is_none() {
+                continue;
+            }
+            let id = s.ensure_cel(flat, f, all)?;
+            let values: Vec<u32> = rgba.pixels().map(|v| s.value(color::unpack(v))).collect();
+            if let Some(img) = s.edit(id, all) {
+                for (i, v) in values.into_iter().enumerate() {
+                    img.set((i as u32 % w) as i32, (i as u32 / w) as i32, v);
+                }
+            }
+        }
+        for l in old {
+            s.remove_layer(l)?;
+        }
+        Ok(flat)
+    })();
+    match result {
+        Ok(_) => s.commit(),
+        Err(_) => s.rollback(),
+    }
+    result
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn fill(s: &mut Sprite, l: LayerId, r: Rect, c: [u8; 4]) {
+        s.begin("fill");
+        let id = s.ensure_cel(l, 0, r).unwrap();
+        let at = *s.cel(l, 0).unwrap();
+        let v = s.value(c);
+        let local = r.shift(-at.x, -at.y);
+        let img = s.edit(id, local).unwrap();
+        for y in local.y..local.bottom() {
+            for x in local.x..local.right() {
+                img.set(x, y, v);
+            }
+        }
+        s.commit();
+    }
+
+    fn px(img: &Image, x: i32, y: i32) -> [u8; 4] {
+        color::unpack(img.get(x, y).unwrap())
+    }
+
+    #[test]
+    fn layers_stack_with_their_modes() {
+        let mut s = Sprite::new(4, 1, ColorMode::Rgba).unwrap();
+        let bottom = s.image_layers()[0];
+        fill(&mut s, bottom, Rect::new(0, 0, 3, 1), [200, 100, 50, 255]);
+        let top = s.add_layer("top", None, 1).unwrap();
+        fill(&mut s, top, Rect::new(1, 0, 3, 1), [100, 200, 50, 255]);
+        s.set_layer(top, None, None, None, Some(Blend::Multiply))
+            .unwrap();
+        let out = frame_image(&s, 0);
+        assert_eq!(px(&out, 0, 0), [200, 100, 50, 255]);
+        assert_eq!(px(&out, 1, 0), [78, 78, 10, 255]);
+        assert_eq!(px(&out, 3, 0), [100, 200, 50, 255]);
+        s.set_layer(top, Some(false), None, None, None).unwrap();
+        assert_eq!(px(&frame_image(&s, 0), 1, 0), [200, 100, 50, 255]);
+    }
+
+    #[test]
+    fn groups_are_blended_as_a_whole() {
+        let mut s = Sprite::new(1, 1, ColorMode::Rgba).unwrap();
+        let base = s.image_layers()[0];
+        fill(&mut s, base, Rect::new(0, 0, 1, 1), [0, 0, 255, 255]);
+        let g = s.add_group("g", None, 1).unwrap();
+        let a = s.add_layer("a", Some(g), 0).unwrap();
+        let b = s.add_layer("b", Some(g), 1).unwrap();
+        fill(&mut s, a, Rect::new(0, 0, 1, 1), [255, 0, 0, 255]);
+        fill(&mut s, b, Rect::new(0, 0, 1, 1), [0, 255, 0, 255]);
+        s.set_layer(b, None, None, Some(128), None).unwrap();
+        s.set_layer(g, None, None, Some(128), None).unwrap();
+        // Inside the group: green at half over red gives (127, 128, 0). The group at
+        // half over blue: (64, 64, 127).
+        assert_eq!(px(&frame_image(&s, 0), 0, 0), [64, 64, 127, 255]);
+    }
+
+    #[test]
+    fn partial_areas_leave_the_rest() {
+        let mut s = Sprite::new(4, 4, ColorMode::Gray).unwrap();
+        let l = s.image_layers()[0];
+        fill(&mut s, l, Rect::new(0, 0, 4, 4), [255, 255, 255, 255]);
+        let mut out = canvas(&s);
+        out.fill(color::pack([9, 9, 9, 9]));
+        frame(&s, 0, Rect::new(1, 1, 2, 2), &mut out);
+        assert_eq!(px(&out, 0, 0), [9, 9, 9, 9]);
+        assert_eq!(px(&out, 1, 1), [255, 255, 255, 255]);
+    }
+
+    #[test]
+    fn merge_down_and_flatten_keep_what_is_seen() {
+        let mut s = Sprite::new(3, 2, ColorMode::Rgba).unwrap();
+        let bottom = s.image_layers()[0];
+        fill(&mut s, bottom, Rect::new(0, 0, 2, 2), [200, 100, 50, 255]);
+        let top = s.add_layer("top", None, 1).unwrap();
+        fill(&mut s, top, Rect::new(1, 0, 2, 1), [100, 200, 50, 255]);
+        s.set_layer(top, None, None, None, Some(Blend::Screen))
+            .unwrap();
+        let seen = frame_image(&s, 0);
+        assert_eq!(merge_down(&mut s, top).unwrap(), bottom);
+        assert_eq!(s.image_layers(), [bottom]);
+        assert_eq!(frame_image(&s, 0), seen);
+        assert!(merge_down(&mut s, bottom).is_err());
+        s.undo();
+        assert_eq!(s.image_layers().len(), 2);
+        let flat = flatten(&mut s).unwrap();
+        assert_eq!(s.image_layers(), [flat]);
+        assert_eq!(frame_image(&s, 0), seen);
+        s.undo();
+        assert_eq!(s.image_layers().len(), 2);
+    }
+
+    #[test]
+    fn indexed_merges_pick_palette_colors() {
+        let mut s = Sprite::new(1, 1, ColorMode::Indexed).unwrap();
+        let p = xd_art_doc::palette::Palette::new([
+            [0, 0, 0, 255],
+            [255, 255, 255, 255],
+            [128, 128, 128, 255],
+        ]);
+        s.set_palette(p).unwrap();
+        let bottom = s.image_layers()[0];
+        fill(&mut s, bottom, Rect::new(0, 0, 1, 1), [0, 0, 0, 255]);
+        let top = s.add_layer("top", None, 1).unwrap();
+        fill(&mut s, top, Rect::new(0, 0, 1, 1), [255, 255, 255, 255]);
+        s.set_layer(top, None, None, Some(128), None).unwrap();
+        merge_down(&mut s, top).unwrap();
+        assert_eq!(s.cel_image(bottom, 0).unwrap().at(0, 0), 2);
+    }
+}

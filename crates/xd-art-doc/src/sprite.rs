@@ -212,6 +212,14 @@ impl Sprite {
         to_rgba(self.s.mode, &self.s.palette, v)
     }
 
+    /// The pixel value for `c` in this sprite's mode: the color itself in RGBA, its
+    /// lightness and alpha in gray, the closest palette color when indexed (or the
+    /// transparent index for a pixel under [`ALPHA_CUT`]).
+    #[must_use]
+    pub fn value(&self, c: Rgba) -> u32 {
+        from_rgba(self.s.mode, &self.s.palette, c)
+    }
+
     pub(crate) fn add_image(&mut self, image: Image) -> ImageId {
         let id = ImageId(self.next_image);
         self.next_image += 1;
@@ -401,6 +409,22 @@ pub fn to_rgba(mode: ColorMode, palette: &Palette, v: u32) -> Rgba {
     }
 }
 
+/// The pixel value for `c` in `mode`, see [`Sprite::value`].
+#[must_use]
+pub fn from_rgba(mode: ColorMode, palette: &Palette, c: Rgba) -> u32 {
+    match mode {
+        ColorMode::Rgba => color::pack(c),
+        ColorMode::Gray => color::gray(color::luma([c[0], c[1], c[2]]), c[3]),
+        ColorMode::Indexed => {
+            let clear = palette.transparent();
+            match clear {
+                Some(t) if c[3] < ALPHA_CUT => u32::from(t),
+                _ => u32::from(palette.nearest([c[0], c[1], c[2]]).or(clear).unwrap_or(0)),
+            }
+        }
+    }
+}
+
 /// Converts `images`, all in one mode and described by `palette`, to `to`, and returns
 /// them with the palette to use from then on.
 ///
@@ -428,8 +452,7 @@ pub fn convert(
     let rgba = |v: u32| to_rgba(from, palette, v);
     let mut out_palette = palette.clone();
     let map: Box<dyn Fn(Rgba) -> u32> = match to {
-        ColorMode::Rgba => Box::new(color::pack),
-        ColorMode::Gray => Box::new(|c: Rgba| color::gray(color::luma([c[0], c[1], c[2]]), c[3])),
+        ColorMode::Rgba | ColorMode::Gray => Box::new(move |c: Rgba| from_rgba(to, palette, c)),
         ColorMode::Indexed => {
             out_palette = indexed_palette(images, palette, &rgba)?;
             let p = out_palette.clone();
