@@ -411,3 +411,16 @@ I had fixed the expectation, but rustfmt had already wrapped that line different
 my edit did not apply, and my commit command did not stop on the failed test run. The
 next commit (canvas operations) carries the corrected test, and commits now only go in
 through the script that refuses to commit when anything fails.
+
+## 2026-11-13: miniz_oxide for .xda compression (F1)
+
+`.xda` chunks are zlib compressed with `miniz_oxide` 0.9 directly, not through `flate2`.
+Both are already in the lock file (gpui and png pull them), but `xd-art-fmt` does not
+depend on gpui, and `flate2` would only add a streaming wrapper the format does not
+need: chunks are read whole. `miniz_oxide` also has `decompress_to_vec_zlib_with_limit`,
+which is exactly what the reader's memory limit needs: a chunk that inflates past what
+is left of the limit stops with an error instead of allocating. It is pure Rust, so the
+same code runs everywhere the engine does.
+
+Chunks carry their own CRC-32 (the PNG one, written out in `container.rs`), so a damaged
+uncompressed chunk is caught too, not only the compressed ones zlib checks.

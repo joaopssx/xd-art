@@ -7094,6 +7094,7 @@ dependencies = [
 name = "xd-art-fmt"
 version = "0.1.0"
 dependencies = [
+ "miniz_oxide 0.9.1",
  "xd-art-doc",
 ]
 

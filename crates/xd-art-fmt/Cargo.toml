@@ -11,6 +11,8 @@ publish = false
 
 [dependencies]
 xd-art-doc = { path = "../xd-art-doc", default-features = false }
+# Deflate for .xda chunks; already in the tree through png. See docs/decisions.md.
+miniz_oxide = "0.9.1"
 
 [lints]
 workspace = true
