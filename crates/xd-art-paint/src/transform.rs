@@ -130,7 +130,7 @@ impl Floating {
 
     /// The shape as an indexed image (1 where selected), to flip and turn with the
     /// pixels.
-    fn shape_image(&self) -> Image {
+    pub(crate) fn shape_image(&self) -> Image {
         let bytes = self.shape.iter().map(|&b| u8::from(b)).collect();
         // Same size as `image`, which already exists, so this cannot fail.
         Image::from_bytes(
@@ -142,7 +142,7 @@ impl Floating {
         .unwrap_or_else(|_| unreachable!())
     }
 
-    fn set_shape(&mut self, img: &Image) {
+    pub(crate) fn set_shape(&mut self, img: &Image) {
         self.shape = img.bytes().iter().map(|&b| b != 0).collect();
     }
 

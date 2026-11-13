@@ -199,6 +199,67 @@ impl Sprite {
         Ok(true)
     }
 
+    /// Remakes the whole sprite at a new size as one undo step: every cel image goes
+    /// through `image` (linked cels stay linked) and every position, cel or slice
+    /// corner, through `point`. The selection is dropped. This is how the drawing crate
+    /// scales a sprite with its own resamplers.
+    ///
+    /// # Errors
+    ///
+    /// The new size is zero or above the limit, or `image` fails.
+    pub fn remake(
+        &mut self,
+        width: u32,
+        height: u32,
+        label: &str,
+        image: &dyn Fn(&Image) -> Result<Image>,
+        point: &dyn Fn(i32, i32) -> (i32, i32),
+    ) -> Result<()> {
+        check_size(width, height, self.limit())?;
+        self.change(label, |this| {
+            let mut made: HashMap<ImageId, ImageId> = HashMap::new();
+            let keys: Vec<_> = this.s.cels.keys().copied().collect();
+            for key in keys {
+                let cel = this.s.cels[&key];
+                let id = if let Some(&id) = made.get(&cel.image) {
+                    id
+                } else {
+                    let new = image(&this.images[&cel.image])?;
+                    let id = this.add_image(new);
+                    made.insert(cel.image, id);
+                    id
+                };
+                let (x, y) = point(cel.x, cel.y);
+                if let Some(c) = this.s.cels.get_mut(&key) {
+                    (c.image, c.x, c.y) = (id, x, y);
+                }
+            }
+            let map_rect = |r: Rect| {
+                let a = point(r.x, r.y);
+                let b = point(r.right(), r.bottom());
+                Rect::new(
+                    a.0,
+                    a.1,
+                    (b.0 - a.0).max(1) as u32,
+                    (b.1 - a.1).max(1) as u32,
+                )
+            };
+            for k in this.s.slices.iter_mut().flat_map(|s| &mut s.keys) {
+                let origin = point(0, 0);
+                k.bounds = map_rect(k.bounds);
+                k.center = k.center.map(|c| map_rect(c).shift(-origin.0, -origin.1));
+                k.pivot = k.pivot.map(|(x, y)| {
+                    let p = point(x, y);
+                    (p.0 - origin.0, p.1 - origin.1)
+                });
+            }
+            (this.s.width, this.s.height) = (width, height);
+            this.selection = None;
+            this.saved.clear();
+            Ok(())
+        })
+    }
+
     /// Mirrors the whole sprite, left to right when `horizontal`, else top to bottom.
     pub fn flip(&mut self, horizontal: bool) {
         self.turn(Turn::Flip(horizontal), "flip");
@@ -327,6 +388,34 @@ mod tests {
         assert!(s.trim().unwrap());
         assert_eq!(canvas(&s), ["2", "4"]);
         assert!(!s.trim().unwrap());
+    }
+
+    #[test]
+    fn remake_scales_everything() {
+        let mut s = sprite();
+        s.remake(
+            8,
+            6,
+            "scale",
+            &|img| {
+                let mut out = Image::new(img.width() * 2, img.height() * 2, img.mode())?;
+                for y in 0..out.height() {
+                    for x in 0..out.width() {
+                        out.set(x as i32, y as i32, img.at(x / 2, y / 2));
+                    }
+                }
+                Ok(out)
+            },
+            &|x, y| (x * 2, y * 2),
+        )
+        .unwrap();
+        assert_eq!(canvas(&s)[2], "00112200");
+        assert!(
+            s.remake(9000, 1, "x", &|i| Ok(i.clone()), &|x, y| (x, y))
+                .is_err()
+        );
+        s.undo();
+        assert_eq!(canvas(&s), ["0000", "0120", "0340"]);
     }
 
     #[test]
