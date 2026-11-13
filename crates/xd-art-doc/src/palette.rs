@@ -96,6 +96,88 @@ impl Palette {
         Some((self.entries.len() - 1) as u8)
     }
 
+    /// Changes the color at `i`; nothing past the end.
+    pub fn set(&mut self, i: usize, rgba: Rgba) {
+        if let Some(e) = self.entries.get_mut(i) {
+            e.rgba = rgba;
+        }
+    }
+
+    /// Names the color at `i`; an empty name removes it.
+    pub fn rename(&mut self, i: usize, name: &str) {
+        if let Some(e) = self.entries.get_mut(i) {
+            e.name = (!name.is_empty()).then(|| name.to_owned());
+        }
+    }
+
+    /// Inserts `entry` before index `at` (at the end when past it). Returns the new
+    /// index of every old one, or `None` when the palette is full.
+    pub fn insert(&mut self, at: usize, entry: Entry) -> Option<Vec<u8>> {
+        if self.entries.len() >= MAX_COLORS {
+            return None;
+        }
+        let at = at.min(self.entries.len());
+        let map = (0..self.entries.len())
+            .map(|o| if o < at { o as u8 } else { (o + 1) as u8 })
+            .collect();
+        self.entries.insert(at, entry);
+        Some(self.follow(map))
+    }
+
+    /// Removes the color at `i`. Returns the new index of every old one; pixels of the
+    /// removed color go to the closest remaining one. `None` when `i` is past the end,
+    /// is the transparent index (unset that first) or is the only color.
+    pub fn remove(&mut self, i: usize) -> Option<Vec<u8>> {
+        if i >= self.entries.len() || self.entries.len() == 1 || self.transparent == Some(i as u8) {
+            return None;
+        }
+        let gone = self.entries.remove(i);
+        let mut map: Vec<u8> = (0..=self.entries.len())
+            .map(|o| if o > i { (o - 1) as u8 } else { o as u8 })
+            .collect();
+        let t = self.transparent;
+        self.transparent = t.map(|t| map[usize::from(t)]);
+        map[i] = self
+            .nearest([gone.rgba[0], gone.rgba[1], gone.rgba[2]])
+            .unwrap_or(0);
+        Some(map)
+    }
+
+    /// Moves the color at `from` so it ends up at `to`. Returns the new index of every
+    /// old one.
+    pub fn move_to(&mut self, from: usize, to: usize) -> Vec<u8> {
+        let n = self.entries.len();
+        let mut order: Vec<usize> = (0..n).collect();
+        if from < n && to < n {
+            let e = self.entries.remove(from);
+            self.entries.insert(to, e);
+            let o = order.remove(from);
+            order.insert(to, o);
+        }
+        let mut map = vec![0; n];
+        for (new, old) in order.into_iter().enumerate() {
+            map[old] = new as u8;
+        }
+        self.follow(map)
+    }
+
+    /// Exchanges two colors. Returns the new index of every old one.
+    pub fn swap(&mut self, a: usize, b: usize) -> Vec<u8> {
+        let n = self.entries.len();
+        let mut map: Vec<u8> = (0..n).map(|i| i as u8).collect();
+        if a < n && b < n {
+            self.entries.swap(a, b);
+            map.swap(a, b);
+        }
+        self.follow(map)
+    }
+
+    /// Moves the transparent index the way `map` moves every index.
+    fn follow(&mut self, map: Vec<u8>) -> Vec<u8> {
+        self.transparent = self.transparent.map(|t| map[usize::from(t)]);
+        map
+    }
+
     /// The index of the color closest to `c` by the redmean distance, never the
     /// transparent index. `None` for a palette with no opaque entry.
     #[must_use]
@@ -129,6 +211,40 @@ mod tests {
         assert_eq!(p.nearest([200, 30, 30]), Some(2));
         assert_eq!(p.rgba(0), [0; 4]);
         assert_eq!(Palette::default().nearest([1, 2, 3]), None);
+    }
+
+    fn colors(p: &Palette) -> Vec<u8> {
+        p.colors().map(|c| c[0]).collect()
+    }
+
+    #[test]
+    fn edits_report_where_indices_went() {
+        let mut p = Palette::new([[10, 0, 0, 255], [20, 0, 0, 255], [30, 0, 0, 255]]);
+        p.set_transparent(Some(2));
+        assert_eq!(
+            p.insert(
+                1,
+                Entry {
+                    rgba: [16, 0, 0, 255],
+                    name: None
+                }
+            )
+            .unwrap(),
+            [0, 2, 3]
+        );
+        assert_eq!(colors(&p), [10, 16, 20, 30]);
+        assert_eq!(p.transparent(), Some(3));
+        assert_eq!(p.move_to(3, 0), [1, 2, 3, 0]);
+        assert_eq!(colors(&p), [30, 10, 16, 20]);
+        assert_eq!(p.transparent(), Some(0));
+        assert_eq!(p.swap(1, 3), [0, 3, 2, 1]);
+        assert_eq!(colors(&p), [30, 20, 16, 10]);
+        // The removed 16 goes to the closest remaining color, 20, now at 1.
+        assert_eq!(p.remove(2).unwrap(), [0, 1, 1, 2]);
+        assert_eq!(colors(&p), [30, 20, 10]);
+        assert!(p.remove(0).is_none(), "transparent index");
+        p.rename(1, "skin");
+        assert_eq!(p.entries()[1].name.as_deref(), Some("skin"));
     }
 
     #[test]

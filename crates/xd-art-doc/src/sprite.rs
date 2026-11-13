@@ -4,7 +4,7 @@ use std::collections::{BTreeMap, HashMap, HashSet};
 
 use crate::color::{self, ColorMode, Rgba};
 use crate::image::Image;
-use crate::palette::{MAX_COLORS, Palette};
+use crate::palette::{Entry, MAX_COLORS, Palette};
 use crate::{Error, Result};
 
 /// Largest width or height a sprite gets unless the caller sets another limit.
@@ -135,6 +135,102 @@ impl Sprite {
     #[must_use]
     pub fn rgba(&self, v: u32) -> Rgba {
         to_rgba(self.s.mode, &self.s.palette, v)
+    }
+
+    /// Moves every pixel of every indexed image from index `i` to `map[i]`.
+    fn remap(&mut self, map: &[u8]) {
+        if self.s.mode != ColorMode::Indexed {
+            return;
+        }
+        for img in self.images.values_mut() {
+            for b in img.bytes_mut() {
+                *b = map.get(usize::from(*b)).copied().unwrap_or(*b);
+            }
+        }
+    }
+
+    /// Adds a color before index `at` and returns its index. Indexed pixels keep their
+    /// colors.
+    ///
+    /// # Errors
+    ///
+    /// The palette is full.
+    pub fn palette_insert(&mut self, at: usize, rgba: Rgba) -> Result<u8> {
+        let map = self
+            .s
+            .palette
+            .insert(at, Entry { rgba, name: None })
+            .ok_or(Error::Invalid("palette is full"))?;
+        self.remap(&map);
+        Ok(at.min(self.s.palette.len() - 1) as u8)
+    }
+
+    /// Removes a color. Indexed pixels of that color take the closest remaining one.
+    ///
+    /// # Errors
+    ///
+    /// No such color, it is the transparent index, or it is the only one.
+    pub fn palette_remove(&mut self, i: usize) -> Result<()> {
+        let map = self
+            .s
+            .palette
+            .remove(i)
+            .ok_or(Error::Invalid("palette color to remove"))?;
+        self.remap(&map);
+        Ok(())
+    }
+
+    /// Moves a color to another position. Indexed pixels keep their colors.
+    pub fn palette_move(&mut self, from: usize, to: usize) {
+        let map = self.s.palette.move_to(from, to);
+        self.remap(&map);
+    }
+
+    /// Exchanges two colors. Indexed pixels keep their colors.
+    pub fn palette_swap(&mut self, a: usize, b: usize) {
+        let map = self.s.palette.swap(a, b);
+        self.remap(&map);
+    }
+
+    /// Changes a color; in an indexed sprite every pixel using it changes with it.
+    pub fn set_palette_color(&mut self, i: usize, rgba: Rgba) {
+        self.s.palette.set(i, rgba);
+    }
+
+    /// Names a color.
+    pub fn rename_palette_color(&mut self, i: usize, name: &str) {
+        self.s.palette.rename(i, name);
+    }
+
+    /// Sets the transparent index.
+    pub fn set_transparent(&mut self, index: Option<u8>) {
+        self.s.palette.set_transparent(index);
+    }
+
+    /// Replaces the palette. In an indexed sprite each pixel takes the closest color of
+    /// the new palette, and transparent pixels stay transparent when the new palette has
+    /// a transparent index.
+    ///
+    /// # Errors
+    ///
+    /// The sprite is indexed and the new palette has no opaque color.
+    pub fn set_palette(&mut self, palette: Palette) -> Result<()> {
+        if self.s.mode == ColorMode::Indexed {
+            let old = &self.s.palette;
+            let map = (0..old.len().max(1))
+                .map(|i| match (old.transparent(), palette.transparent()) {
+                    (Some(t), Some(nt)) if usize::from(t) == i => Some(nt),
+                    _ => {
+                        let c = old.get(i);
+                        palette.nearest([c[0], c[1], c[2]])
+                    }
+                })
+                .collect::<Option<Vec<u8>>>()
+                .ok_or(Error::Invalid("palette without colors"))?;
+            self.remap(&map);
+        }
+        self.s.palette = palette;
+        Ok(())
     }
 
     /// Converts every image to `mode`. Becoming indexed keeps the palette when the sprite
@@ -369,6 +465,50 @@ mod tests {
         assert_eq!(idx[0].pixels().collect::<Vec<_>>(), [1, 2]);
     }
 
+    fn indexed_sprite() -> Sprite {
+        let mut s = Sprite::new(3, 1, ColorMode::Indexed).unwrap();
+        s.s.palette = Palette::new([[0, 0, 0, 0], [100, 0, 0, 255], [200, 0, 0, 255]]);
+        s.s.palette.set_transparent(Some(0));
+        let mut img = Image::new(3, 1, ColorMode::Indexed).unwrap();
+        for x in 0..3 {
+            img.set(x, 0, x as u32);
+        }
+        s.images.insert(ImageId(0), img);
+        s
+    }
+
+    fn colors(s: &Sprite) -> Vec<Rgba> {
+        let img = s.image(ImageId(0)).unwrap();
+        img.pixels().map(|v| s.rgba(v)).collect()
+    }
+
+    #[test]
+    fn palette_edits_keep_pixel_colors() {
+        let mut s = indexed_sprite();
+        let before = colors(&s);
+        s.palette_swap(1, 2);
+        s.palette_move(0, 2);
+        assert_eq!(s.palette_insert(0, [9, 9, 9, 255]).unwrap(), 0);
+        assert_eq!(colors(&s), before);
+        s.palette_remove(0).unwrap();
+        assert_eq!(colors(&s), before);
+        // Removing a used color moves its pixels to the closest one left.
+        let i = s.palette().colors().position(|c| c[0] == 100).unwrap();
+        s.palette_remove(i).unwrap();
+        assert_eq!(colors(&s)[1], [200, 0, 0, 255]);
+    }
+
+    #[test]
+    fn a_new_palette_maps_by_closest_color() {
+        let mut s = indexed_sprite();
+        let mut p = Palette::new([[210, 0, 0, 255], [0, 0, 0, 0], [90, 0, 0, 255]]);
+        p.set_transparent(Some(1));
+        s.set_palette(p).unwrap();
+        assert_eq!(colors(&s), [[0; 4], [90, 0, 0, 255], [210, 0, 0, 255]]);
+        assert!(s.set_palette(Palette::default()).is_err());
+    }
+
+    #[cfg(feature = "quantize")]
     #[test]
     fn many_colors_are_quantized() {
         let px: Vec<Rgba> = (0..600u32)
@@ -378,6 +518,15 @@ mod tests {
         let (idx, p) = convert(&[&img], &Palette::default(), ColorMode::Indexed).unwrap();
         assert!(p.len() <= MAX_COLORS);
         assert!(idx[0].pixels().all(|v| (v as usize) < p.len()));
+    }
+
+    #[cfg(not(feature = "quantize"))]
+    #[test]
+    fn many_colors_need_the_quantizer() {
+        let px: Vec<Rgba> = (0..600u32)
+            .map(|i| [(i % 256) as u8, (i / 3) as u8, 7, 255])
+            .collect();
+        assert!(convert(&[&rgba_image(&px)], &Palette::default(), ColorMode::Indexed).is_err());
     }
 
     #[test]
