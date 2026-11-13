@@ -12,5 +12,9 @@ publish = false
 [dependencies]
 xd-art-doc = { path = "../xd-art-doc", default-features = false }
 
+[dev-dependencies]
+# Reading and writing the reference images of the golden tests; already in the tree.
+png = "0.18.1"
+
 [lints]
 workspace = true
