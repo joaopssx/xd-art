@@ -112,6 +112,105 @@ impl Sprite {
         Ok(id)
     }
 
+    fn image_cel(&self, layer: LayerId, frame: usize) -> Result<Cel> {
+        self.check_frame(frame)?;
+        if self.layer_ref(layer)?.kind != Kind::Image {
+            return Err(Error::Invalid("cel on a group"));
+        }
+        self.cel(layer, frame)
+            .copied()
+            .ok_or(Error::Invalid("empty cel"))
+    }
+
+    /// Moves a cel, and every cel linked to it, so its image starts at `(x, y)`.
+    ///
+    /// # Errors
+    ///
+    /// No cel there.
+    pub fn set_cel_position(&mut self, layer: LayerId, frame: usize, x: i32, y: i32) -> Result<()> {
+        let cel = self.image_cel(layer, frame)?;
+        for c in self.s.cels.values_mut().filter(|c| c.image == cel.image) {
+            c.x = x;
+            c.y = y;
+        }
+        Ok(())
+    }
+
+    /// Makes the cel of `layer` in frame `to` show the same image as frame `from`, so
+    /// drawing on either changes both. Whatever `to` had is replaced.
+    ///
+    /// # Errors
+    ///
+    /// No cel in `from`, or no frame `to`.
+    pub fn link_cel(&mut self, layer: LayerId, from: usize, to: usize) -> Result<()> {
+        let cel = self.image_cel(layer, from)?;
+        self.check_frame(to)?;
+        self.s.cels.insert((layer, to), cel);
+        self.drop_unused_images();
+        Ok(())
+    }
+
+    /// Gives a linked cel its own copy of the image.
+    ///
+    /// # Errors
+    ///
+    /// No cel there.
+    pub fn unlink_cel(&mut self, layer: LayerId, frame: usize) -> Result<()> {
+        let cel = self.image_cel(layer, frame)?;
+        if self.is_linked(cel.image) {
+            let copy = self.copy_image(cel.image);
+            if let Some(c) = self.s.cels.get_mut(&(layer, frame)) {
+                c.image = copy;
+            }
+        }
+        Ok(())
+    }
+
+    /// Removes the cel of `layer` in `frame`, leaving the frame empty for that layer.
+    pub fn clear_cel(&mut self, layer: LayerId, frame: usize) {
+        self.s.cels.remove(&(layer, frame));
+        self.drop_unused_images();
+    }
+
+    /// Puts a copy of a cel, with its own image, at another layer and frame, replacing
+    /// what was there.
+    ///
+    /// # Errors
+    ///
+    /// No cel at the source, or the target is not an image layer or frame.
+    pub fn copy_cel(&mut self, from: (LayerId, usize), to: (LayerId, usize)) -> Result<()> {
+        let mut cel = self.image_cel(from.0, from.1)?;
+        self.check_target(to)?;
+        cel.image = self.copy_image(cel.image);
+        self.s.cels.insert(to, cel);
+        self.drop_unused_images();
+        Ok(())
+    }
+
+    /// Moves a cel to another layer and frame, replacing what was there and leaving the
+    /// source empty. Links stay as they were.
+    ///
+    /// # Errors
+    ///
+    /// No cel at the source, or the target is not an image layer or frame.
+    pub fn move_cel(&mut self, from: (LayerId, usize), to: (LayerId, usize)) -> Result<()> {
+        let cel = self.image_cel(from.0, from.1)?;
+        self.check_target(to)?;
+        self.s.cels.remove(&from);
+        self.s.cels.insert(to, cel);
+        self.drop_unused_images();
+        Ok(())
+    }
+
+    fn check_target(&self, (layer, frame): (LayerId, usize)) -> Result<()> {
+        self.check_frame(frame)?;
+        if self.layer_ref(layer)?.kind == Kind::Image {
+            Ok(())
+        } else {
+            Err(Error::Invalid("cel on a group"))
+        }
+    }
+
     /// Whether more than one cel uses `image`.
     #[must_use]
     pub fn is_linked(&self, image: ImageId) -> bool {
@@ -151,5 +250,35 @@ mod tests {
         assert_eq!(s.cel_image(l, 0).unwrap().at(2, 0), 9);
         assert!(s.image(a).is_none(), "the old image is gone");
         assert!(s.ensure_cel(l, 3, Rect::new(0, 0, 1, 1)).is_err());
+    }
+
+    #[test]
+    fn linked_cels_share_pixels_until_unlinked() {
+        let mut s = Sprite::new(4, 4, ColorMode::Indexed).unwrap();
+        let l = s.image_layers()[0];
+        s.add_frame(1);
+        s.add_frame(2);
+        let img = s.ensure_cel(l, 0, Rect::new(1, 1, 2, 2)).unwrap();
+        s.link_cel(l, 0, 2).unwrap();
+        assert!(s.is_linked(img));
+        s.images.get_mut(&img).unwrap().set(0, 0, 4);
+        assert_eq!(s.cel_image(l, 2).unwrap().at(0, 0), 4);
+        // Growing a linked cel moves both to the new image.
+        let big = s.ensure_cel(l, 2, Rect::new(0, 0, 1, 1)).unwrap();
+        assert_eq!(s.cel(l, 0).unwrap().image, big);
+        s.set_cel_position(l, 0, 2, 0).unwrap();
+        assert_eq!(s.cel(l, 2).unwrap().x, 2);
+        s.unlink_cel(l, 2).unwrap();
+        assert!(!s.is_linked(big));
+        s.copy_cel((l, 0), (l, 1)).unwrap();
+        assert_ne!(s.cel(l, 1).unwrap().image, big);
+        s.move_cel((l, 1), (l, 2)).unwrap();
+        assert!(s.cel(l, 1).is_none());
+        s.clear_cel(l, 2);
+        assert!(s.cel(l, 2).is_none());
+        assert!(s.link_cel(l, 2, 0).is_err(), "empty source");
+        let g = s.add_group("g", None, 1).unwrap();
+        assert!(s.copy_cel((l, 0), (g, 0)).is_err());
+        assert_eq!(s.images.len(), 1, "unused images are dropped");
     }
 }
