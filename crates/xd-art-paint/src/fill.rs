@@ -104,12 +104,24 @@ pub fn region(
     at: (i32, i32),
     area: Area,
 ) -> Vec<(i32, i32)> {
+    region_in(s, layer, frame, at, area, s.selection())
+}
+
+/// Like [`region`], limited by `sel` instead of the sprite's selection.
+#[must_use]
+pub fn region_in(
+    s: &Sprite,
+    layer: LayerId,
+    frame: usize,
+    at: (i32, i32),
+    area: Area,
+    sel: Option<&xd_art_doc::selection::Mask>,
+) -> Vec<(i32, i32)> {
     let probe = Probe::new(s, layer, frame, area);
     let (w, h) = (probe.w as i32, probe.h as i32);
     if !Rect::new(0, 0, probe.w, probe.h).contains(at.0, at.1) {
         return Vec::new();
     }
-    let sel = s.selection();
     let seed = probe.index(at.0, at.1);
     let ok = |x: i32, y: i32| {
         sel.is_none_or(|m| m.contains(x, y)) && probe.same(seed, probe.index(x, y), area.tolerance)

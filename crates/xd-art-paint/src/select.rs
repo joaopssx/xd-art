@@ -10,7 +10,7 @@ use xd_art_doc::layer::LayerId;
 use xd_art_doc::selection::Mask;
 use xd_art_doc::sprite::Sprite;
 
-use crate::fill::{Area, region};
+use crate::fill::{Area, region_in};
 use crate::polygon::polygon as polygon_px;
 use crate::shape;
 
@@ -48,9 +48,7 @@ pub fn polygon(s: &Sprite, corners: &[(i32, i32)]) -> Mask {
 #[must_use]
 pub fn wand(s: &Sprite, layer: LayerId, frame: usize, at: (i32, i32), area: Area) -> Mask {
     // The wand looks at the pixels, not at the selection it is about to change.
-    let mut plain = s.clone();
-    plain.deselect();
-    from_pixels(s, &region(&plain, layer, frame, at, area))
+    from_pixels(s, &region_in(s, layer, frame, at, area, None))
 }
 
 /// Every pixel of the layer with value `v`, exactly.
