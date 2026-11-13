@@ -12,7 +12,7 @@ use crate::layer::{Blend, LayerId};
 use crate::sprite::Sprite;
 use crate::tag::{Direction, Tag};
 
-/// One edit. Indices are taken modulo what exists, so every generated edit means
+/// One edit. Indices are taken modulo what exists, so every random edit means
 /// something; edits the model refuses are part of the test too (they must change
 /// nothing).
 #[derive(Clone, Debug)]

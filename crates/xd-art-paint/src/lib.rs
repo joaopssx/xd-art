@@ -5,7 +5,20 @@
 //! layers into one image with blend modes and onion skin.
 
 #![warn(clippy::pedantic)]
+// Pixel code converts between u8, u32, i32 and f32 all the time, on values whose range is
+// known (channels, coordinates inside a sprite of at most a few thousand pixels a side).
+#![allow(
+    clippy::cast_possible_truncation,
+    clippy::cast_sign_loss,
+    clippy::cast_precision_loss,
+    clippy::cast_possible_wrap
+)]
+// x, y, r, g, b, a are the natural names in image code.
+#![allow(clippy::many_single_char_names, clippy::similar_names)]
+// Blend formulas compare channels with their exact ends (0 and 1) on purpose.
+#![allow(clippy::float_cmp)]
 
+pub mod blend;
 pub mod error;
 
 pub use error::{Error, Result};
