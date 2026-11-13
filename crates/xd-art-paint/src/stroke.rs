@@ -206,12 +206,7 @@ impl Stroke {
     /// Draws a straight line from `a` to `b` (for Shift and the line tool) and continues
     /// from `b`.
     pub fn line(&mut self, s: &mut Sprite, a: (i32, i32), b: (i32, i32)) {
-        let pts = line(a, b);
-        let mut px = Vec::new();
-        for &(x, y) in &pts {
-            px.extend(self.mask.at(x, y));
-        }
-        self.plot(s, &px);
+        self.stamp(s, &line(a, b));
         self.last = Some(b);
     }
 
@@ -226,9 +221,23 @@ impl Stroke {
         std::mem::take(&mut self.dirty)
     }
 
+    /// Stamps the brush on every point of `pts`, for shape outlines.
+    pub fn stamp(&mut self, s: &mut Sprite, pts: &[(i32, i32)]) {
+        let mut px = Vec::new();
+        for &(x, y) in pts {
+            px.extend(self.mask.at(x, y));
+        }
+        self.plot(s, &px);
+    }
+
+    /// Sets exactly the pixels `px`, without the brush, for filled shapes.
+    pub fn pixels(&mut self, s: &mut Sprite, px: &[(i32, i32)]) {
+        self.plot(s, px);
+    }
+
     /// Sets the pixels `px` (sprite coordinates) that are on the canvas, in the
     /// selection when there is one, and not yet changed by this stroke.
-    pub(crate) fn plot(&mut self, s: &mut Sprite, px: &[(i32, i32)]) {
+    fn plot(&mut self, s: &mut Sprite, px: &[(i32, i32)]) {
         let (w, h) = s.size();
         let canvas = Rect::new(0, 0, w, h);
         let sel = s.selection();

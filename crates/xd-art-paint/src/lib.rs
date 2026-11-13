@@ -27,6 +27,7 @@ pub mod fill;
 pub mod ink;
 pub mod line;
 pub mod onion;
+pub mod shape;
 pub mod stroke;
 
 pub use error::{Error, Result};

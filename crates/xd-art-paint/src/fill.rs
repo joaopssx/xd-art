@@ -178,7 +178,7 @@ pub fn fill(
 ) -> Result<Rect> {
     let px = region(s, layer, frame, at, area);
     let mut st = Stroke::begin(s, layer, frame, opts, "fill")?;
-    st.plot(s, &px);
+    st.pixels(s, &px);
     Ok(st.end(s))
 }
 
