@@ -41,6 +41,37 @@ pub(crate) struct Structure {
     pub meta: Vec<(String, String)>,
 }
 
+impl Structure {
+    /// Rough heap size, for the history's memory limit.
+    pub(crate) fn bytes(&self) -> usize {
+        use std::mem::size_of;
+        size_of::<Self>()
+            + self.palette.len() * size_of::<Entry>()
+            + self.frames.len() * size_of::<Frame>()
+            + self.cels.len() * (size_of::<(LayerId, usize)>() + size_of::<Cel>() + 16)
+            + self
+                .layers
+                .values()
+                .map(|l| size_of::<Layer>() + l.name.len() + 16)
+                .sum::<usize>()
+            + self
+                .tags
+                .iter()
+                .map(|t| size_of::<Tag>() + t.name.len())
+                .sum::<usize>()
+            + self
+                .slices
+                .iter()
+                .map(|s| size_of::<Slice>() + s.name.len() + s.keys.len() * 48)
+                .sum::<usize>()
+            + self
+                .meta
+                .iter()
+                .map(|(k, v)| k.len() + v.len() + 48)
+                .sum::<usize>()
+    }
+}
+
 /// One drawing: its size, color mode, palette and content.
 #[derive(Clone, Debug)]
 pub struct Sprite {

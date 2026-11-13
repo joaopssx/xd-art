@@ -21,6 +21,11 @@
 //!
 //! Changes made outside a transaction (methods called with none open) are each wrapped
 //! in one of their own.
+//!
+//! A XOR buffer is mostly zeros (every byte that did not change), so it is stored
+//! packed: runs of zeros as a count, the rest as literal bytes. The history has a step
+//! limit and a memory limit; past either, the oldest steps are dropped and counted, so
+//! the interface can say so once.
 
 use std::collections::{BTreeMap, HashSet};
 
@@ -30,13 +35,19 @@ use crate::sprite::{ImageId, Sprite, Structure};
 /// Side of the squares pixel changes are tracked in.
 pub const TILE: u32 = 64;
 
-/// One changed area of one image: `after XOR before` over `rect`.
+/// One changed area of one image: `after XOR before` over `rect`, packed.
 #[derive(Clone, Debug)]
 struct PixelDiff {
     image: ImageId,
     rect: Rect,
-    delta: Vec<u8>,
+    packed: Vec<u8>,
 }
+
+/// Steps kept unless set otherwise.
+pub const DEFAULT_STEPS: usize = 500;
+
+/// Bytes the history may use unless set otherwise.
+pub const DEFAULT_BYTES: usize = 256 << 20;
 
 /// One undo step.
 #[derive(Clone, Debug)]
@@ -44,6 +55,31 @@ struct Entry {
     label: String,
     pixels: Vec<PixelDiff>,
     structure: Option<Box<(Structure, Structure)>>,
+    bytes: usize,
+}
+
+impl Entry {
+    fn new(
+        label: String,
+        pixels: Vec<PixelDiff>,
+        structure: Option<Box<(Structure, Structure)>>,
+    ) -> Self {
+        let bytes = std::mem::size_of::<Self>()
+            + label.len()
+            + pixels
+                .iter()
+                .map(|d| d.packed.capacity() + std::mem::size_of::<PixelDiff>())
+                .sum::<usize>()
+            + structure
+                .as_deref()
+                .map_or(0, |(a, b)| a.bytes() + b.bytes());
+        Self {
+            label,
+            pixels,
+            structure,
+            bytes,
+        }
+    }
 }
 
 /// A transaction in progress.
@@ -55,14 +91,56 @@ struct Open {
 }
 
 /// The undo and redo lists of a sprite.
-#[derive(Clone, Debug, Default)]
+#[derive(Clone, Debug)]
 pub struct History {
     done: Vec<Entry>,
     undone: Vec<Entry>,
     open: Option<Open>,
+    steps: usize,
+    max_bytes: usize,
+    dropped: usize,
+}
+
+impl Default for History {
+    fn default() -> Self {
+        Self {
+            done: Vec::new(),
+            undone: Vec::new(),
+            open: None,
+            steps: DEFAULT_STEPS,
+            max_bytes: DEFAULT_BYTES,
+            dropped: 0,
+        }
+    }
 }
 
 impl History {
+    /// Bytes the steps take, an estimate that counts pixel data exactly.
+    #[must_use]
+    pub fn bytes(&self) -> usize {
+        self.done.iter().chain(&self.undone).map(|e| e.bytes).sum()
+    }
+
+    /// How many old steps were dropped to stay within the limits since the last call,
+    /// and resets the count.
+    pub fn take_dropped(&mut self) -> usize {
+        std::mem::take(&mut self.dropped)
+    }
+
+    /// Drops the oldest steps until both limits hold. The newest step always stays.
+    fn trim(&mut self) {
+        let mut bytes = self.bytes();
+        let mut n = 0;
+        while self.done.len() - n > 1
+            && (self.done.len() - n > self.steps || bytes > self.max_bytes)
+        {
+            bytes -= self.done[n].bytes;
+            n += 1;
+        }
+        self.done.drain(..n);
+        self.dropped += n;
+    }
+
     /// Whether a transaction is open.
     #[must_use]
     pub fn is_open(&self) -> bool {
@@ -98,6 +176,60 @@ impl History {
     }
 }
 
+/// Packs a mostly zero buffer: a run of zeros, then a run of literal bytes, repeated.
+/// Each count is a LEB128 varint.
+fn pack(delta: &[u8]) -> Vec<u8> {
+    let mut out = Vec::new();
+    let mut i = 0;
+    while i < delta.len() {
+        let zeros = delta[i..].iter().take_while(|&&b| b == 0).count();
+        i += zeros;
+        let lit = delta[i..].iter().take_while(|&&b| b != 0).count();
+        varint(&mut out, zeros);
+        varint(&mut out, lit);
+        out.extend_from_slice(&delta[i..i + lit]);
+        i += lit;
+    }
+    out
+}
+
+fn varint(out: &mut Vec<u8>, mut v: usize) {
+    while v >= 0x80 {
+        out.push(v as u8 | 0x80);
+        v >>= 7;
+    }
+    out.push(v as u8);
+}
+
+fn read_varint(packed: &[u8], at: &mut usize) -> usize {
+    let mut v = 0;
+    let mut shift = 0;
+    while let Some(&b) = packed.get(*at) {
+        *at += 1;
+        v |= usize::from(b & 0x7f) << shift;
+        if b < 0x80 {
+            break;
+        }
+        shift += 7;
+    }
+    v
+}
+
+/// The bytes `pack` was given.
+fn unpack(packed: &[u8], len: usize) -> Vec<u8> {
+    let mut out = Vec::with_capacity(len);
+    let mut at = 0;
+    while at < packed.len() {
+        let zeros = read_varint(packed, &mut at);
+        let lit = read_varint(packed, &mut at);
+        out.resize(out.len() + zeros, 0);
+        out.extend_from_slice(&packed[at..at + lit]);
+        at += lit;
+    }
+    out.resize(len, 0);
+    out
+}
+
 fn tile_rect(image: &Image, tx: u32, ty: u32) -> Rect {
     Rect::new((tx * TILE) as i32, (ty * TILE) as i32, TILE, TILE).intersect(image.rect())
 }
@@ -125,6 +257,13 @@ fn xor(image: &mut Image, r: Rect, delta: &[u8]) {
         {
             *b ^= d;
         }
+    }
+}
+
+fn apply(images: &mut BTreeMap<ImageId, Image>, d: &PixelDiff) {
+    if let Some(img) = images.get_mut(&d.image) {
+        let len = d.rect.w as usize * d.rect.h as usize * img.mode().bytes();
+        xor(img, d.rect, &unpack(&d.packed, len));
     }
 }
 
@@ -167,7 +306,7 @@ impl Sprite {
                 pixels.push(PixelDiff {
                     image: id,
                     rect,
-                    delta,
+                    packed: pack(&delta),
                 });
             }
         }
@@ -176,12 +315,11 @@ impl Sprite {
             .filter(|before| **before != self.s)
             .map(|before| Box::new((*before, self.s.clone())));
         if !pixels.is_empty() || structure.is_some() {
-            self.history.done.push(Entry {
-                label: open.label,
-                pixels,
-                structure,
-            });
+            self.history
+                .done
+                .push(Entry::new(open.label, pixels, structure));
             self.history.undone.clear();
+            self.history.trim();
         }
         self.drop_unused_images();
     }
@@ -211,9 +349,7 @@ impl Sprite {
         self.commit();
         let e = self.history.done.pop()?;
         for d in e.pixels.iter().rev() {
-            if let Some(img) = self.images.get_mut(&d.image) {
-                xor(img, d.rect, &d.delta);
-            }
+            apply(&mut self.images, d);
         }
         if let Some(s) = &e.structure {
             self.s = s.0.clone();
@@ -231,13 +367,39 @@ impl Sprite {
             self.s = s.1.clone();
         }
         for d in &e.pixels {
-            if let Some(img) = self.images.get_mut(&d.image) {
-                xor(img, d.rect, &d.delta);
-            }
+            apply(&mut self.images, d);
         }
         let label = e.label.clone();
         self.history.done.push(e);
         Some(label)
+    }
+
+    /// Sets how many steps the history keeps and roughly how many bytes it may use,
+    /// dropping old steps now if needed.
+    pub fn set_history_limits(&mut self, steps: usize, bytes: usize) {
+        self.history.steps = steps.max(1);
+        self.history.max_bytes = bytes;
+        self.history.trim();
+        self.drop_unused_images();
+    }
+
+    /// How many old steps were dropped to stay within the limits since the last call.
+    pub fn take_dropped_steps(&mut self) -> usize {
+        self.history.take_dropped()
+    }
+
+    /// Undoes or redoes until exactly `done` steps are done, as when clicking a line of
+    /// the history list. Returns whether anything changed.
+    pub fn undo_to(&mut self, done: usize) -> bool {
+        self.commit();
+        let mut changed = false;
+        while self.history.done.len() > done && self.undo().is_some() {
+            changed = true;
+        }
+        while self.history.done.len() < done && self.redo().is_some() {
+            changed = true;
+        }
+        changed
     }
 
     /// Forgets every undo and redo step.
@@ -375,6 +537,51 @@ mod tests {
         s.rollback();
         assert_eq!(snapshot(&s), start);
         assert_eq!(s.history().done().count(), 1);
+    }
+
+    #[test]
+    fn packing_round_trips() {
+        for delta in [
+            vec![],
+            vec![0; 100],
+            vec![1, 2, 3],
+            vec![0, 0, 9, 0, 0, 0, 7, 7, 0],
+        ] {
+            assert_eq!(unpack(&pack(&delta), delta.len()), delta);
+        }
+        let mut big = vec![0u8; 70_000];
+        big[69_999] = 1;
+        assert!(pack(&big).len() < 10);
+        assert_eq!(unpack(&pack(&big), big.len()), big);
+    }
+
+    #[test]
+    fn old_steps_go_past_the_limits() {
+        let mut s = Sprite::new(8, 8, ColorMode::Indexed).unwrap();
+        s.set_history_limits(3, usize::MAX);
+        for i in 0..5 {
+            s.add_frame(i);
+        }
+        assert_eq!(s.history().done().count(), 3);
+        assert_eq!(s.take_dropped_steps(), 2);
+        assert_eq!(s.take_dropped_steps(), 0);
+        s.set_history_limits(100, 1);
+        assert_eq!(s.history().done().count(), 1, "the newest step stays");
+        assert!(s.history().bytes() > 0);
+    }
+
+    #[test]
+    fn jumping_through_the_history() {
+        let mut s = Sprite::new(8, 8, ColorMode::Indexed).unwrap();
+        for i in 0..4 {
+            s.add_frame(i);
+        }
+        assert!(s.undo_to(1));
+        assert_eq!(s.frame_count(), 2);
+        assert!(s.undo_to(3));
+        assert_eq!(s.frame_count(), 4);
+        assert!(!s.undo_to(3));
+        assert_eq!(s.history().undone().collect::<Vec<_>>(), ["new frame"]);
     }
 
     #[test]
