@@ -7,10 +7,15 @@
 //! once per stroke: inks that depend on the pixel's old value (shading, alpha) would
 //! otherwise build up where dabs overlap.
 //!
+//! With pixel perfect on (one pixel brushes only), a freehand line never doubles up at
+//! its corners: whenever the last three pixels form an L, the middle one is put back,
+//! which turns the L into a diagonal step. That is the line a pixel artist would draw
+//! by hand.
+//!
 //! The stroke keeps its own state between calls and borrows the sprite only
 //! for each call, so the interface can keep the sprite where it likes.
 
-use std::collections::HashSet;
+use std::collections::{HashMap, HashSet};
 
 use xd_art_doc::image::Rect;
 use xd_art_doc::layer::{Kind, LayerId};
@@ -31,6 +36,8 @@ pub struct Options {
     pub brush: Brush,
     /// The pixel value to draw, in the sprite's mode.
     pub color: u32,
+    /// Remove L shaped corners from freehand lines; only for one pixel brushes.
+    pub pixel_perfect: bool,
 }
 
 /// A stroke in progress.
@@ -43,6 +50,9 @@ pub struct Stroke {
     last: Option<(i32, i32)>,
     done: HashSet<(i32, i32)>,
     dirty: Rect,
+    /// Pixel perfect: the freehand path so far and what each of its pixels held.
+    path: Option<Vec<(i32, i32)>>,
+    old: HashMap<(i32, i32), u32>,
 }
 
 /// Checks that `layer` can be drawn on: an image layer, not locked.
@@ -84,13 +94,59 @@ impl Stroke {
             last: None,
             done: HashSet::new(),
             dirty: Rect::default(),
+            path: (opts.pixel_perfect && opts.brush.mask().count() == 1).then(Vec::new),
+            old: HashMap::new(),
         })
     }
 
     /// Continues the stroke to `p`, filling the way from the last point.
     pub fn to(&mut self, s: &mut Sprite, p: (i32, i32)) {
         let from = self.last.unwrap_or(p);
-        self.line(s, from, p);
+        if self.path.is_none() {
+            self.line(s, from, p);
+            return;
+        }
+        for q in line(from, p) {
+            self.perfect(s, q);
+        }
+        self.last = Some(p);
+    }
+
+    /// Adds `p` to a pixel perfect path, taking back the corner of an L.
+    fn perfect(&mut self, s: &mut Sprite, p: (i32, i32)) {
+        let Some(path) = &self.path else { return };
+        if path.last() == Some(&p) {
+            return;
+        }
+        self.plot(s, &[p]);
+        let Some(path) = &mut self.path else { return };
+        path.push(p);
+        let n = path.len();
+        if n < 3 {
+            return;
+        }
+        let (a, b, c) = (path[n - 3], path[n - 2], path[n - 1]);
+        let diagonal = (a.0 - c.0).abs() == 1 && (a.1 - c.1).abs() == 1;
+        let corner = (b.0 == a.0 && b.1 == c.1) || (b.1 == a.1 && b.0 == c.0);
+        if diagonal && corner {
+            path.remove(n - 2);
+            self.unplot(s, b);
+        }
+    }
+
+    /// Puts back the pixel at `p` as it was before this stroke.
+    fn unplot(&mut self, s: &mut Sprite, p: (i32, i32)) {
+        let Some(old) = self.old.remove(&p) else {
+            return;
+        };
+        self.done.remove(&p);
+        let Some(&cel) = s.cel(self.layer, self.frame) else {
+            return;
+        };
+        let local = Rect::new(p.0 - cel.x, p.1 - cel.y, 1, 1);
+        if let Some(img) = s.edit(cel.image, local) {
+            img.set(local.x, local.y, old);
+        }
     }
 
     /// Draws a straight line from `a` to `b` (for Shift and the line tool) and continues
@@ -159,6 +215,10 @@ impl Stroke {
         let color = self.color;
         if let Some(img) = s.edit(id, local) {
             for &(x, y) in &todo {
+                if self.path.is_some() {
+                    let was = img.get(x - cel.x, y - cel.y).unwrap_or(0);
+                    self.old.insert((x, y), was);
+                }
                 img.set(x - cel.x, y - cel.y, color);
             }
         }
@@ -217,6 +277,7 @@ pub(crate) mod tests {
         Options {
             brush: Brush::default(),
             color,
+            pixel_perfect: false,
         }
     }
 
@@ -244,6 +305,7 @@ pub(crate) mod tests {
                 size: 3,
             },
             color: 2,
+            pixel_perfect: false,
         };
         let mut st = Stroke::begin(&mut s, l, 0, &opts, "brush").unwrap();
         st.to(&mut s, (0, 0));
@@ -262,6 +324,32 @@ pub(crate) mod tests {
         ));
         let g = s.add_group("g", None, 0).unwrap();
         assert!(Stroke::begin(&mut s, g, 0, &pencil(1), "x").is_err());
+    }
+
+    #[test]
+    fn pixel_perfect_takes_back_corners() {
+        let (mut s, l) = blank(5, 4);
+        // An existing pixel under the path must come back, not turn transparent.
+        let mut dot = Stroke::begin(&mut s, l, 0, &pencil(7), "dot").unwrap();
+        dot.to(&mut s, (1, 0));
+        dot.end(&mut s);
+        let opts = Options {
+            pixel_perfect: true,
+            ..pencil(1)
+        };
+        let mut st = Stroke::begin(&mut s, l, 0, &opts, "pencil").unwrap();
+        // A staircase drawn the way a mouse reports it: right, down, right, down.
+        for p in [(0, 0), (1, 0), (1, 1), (2, 1), (2, 2), (3, 2), (3, 3)] {
+            st.to(&mut s, p);
+        }
+        st.end(&mut s);
+        assert_eq!(text(&s, l), ["17...", ".1...", "..1..", "...1."]);
+        let mut plain = Stroke::begin(&mut s, l, 0, &pencil(2), "pencil").unwrap();
+        for p in [(0, 0), (1, 0), (1, 1)] {
+            plain.to(&mut s, p);
+        }
+        plain.end(&mut s);
+        assert_eq!(text(&s, l)[..2], ["22...", ".2..."]);
     }
 
     #[test]
