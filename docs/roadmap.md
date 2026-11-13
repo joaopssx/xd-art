@@ -17,6 +17,10 @@
 
 ## Planned
 
+- **Studio**, a second mode for drawing and animating sprites, with the conversion
+  engine as a generator. In progress; [studio/scope.md](studio/scope.md) says what it
+  covers and what it leaves out.
+
 - A Web Worker for the web page, so big conversions do not block it.
 - An app bundle for macOS, so files can be dropped on the icon.
 - A Linux run of the app on a real desktop, and fixes for whatever that finds.
@@ -31,8 +35,8 @@
 - **A light theme.** The interface is built around dark surfaces next to the artwork.
 - **Network features beyond Lospec import.** No update checks, no telemetry, no
   accounts. Lospec is off by default and only contacted when asked.
-- **A drawing program.** The retouch tools fix a few pixels; real editing belongs in a
-  pixel art editor, which the handoff export feeds.
+- **A drawing program inside Convert.** The retouch tools there fix a few pixels; real
+  editing belongs in Studio, which has its own tools.
 - **Assets from games.** Presets name a style; no palettes, textures or sprites from
   games or other programs are included unless their license allows it
   (`docs/credits.md`).

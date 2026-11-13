@@ -49,6 +49,14 @@ lookup structures, the parallel dithering, the GIF frame editor, the retouch bru
 recipes, exporters, the web build and the rest. Each part has its own document in this
 folder.
 
+## Studio
+
+The Studio mode is inspired by the features of sprite editors such as LibreSprite and
+Aseprite: layers, frames, linked cels, onion skin, tags, slices and the rest are common
+ideas in that kind of program. No code, text, icon, shortcut set or layout of theirs is
+used; [clean-room.md](clean-room.md) explains how that is kept apart. The drawing
+algorithms are the classic published ones, written for xd-art.
+
 ## Other material
 
 Fonts, palettes and any other third party data used by xd-art are listed here with their
