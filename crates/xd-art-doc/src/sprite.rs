@@ -9,6 +9,7 @@ use crate::history::History;
 use crate::image::Image;
 use crate::layer::{Layer, LayerId};
 use crate::palette::{Entry, MAX_COLORS, Palette};
+use crate::selection::Mask;
 use crate::slice::Slice;
 use crate::tag::Tag;
 use crate::{Error, Result};
@@ -80,6 +81,8 @@ pub struct Sprite {
     next_image: u32,
     pub(crate) next_layer: u32,
     pub(crate) history: History,
+    pub(crate) selection: Option<Mask>,
+    pub(crate) saved: Vec<(String, Mask)>,
     limit: u32,
 }
 
@@ -141,6 +144,8 @@ impl Sprite {
             next_image: 0,
             next_layer: 0,
             history: History::default(),
+            selection: None,
+            saved: Vec::new(),
             limit,
         })
     }
