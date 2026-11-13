@@ -4,10 +4,10 @@
 //! `(x, y)`. Drawing outside it grows the image ([`Sprite::ensure_cel`]); an image never
 //! reaches past the canvas.
 
-use crate::Result;
 use crate::image::{Image, Rect};
-use crate::layer::LayerId;
+use crate::layer::{Kind, LayerId};
 use crate::sprite::{ImageId, Sprite};
+use crate::{Error, Result};
 
 /// Where a layer meets a frame.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
@@ -63,9 +63,12 @@ impl Sprite {
     ///
     /// # Errors
     ///
-    /// No such frame.
+    /// No such frame, or `layer` is not an image layer.
     pub fn ensure_cel(&mut self, layer: LayerId, frame: usize, area: Rect) -> Result<ImageId> {
         self.check_frame(frame)?;
+        if self.layer_ref(layer)?.kind != Kind::Image {
+            return Err(Error::Invalid("cel on a group"));
+        }
         let canvas = Rect::new(0, 0, self.s.width, self.s.height);
         let area = area.intersect(canvas);
         let clear = self.clear();

@@ -6,7 +6,7 @@ use crate::cel::Cel;
 use crate::color::{self, ColorMode, Rgba};
 use crate::frame::Frame;
 use crate::image::Image;
-use crate::layer::LayerId;
+use crate::layer::{Layer, LayerId};
 use crate::palette::{Entry, MAX_COLORS, Palette};
 use crate::{Error, Result};
 
@@ -31,6 +31,8 @@ pub(crate) struct Structure {
     pub palette: Palette,
     pub frames: Vec<Frame>,
     pub cels: BTreeMap<(LayerId, usize), Cel>,
+    pub layers: BTreeMap<LayerId, Layer>,
+    pub root: Vec<LayerId>,
     pub meta: Vec<(String, String)>,
 }
 
@@ -40,11 +42,12 @@ pub struct Sprite {
     pub(crate) s: Structure,
     pub(crate) images: BTreeMap<ImageId, Image>,
     next_image: u32,
+    pub(crate) next_layer: u32,
     limit: u32,
 }
 
 impl Sprite {
-    /// An empty sprite. Sides must be between 1 and [`MAX_SIDE`].
+    /// An empty sprite with one image layer. Sides must be between 1 and [`MAX_SIDE`].
     ///
     /// # Errors
     ///
@@ -63,12 +66,24 @@ impl Sprite {
         Self::with_limit(width, height, mode, MAX_SIDE)
     }
 
-    /// An empty sprite whose sides may go up to `limit`.
+    /// An empty sprite with one image layer, "Layer 1", whose sides may go up to
+    /// `limit`.
     ///
     /// # Errors
     ///
     /// A side is zero or above `limit`.
     pub fn with_limit(width: u32, height: u32, mode: ColorMode, limit: u32) -> Result<Self> {
+        let mut s = Self::bare(width, height, mode, limit)?;
+        s.add_layer("Layer 1", None, 0)?;
+        Ok(s)
+    }
+
+    /// A sprite with no layers at all, for readers that build one from a file.
+    ///
+    /// # Errors
+    ///
+    /// A side is zero or above `limit`.
+    pub fn bare(width: u32, height: u32, mode: ColorMode, limit: u32) -> Result<Self> {
         check_size(width, height, limit)?;
         Ok(Self {
             s: Structure {
@@ -78,10 +93,13 @@ impl Sprite {
                 palette: Palette::default(),
                 frames: vec![Frame::default()],
                 cels: BTreeMap::new(),
+                layers: BTreeMap::new(),
+                root: Vec::new(),
                 meta: Vec::new(),
             },
             images: BTreeMap::new(),
             next_image: 0,
+            next_layer: 0,
             limit,
         })
     }

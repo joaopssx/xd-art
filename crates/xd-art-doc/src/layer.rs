@@ -1,5 +1,450 @@
 //! Image layers and groups, and the tree they form.
+//!
+//! Layers are listed bottom to top: the first child of a group is drawn first. A group
+//! has no pixels of its own; its children are composited together and the result is
+//! blended onto what is below with the group's opacity and blend mode. Merging layers
+//! needs that compositing, so it lives in `xd-art-paint`.
+
+use std::collections::HashMap;
+
+use crate::sprite::Sprite;
+use crate::{Error, Result};
 
 /// Identifies a layer. Ids are never reused within a sprite.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord, Hash)]
 pub struct LayerId(pub u32);
+
+/// How a layer's pixels combine with what is below. The formulas are in
+/// `xd-art-paint`.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Hash)]
+pub enum Blend {
+    /// The layer covers what is below by its alpha.
+    #[default]
+    Normal,
+    /// Darkens: channels multiplied.
+    Multiply,
+    /// Lightens: inverted channels multiplied.
+    Screen,
+    /// Multiply on dark, screen on light parts of what is below.
+    Overlay,
+    /// The darker of the two, per channel.
+    Darken,
+    /// The lighter of the two, per channel.
+    Lighten,
+    /// Channels added.
+    Addition,
+    /// The layer subtracted from what is below.
+    Subtract,
+    /// Absolute difference.
+    Difference,
+    /// Brightens what is below by the layer.
+    ColorDodge,
+    /// Darkens what is below by the layer.
+    ColorBurn,
+}
+
+impl Blend {
+    /// Every mode, in menu order.
+    pub const ALL: [Self; 11] = [
+        Self::Normal,
+        Self::Multiply,
+        Self::Screen,
+        Self::Overlay,
+        Self::Darken,
+        Self::Lighten,
+        Self::Addition,
+        Self::Subtract,
+        Self::Difference,
+        Self::ColorDodge,
+        Self::ColorBurn,
+    ];
+
+    /// Short name, as used in files and scripts.
+    #[must_use]
+    pub const fn name(self) -> &'static str {
+        match self {
+            Self::Normal => "normal",
+            Self::Multiply => "multiply",
+            Self::Screen => "screen",
+            Self::Overlay => "overlay",
+            Self::Darken => "darken",
+            Self::Lighten => "lighten",
+            Self::Addition => "addition",
+            Self::Subtract => "subtract",
+            Self::Difference => "difference",
+            Self::ColorDodge => "color-dodge",
+            Self::ColorBurn => "color-burn",
+        }
+    }
+
+    /// The mode called `name`.
+    #[must_use]
+    pub fn from_name(name: &str) -> Option<Self> {
+        Self::ALL.into_iter().find(|b| b.name() == name)
+    }
+}
+
+/// What a layer holds.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub enum Kind {
+    /// Pixels, one cel per frame.
+    Image,
+    /// Other layers, bottom to top.
+    Group(Vec<LayerId>),
+}
+
+/// One layer.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct Layer {
+    /// Its id.
+    pub id: LayerId,
+    /// Name shown in the layers panel.
+    pub name: String,
+    /// What it holds.
+    pub kind: Kind,
+    /// The group it is in, `None` at the top level.
+    pub parent: Option<LayerId>,
+    /// Whether it is drawn.
+    pub visible: bool,
+    /// Whether tools refuse to change it.
+    pub locked: bool,
+    /// Opacity, 255 for opaque.
+    pub opacity: u8,
+    /// How it combines with what is below.
+    pub blend: Blend,
+}
+
+impl Layer {
+    /// Whether it is a group.
+    #[must_use]
+    pub fn is_group(&self) -> bool {
+        matches!(self.kind, Kind::Group(_))
+    }
+}
+
+impl Sprite {
+    /// The layer `id`.
+    #[must_use]
+    pub fn layer(&self, id: LayerId) -> Option<&Layer> {
+        self.s.layers.get(&id)
+    }
+
+    pub(crate) fn layer_ref(&self, id: LayerId) -> Result<&Layer> {
+        self.s.layers.get(&id).ok_or(Error::NoLayer(id.0))
+    }
+
+    fn layer_mut(&mut self, id: LayerId) -> Result<&mut Layer> {
+        self.s.layers.get_mut(&id).ok_or(Error::NoLayer(id.0))
+    }
+
+    /// The layers directly inside `parent` (the top level for `None`), bottom to top.
+    #[must_use]
+    pub fn children(&self, parent: Option<LayerId>) -> &[LayerId] {
+        let Some(p) = parent else {
+            return &self.s.root;
+        };
+        match self.s.layers.get(&p).map(|l| &l.kind) {
+            Some(Kind::Group(c)) => c,
+            _ => &[],
+        }
+    }
+
+    fn children_mut(&mut self, parent: Option<LayerId>) -> Result<&mut Vec<LayerId>> {
+        match parent {
+            None => Ok(&mut self.s.root),
+            Some(p) => match &mut self.layer_mut(p)?.kind {
+                Kind::Group(c) => Ok(c),
+                Kind::Image => Err(Error::Invalid("parent is not a group")),
+            },
+        }
+    }
+
+    /// Every layer with its depth, top to bottom as a layers panel lists them.
+    #[must_use]
+    pub fn tree(&self) -> Vec<(LayerId, usize)> {
+        fn walk(
+            s: &Sprite,
+            parent: Option<LayerId>,
+            depth: usize,
+            out: &mut Vec<(LayerId, usize)>,
+        ) {
+            for &id in s.children(parent).iter().rev() {
+                out.push((id, depth));
+                walk(s, Some(id), depth + 1, out);
+            }
+        }
+        let mut out = Vec::new();
+        walk(self, None, 0, &mut out);
+        out
+    }
+
+    /// Image layers in drawing order, bottom to top, groups flattened.
+    #[must_use]
+    pub fn image_layers(&self) -> Vec<LayerId> {
+        let mut v: Vec<LayerId> = self
+            .tree()
+            .into_iter()
+            .map(|(id, _)| id)
+            .filter(|id| !self.s.layers[id].is_group())
+            .collect();
+        v.reverse();
+        v
+    }
+
+    /// Whether `layer` is `ancestor` or somewhere inside it.
+    #[must_use]
+    pub fn is_inside(&self, layer: LayerId, ancestor: LayerId) -> bool {
+        let mut at = Some(layer);
+        while let Some(id) = at {
+            if id == ancestor {
+                return true;
+            }
+            at = self.s.layers.get(&id).and_then(|l| l.parent);
+        }
+        false
+    }
+
+    /// Whether `layer` and every group around it are visible.
+    #[must_use]
+    pub fn is_shown(&self, layer: LayerId) -> bool {
+        let mut at = Some(layer);
+        while let Some(id) = at {
+            match self.s.layers.get(&id) {
+                Some(l) if l.visible => at = l.parent,
+                _ => return false,
+            }
+        }
+        true
+    }
+
+    fn insert_layer(
+        &mut self,
+        kind: Kind,
+        name: &str,
+        parent: Option<LayerId>,
+        at: usize,
+    ) -> Result<LayerId> {
+        self.children_mut(parent)?;
+        let id = LayerId(self.next_layer);
+        self.next_layer += 1;
+        let list = self.children_mut(parent)?;
+        let at = at.min(list.len());
+        list.insert(at, id);
+        self.s.layers.insert(
+            id,
+            Layer {
+                id,
+                name: name.to_owned(),
+                kind,
+                parent,
+                visible: true,
+                locked: false,
+                opacity: 255,
+                blend: Blend::Normal,
+            },
+        );
+        Ok(id)
+    }
+
+    /// Adds an image layer inside `parent` at position `at` (from the bottom, the top
+    /// when past the end).
+    ///
+    /// # Errors
+    ///
+    /// `parent` does not exist or is not a group.
+    pub fn add_layer(&mut self, name: &str, parent: Option<LayerId>, at: usize) -> Result<LayerId> {
+        self.insert_layer(Kind::Image, name, parent, at)
+    }
+
+    /// Adds an empty group, like [`Sprite::add_layer`].
+    ///
+    /// # Errors
+    ///
+    /// `parent` does not exist or is not a group.
+    pub fn add_group(&mut self, name: &str, parent: Option<LayerId>, at: usize) -> Result<LayerId> {
+        self.insert_layer(Kind::Group(Vec::new()), name, parent, at)
+    }
+
+    /// Renames a layer.
+    ///
+    /// # Errors
+    ///
+    /// No such layer.
+    pub fn rename_layer(&mut self, id: LayerId, name: &str) -> Result<()> {
+        name.clone_into(&mut self.layer_mut(id)?.name);
+        Ok(())
+    }
+
+    /// Changes the visibility, lock, opacity and blend mode of a layer at once; `None`
+    /// leaves that property as it is.
+    ///
+    /// # Errors
+    ///
+    /// No such layer.
+    pub fn set_layer(
+        &mut self,
+        id: LayerId,
+        visible: Option<bool>,
+        locked: Option<bool>,
+        opacity: Option<u8>,
+        blend: Option<Blend>,
+    ) -> Result<()> {
+        let l = self.layer_mut(id)?;
+        l.visible = visible.unwrap_or(l.visible);
+        l.locked = locked.unwrap_or(l.locked);
+        l.opacity = opacity.unwrap_or(l.opacity);
+        l.blend = blend.unwrap_or(l.blend);
+        Ok(())
+    }
+
+    /// Removes a layer, with everything inside it if it is a group, and their cels.
+    ///
+    /// # Errors
+    ///
+    /// No such layer.
+    pub fn remove_layer(&mut self, id: LayerId) -> Result<()> {
+        let parent = self.layer_ref(id)?.parent;
+        self.children_mut(parent)?.retain(|&c| c != id);
+        let gone: Vec<LayerId> = self
+            .s
+            .layers
+            .keys()
+            .copied()
+            .filter(|&l| self.is_inside(l, id))
+            .collect();
+        for l in &gone {
+            self.s.layers.remove(l);
+        }
+        self.s.cels.retain(|(l, _), _| !gone.contains(l));
+        self.drop_unused_images();
+        Ok(())
+    }
+
+    /// Moves a layer into `parent` at position `at`. A group cannot go inside itself.
+    ///
+    /// # Errors
+    ///
+    /// No such layer, `parent` is not a group, or it is the layer or inside it.
+    pub fn move_layer(&mut self, id: LayerId, parent: Option<LayerId>, at: usize) -> Result<()> {
+        let old = self.layer_ref(id)?.parent;
+        if parent.is_some_and(|p| self.is_inside(p, id)) {
+            return Err(Error::Invalid("group inside itself"));
+        }
+        self.children_mut(parent)?;
+        self.children_mut(old)?.retain(|&c| c != id);
+        let list = self.children_mut(parent)?;
+        let at = at.min(list.len());
+        list.insert(at, id);
+        self.layer_mut(id)?.parent = parent;
+        Ok(())
+    }
+
+    /// Copies a layer (and its children) right above it, with copies of its cels. Cels
+    /// linked to each other inside the copy stay linked, to the copied image. Returns
+    /// the copy's id.
+    ///
+    /// # Errors
+    ///
+    /// No such layer.
+    pub fn duplicate_layer(&mut self, id: LayerId) -> Result<LayerId> {
+        let parent = self.layer_ref(id)?.parent;
+        let at = self
+            .children(parent)
+            .iter()
+            .position(|&c| c == id)
+            .map_or(0, |p| p + 1);
+        let mut images = HashMap::new();
+        self.copy_layer(id, parent, at, &mut images)
+    }
+
+    fn copy_layer(
+        &mut self,
+        id: LayerId,
+        parent: Option<LayerId>,
+        at: usize,
+        images: &mut HashMap<crate::sprite::ImageId, crate::sprite::ImageId>,
+    ) -> Result<LayerId> {
+        let src = self.layer_ref(id)?.clone();
+        let kind = match &src.kind {
+            Kind::Image => Kind::Image,
+            Kind::Group(_) => Kind::Group(Vec::new()),
+        };
+        let copy = self.insert_layer(kind, &src.name, parent, at)?;
+        let l = self.layer_mut(copy)?;
+        (l.visible, l.locked, l.opacity, l.blend) =
+            (src.visible, src.locked, src.opacity, src.blend);
+        let cels: Vec<_> = self
+            .cels()
+            .filter(|(l, _, _)| *l == id)
+            .map(|(_, f, c)| (f, *c))
+            .collect();
+        for (f, mut cel) in cels {
+            let new = match images.get(&cel.image) {
+                Some(&done) => done,
+                None => self.copy_image(cel.image),
+            };
+            images.insert(cel.image, new);
+            cel.image = new;
+            self.s.cels.insert((copy, f), cel);
+        }
+        if let Kind::Group(children) = src.kind {
+            for (i, c) in children.into_iter().enumerate() {
+                self.copy_layer(c, Some(copy), i, images)?;
+            }
+        }
+        Ok(copy)
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::color::ColorMode;
+    use crate::image::Rect;
+
+    fn names(s: &Sprite) -> Vec<String> {
+        s.tree()
+            .into_iter()
+            .map(|(id, d)| format!("{}{}", " ".repeat(d), s.layer(id).unwrap().name))
+            .collect()
+    }
+
+    #[test]
+    fn layers_form_a_tree() {
+        let mut s = Sprite::new(4, 4, ColorMode::Rgba).unwrap();
+        let base = s.image_layers()[0];
+        let g = s.add_group("g", None, 1).unwrap();
+        let a = s.add_layer("a", Some(g), 0).unwrap();
+        let b = s.add_layer("b", Some(g), 5).unwrap();
+        assert_eq!(names(&s), ["g", " b", " a", "Layer 1"]);
+        assert_eq!(s.image_layers(), [base, a, b]);
+        s.move_layer(base, Some(g), 1).unwrap();
+        assert_eq!(names(&s), ["g", " b", " Layer 1", " a"]);
+        assert!(s.move_layer(g, Some(g), 0).is_err());
+        let inner = s.add_group("inner", Some(g), 0).unwrap();
+        assert!(s.move_layer(g, Some(inner), 0).is_err());
+        assert!(s.add_layer("x", Some(a), 0).is_err());
+        s.set_layer(g, Some(false), None, None, None).unwrap();
+        assert!(!s.is_shown(a));
+        s.remove_layer(g).unwrap();
+        assert!(s.tree().is_empty());
+        assert!(s.layer(a).is_none());
+    }
+
+    #[test]
+    fn duplicates_copy_pixels() {
+        let mut s = Sprite::new(4, 4, ColorMode::Indexed).unwrap();
+        let l = s.image_layers()[0];
+        let img = s.ensure_cel(l, 0, Rect::new(0, 0, 2, 2)).unwrap();
+        let d = s.duplicate_layer(l).unwrap();
+        assert_ne!(s.cel(d, 0).unwrap().image, img);
+        assert_eq!(s.children(None), [l, d]);
+    }
+
+    #[test]
+    fn blend_names_round_trip() {
+        for b in Blend::ALL {
+            assert_eq!(Blend::from_name(b.name()), Some(b));
+        }
+    }
+}
