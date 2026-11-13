@@ -27,6 +27,7 @@ pub mod fill;
 pub mod ink;
 pub mod line;
 pub mod onion;
+pub mod polygon;
 pub mod shape;
 pub mod stroke;
 
