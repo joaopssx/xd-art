@@ -235,9 +235,24 @@ impl Stroke {
         self.plot(s, px);
     }
 
+    /// Sets the pixels `px`, each to its own color, for gradients and procedural fills.
+    pub fn pixels_with(
+        &mut self,
+        s: &mut Sprite,
+        px: &[(i32, i32)],
+        color: &dyn Fn(i32, i32) -> u32,
+    ) {
+        self.plot_with(s, px, color);
+    }
+
     /// Sets the pixels `px` (sprite coordinates) that are on the canvas, in the
     /// selection when there is one, and not yet changed by this stroke.
     fn plot(&mut self, s: &mut Sprite, px: &[(i32, i32)]) {
+        let c = self.color;
+        self.plot_with(s, px, &move |_, _| c);
+    }
+
+    fn plot_with(&mut self, s: &mut Sprite, px: &[(i32, i32)], color: &dyn Fn(i32, i32) -> u32) {
         let (w, h) = s.size();
         let canvas = Rect::new(0, 0, w, h);
         let sel = s.selection();
@@ -255,12 +270,19 @@ impl Stroke {
             return;
         };
         for i in 0..self.layers.len() {
-            self.plot_layer(s, self.layers[i], &todo, bounds);
+            self.plot_layer(s, self.layers[i], &todo, bounds, color);
         }
         self.dirty = self.dirty.union(bounds);
     }
 
-    fn plot_layer(&mut self, s: &mut Sprite, layer: LayerId, todo: &[(i32, i32)], bounds: Rect) {
+    fn plot_layer(
+        &mut self,
+        s: &mut Sprite,
+        layer: LayerId,
+        todo: &[(i32, i32)],
+        bounds: Rect,
+        color: &dyn Fn(i32, i32) -> u32,
+    ) {
         let covered = s
             .cel(layer, self.frame)
             .zip(s.cel_image(layer, self.frame))
@@ -296,7 +318,7 @@ impl Stroke {
         let values: Vec<Option<u32>> = todo
             .iter()
             .zip(&olds)
-            .map(|(&at, o)| o.map(|old| self.ink.apply(s, at, old, self.color, self.bg)))
+            .map(|(&at, o)| o.map(|old| self.ink.apply(s, at, old, color(at.0, at.1), self.bg)))
             .collect();
         let keep = self.path.is_some();
         if let Some(img) = s.edit(cel.image, bounds.shift(-cel.x, -cel.y)) {
