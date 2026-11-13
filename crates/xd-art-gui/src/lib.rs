@@ -8,7 +8,6 @@
 
 pub mod actions;
 pub mod app;
-pub mod assets;
 pub mod commands;
 pub mod config;
 pub mod exporting;
@@ -20,10 +19,11 @@ pub mod preview;
 pub mod resident;
 pub mod retouch;
 pub mod strip;
-pub mod theme;
 pub mod trace;
 pub mod variations;
 pub mod widgets;
+
+pub use xd_art_ui::{assets, theme};
 
 use std::path::PathBuf;
 use std::time::Instant;

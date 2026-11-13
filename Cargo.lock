@@ -7057,6 +7057,7 @@ dependencies = [
  "image",
  "xd-art-core",
  "xd-art-text",
+ "xd-art-ui",
 ]
 
 [[package]]
@@ -7071,6 +7072,14 @@ dependencies = [
 [[package]]
 name = "xd-art-text"
 version = "0.1.0"
+
+[[package]]
+name = "xd-art-ui"
+version = "0.1.0"
+dependencies = [
+ "gpui",
+ "xd-art-text",
+]
 
 [[package]]
 name = "xd-art-wasm"

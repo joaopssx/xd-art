@@ -223,7 +223,7 @@ mod tests {
     fn every_used_string_is_translated() {
         let root = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("..");
         let mut missing = Vec::new();
-        for dir in ["xd-art-gui/src", "xd-art-cli/src"] {
+        for dir in ["xd-art-gui/src", "xd-art-ui/src", "xd-art-cli/src"] {
             let Ok(entries) = std::fs::read_dir(root.join(dir)) else {
                 continue;
             };

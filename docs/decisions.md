@@ -201,7 +201,7 @@ they change. Embedding a font later only means changing `theme::ui_font`.
 
 ## 2026-11-12: theme
 
-Every color is in `crates/xd-art-gui/src/theme.rs`. There are four dark variants and no
+Every color is in `crates/xd-art-ui/src/theme.rs` (in `xd-art-gui` until the Studio work moved it). There are four dark variants and no
 light one. A test checks that text, muted text, the accent and the error color reach
 WCAG AA contrast (4.5:1) on every surface of every variant. The interface uses no blur,
 no large shadows and no gradients: flat surfaces are cheaper to draw and easier on the
@@ -353,3 +353,12 @@ system, which the specification asked for where possible. On Windows it now also
 transitions off when "Show animations in Windows" is off (`SPI_GETCLIENTAREAANIMATION`,
 read once at startup). gpui does not expose the equivalent setting on macOS or Linux,
 so there only the app's switch applies.
+
+## 2026-11-13: xd-art-ui for what both modes share
+
+Studio needs the same theme, icons and widgets as Convert. Instead of a second copy,
+they move into `xd-art-ui`, the one crate besides the app that depends on gpui. The app
+re-exports `theme` and `assets` under their old paths, so the Convert code did not
+change. The theme gains the Studio tokens (the area around the sprite, the checkerboard,
+grid lines, the selection outline and the active layer row), all dark, with a test that
+they stay dark and that text on the active row keeps 4.5:1 contrast.

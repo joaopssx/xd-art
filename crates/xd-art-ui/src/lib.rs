@@ -1,0 +1,6 @@
+//! The parts of the xd-art interface that both modes share: the theme tokens, the
+//! embedded icons and the widgets. This is the only crate besides the app that knows
+//! about gpui.
+
+pub mod assets;
+pub mod theme;

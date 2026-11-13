@@ -30,6 +30,16 @@ pub struct Palette {
     pub danger: Rgba,
     /// Finished, saved.
     pub success: Rgba,
+    /// Studio: the area around the sprite.
+    pub canvas: Rgba,
+    /// Studio: the two squares of the checkerboard behind transparent pixels.
+    pub checker: [Rgba; 2],
+    /// Studio: pixel grid lines.
+    pub grid: Rgba,
+    /// Studio: the selection outline, drawn alternating with `base`.
+    pub selection: Rgba,
+    /// Studio: background of the active layer's row.
+    pub active_layer: Rgba,
 }
 
 /// The theme variants.
@@ -72,7 +82,7 @@ impl Variant {
 
     /// The colors.
     pub fn palette(self) -> Palette {
-        let shared = |base, panel, elevated, border| Palette {
+        let shared = |base, panel, elevated, border, canvas, active| Palette {
             base: rgb(base),
             panel: rgb(panel),
             elevated: rgb(elevated),
@@ -82,12 +92,45 @@ impl Variant {
             accent: rgb(0x008b_7cf6),
             danger: rgb(0x00e5_626f),
             success: rgb(0x005e_c28f),
+            canvas: rgb(canvas),
+            checker: [rgb(0x001e_2028), rgb(0x0016_181f)],
+            grid: rgb(0x0030_3442),
+            selection: rgb(0x00e8_e9f0),
+            active_layer: rgb(active),
         };
         match self {
-            Self::Dark => shared(0x000e_0f14, 0x0014_161d, 0x001a_1d26, 0x0026_2a36),
-            Self::Darker => shared(0x0007_0809, 0x000c_0d11, 0x0012_141a, 0x001c_1f28),
-            Self::Midnight => shared(0x000a_0f1c, 0x000f_1526, 0x0015_1d33, 0x0021_2c4a),
-            Self::Plum => shared(0x0011_0d17, 0x0018_1220, 0x0020_182b, 0x0030_2540),
+            Self::Dark => shared(
+                0x000e_0f14,
+                0x0014_161d,
+                0x001a_1d26,
+                0x0026_2a36,
+                0x000a_0b0f,
+                0x0026_2245,
+            ),
+            Self::Darker => shared(
+                0x0007_0809,
+                0x000c_0d11,
+                0x0012_141a,
+                0x001c_1f28,
+                0x0004_0506,
+                0x001f_1b3b,
+            ),
+            Self::Midnight => shared(
+                0x000a_0f1c,
+                0x000f_1526,
+                0x0015_1d33,
+                0x0021_2c4a,
+                0x0007_0b15,
+                0x0022_2350,
+            ),
+            Self::Plum => shared(
+                0x0011_0d17,
+                0x0018_1220,
+                0x0020_182b,
+                0x0030_2540,
+                0x000c_0911,
+                0x002e_2148,
+            ),
         }
     }
 }
@@ -294,6 +337,19 @@ mod tests {
                     contrast(p.danger, bg)
                 );
             }
+        }
+    }
+
+    #[test]
+    fn studio_tokens_stay_dark() {
+        for v in Variant::ALL {
+            let p = v.palette();
+            for c in [p.canvas, p.checker[0], p.checker[1], p.grid, p.active_layer] {
+                assert!(luminance(c) < 0.05, "{v:?} {c:?}");
+            }
+            // The active row is still readable and the selection stands out.
+            assert!(contrast(p.text, p.active_layer) >= 4.5, "{v:?}");
+            assert!(contrast(p.selection, p.canvas) >= 7.0, "{v:?}");
         }
     }
 
