@@ -20,3 +20,7 @@ xd-art-core = { path = "../xd-art-core", optional = true, default-features = fal
 
 [lints]
 workspace = true
+
+[dev-dependencies]
+# Failing cases are saved under proptest-regressions/ and replayed first next time.
+proptest = { version = "1.12.0", default-features = false, features = ["std"] }

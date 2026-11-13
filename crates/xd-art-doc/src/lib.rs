@@ -31,3 +31,6 @@ pub mod sprite;
 pub mod tag;
 
 pub use error::{Error, Result};
+
+#[cfg(test)]
+mod props;
