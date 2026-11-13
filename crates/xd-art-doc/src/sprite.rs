@@ -8,6 +8,7 @@ use crate::frame::Frame;
 use crate::image::Image;
 use crate::layer::{Layer, LayerId};
 use crate::palette::{Entry, MAX_COLORS, Palette};
+use crate::tag::Tag;
 use crate::{Error, Result};
 
 /// Largest width or height a sprite gets unless the caller sets another limit.
@@ -33,6 +34,7 @@ pub(crate) struct Structure {
     pub cels: BTreeMap<(LayerId, usize), Cel>,
     pub layers: BTreeMap<LayerId, Layer>,
     pub root: Vec<LayerId>,
+    pub tags: Vec<Tag>,
     pub meta: Vec<(String, String)>,
 }
 
@@ -95,6 +97,7 @@ impl Sprite {
                 cels: BTreeMap::new(),
                 layers: BTreeMap::new(),
                 root: Vec::new(),
+                tags: Vec::new(),
                 meta: Vec::new(),
             },
             images: BTreeMap::new(),

@@ -73,12 +73,14 @@ impl Sprite {
     }
 
     /// Inserts an empty frame before `at` (at the end when past it) with the duration of
-    /// the frame it follows, and returns its index.
+    /// the frame it follows, and returns its index. A tag around the new frame grows to
+    /// include it.
     pub fn add_frame(&mut self, at: usize) -> usize {
         let at = at.min(self.s.frames.len());
         let like = self.s.frames[at.saturating_sub(1).min(self.s.frames.len() - 1)];
         self.s.frames.insert(at, like);
         self.reorder_frames(|f| if f >= at { f + 1 } else { f });
+        self.tags_after_insert(at);
         at
     }
 
@@ -121,11 +123,13 @@ impl Sprite {
         self.s.frames.remove(i);
         self.s.cels.retain(|(_, f), _| *f != i);
         self.reorder_frames(|f| if f > i { f - 1 } else { f });
+        self.tags_after_remove(i);
         self.drop_unused_images();
         Ok(())
     }
 
-    /// Moves frame `from` so it ends up at `to`, with its cels.
+    /// Moves frame `from` so it ends up at `to`, with its cels. Tags stay on the same
+    /// frame numbers.
     ///
     /// # Errors
     ///
