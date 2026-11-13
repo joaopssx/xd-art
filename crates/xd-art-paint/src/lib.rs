@@ -31,6 +31,8 @@ pub mod line;
 pub mod onion;
 pub mod polygon;
 pub mod shape;
+pub mod smudge;
+pub mod spray;
 pub mod stroke;
 
 pub use error::{Error, Result};
