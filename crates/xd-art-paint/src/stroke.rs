@@ -12,6 +12,10 @@
 //! which turns the L into a diagonal step. That is the line a pixel artist would draw
 //! by hand.
 //!
+//! A stroke usually draws on one layer. The eraser can also work on every visible layer
+//! at once; erasing never creates or grows a cel, since there is nothing to erase where
+//! a cel does not reach.
+//!
 //! The stroke keeps its own state between calls and borrows the sprite only
 //! for each call, so the interface can keep the sprite where it likes.
 
@@ -22,6 +26,7 @@ use xd_art_doc::layer::{Kind, LayerId};
 use xd_art_doc::sprite::Sprite;
 
 use crate::brush::{Brush, Mask};
+use crate::ink::Ink;
 use crate::line::line;
 use crate::{Error, Result};
 
@@ -30,12 +35,17 @@ use crate::{Error, Result};
 const GROW: i32 = 64;
 
 /// What a stroke draws with.
-#[derive(Clone, Debug, PartialEq, Eq)]
+#[derive(Clone, Debug, Default, PartialEq, Eq)]
 pub struct Options {
     /// The brush.
     pub brush: Brush,
     /// The pixel value to draw, in the sprite's mode.
     pub color: u32,
+    /// The background color, which the eraser leaves in indexed sprites without a
+    /// transparent index.
+    pub bg: u32,
+    /// How drawn pixels combine with what is there.
+    pub ink: Ink,
     /// Remove L shaped corners from freehand lines; only for one pixel brushes.
     pub pixel_perfect: bool,
 }
@@ -43,16 +53,18 @@ pub struct Options {
 /// A stroke in progress.
 #[derive(Debug)]
 pub struct Stroke {
-    layer: LayerId,
+    layers: Vec<LayerId>,
     frame: usize,
     mask: Mask,
     color: u32,
+    bg: u32,
+    ink: Ink,
     last: Option<(i32, i32)>,
     done: HashSet<(i32, i32)>,
     dirty: Rect,
     /// Pixel perfect: the freehand path so far and what each of its pixels held.
     path: Option<Vec<(i32, i32)>>,
-    old: HashMap<(i32, i32), u32>,
+    old: HashMap<(LayerId, i32, i32), u32>,
 }
 
 /// Checks that `layer` can be drawn on: an image layer, not locked.
@@ -81,20 +93,59 @@ impl Stroke {
         opts: &Options,
         label: &str,
     ) -> Result<Self> {
-        drawable(s, layer)?;
+        Self::begin_on(s, vec![layer], frame, opts, label)
+    }
+
+    /// Starts a stroke on every visible, unlocked image layer at once, for erasing
+    /// everything under the brush.
+    ///
+    /// # Errors
+    ///
+    /// No such frame, or no layer can be drawn on.
+    pub fn begin_visible(
+        s: &mut Sprite,
+        frame: usize,
+        opts: &Options,
+        label: &str,
+    ) -> Result<Self> {
+        let layers: Vec<LayerId> = s
+            .image_layers()
+            .into_iter()
+            .filter(|&l| s.is_shown(l) && drawable(s, l).is_ok())
+            .collect();
+        if layers.is_empty() {
+            return Err(Error::NotDrawable);
+        }
+        Self::begin_on(s, layers, frame, opts, label)
+    }
+
+    fn begin_on(
+        s: &mut Sprite,
+        layers: Vec<LayerId>,
+        frame: usize,
+        opts: &Options,
+        label: &str,
+    ) -> Result<Self> {
+        for &l in &layers {
+            drawable(s, l)?;
+        }
         if frame >= s.frame_count() {
             return Err(Error::Doc(xd_art_doc::Error::NoFrame(frame)));
         }
         s.begin(label);
+        let mask = opts.brush.mask();
+        let one = mask.count() == 1;
         Ok(Self {
-            layer,
+            layers,
             frame,
-            mask: opts.brush.mask(),
+            mask,
             color: opts.color,
+            bg: opts.bg,
+            ink: opts.ink.clone(),
             last: None,
             done: HashSet::new(),
             dirty: Rect::default(),
-            path: (opts.pixel_perfect && opts.brush.mask().count() == 1).then(Vec::new),
+            path: (opts.pixel_perfect && one).then(Vec::new),
             old: HashMap::new(),
         })
     }
@@ -136,16 +187,19 @@ impl Stroke {
 
     /// Puts back the pixel at `p` as it was before this stroke.
     fn unplot(&mut self, s: &mut Sprite, p: (i32, i32)) {
-        let Some(old) = self.old.remove(&p) else {
-            return;
-        };
         self.done.remove(&p);
-        let Some(&cel) = s.cel(self.layer, self.frame) else {
-            return;
-        };
-        let local = Rect::new(p.0 - cel.x, p.1 - cel.y, 1, 1);
-        if let Some(img) = s.edit(cel.image, local) {
-            img.set(local.x, local.y, old);
+        for i in 0..self.layers.len() {
+            let layer = self.layers[i];
+            let Some(old) = self.old.remove(&(layer, p.0, p.1)) else {
+                continue;
+            };
+            let Some(&cel) = s.cel(layer, self.frame) else {
+                continue;
+            };
+            let local = Rect::new(p.0 - cel.x, p.1 - cel.y, 1, 1);
+            if let Some(img) = s.edit(cel.image, local) {
+                img.set(local.x, local.y, old);
+            }
         }
     }
 
@@ -191,38 +245,61 @@ impl Stroke {
         else {
             return;
         };
-        let covered = s
-            .cel(self.layer, self.frame)
-            .zip(s.cel_image(self.layer, self.frame))
-            .is_some_and(|(c, img)| c.rect(img).intersect(bounds) == bounds);
-        let area = if covered {
-            bounds
-        } else {
-            Rect::new(
-                bounds.x - GROW,
-                bounds.y - GROW,
-                bounds.w + 2 * GROW as u32,
-                bounds.h + 2 * GROW as u32,
-            )
-        };
-        let Ok(id) = s.ensure_cel(self.layer, self.frame, area) else {
-            return;
-        };
-        let Some(&cel) = s.cel(self.layer, self.frame) else {
-            return;
-        };
-        let local = bounds.shift(-cel.x, -cel.y);
-        let color = self.color;
-        if let Some(img) = s.edit(id, local) {
-            for &(x, y) in &todo {
-                if self.path.is_some() {
-                    let was = img.get(x - cel.x, y - cel.y).unwrap_or(0);
-                    self.old.insert((x, y), was);
-                }
-                img.set(x - cel.x, y - cel.y, color);
-            }
+        for i in 0..self.layers.len() {
+            self.plot_layer(s, self.layers[i], &todo, bounds);
         }
         self.dirty = self.dirty.union(bounds);
+    }
+
+    fn plot_layer(&mut self, s: &mut Sprite, layer: LayerId, todo: &[(i32, i32)], bounds: Rect) {
+        let covered = s
+            .cel(layer, self.frame)
+            .zip(s.cel_image(layer, self.frame))
+            .is_some_and(|(c, img)| c.rect(img).intersect(bounds) == bounds);
+        if !covered {
+            if self.ink.erases() {
+                if s.cel(layer, self.frame).is_none() {
+                    return;
+                }
+            } else {
+                let area = Rect::new(
+                    bounds.x - GROW,
+                    bounds.y - GROW,
+                    bounds.w + 2 * GROW as u32,
+                    bounds.h + 2 * GROW as u32,
+                );
+                if s.ensure_cel(layer, self.frame, area).is_err() {
+                    return;
+                }
+            }
+        }
+        let Some(&cel) = s.cel(layer, self.frame) else {
+            return;
+        };
+        let olds: Vec<Option<u32>> = {
+            let Some(img) = s.image(cel.image) else {
+                return;
+            };
+            todo.iter()
+                .map(|&(x, y)| img.get(x - cel.x, y - cel.y))
+                .collect()
+        };
+        let values: Vec<Option<u32>> = olds
+            .iter()
+            .map(|o| o.map(|old| self.ink.apply(s, old, self.color, self.bg)))
+            .collect();
+        let keep = self.path.is_some();
+        if let Some(img) = s.edit(cel.image, bounds.shift(-cel.x, -cel.y)) {
+            for ((&(x, y), old), new) in todo.iter().zip(&olds).zip(values) {
+                let (Some(old), Some(new)) = (old, new) else {
+                    continue;
+                };
+                if keep {
+                    self.old.insert((layer, x, y), *old);
+                }
+                img.set(x - cel.x, y - cel.y, new);
+            }
+        }
     }
 
     /// Ends the stroke and closes its undo step. Returns the area it changed since the
@@ -275,9 +352,8 @@ pub(crate) mod tests {
 
     pub fn pencil(color: u32) -> Options {
         Options {
-            brush: Brush::default(),
             color,
-            pixel_perfect: false,
+            ..Options::default()
         }
     }
 
@@ -305,7 +381,7 @@ pub(crate) mod tests {
                 size: 3,
             },
             color: 2,
-            pixel_perfect: false,
+            ..Options::default()
         };
         let mut st = Stroke::begin(&mut s, l, 0, &opts, "brush").unwrap();
         st.to(&mut s, (0, 0));
@@ -350,6 +426,36 @@ pub(crate) mod tests {
         }
         plain.end(&mut s);
         assert_eq!(text(&s, l)[..2], ["22...", ".2..."]);
+    }
+
+    #[test]
+    fn erasing_every_visible_layer() {
+        let (mut s, a) = blank(4, 1);
+        let b = s.add_layer("b", None, 1).unwrap();
+        let hidden = s.add_layer("hidden", None, 2).unwrap();
+        for (l, c) in [(a, 1), (b, 2), (hidden, 3)] {
+            let mut st = Stroke::begin(&mut s, l, 0, &pencil(c), "fill").unwrap();
+            st.line(&mut s, (0, 0), (3, 0));
+            st.end(&mut s);
+        }
+        s.set_layer(hidden, Some(false), None, None, None).unwrap();
+        let empty = s.add_layer("empty", None, 3).unwrap();
+        let opts = Options {
+            ink: Ink::Erase,
+            ..Options::default()
+        };
+        let mut st = Stroke::begin_visible(&mut s, 0, &opts, "eraser").unwrap();
+        st.line(&mut s, (1, 0), (2, 0));
+        st.end(&mut s);
+        assert_eq!(text(&s, a), ["1..1"]);
+        assert_eq!(text(&s, b), ["2..2"]);
+        assert_eq!(text(&s, hidden), ["3333"]);
+        assert!(s.cel(empty, 0).is_none(), "erasing makes no cel");
+        let mut one = Stroke::begin(&mut s, a, 0, &opts, "eraser").unwrap();
+        one.to(&mut s, (0, 0));
+        one.end(&mut s);
+        assert_eq!(text(&s, a), ["...1"]);
+        assert_eq!(text(&s, b), ["2..2"]);
     }
 
     #[test]
