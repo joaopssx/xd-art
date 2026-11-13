@@ -23,6 +23,7 @@ pub mod brush;
 pub mod compose;
 pub mod dirty;
 pub mod error;
+pub mod fill;
 pub mod ink;
 pub mod line;
 pub mod onion;
