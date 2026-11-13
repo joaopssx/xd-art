@@ -55,3 +55,9 @@ impl From<xd_art_paint::Error> for Error {
         }
     }
 }
+
+impl From<xd_art_core::Error> for Error {
+    fn from(e: xd_art_core::Error) -> Self {
+        Self::Format(e.to_string())
+    }
+}

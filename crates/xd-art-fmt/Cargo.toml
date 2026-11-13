@@ -15,6 +15,8 @@ xd-art-doc = { path = "../xd-art-doc" }
 # Deflate for .xda chunks; already in the tree through png. See docs/decisions.md.
 miniz_oxide = "0.9.1"
 xd-art-paint = { path = "../xd-art-paint" }
+# Palette file parsing and writing, shared with Convert.
+xd-art-core = { path = "../xd-art-core", default-features = false }
 # PNG with indexed color and palettes; the same version the engine uses.
 png = "0.18.1"
 gif = { version = "0.14.2", default-features = false, features = ["std"] }

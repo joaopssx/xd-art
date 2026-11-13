@@ -19,6 +19,7 @@
 pub mod container;
 pub mod error;
 pub mod gif;
+pub mod palette;
 pub mod png;
 pub mod sheet;
 pub mod xda;
