@@ -1,9 +1,13 @@
 //! Brush shapes: which pixels one dab covers.
 
-use xd_art_doc::image::Rect;
+use xd_art_doc::image::{Image, Rect};
+use xd_art_doc::sprite::Sprite;
 
 /// Largest brush side.
 pub const MAX_SIZE: u32 = 64;
+
+/// Largest side of a custom brush.
+pub const MAX_CUSTOM: u32 = 256;
 
 /// The shape of a brush.
 #[derive(Clone, Debug, PartialEq, Eq, Hash)]
@@ -67,6 +71,37 @@ impl Mask {
             cy: (h as i32 - 1) / 2,
             on,
         }
+    }
+
+    /// The shape of the current selection, cropped to its bounds. `None` without a
+    /// selection, or when it is larger than [`MAX_CUSTOM`] a side.
+    #[must_use]
+    pub fn from_selection(s: &Sprite) -> Option<Self> {
+        let m = s.selection()?;
+        let b = m.bounds()?;
+        if b.w > MAX_CUSTOM || b.h > MAX_CUSTOM {
+            return None;
+        }
+        let on = (b.y..b.bottom())
+            .flat_map(|y| (b.x..b.right()).map(move |x| (x, y)))
+            .map(|(x, y)| m.contains(x, y))
+            .collect();
+        Some(Self::custom(b.w, b.h, on))
+    }
+
+    /// The shape of what is drawn in `img`: every pixel that is not `clear`, cropped
+    /// to the drawn area. `None` for an empty image or one larger than [`MAX_CUSTOM`].
+    #[must_use]
+    pub fn from_image(img: &Image, clear: u32) -> Option<Self> {
+        let b = img.content(clear)?;
+        if b.w > MAX_CUSTOM || b.h > MAX_CUSTOM {
+            return None;
+        }
+        let on = (b.y..b.bottom())
+            .flat_map(|y| (b.x..b.right()).map(move |x| (x, y)))
+            .map(|(x, y)| img.get(x, y).is_some_and(|v| v != clear))
+            .collect();
+        Some(Self::custom(b.w, b.h, on))
     }
 
     /// The pixels a dab at `(x, y)` covers.
@@ -214,6 +249,31 @@ mod tests {
         }
         .mask();
         assert_eq!(even.count(), 4);
+    }
+
+    #[test]
+    fn custom_brushes_from_selections_and_images() {
+        use xd_art_doc::color::ColorMode;
+        use xd_art_doc::selection::{Mask as Sel, Op};
+        let mut s = Sprite::new(10, 10, ColorMode::Indexed).unwrap();
+        assert!(Mask::from_selection(&s).is_none());
+        s.select(&Sel::rect(10, 10, Rect::new(2, 3, 3, 1)), Op::Replace)
+            .unwrap();
+        s.select(&Sel::rect(10, 10, Rect::new(3, 2, 1, 3)), Op::Add)
+            .unwrap();
+        let plus = Mask::from_selection(&s).unwrap();
+        assert_eq!(draw(&plus), [".#.", "###", ".#."]);
+        let b = Brush {
+            shape: Shape::Custom(plus.clone()),
+            size: 1,
+        };
+        assert_eq!(b.mask(), plus);
+        let mut img = Image::new(5, 5, ColorMode::Indexed).unwrap();
+        img.set(1, 1, 4);
+        img.set(3, 2, 4);
+        let m = Mask::from_image(&img, 0).unwrap();
+        assert_eq!(draw(&m), ["#..", "..#"]);
+        assert!(Mask::from_image(&Image::new(3, 3, ColorMode::Indexed).unwrap(), 0).is_none());
     }
 
     #[test]
