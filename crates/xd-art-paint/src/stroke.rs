@@ -29,6 +29,7 @@ use crate::brush::{Brush, Mask};
 use crate::ink::Ink;
 use crate::line::line;
 use crate::symmetry::Symmetry;
+use crate::tiled::Wrap;
 use crate::{Error, Result};
 
 /// How far past the drawn area a cel grows when it has to, so a stroke heading outward
@@ -51,6 +52,8 @@ pub struct Options {
     pub pixel_perfect: bool,
     /// Mirror everything drawn.
     pub symmetry: Symmetry,
+    /// Bring pixels drawn past an edge back in from the opposite one.
+    pub wrap: Wrap,
 }
 
 /// A stroke in progress.
@@ -63,6 +66,7 @@ pub struct Stroke {
     bg: u32,
     ink: Ink,
     symmetry: Symmetry,
+    wrap: Wrap,
     last: Option<(i32, i32)>,
     done: HashSet<(i32, i32)>,
     dirty: Rect,
@@ -147,6 +151,7 @@ impl Stroke {
             bg: opts.bg,
             ink: opts.ink.clone(),
             symmetry: opts.symmetry,
+            wrap: opts.wrap,
             last: None,
             done: HashSet::new(),
             dirty: Rect::default(),
@@ -264,6 +269,7 @@ impl Stroke {
         let todo: Vec<(i32, i32)> = px
             .iter()
             .flat_map(|&p| self.symmetry.points(p))
+            .map(|p| self.wrap.point(p, w, h))
             .filter(|&(x, y)| canvas.contains(x, y) && sel.is_none_or(|m| m.contains(x, y)))
             .filter(|p| self.done.insert(*p))
             .collect();
