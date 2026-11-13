@@ -424,3 +424,27 @@ same code runs everywhere the engine does.
 
 Chunks carry their own CRC-32 (the PNG one, written out in `container.rs`), so a damaged
 uncompressed chunk is caught too, not only the compressed ones zlib checks.
+
+## 2026-11-13: fuzzing the Studio readers (Q3)
+
+Two layers. `crates/xd-art-fmt/tests/robust.rs` runs on every `cargo test`: every reader
+gets every prefix of a set of good files, files with random bytes flipped, chunks
+spliced, random bytes behind a valid header, and plain random bytes, with small limits;
+it also round trips random sprites through `.xda`. The `fuzz/` folder has cargo-fuzz
+targets for the same readers, outside the workspace because libFuzzer needs a nightly
+compiler.
+
+On Windows the targets build with the nightly toolchain (the stable cargo in `PATH`
+here is not rustup's, so `RUSTC` has to point at the nightly one) and need the
+AddressSanitizer DLL from the Visual Studio build tools in `PATH`. A first run of 60
+seconds per target, on the machine in `docs/performance.md`, found nothing:
+
+| target | runs in 60 s |
+|---|---|
+| `xda` | 2,823,156 |
+| `png` | 1,316,207 |
+| `gif` | 2,158,127 |
+| `palette` | 486,784 |
+
+That is a smoke test, not a guarantee; longer runs are the next step when a reader
+changes.

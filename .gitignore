@@ -13,3 +13,10 @@ Thumbs.db
 
 # wasm build output
 /web/pkg/
+
+# cargo-fuzz work files
+/fuzz/target/
+/fuzz/corpus/
+/fuzz/artifacts/
+/fuzz/coverage/
+/fuzz/Cargo.lock

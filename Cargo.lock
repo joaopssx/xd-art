@@ -7097,6 +7097,7 @@ dependencies = [
  "gif",
  "miniz_oxide 0.9.1",
  "png 0.18.1",
+ "proptest",
  "xd-art-core",
  "xd-art-doc",
  "xd-art-paint",

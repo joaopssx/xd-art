@@ -21,5 +21,8 @@ xd-art-core = { path = "../xd-art-core", default-features = false }
 png = "0.18.1"
 gif = { version = "0.14.2", default-features = false, features = ["std"] }
 
+[dev-dependencies]
+proptest = { version = "1.12.0", default-features = false, features = ["std"] }
+
 [lints]
 workspace = true

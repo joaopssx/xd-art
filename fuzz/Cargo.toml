@@ -1,0 +1,45 @@
+[package]
+name = "xd-art-fuzz"
+version = "0.0.0"
+edition = "2024"
+publish = false
+license = "MIT"
+
+[package.metadata]
+cargo-fuzz = true
+
+[dependencies]
+libfuzzer-sys = "0.4"
+xd-art-fmt = { path = "../crates/xd-art-fmt" }
+
+# Not part of the main workspace: it needs a nightly compiler and cargo-fuzz.
+[workspace]
+members = ["."]
+
+[[bin]]
+name = "xda"
+path = "fuzz_targets/xda.rs"
+test = false
+doc = false
+bench = false
+
+[[bin]]
+name = "png"
+path = "fuzz_targets/png.rs"
+test = false
+doc = false
+bench = false
+
+[[bin]]
+name = "gif"
+path = "fuzz_targets/gif.rs"
+test = false
+doc = false
+bench = false
+
+[[bin]]
+name = "palette"
+path = "fuzz_targets/palette.rs"
+test = false
+doc = false
+bench = false
