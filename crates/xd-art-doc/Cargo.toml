@@ -1,0 +1,22 @@
+[package]
+name = "xd-art-doc"
+description = "Sprite document model of xd-art Studio: layers, frames, cels, palette, undo"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+authors.workspace = true
+repository.workspace = true
+publish = false
+
+[features]
+default = ["quantize"]
+# RGBA to indexed conversion through the xd-art engine's quantizer. Without it, a sprite
+# can still become indexed against a palette it already has.
+quantize = ["dep:xd-art-core"]
+
+[dependencies]
+xd-art-core = { path = "../xd-art-core", optional = true, default-features = false }
+
+[lints]
+workspace = true

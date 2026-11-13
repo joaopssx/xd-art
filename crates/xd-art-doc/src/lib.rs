@@ -1,0 +1,23 @@
+//! The document model of xd-art Studio.
+//!
+//! A [`sprite`] holds everything about one drawing. Changes go through methods that keep
+//! it consistent, and the ones that should be undoable are recorded in its [`history`].
+//! Nothing here draws pixels (that is `xd-art-paint`) or touches files (`xd-art-fmt`).
+
+#![warn(clippy::pedantic)]
+
+pub mod canvas;
+pub mod cel;
+pub mod color;
+pub mod error;
+pub mod frame;
+pub mod history;
+pub mod image;
+pub mod layer;
+pub mod palette;
+pub mod selection;
+pub mod slice;
+pub mod sprite;
+pub mod tag;
+
+pub use error::{Error, Result};

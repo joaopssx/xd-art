@@ -7050,6 +7050,13 @@ dependencies = [
 ]
 
 [[package]]
+name = "xd-art-doc"
+version = "0.1.0"
+dependencies = [
+ "xd-art-core",
+]
+
+[[package]]
 name = "xd-art-gui"
 version = "0.1.0"
 dependencies = [
