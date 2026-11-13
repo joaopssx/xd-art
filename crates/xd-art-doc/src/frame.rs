@@ -81,6 +81,7 @@ impl Sprite {
         self.s.frames.insert(at, like);
         self.reorder_frames(|f| if f >= at { f + 1 } else { f });
         self.tags_after_insert(at);
+        self.slices_after_insert(at);
         at
     }
 
@@ -124,6 +125,7 @@ impl Sprite {
         self.s.cels.retain(|(_, f), _| *f != i);
         self.reorder_frames(|f| if f > i { f - 1 } else { f });
         self.tags_after_remove(i);
+        self.slices_after_remove(i);
         self.drop_unused_images();
         Ok(())
     }

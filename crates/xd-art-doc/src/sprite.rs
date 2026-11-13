@@ -8,6 +8,7 @@ use crate::frame::Frame;
 use crate::image::Image;
 use crate::layer::{Layer, LayerId};
 use crate::palette::{Entry, MAX_COLORS, Palette};
+use crate::slice::Slice;
 use crate::tag::Tag;
 use crate::{Error, Result};
 
@@ -35,6 +36,7 @@ pub(crate) struct Structure {
     pub layers: BTreeMap<LayerId, Layer>,
     pub root: Vec<LayerId>,
     pub tags: Vec<Tag>,
+    pub slices: Vec<Slice>,
     pub meta: Vec<(String, String)>,
 }
 
@@ -98,6 +100,7 @@ impl Sprite {
                 layers: BTreeMap::new(),
                 root: Vec::new(),
                 tags: Vec::new(),
+                slices: Vec::new(),
                 meta: Vec::new(),
             },
             images: BTreeMap::new(),
