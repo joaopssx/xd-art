@@ -5,6 +5,16 @@
 //! Nothing here draws pixels (that is `xd-art-paint`) or touches files (`xd-art-fmt`).
 
 #![warn(clippy::pedantic)]
+// Pixel code converts between u8, u32, i32 and f32 all the time, on values whose range is
+// known (channels, coordinates inside a sprite of at most a few thousand pixels a side).
+#![allow(
+    clippy::cast_possible_truncation,
+    clippy::cast_sign_loss,
+    clippy::cast_precision_loss,
+    clippy::cast_possible_wrap
+)]
+// x, y, r, g, b, a are the natural names in image code.
+#![allow(clippy::many_single_char_names, clippy::similar_names)]
 
 pub mod canvas;
 pub mod cel;
