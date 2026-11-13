@@ -222,6 +222,75 @@ impl Sprite {
         }
     }
 
+    /// Puts `image` as the cel of `layer` in `frame`, at `(x, y)` with `opacity`,
+    /// replacing what was there. For readers building a sprite from a file; the image
+    /// must be in the sprite's mode and inside the canvas.
+    ///
+    /// # Errors
+    ///
+    /// No such frame, not an image layer, a different mode, or outside the canvas.
+    pub fn put_cel(
+        &mut self,
+        layer: LayerId,
+        frame: usize,
+        image: Image,
+        at: (i32, i32),
+        opacity: u8,
+    ) -> Result<ImageId> {
+        self.check_target((layer, frame))?;
+        let r = Rect::new(at.0, at.1, image.width(), image.height());
+        if image.mode() != self.s.mode
+            || r.intersect(Rect::new(0, 0, self.s.width, self.s.height)) != r
+        {
+            return Err(Error::Invalid("cel image"));
+        }
+        self.change("new cel", |this| {
+            let id = this.add_image(image);
+            this.s.cels.insert(
+                (layer, frame),
+                Cel {
+                    image: id,
+                    x: at.0,
+                    y: at.1,
+                    opacity,
+                },
+            );
+            Ok(id)
+        })
+    }
+
+    /// Makes the cel of `layer` in `frame` show `image`, which another cel already
+    /// shows, so the two are linked. For readers, like [`Sprite::put_cel`].
+    ///
+    /// # Errors
+    ///
+    /// No such frame, not an image layer, or no such image.
+    pub fn put_linked(
+        &mut self,
+        layer: LayerId,
+        frame: usize,
+        image: ImageId,
+        at: (i32, i32),
+        opacity: u8,
+    ) -> Result<()> {
+        self.check_target((layer, frame))?;
+        if !self.images.contains_key(&image) {
+            return Err(Error::Invalid("linked image"));
+        }
+        self.change("link cel", |this| {
+            this.s.cels.insert(
+                (layer, frame),
+                Cel {
+                    image,
+                    x: at.0,
+                    y: at.1,
+                    opacity,
+                },
+            );
+        });
+        Ok(())
+    }
+
     /// Whether more than one cel uses `image`.
     #[must_use]
     pub fn is_linked(&self, image: ImageId) -> bool {

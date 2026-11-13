@@ -13,8 +13,11 @@
     clippy::cast_possible_wrap,
     clippy::cast_precision_loss
 )]
+// x, y, w, h, s (the sprite) are the natural names here.
+#![allow(clippy::many_single_char_names)]
 
 pub mod container;
 pub mod error;
+pub mod xda;
 
 pub use error::{Error, Result};

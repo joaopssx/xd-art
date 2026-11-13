@@ -321,10 +321,10 @@ impl Sprite {
     ///
     /// # Errors
     ///
-    /// The sprite is indexed and the new palette has no opaque color.
+    /// The sprite is indexed, has pixels, and the new palette has no opaque color.
     pub fn set_palette(&mut self, palette: Palette) -> Result<()> {
         self.change("replace palette", |this| {
-            if this.s.mode == ColorMode::Indexed {
+            if this.s.mode == ColorMode::Indexed && !this.s.cels.is_empty() {
                 let old = &this.s.palette;
                 let map = (0..old.len().max(1))
                     .map(|i| match (old.transparent(), palette.transparent()) {

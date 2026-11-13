@@ -1,0 +1,653 @@
+//! Saving and loading sprites as `.xda` files.
+//!
+//! The chunk layouts are in `docs/studio/format-xda.md`. Loading checks everything the
+//! file claims (sizes against the limits, every reference to a layer, frame or image)
+//! and builds the sprite through the document's own methods, so a file that loads is
+//! a sprite that keeps its invariants. Chunks this version does not know are skipped,
+//! which is what lets an older xd-art open a newer file of the same version number.
+//!
+//! ```
+//! use xd_art_doc::color::ColorMode;
+//! use xd_art_doc::sprite::Sprite;
+//! use xd_art_fmt::container::Limits;
+//! use xd_art_fmt::xda;
+//!
+//! let s = Sprite::new(16, 16, ColorMode::Indexed)?;
+//! let bytes = xda::save(&s);
+//! let back = xda::load(&bytes, &Limits::default())?;
+//! assert_eq!(back.size(), (16, 16));
+//! # Ok::<(), Box<dyn std::error::Error>>(())
+//! ```
+
+use std::collections::HashMap;
+
+use xd_art_doc::color::ColorMode;
+use xd_art_doc::image::{Image, Rect};
+use xd_art_doc::layer::{Blend, LayerId};
+use xd_art_doc::palette::Palette;
+use xd_art_doc::slice::Key;
+use xd_art_doc::sprite::{ImageId, Sprite};
+use xd_art_doc::tag::{Direction, Tag};
+
+use crate::container::{self, Chunk, Fields, Limits, Put, Writer};
+use crate::{Error, Result};
+
+const NONE: u32 = u32::MAX;
+
+fn mode_byte(m: ColorMode) -> u8 {
+    match m {
+        ColorMode::Rgba => 0,
+        ColorMode::Indexed => 1,
+        ColorMode::Gray => 2,
+    }
+}
+
+fn mode_of(b: u8) -> Result<ColorMode> {
+    match b {
+        0 => Ok(ColorMode::Rgba),
+        1 => Ok(ColorMode::Indexed),
+        2 => Ok(ColorMode::Gray),
+        _ => Err(Error::Format(format!("unknown color mode {b}"))),
+    }
+}
+
+/// The sprite as an `.xda` file. Undo history and the selection are not saved.
+#[must_use]
+pub fn save(s: &Sprite) -> Vec<u8> {
+    let mut w = Writer::default();
+    let (width, height) = s.size();
+    let mut info = Vec::new();
+    info.put_u32(width);
+    info.put_u32(height);
+    info.push(mode_byte(s.mode()));
+    w.chunk(*b"INFO", &info, false);
+    w.chunk(*b"PALT", &palette(s), true);
+    let mut frames = Vec::new();
+    frames.put_u32(s.frame_count() as u32);
+    for f in s.frames() {
+        frames.put_u16(f.duration);
+    }
+    w.chunk(*b"FRAM", &frames, true);
+    for d in layers(s) {
+        w.chunk(*b"LAYR", &d, false);
+    }
+    cels(s, &mut w);
+    w.chunk(*b"TAGS", &tags(s), true);
+    w.chunk(*b"SLIC", &slices(s), true);
+    let mut meta = Vec::new();
+    meta.put_u32(s.meta().len() as u32);
+    for (k, v) in s.meta() {
+        meta.put_str(k);
+        meta.put_str(v);
+    }
+    w.chunk(*b"META", &meta, true);
+    w.finish()
+}
+
+fn palette(s: &Sprite) -> Vec<u8> {
+    let p = s.palette();
+    let mut d = Vec::new();
+    match p.transparent() {
+        Some(t) => d.extend_from_slice(&[1, t]),
+        None => d.extend_from_slice(&[0, 0]),
+    }
+    d.put_u16(p.len() as u16);
+    for e in p.entries() {
+        d.extend_from_slice(&e.rgba);
+        d.put_str(e.name.as_deref().unwrap_or(""));
+    }
+    d
+}
+
+/// One payload per layer, parents before children and children in drawing order: the
+/// reader adds each layer on top of its parent's list.
+fn layers(s: &Sprite) -> Vec<Vec<u8>> {
+    let mut out = Vec::new();
+    let mut stack: Vec<Option<LayerId>> = vec![None];
+    while let Some(parent) = stack.pop() {
+        for &id in s.children(parent) {
+            let Some(l) = s.layer(id) else { continue };
+            if l.is_group() {
+                stack.push(Some(id));
+            }
+            let mut d = Vec::new();
+            d.put_u32(id.0);
+            d.put_u32(l.parent.map_or(NONE, |p| p.0));
+            d.push(u8::from(l.is_group()));
+            d.push(u8::from(l.visible) | u8::from(l.locked) << 1);
+            d.push(l.opacity);
+            d.put_str(l.blend.name());
+            d.put_str(&l.name);
+            out.push(d);
+        }
+    }
+    out
+}
+
+/// An `IMAG` chunk for every image, once, then the `CELS` chunk.
+fn cels(s: &Sprite, w: &mut Writer) {
+    let mut seen = std::collections::HashSet::new();
+    let mut d = Vec::new();
+    let all: Vec<_> = s.cels().collect();
+    d.put_u32(all.len() as u32);
+    for (layer, frame, cel) in all {
+        if seen.insert(cel.image)
+            && let Some(img) = s.image(cel.image)
+        {
+            let mut i = Vec::with_capacity(img.bytes().len() + 13);
+            i.put_u32(cel.image.0);
+            i.put_u32(img.width());
+            i.put_u32(img.height());
+            i.push(mode_byte(img.mode()));
+            i.extend_from_slice(img.bytes());
+            w.chunk(*b"IMAG", &i, true);
+        }
+        d.put_u32(layer.0);
+        d.put_u32(frame as u32);
+        d.put_u32(cel.image.0);
+        d.put_i32(cel.x);
+        d.put_i32(cel.y);
+        d.push(cel.opacity);
+    }
+    w.chunk(*b"CELS", &d, true);
+}
+
+fn tags(s: &Sprite) -> Vec<u8> {
+    let mut d = Vec::new();
+    d.put_u32(s.tags().len() as u32);
+    for t in s.tags() {
+        d.put_str(&t.name);
+        d.put_u32(t.from as u32);
+        d.put_u32(t.to as u32);
+        d.extend_from_slice(&t.color);
+        d.put_str(t.direction.name());
+    }
+    d
+}
+
+fn slices(s: &Sprite) -> Vec<u8> {
+    let mut d = Vec::new();
+    d.put_u32(s.slices().len() as u32);
+    for sl in s.slices() {
+        d.put_str(&sl.name);
+        d.extend_from_slice(&sl.color);
+        d.put_u32(sl.keys.len() as u32);
+        for k in &sl.keys {
+            d.put_u32(k.frame as u32);
+            put_rect(&mut d, k.bounds);
+            if let Some(c) = k.center {
+                d.push(1);
+                put_rect(&mut d, c);
+            } else {
+                d.push(0);
+            }
+            if let Some((x, y)) = k.pivot {
+                d.push(1);
+                d.put_i32(x);
+                d.put_i32(y);
+            } else {
+                d.push(0);
+            }
+        }
+    }
+    d
+}
+
+fn put_rect(d: &mut Vec<u8>, r: Rect) {
+    d.put_i32(r.x);
+    d.put_i32(r.y);
+    d.put_u32(r.w);
+    d.put_u32(r.h);
+}
+
+fn rect(f: &mut Fields) -> Result<Rect> {
+    Ok(Rect::new(f.i32()?, f.i32()?, f.u32()?, f.u32()?))
+}
+
+/// A count that cannot claim more entries than the payload has bytes for.
+fn count(f: &mut Fields, chunk: &Chunk, entry: usize) -> Result<usize> {
+    let n = f.u32()? as usize;
+    if n.saturating_mul(entry) > chunk.data.len() {
+        return Err(Error::Format(format!(
+            "chunk {} claims too many entries",
+            container::name(chunk.kind)
+        )));
+    }
+    Ok(n)
+}
+
+/// Reads a sprite from an `.xda` file.
+///
+/// # Errors
+///
+/// Not an `.xda` file, a newer version, damaged data, references to things that do
+/// not exist, or more than `limits` allow.
+pub fn load(file: &[u8], limits: &Limits) -> Result<Sprite> {
+    let (_, chunks) = container::read(file, limits)?;
+    let info = chunks
+        .iter()
+        .find(|c| &c.kind == b"INFO")
+        .ok_or_else(|| Error::Format("no INFO chunk".into()))?;
+    let mut f = Fields::new(info);
+    let (width, height, mode) = (f.u32()?, f.u32()?, mode_of(f.u8()?)?);
+    if width > limits.side || height > limits.side {
+        return Err(Error::TooLarge);
+    }
+    let mut s = Sprite::bare(width, height, mode, limits.side)?;
+    s.begin("load");
+    let result = Reader::default().read(&mut s, &chunks, limits);
+    s.commit();
+    s.clear_history();
+    result?;
+    Ok(s)
+}
+
+/// What loading has seen so far: file ids of layers and images, and the ids they got.
+#[derive(Default)]
+struct Reader {
+    layers: HashMap<u32, LayerId>,
+    images: HashMap<u32, Image>,
+    placed: HashMap<u32, ImageId>,
+}
+
+impl Reader {
+    fn read(&mut self, s: &mut Sprite, chunks: &[Chunk], limits: &Limits) -> Result<()> {
+        for c in chunks {
+            let mut f = Fields::new(c);
+            match &c.kind {
+                b"PALT" => read_palette(s, &mut f)?,
+                b"FRAM" => read_frames(s, &mut f, c)?,
+                b"LAYR" => self.layer(s, &mut f)?,
+                b"IMAG" => self.image(&mut f, limits)?,
+                b"CELS" => self.cels(s, &mut f, c)?,
+                b"TAGS" => read_tags(s, &mut f, c)?,
+                b"SLIC" => read_slices(s, &mut f, c)?,
+                b"META" => {
+                    for _ in 0..count(&mut f, c, 4)? {
+                        let (k, v) = (f.str()?, f.str()?);
+                        s.set_meta(&k, &v);
+                    }
+                }
+                // INFO was read first; anything else is from a newer writer.
+                _ => {}
+            }
+        }
+        Ok(())
+    }
+
+    fn layer(&mut self, s: &mut Sprite, f: &mut Fields) -> Result<()> {
+        let (id, parent) = (f.u32()?, f.u32()?);
+        let (kind, flags, opacity) = (f.u8()?, f.u8()?, f.u8()?);
+        let blend = Blend::from_name(&f.str()?).unwrap_or_default();
+        let name = f.str()?;
+        let parent = match parent {
+            NONE => None,
+            p => Some(
+                *self
+                    .layers
+                    .get(&p)
+                    .ok_or_else(|| Error::Format(format!("layer {id} has no parent {p}")))?,
+            ),
+        };
+        let at = s.children(parent).len();
+        let new = if kind == 1 {
+            s.add_group(&name, parent, at)?
+        } else {
+            s.add_layer(&name, parent, at)?
+        };
+        s.set_layer(
+            new,
+            Some(flags & 1 != 0),
+            Some(flags & 2 != 0),
+            Some(opacity),
+            Some(blend),
+        )?;
+        if self.layers.insert(id, new).is_some() {
+            return Err(Error::Format(format!("layer {id} twice")));
+        }
+        Ok(())
+    }
+
+    fn image(&mut self, f: &mut Fields, limits: &Limits) -> Result<()> {
+        let (id, width, height, mode) = (f.u32()?, f.u32()?, f.u32()?, mode_of(f.u8()?)?);
+        if width > limits.side || height > limits.side {
+            return Err(Error::TooLarge);
+        }
+        let len = (width as usize) * (height as usize) * mode.bytes();
+        let img = Image::from_bytes(width, height, mode, f.bytes(len)?.to_vec())?;
+        self.images.insert(id, img);
+        Ok(())
+    }
+
+    fn cels(&mut self, s: &mut Sprite, f: &mut Fields, c: &Chunk) -> Result<()> {
+        for _ in 0..count(f, c, 21)? {
+            let (l, frame, img) = (f.u32()?, f.u32()? as usize, f.u32()?);
+            let at = (f.i32()?, f.i32()?);
+            let opacity = f.u8()?;
+            let layer = *self
+                .layers
+                .get(&l)
+                .ok_or_else(|| Error::Format(format!("cel on missing layer {l}")))?;
+            if let Some(&id) = self.placed.get(&img) {
+                s.put_linked(layer, frame, id, at, opacity)?;
+            } else {
+                let image = self
+                    .images
+                    .remove(&img)
+                    .ok_or_else(|| Error::Format(format!("cel uses missing image {img}")))?;
+                let id = s.put_cel(layer, frame, image, at, opacity)?;
+                self.placed.insert(img, id);
+            }
+        }
+        Ok(())
+    }
+}
+
+fn read_palette(s: &mut Sprite, f: &mut Fields) -> Result<()> {
+    let (has, t) = (f.u8()?, f.u8()?);
+    let n = usize::from(f.u16()?);
+    let mut colors = Vec::with_capacity(n.min(256));
+    let mut names = Vec::new();
+    for _ in 0..n {
+        let b = f.bytes(4)?;
+        colors.push([b[0], b[1], b[2], b[3]]);
+        names.push(f.str()?);
+    }
+    let mut p = Palette::new(colors);
+    p.set_transparent((has == 1).then_some(t));
+    for (i, name) in names.iter().enumerate() {
+        p.rename(i, name);
+    }
+    s.set_palette(p)?;
+    Ok(())
+}
+
+fn read_frames(s: &mut Sprite, f: &mut Fields, c: &Chunk) -> Result<()> {
+    let n = count(f, c, 2)?;
+    if n == 0 {
+        return Err(Error::Format("no frames".into()));
+    }
+    for i in 0..n {
+        let d = f.u16()?;
+        if i > 0 {
+            s.add_frame(i);
+        }
+        s.set_duration(i..=i, d)?;
+    }
+    Ok(())
+}
+
+fn read_tags(s: &mut Sprite, f: &mut Fields, c: &Chunk) -> Result<()> {
+    for _ in 0..count(f, c, 15)? {
+        let name = f.str()?;
+        let (from, to) = (f.u32()? as usize, f.u32()? as usize);
+        let col = f.bytes(3)?;
+        let direction = Direction::from_name(&f.str()?).unwrap_or_default();
+        s.add_tag(Tag {
+            name,
+            from,
+            to,
+            color: [col[0], col[1], col[2]],
+            direction,
+        })?;
+    }
+    Ok(())
+}
+
+fn read_slices(s: &mut Sprite, f: &mut Fields, c: &Chunk) -> Result<()> {
+    for _ in 0..count(f, c, 9)? {
+        let name = f.str()?;
+        let col = f.bytes(3)?;
+        let mut index = None;
+        for _ in 0..count(f, c, 22)? {
+            let frame = f.u32()? as usize;
+            let bounds = rect(f)?;
+            let center = if f.u8()? == 1 { Some(rect(f)?) } else { None };
+            let pivot = if f.u8()? == 1 {
+                Some((f.i32()?, f.i32()?))
+            } else {
+                None
+            };
+            let key = Key {
+                frame,
+                bounds,
+                center,
+                pivot,
+            };
+            match index {
+                None => index = Some(s.add_slice(&name, [col[0], col[1], col[2]], key)?),
+                Some(i) => s.set_slice_key(i, key)?,
+            }
+        }
+    }
+    Ok(())
+}
+
+/// Saves `s` to `path`, writing a temporary file next to it first and renaming it into
+/// place, so a crash or a full disk never leaves a half written `.xda` where a good
+/// one was.
+///
+/// # Errors
+///
+/// The file cannot be written.
+pub fn save_file(s: &Sprite, path: &std::path::Path) -> Result<()> {
+    let tmp = path.with_extension("xda.part");
+    std::fs::write(&tmp, save(s))?;
+    std::fs::rename(&tmp, path)?;
+    Ok(())
+}
+
+/// Loads an `.xda` file from `path`.
+///
+/// # Errors
+///
+/// See [`load`]; also when the file cannot be read or is larger than the limit.
+pub fn load_file(path: &std::path::Path, limits: &Limits) -> Result<Sprite> {
+    let len = std::fs::metadata(path)?.len();
+    if len > limits.bytes as u64 {
+        return Err(Error::TooLarge);
+    }
+    load(&std::fs::read(path)?, limits)
+}
+
+#[cfg(test)]
+pub(crate) mod tests {
+    use super::*;
+    use std::fmt::Write;
+    use xd_art_doc::color::pack;
+
+    /// A sprite with a bit of everything: groups, linked cels, tags, slices, names.
+    pub fn busy() -> Sprite {
+        let mut s = Sprite::new(12, 9, ColorMode::Indexed).unwrap();
+        let mut p = Palette::new([
+            [0, 0, 0, 0],
+            [20, 30, 40, 255],
+            [200, 100, 50, 255],
+            [9, 9, 9, 128],
+        ]);
+        p.set_transparent(Some(0));
+        p.rename(2, "skin");
+        s.set_palette(p).unwrap();
+        let base = s.image_layers()[0];
+        let g = s.add_group("body", None, 1).unwrap();
+        let arm = s.add_layer("arm", Some(g), 0).unwrap();
+        s.set_layer(g, Some(false), Some(true), Some(90), Some(Blend::Overlay))
+            .unwrap();
+        s.add_frame(1);
+        s.add_frame(2);
+        s.set_duration(1..=1, 250).unwrap();
+        for (l, f, r, v) in [
+            (base, 0, Rect::new(0, 0, 4, 3), 1),
+            (arm, 1, Rect::new(5, 5, 3, 2), 2),
+            (arm, 2, Rect::new(11, 8, 1, 1), 3),
+        ] {
+            s.begin("draw");
+            let id = s.ensure_cel(l, f, r).unwrap();
+            let c = *s.cel(l, f).unwrap();
+            s.edit(id, r.shift(-c.x, -c.y)).unwrap().fill(v);
+            s.commit();
+        }
+        s.link_cel(base, 0, 2).unwrap();
+        s.set_cel_opacity(arm, 1, 77);
+        s.add_tag(Tag {
+            name: "walk".into(),
+            from: 0,
+            to: 2,
+            color: [1, 2, 3],
+            direction: Direction::PingPong,
+        })
+        .unwrap();
+        let key = Key {
+            frame: 0,
+            bounds: Rect::new(1, 1, 6, 5),
+            center: Some(Rect::new(1, 1, 4, 3)),
+            pivot: Some((3, 5)),
+        };
+        let i = s.add_slice("hit", [9, 8, 7], key).unwrap();
+        s.set_slice_key(
+            i,
+            Key {
+                frame: 2,
+                pivot: None,
+                ..key
+            },
+        )
+        .unwrap();
+        s.set_meta("author", "me");
+        s
+    }
+
+    /// Everything about a sprite, by value.
+    pub fn snapshot(s: &Sprite) -> String {
+        let mut out = format!(
+            "{:?} {:?} {:?} {:?} {:?} {:?} {:?}\n",
+            s.size(),
+            s.mode(),
+            s.palette(),
+            s.frames(),
+            s.tags(),
+            s.slices(),
+            s.meta()
+        );
+        for (id, depth) in s.tree() {
+            let l = s.layer(id).unwrap();
+            writeln!(
+                out,
+                "{depth} {} {:?} {} {} {} {:?}",
+                l.name,
+                l.is_group(),
+                l.visible,
+                l.locked,
+                l.opacity,
+                l.blend
+            )
+            .unwrap();
+            for f in 0..s.frame_count() {
+                if let (Some(c), Some(img)) = (s.cel(id, f), s.cel_image(id, f)) {
+                    let linked = s.is_linked(c.image);
+                    writeln!(
+                        out,
+                        "  {f} {} {} {} {linked} {:?}",
+                        c.x,
+                        c.y,
+                        c.opacity,
+                        img.pixels().collect::<Vec<_>>()
+                    )
+                    .unwrap();
+                }
+            }
+        }
+        out
+    }
+
+    #[test]
+    fn everything_survives_a_round_trip() {
+        let s = busy();
+        let back = load(&save(&s), &Limits::default()).unwrap();
+        assert_eq!(snapshot(&back), snapshot(&s));
+        assert_eq!(back.history().done().count(), 0);
+    }
+
+    #[test]
+    fn rgba_and_gray_round_trip() {
+        for mode in [ColorMode::Rgba, ColorMode::Gray] {
+            let mut s = Sprite::new(3, 2, mode).unwrap();
+            let l = s.image_layers()[0];
+            s.begin("x");
+            let id = s.ensure_cel(l, 0, Rect::new(0, 0, 3, 2)).unwrap();
+            s.edit(id, Rect::new(0, 0, 3, 2)).unwrap().fill(
+                pack([1, 2, 3, 4])
+                    & if mode == ColorMode::Gray {
+                        0xffff
+                    } else {
+                        u32::MAX
+                    },
+            );
+            s.commit();
+            let back = load(&save(&s), &Limits::default()).unwrap();
+            assert_eq!(snapshot(&back), snapshot(&s));
+        }
+    }
+
+    #[test]
+    fn unknown_chunks_are_skipped() {
+        let s = busy();
+        let mut bytes = save(&s);
+        // Put an extra chunk right before END.
+        let end = bytes.len() - 13;
+        let mut w = Writer::default();
+        w.chunk(*b"NEW!", b"from the future", false);
+        let extra = w.finish();
+        let chunk = &extra[12..extra.len() - 13];
+        bytes.splice(end..end, chunk.iter().copied());
+        assert_eq!(
+            snapshot(&load(&bytes, &Limits::default()).unwrap()),
+            snapshot(&s)
+        );
+    }
+
+    #[test]
+    fn bad_references_are_errors() {
+        let mut w = Writer::default();
+        let mut info = Vec::new();
+        info.put_u32(4);
+        info.put_u32(4);
+        info.push(0);
+        w.chunk(*b"INFO", &info, false);
+        let mut cels = Vec::new();
+        cels.put_u32(1);
+        cels.put_u32(7);
+        cels.put_u32(0);
+        cels.put_u32(0);
+        cels.put_i32(0);
+        cels.put_i32(0);
+        cels.push(255);
+        w.chunk(*b"CELS", &cels, false);
+        assert!(load(&w.finish(), &Limits::default()).is_err());
+        let mut big = Writer::default();
+        let mut info = Vec::new();
+        info.put_u32(9000);
+        info.put_u32(4);
+        info.push(0);
+        big.chunk(*b"INFO", &info, false);
+        assert!(matches!(
+            load(&big.finish(), &Limits::default()),
+            Err(Error::TooLarge)
+        ));
+    }
+
+    #[test]
+    fn files_on_disk() {
+        let dir = std::env::temp_dir().join(format!("xd-art-fmt-{}", std::process::id()));
+        std::fs::create_dir_all(&dir).unwrap();
+        let path = dir.join("busy.xda");
+        let s = busy();
+        save_file(&s, &path).unwrap();
+        assert!(!path.with_extension("xda.part").exists());
+        assert_eq!(
+            snapshot(&load_file(&path, &Limits::default()).unwrap()),
+            snapshot(&s)
+        );
+        std::fs::remove_dir_all(&dir).unwrap();
+    }
+}
