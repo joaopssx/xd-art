@@ -87,9 +87,11 @@ impl Sprite {
     ///
     /// The range is reversed or past the last frame, or the name is empty.
     pub fn add_tag(&mut self, tag: Tag) -> Result<usize> {
-        self.check_tag(&tag)?;
-        self.s.tags.push(tag);
-        Ok(self.s.tags.len() - 1)
+        self.change("new tag", |this| {
+            this.check_tag(&tag)?;
+            this.s.tags.push(tag);
+            Ok(this.s.tags.len() - 1)
+        })
     }
 
     /// Replaces tag `i`.
@@ -98,16 +100,20 @@ impl Sprite {
     ///
     /// No tag `i`, or the new one is not valid (see [`Sprite::add_tag`]).
     pub fn set_tag(&mut self, i: usize, tag: Tag) -> Result<()> {
-        self.check_tag(&tag)?;
-        *self.s.tags.get_mut(i).ok_or(Error::Invalid("tag index"))? = tag;
-        Ok(())
+        self.change("edit tag", |this| {
+            this.check_tag(&tag)?;
+            *this.s.tags.get_mut(i).ok_or(Error::Invalid("tag index"))? = tag;
+            Ok(())
+        })
     }
 
     /// Removes tag `i`.
     pub fn remove_tag(&mut self, i: usize) {
-        if i < self.s.tags.len() {
-            self.s.tags.remove(i);
-        }
+        self.change("remove tag", |this| {
+            if i < this.s.tags.len() {
+                this.s.tags.remove(i);
+            }
+        });
     }
 
     fn check_tag(&self, t: &Tag) -> Result<()> {

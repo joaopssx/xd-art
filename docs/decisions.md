@@ -382,3 +382,23 @@ the side panels were animated over zero milliseconds. gpui divides by the durati
 progress became NaN and a debug assertion inside gpui stopped the app at startup. Release
 builds skip that assertion, so the panel drew with an undefined opacity for a frame. The
 panels are now simply not animated when transitions are off.
+
+## 2026-11-13: undo as transactions of XOR tiles and structure copies (M8)
+
+Every change to a sprite goes through a transaction. Pixels are tracked in 64x64 tiles:
+the first write into a tile copies it, and closing the transaction keeps
+`after XOR before` for the tiles that really changed. One buffer then works in both
+directions, and a 2,000 pixel stroke across a big canvas costs a few tiles, not the
+canvas. Everything that is not pixels (layers, frames, cels, tags, slices, palette) is
+small, so a structural change keeps a full copy from before and after instead of a
+hand-written inverse for each of the forty or so operations; those copies hold image
+ids, never pixels.
+
+That only works if an image never changes size or mode under the same id. So growing
+a cel, converting the color mode and every whole-canvas operation make new images, and
+the old ones live on while the history refers to them. Unreferenced images are dropped
+when a transaction closes.
+
+The alternatives were a command per operation with its own undo (forty inverse
+functions to get right and keep right) or copy-on-write images shared with the history
+(simple, but the first stroke after any structural change would copy the whole image).

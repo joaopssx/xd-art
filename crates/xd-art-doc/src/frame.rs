@@ -65,24 +65,28 @@ impl Sprite {
     ///
     /// The range is not inside the sprite.
     pub fn set_duration(&mut self, frames: RangeInclusive<usize>, ms: u16) -> Result<()> {
-        self.check_range(&frames)?;
-        for f in &mut self.s.frames[frames] {
-            f.duration = ms.max(1);
-        }
-        Ok(())
+        self.change("frame duration", |this| {
+            this.check_range(&frames)?;
+            for f in &mut this.s.frames[frames] {
+                f.duration = ms.max(1);
+            }
+            Ok(())
+        })
     }
 
     /// Inserts an empty frame before `at` (at the end when past it) with the duration of
     /// the frame it follows, and returns its index. A tag around the new frame grows to
     /// include it.
     pub fn add_frame(&mut self, at: usize) -> usize {
-        let at = at.min(self.s.frames.len());
-        let like = self.s.frames[at.saturating_sub(1).min(self.s.frames.len() - 1)];
-        self.s.frames.insert(at, like);
-        self.reorder_frames(|f| if f >= at { f + 1 } else { f });
-        self.tags_after_insert(at);
-        self.slices_after_insert(at);
-        at
+        self.change("new frame", |this| {
+            let at = at.min(this.s.frames.len());
+            let like = this.s.frames[at.saturating_sub(1).min(this.s.frames.len() - 1)];
+            this.s.frames.insert(at, like);
+            this.reorder_frames(|f| if f >= at { f + 1 } else { f });
+            this.tags_after_insert(at);
+            this.slices_after_insert(at);
+            at
+        })
     }
 
     /// Inserts a copy of frame `i` right after it, with copies of its cels (a linked
@@ -92,23 +96,25 @@ impl Sprite {
     ///
     /// No frame `i`.
     pub fn duplicate_frame(&mut self, i: usize) -> Result<usize> {
-        self.check_frame(i)?;
-        let at = self.add_frame(i + 1);
-        self.s.frames[at] = self.s.frames[i];
-        let cels: Vec<_> = self
-            .s
-            .cels
-            .iter()
-            .filter(|((_, f), _)| *f == i)
-            .map(|((l, _), c)| (*l, *c))
-            .collect();
-        for (layer, mut cel) in cels {
-            if !self.is_linked(cel.image) {
-                cel.image = self.copy_image(cel.image);
+        self.change("duplicate frame", |this| {
+            this.check_frame(i)?;
+            let at = this.add_frame(i + 1);
+            this.s.frames[at] = this.s.frames[i];
+            let cels: Vec<_> = this
+                .s
+                .cels
+                .iter()
+                .filter(|((_, f), _)| *f == i)
+                .map(|((l, _), c)| (*l, *c))
+                .collect();
+            for (layer, mut cel) in cels {
+                if !this.is_linked(cel.image) {
+                    cel.image = this.copy_image(cel.image);
+                }
+                this.s.cels.insert((layer, at), cel);
             }
-            self.s.cels.insert((layer, at), cel);
-        }
-        Ok(at)
+            Ok(at)
+        })
     }
 
     /// Removes frame `i` and its cels.
@@ -117,17 +123,18 @@ impl Sprite {
     ///
     /// No frame `i`, or it is the only one.
     pub fn remove_frame(&mut self, i: usize) -> Result<()> {
-        self.check_frame(i)?;
-        if self.s.frames.len() == 1 {
-            return Err(Error::Invalid("removing the only frame"));
-        }
-        self.s.frames.remove(i);
-        self.s.cels.retain(|(_, f), _| *f != i);
-        self.reorder_frames(|f| if f > i { f - 1 } else { f });
-        self.tags_after_remove(i);
-        self.slices_after_remove(i);
-        self.drop_unused_images();
-        Ok(())
+        self.change("remove frame", |this| {
+            this.check_frame(i)?;
+            if this.s.frames.len() == 1 {
+                return Err(Error::Invalid("removing the only frame"));
+            }
+            this.s.frames.remove(i);
+            this.s.cels.retain(|(_, f), _| *f != i);
+            this.reorder_frames(|f| if f > i { f - 1 } else { f });
+            this.tags_after_remove(i);
+            this.slices_after_remove(i);
+            Ok(())
+        })
     }
 
     /// Moves frame `from` so it ends up at `to`, with its cels. Tags stay on the same
@@ -137,22 +144,24 @@ impl Sprite {
     ///
     /// Either index is past the last frame.
     pub fn move_frame(&mut self, from: usize, to: usize) -> Result<()> {
-        self.check_frame(from)?;
-        self.check_frame(to)?;
-        let f = self.s.frames.remove(from);
-        self.s.frames.insert(to, f);
-        self.reorder_frames(|f| {
-            if f == from {
-                to
-            } else if from < to && f > from && f <= to {
-                f - 1
-            } else if to < from && f >= to && f < from {
-                f + 1
-            } else {
-                f
-            }
-        });
-        Ok(())
+        self.change("move frame", |this| {
+            this.check_frame(from)?;
+            this.check_frame(to)?;
+            let f = this.s.frames.remove(from);
+            this.s.frames.insert(to, f);
+            this.reorder_frames(|f| {
+                if f == from {
+                    to
+                } else if from < to && f > from && f <= to {
+                    f - 1
+                } else if to < from && f >= to && f < from {
+                    f + 1
+                } else {
+                    f
+                }
+            });
+            Ok(())
+        })
     }
 
     /// Reverses the order of the frames in `frames`, with their cels.
@@ -161,11 +170,13 @@ impl Sprite {
     ///
     /// The range is not inside the sprite.
     pub fn reverse_frames(&mut self, frames: RangeInclusive<usize>) -> Result<()> {
-        self.check_range(&frames)?;
-        let (a, b) = (*frames.start(), *frames.end());
-        self.s.frames[a..=b].reverse();
-        self.reorder_frames(|f| if (a..=b).contains(&f) { a + b - f } else { f });
-        Ok(())
+        self.change("reverse frames", |this| {
+            this.check_range(&frames)?;
+            let (a, b) = (*frames.start(), *frames.end());
+            this.s.frames[a..=b].reverse();
+            this.reorder_frames(|f| if (a..=b).contains(&f) { a + b - f } else { f });
+            Ok(())
+        })
     }
 
     /// Moves every cel from frame `f` to frame `to(f)`. `to` must be a permutation of

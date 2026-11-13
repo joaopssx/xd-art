@@ -51,9 +51,11 @@ impl Sprite {
 
     /// Sets the opacity of a cel.
     pub fn set_cel_opacity(&mut self, layer: LayerId, frame: usize, opacity: u8) {
-        if let Some(c) = self.s.cels.get_mut(&(layer, frame)) {
-            c.opacity = opacity;
-        }
+        self.change("cel opacity", |this| {
+            if let Some(c) = this.s.cels.get_mut(&(layer, frame)) {
+                c.opacity = opacity;
+            }
+        });
     }
 
     /// Makes sure the cel of `layer` in `frame` covers `area` (clipped to the canvas),
@@ -65,51 +67,52 @@ impl Sprite {
     ///
     /// No such frame, or `layer` is not an image layer.
     pub fn ensure_cel(&mut self, layer: LayerId, frame: usize, area: Rect) -> Result<ImageId> {
-        self.check_frame(frame)?;
-        if self.layer_ref(layer)?.kind != Kind::Image {
-            return Err(Error::Invalid("cel on a group"));
-        }
-        let canvas = Rect::new(0, 0, self.s.width, self.s.height);
-        let area = area.intersect(canvas);
-        let clear = self.clear();
-        let Some(cel) = self.s.cels.get(&(layer, frame)).copied() else {
-            let r = if area.is_empty() {
-                Rect::new(0, 0, 1, 1)
-            } else {
-                area
+        self.change("new cel", |this| {
+            this.check_frame(frame)?;
+            if this.layer_ref(layer)?.kind != Kind::Image {
+                return Err(Error::Invalid("cel on a group"));
+            }
+            let canvas = Rect::new(0, 0, this.s.width, this.s.height);
+            let area = area.intersect(canvas);
+            let clear = this.clear();
+            let Some(cel) = this.s.cels.get(&(layer, frame)).copied() else {
+                let r = if area.is_empty() {
+                    Rect::new(0, 0, 1, 1)
+                } else {
+                    area
+                };
+                let mut img = Image::new(r.w, r.h, this.s.mode)?;
+                img.fill(clear);
+                let id = this.add_image(img);
+                this.s.cels.insert(
+                    (layer, frame),
+                    Cel {
+                        image: id,
+                        x: r.x,
+                        y: r.y,
+                        opacity: 255,
+                    },
+                );
+                return Ok(id);
             };
-            let mut img = Image::new(r.w, r.h, self.s.mode)?;
+            let old = &this.images[&cel.image];
+            let have = cel.rect(old);
+            let want = have.union(area).intersect(canvas.union(have));
+            if want == have {
+                return Ok(cel.image);
+            }
+            let mut img = Image::new(want.w, want.h, this.s.mode)?;
             img.fill(clear);
-            let id = self.add_image(img);
-            self.s.cels.insert(
-                (layer, frame),
-                Cel {
-                    image: id,
-                    x: r.x,
-                    y: r.y,
-                    opacity: 255,
-                },
-            );
-            return Ok(id);
-        };
-        let old = &self.images[&cel.image];
-        let have = cel.rect(old);
-        let want = have.union(area).intersect(canvas.union(have));
-        if want == have {
-            return Ok(cel.image);
-        }
-        let mut img = Image::new(want.w, want.h, self.s.mode)?;
-        img.fill(clear);
-        img.blit(old, have.x - want.x, have.y - want.y);
-        let id = self.add_image(img);
-        let (dx, dy) = (want.x - have.x, want.y - have.y);
-        for c in self.s.cels.values_mut().filter(|c| c.image == cel.image) {
-            c.image = id;
-            c.x += dx;
-            c.y += dy;
-        }
-        self.drop_unused_images();
-        Ok(id)
+            img.blit(old, have.x - want.x, have.y - want.y);
+            let id = this.add_image(img);
+            let (dx, dy) = (want.x - have.x, want.y - have.y);
+            for c in this.s.cels.values_mut().filter(|c| c.image == cel.image) {
+                c.image = id;
+                c.x += dx;
+                c.y += dy;
+            }
+            Ok(id)
+        })
     }
 
     fn image_cel(&self, layer: LayerId, frame: usize) -> Result<Cel> {
@@ -128,12 +131,14 @@ impl Sprite {
     ///
     /// No cel there.
     pub fn set_cel_position(&mut self, layer: LayerId, frame: usize, x: i32, y: i32) -> Result<()> {
-        let cel = self.image_cel(layer, frame)?;
-        for c in self.s.cels.values_mut().filter(|c| c.image == cel.image) {
-            c.x = x;
-            c.y = y;
-        }
-        Ok(())
+        self.change("move cel", |this| {
+            let cel = this.image_cel(layer, frame)?;
+            for c in this.s.cels.values_mut().filter(|c| c.image == cel.image) {
+                c.x = x;
+                c.y = y;
+            }
+            Ok(())
+        })
     }
 
     /// Makes the cel of `layer` in frame `to` show the same image as frame `from`, so
@@ -143,11 +148,12 @@ impl Sprite {
     ///
     /// No cel in `from`, or no frame `to`.
     pub fn link_cel(&mut self, layer: LayerId, from: usize, to: usize) -> Result<()> {
-        let cel = self.image_cel(layer, from)?;
-        self.check_frame(to)?;
-        self.s.cels.insert((layer, to), cel);
-        self.drop_unused_images();
-        Ok(())
+        self.change("link cel", |this| {
+            let cel = this.image_cel(layer, from)?;
+            this.check_frame(to)?;
+            this.s.cels.insert((layer, to), cel);
+            Ok(())
+        })
     }
 
     /// Gives a linked cel its own copy of the image.
@@ -156,20 +162,23 @@ impl Sprite {
     ///
     /// No cel there.
     pub fn unlink_cel(&mut self, layer: LayerId, frame: usize) -> Result<()> {
-        let cel = self.image_cel(layer, frame)?;
-        if self.is_linked(cel.image) {
-            let copy = self.copy_image(cel.image);
-            if let Some(c) = self.s.cels.get_mut(&(layer, frame)) {
-                c.image = copy;
+        self.change("unlink cel", |this| {
+            let cel = this.image_cel(layer, frame)?;
+            if this.is_linked(cel.image) {
+                let copy = this.copy_image(cel.image);
+                if let Some(c) = this.s.cels.get_mut(&(layer, frame)) {
+                    c.image = copy;
+                }
             }
-        }
-        Ok(())
+            Ok(())
+        })
     }
 
     /// Removes the cel of `layer` in `frame`, leaving the frame empty for that layer.
     pub fn clear_cel(&mut self, layer: LayerId, frame: usize) {
-        self.s.cels.remove(&(layer, frame));
-        self.drop_unused_images();
+        self.change("clear cel", |this| {
+            this.s.cels.remove(&(layer, frame));
+        });
     }
 
     /// Puts a copy of a cel, with its own image, at another layer and frame, replacing
@@ -179,12 +188,13 @@ impl Sprite {
     ///
     /// No cel at the source, or the target is not an image layer or frame.
     pub fn copy_cel(&mut self, from: (LayerId, usize), to: (LayerId, usize)) -> Result<()> {
-        let mut cel = self.image_cel(from.0, from.1)?;
-        self.check_target(to)?;
-        cel.image = self.copy_image(cel.image);
-        self.s.cels.insert(to, cel);
-        self.drop_unused_images();
-        Ok(())
+        self.change("copy cel", |this| {
+            let mut cel = this.image_cel(from.0, from.1)?;
+            this.check_target(to)?;
+            cel.image = this.copy_image(cel.image);
+            this.s.cels.insert(to, cel);
+            Ok(())
+        })
     }
 
     /// Moves a cel to another layer and frame, replacing what was there and leaving the
@@ -194,12 +204,13 @@ impl Sprite {
     ///
     /// No cel at the source, or the target is not an image layer or frame.
     pub fn move_cel(&mut self, from: (LayerId, usize), to: (LayerId, usize)) -> Result<()> {
-        let cel = self.image_cel(from.0, from.1)?;
-        self.check_target(to)?;
-        self.s.cels.remove(&from);
-        self.s.cels.insert(to, cel);
-        self.drop_unused_images();
-        Ok(())
+        self.change("move cel", |this| {
+            let cel = this.image_cel(from.0, from.1)?;
+            this.check_target(to)?;
+            this.s.cels.remove(&from);
+            this.s.cels.insert(to, cel);
+            Ok(())
+        })
     }
 
     fn check_target(&self, (layer, frame): (LayerId, usize)) -> Result<()> {
@@ -248,7 +259,9 @@ mod tests {
         assert_eq!(c.rect(s.cel_image(l, 0).unwrap()), Rect::new(0, 2, 4, 6));
         // The pixel drawn at canvas (2, 2) is still there.
         assert_eq!(s.cel_image(l, 0).unwrap().at(2, 0), 9);
-        assert!(s.image(a).is_none(), "the old image is gone");
+        assert!(s.image(a).is_some(), "kept for undo");
+        s.clear_history();
+        assert!(s.image(a).is_none());
         assert!(s.ensure_cel(l, 3, Rect::new(0, 0, 1, 1)).is_err());
     }
 
@@ -279,6 +292,7 @@ mod tests {
         assert!(s.link_cel(l, 2, 0).is_err(), "empty source");
         let g = s.add_group("g", None, 1).unwrap();
         assert!(s.copy_cel((l, 0), (g, 0)).is_err());
+        s.clear_history();
         assert_eq!(s.images.len(), 1, "unused images are dropped");
     }
 }

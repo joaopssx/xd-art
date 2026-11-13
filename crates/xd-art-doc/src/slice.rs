@@ -54,17 +54,19 @@ impl Sprite {
     ///
     /// The name is empty or taken, or the key is not valid (see [`Sprite::set_slice_key`]).
     pub fn add_slice(&mut self, name: &str, color: [u8; 3], key: Key) -> Result<usize> {
-        if name.trim().is_empty() || self.s.slices.iter().any(|s| s.name == name) {
-            return Err(Error::Invalid("slice name"));
-        }
-        let key = Key { frame: 0, ..key };
-        self.check_key(&key)?;
-        self.s.slices.push(Slice {
-            name: name.to_owned(),
-            color,
-            keys: vec![key],
-        });
-        Ok(self.s.slices.len() - 1)
+        self.change("new slice", |this| {
+            if name.trim().is_empty() || this.s.slices.iter().any(|sl| sl.name == name) {
+                return Err(Error::Invalid("slice name"));
+            }
+            let key = Key { frame: 0, ..key };
+            this.check_key(&key)?;
+            this.s.slices.push(Slice {
+                name: name.to_owned(),
+                color,
+                keys: vec![key],
+            });
+            Ok(this.s.slices.len() - 1)
+        })
     }
 
     /// Sets the shape of slice `i` from `key.frame` on, replacing a key at that frame.
@@ -74,17 +76,19 @@ impl Sprite {
     /// No slice `i`, no such frame, empty bounds, or a center that is not inside the
     /// bounds.
     pub fn set_slice_key(&mut self, i: usize, key: Key) -> Result<()> {
-        self.check_key(&key)?;
-        let slice = self
-            .s
-            .slices
-            .get_mut(i)
-            .ok_or(Error::Invalid("slice index"))?;
-        match slice.keys.binary_search_by_key(&key.frame, |k| k.frame) {
-            Ok(at) => slice.keys[at] = key,
-            Err(at) => slice.keys.insert(at, key),
-        }
-        Ok(())
+        self.change("edit slice", |this| {
+            this.check_key(&key)?;
+            let slice = this
+                .s
+                .slices
+                .get_mut(i)
+                .ok_or(Error::Invalid("slice index"))?;
+            match slice.keys.binary_search_by_key(&key.frame, |k| k.frame) {
+                Ok(at) => slice.keys[at] = key,
+                Err(at) => slice.keys.insert(at, key),
+            }
+            Ok(())
+        })
     }
 
     /// Renames slice `i`.
@@ -93,32 +97,36 @@ impl Sprite {
     ///
     /// No slice `i`, or the name is empty or taken.
     pub fn rename_slice(&mut self, i: usize, name: &str) -> Result<()> {
-        if name.trim().is_empty()
-            || self
-                .s
-                .slices
-                .iter()
-                .enumerate()
-                .any(|(j, s)| j != i && s.name == name)
-        {
-            return Err(Error::Invalid("slice name"));
-        }
-        name.clone_into(
-            &mut self
-                .s
-                .slices
-                .get_mut(i)
-                .ok_or(Error::Invalid("slice index"))?
-                .name,
-        );
-        Ok(())
+        self.change("rename slice", |this| {
+            if name.trim().is_empty()
+                || this
+                    .s
+                    .slices
+                    .iter()
+                    .enumerate()
+                    .any(|(j, sl)| j != i && sl.name == name)
+            {
+                return Err(Error::Invalid("slice name"));
+            }
+            name.clone_into(
+                &mut this
+                    .s
+                    .slices
+                    .get_mut(i)
+                    .ok_or(Error::Invalid("slice index"))?
+                    .name,
+            );
+            Ok(())
+        })
     }
 
     /// Removes slice `i`.
     pub fn remove_slice(&mut self, i: usize) {
-        if i < self.s.slices.len() {
-            self.s.slices.remove(i);
-        }
+        self.change("remove slice", |this| {
+            if i < this.s.slices.len() {
+                this.s.slices.remove(i);
+            }
+        });
     }
 
     fn check_key(&self, k: &Key) -> Result<()> {

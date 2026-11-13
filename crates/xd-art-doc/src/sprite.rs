@@ -5,6 +5,7 @@ use std::collections::{BTreeMap, HashMap, HashSet};
 use crate::cel::Cel;
 use crate::color::{self, ColorMode, Rgba};
 use crate::frame::Frame;
+use crate::history::History;
 use crate::image::Image;
 use crate::layer::{Layer, LayerId};
 use crate::palette::{Entry, MAX_COLORS, Palette};
@@ -47,6 +48,7 @@ pub struct Sprite {
     pub(crate) images: BTreeMap<ImageId, Image>,
     next_image: u32,
     pub(crate) next_layer: u32,
+    pub(crate) history: History,
     limit: u32,
 }
 
@@ -79,6 +81,7 @@ impl Sprite {
     pub fn with_limit(width: u32, height: u32, mode: ColorMode, limit: u32) -> Result<Self> {
         let mut s = Self::bare(width, height, mode, limit)?;
         s.add_layer("Layer 1", None, 0)?;
+        s.clear_history();
         Ok(s)
     }
 
@@ -106,6 +109,7 @@ impl Sprite {
             images: BTreeMap::new(),
             next_image: 0,
             next_layer: 0,
+            history: History::default(),
             limit,
         })
     }
@@ -142,10 +146,12 @@ impl Sprite {
 
     /// Sets the value of `key`, adding it if new.
     pub fn set_meta(&mut self, key: &str, value: &str) {
-        match self.s.meta.iter_mut().find(|(k, _)| k == key) {
-            Some(kv) => value.clone_into(&mut kv.1),
-            None => self.s.meta.push((key.to_owned(), value.to_owned())),
-        }
+        self.change("set metadata", |this| {
+            match this.s.meta.iter_mut().find(|(k, _)| k == key) {
+                Some(kv) => value.clone_into(&mut kv.1),
+                None => this.s.meta.push((key.to_owned(), value.to_owned())),
+            }
+        });
     }
 
     /// The image `id`, if the sprite has it.
@@ -177,20 +183,18 @@ impl Sprite {
         id
     }
 
-    /// Forgets images no cel uses.
-    pub(crate) fn drop_unused_images(&mut self) {
-        let used: HashSet<ImageId> = self.s.cels.values().map(|c| c.image).collect();
-        self.images.retain(|id, _| used.contains(id));
-    }
-
     /// Moves every pixel of every indexed image from index `i` to `map[i]`.
     fn remap(&mut self, map: &[u8]) {
         if self.s.mode != ColorMode::Indexed {
             return;
         }
-        for img in self.images.values_mut() {
-            for b in img.bytes_mut() {
-                *b = map.get(usize::from(*b)).copied().unwrap_or(*b);
+        let ids: HashSet<ImageId> = self.s.cels.values().map(|c| c.image).collect();
+        for id in ids {
+            let all = self.images[&id].rect();
+            if let Some(img) = self.edit(id, all) {
+                for b in img.bytes_mut() {
+                    *b = map.get(usize::from(*b)).copied().unwrap_or(*b);
+                }
             }
         }
     }
@@ -202,13 +206,15 @@ impl Sprite {
     ///
     /// The palette is full.
     pub fn palette_insert(&mut self, at: usize, rgba: Rgba) -> Result<u8> {
-        let map = self
-            .s
-            .palette
-            .insert(at, Entry { rgba, name: None })
-            .ok_or(Error::Invalid("palette is full"))?;
-        self.remap(&map);
-        Ok(at.min(self.s.palette.len() - 1) as u8)
+        self.change("add color", |this| {
+            let map = this
+                .s
+                .palette
+                .insert(at, Entry { rgba, name: None })
+                .ok_or(Error::Invalid("palette is full"))?;
+            this.remap(&map);
+            Ok(at.min(this.s.palette.len() - 1) as u8)
+        })
     }
 
     /// Removes a color. Indexed pixels of that color take the closest remaining one.
@@ -217,40 +223,52 @@ impl Sprite {
     ///
     /// No such color, it is the transparent index, or it is the only one.
     pub fn palette_remove(&mut self, i: usize) -> Result<()> {
-        let map = self
-            .s
-            .palette
-            .remove(i)
-            .ok_or(Error::Invalid("palette color to remove"))?;
-        self.remap(&map);
-        Ok(())
+        self.change("remove color", |this| {
+            let map = this
+                .s
+                .palette
+                .remove(i)
+                .ok_or(Error::Invalid("palette color to remove"))?;
+            this.remap(&map);
+            Ok(())
+        })
     }
 
     /// Moves a color to another position. Indexed pixels keep their colors.
     pub fn palette_move(&mut self, from: usize, to: usize) {
-        let map = self.s.palette.move_to(from, to);
-        self.remap(&map);
+        self.change("move color", |this| {
+            let map = this.s.palette.move_to(from, to);
+            this.remap(&map);
+        });
     }
 
     /// Exchanges two colors. Indexed pixels keep their colors.
     pub fn palette_swap(&mut self, a: usize, b: usize) {
-        let map = self.s.palette.swap(a, b);
-        self.remap(&map);
+        self.change("swap colors", |this| {
+            let map = this.s.palette.swap(a, b);
+            this.remap(&map);
+        });
     }
 
     /// Changes a color; in an indexed sprite every pixel using it changes with it.
     pub fn set_palette_color(&mut self, i: usize, rgba: Rgba) {
-        self.s.palette.set(i, rgba);
+        self.change("change color", |this| {
+            this.s.palette.set(i, rgba);
+        });
     }
 
     /// Names a color.
     pub fn rename_palette_color(&mut self, i: usize, name: &str) {
-        self.s.palette.rename(i, name);
+        self.change("rename color", |this| {
+            this.s.palette.rename(i, name);
+        });
     }
 
     /// Sets the transparent index.
     pub fn set_transparent(&mut self, index: Option<u8>) {
-        self.s.palette.set_transparent(index);
+        self.change("transparent color", |this| {
+            this.s.palette.set_transparent(index);
+        });
     }
 
     /// Replaces the palette. In an indexed sprite each pixel takes the closest color of
@@ -261,22 +279,24 @@ impl Sprite {
     ///
     /// The sprite is indexed and the new palette has no opaque color.
     pub fn set_palette(&mut self, palette: Palette) -> Result<()> {
-        if self.s.mode == ColorMode::Indexed {
-            let old = &self.s.palette;
-            let map = (0..old.len().max(1))
-                .map(|i| match (old.transparent(), palette.transparent()) {
-                    (Some(t), Some(nt)) if usize::from(t) == i => Some(nt),
-                    _ => {
-                        let c = old.get(i);
-                        palette.nearest([c[0], c[1], c[2]])
-                    }
-                })
-                .collect::<Option<Vec<u8>>>()
-                .ok_or(Error::Invalid("palette without colors"))?;
-            self.remap(&map);
-        }
-        self.s.palette = palette;
-        Ok(())
+        self.change("replace palette", |this| {
+            if this.s.mode == ColorMode::Indexed {
+                let old = &this.s.palette;
+                let map = (0..old.len().max(1))
+                    .map(|i| match (old.transparent(), palette.transparent()) {
+                        (Some(t), Some(nt)) if usize::from(t) == i => Some(nt),
+                        _ => {
+                            let c = old.get(i);
+                            palette.nearest([c[0], c[1], c[2]])
+                        }
+                    })
+                    .collect::<Option<Vec<u8>>>()
+                    .ok_or(Error::Invalid("palette without colors"))?;
+                this.remap(&map);
+            }
+            this.s.palette = palette;
+            Ok(())
+        })
     }
 
     /// Converts every image to `mode`. Becoming indexed keeps the palette when the sprite
@@ -286,18 +306,33 @@ impl Sprite {
     ///
     /// The colors do not fit a palette, see [`convert`].
     pub fn set_mode(&mut self, mode: ColorMode) -> Result<()> {
-        if mode == self.s.mode {
-            return Ok(());
-        }
-        let ids: Vec<ImageId> = self.images.keys().copied().collect();
-        let all: Vec<&Image> = self.images.values().collect();
-        let (out, palette) = convert(&all, &self.s.palette, mode)?;
-        for (id, img) in ids.into_iter().zip(out) {
-            self.images.insert(id, img);
-        }
-        self.s.palette = palette;
-        self.s.mode = mode;
-        Ok(())
+        self.change("color mode", |this| {
+            if mode == this.s.mode {
+                return Ok(());
+            }
+            let ids: Vec<ImageId> = this
+                .s
+                .cels
+                .values()
+                .map(|c| c.image)
+                .collect::<std::collections::BTreeSet<_>>()
+                .into_iter()
+                .collect();
+            let all: Vec<&Image> = ids.iter().map(|id| &this.images[id]).collect();
+            let (out, palette) = convert(&all, &this.s.palette, mode)?;
+            // New ids: undo keeps the images in the old mode.
+            let new: HashMap<ImageId, ImageId> = ids
+                .into_iter()
+                .zip(out)
+                .map(|(id, img)| (id, this.add_image(img)))
+                .collect();
+            for c in this.s.cels.values_mut() {
+                c.image = new[&c.image];
+            }
+            this.s.palette = palette;
+            this.s.mode = mode;
+            Ok(())
+        })
     }
 }
 
@@ -515,16 +550,18 @@ mod tests {
         let mut s = Sprite::new(3, 1, ColorMode::Indexed).unwrap();
         s.s.palette = Palette::new([[0, 0, 0, 0], [100, 0, 0, 255], [200, 0, 0, 255]]);
         s.s.palette.set_transparent(Some(0));
-        let mut img = Image::new(3, 1, ColorMode::Indexed).unwrap();
+        let l = s.image_layers()[0];
+        let id = s
+            .ensure_cel(l, 0, crate::image::Rect::new(0, 0, 3, 1))
+            .unwrap();
         for x in 0..3 {
-            img.set(x, 0, x as u32);
+            s.images.get_mut(&id).unwrap().set(x, 0, x as u32);
         }
-        s.add_image(img);
         s
     }
 
     fn colors(s: &Sprite) -> Vec<Rgba> {
-        let img = s.image(ImageId(0)).unwrap();
+        let img = s.cel_image(s.image_layers()[0], 0).unwrap();
         img.pixels().map(|v| s.rgba(v)).collect()
     }
 
@@ -585,10 +622,17 @@ mod tests {
     #[test]
     fn set_mode_converts_stored_images() {
         let mut s = Sprite::new(4, 1, ColorMode::Rgba).unwrap();
-        let id = s.add_image(rgba_image(&[[1, 2, 3, 255]; 4]));
+        let l = s.image_layers()[0];
+        let id = s
+            .ensure_cel(l, 0, crate::image::Rect::new(0, 0, 4, 1))
+            .unwrap();
+        s.images.insert(id, rgba_image(&[[1, 2, 3, 255]; 4]));
         s.set_mode(ColorMode::Indexed).unwrap();
         assert_eq!(s.mode(), ColorMode::Indexed);
-        assert_eq!(s.image(id).unwrap().mode(), ColorMode::Indexed);
-        assert_eq!(s.rgba(s.image(id).unwrap().at(0, 0)), [1, 2, 3, 255]);
+        let img = s.cel_image(l, 0).unwrap();
+        assert_eq!(img.mode(), ColorMode::Indexed);
+        assert_eq!(s.rgba(img.at(0, 0)), [1, 2, 3, 255]);
+        s.undo();
+        assert_eq!(s.cel_image(l, 0).unwrap().mode(), ColorMode::Rgba);
     }
 }

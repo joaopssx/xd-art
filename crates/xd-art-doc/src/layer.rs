@@ -253,7 +253,9 @@ impl Sprite {
     ///
     /// `parent` does not exist or is not a group.
     pub fn add_layer(&mut self, name: &str, parent: Option<LayerId>, at: usize) -> Result<LayerId> {
-        self.insert_layer(Kind::Image, name, parent, at)
+        self.change("new layer", |this| {
+            this.insert_layer(Kind::Image, name, parent, at)
+        })
     }
 
     /// Adds an empty group, like [`Sprite::add_layer`].
@@ -262,7 +264,9 @@ impl Sprite {
     ///
     /// `parent` does not exist or is not a group.
     pub fn add_group(&mut self, name: &str, parent: Option<LayerId>, at: usize) -> Result<LayerId> {
-        self.insert_layer(Kind::Group(Vec::new()), name, parent, at)
+        self.change("new group", |this| {
+            this.insert_layer(Kind::Group(Vec::new()), name, parent, at)
+        })
     }
 
     /// Renames a layer.
@@ -271,8 +275,10 @@ impl Sprite {
     ///
     /// No such layer.
     pub fn rename_layer(&mut self, id: LayerId, name: &str) -> Result<()> {
-        name.clone_into(&mut self.layer_mut(id)?.name);
-        Ok(())
+        self.change("rename layer", |this| {
+            name.clone_into(&mut this.layer_mut(id)?.name);
+            Ok(())
+        })
     }
 
     /// Changes the visibility, lock, opacity and blend mode of a layer at once; `None`
@@ -289,12 +295,15 @@ impl Sprite {
         opacity: Option<u8>,
         blend: Option<Blend>,
     ) -> Result<()> {
-        let l = self.layer_mut(id)?;
-        l.visible = visible.unwrap_or(l.visible);
-        l.locked = locked.unwrap_or(l.locked);
-        l.opacity = opacity.unwrap_or(l.opacity);
-        l.blend = blend.unwrap_or(l.blend);
-        Ok(())
+        self.layer_ref(id)?;
+        self.change("layer properties", |this| {
+            let l = this.layer_mut(id)?;
+            l.visible = visible.unwrap_or(l.visible);
+            l.locked = locked.unwrap_or(l.locked);
+            l.opacity = opacity.unwrap_or(l.opacity);
+            l.blend = blend.unwrap_or(l.blend);
+            Ok(())
+        })
     }
 
     /// Removes a layer, with everything inside it if it is a group, and their cels.
@@ -303,21 +312,22 @@ impl Sprite {
     ///
     /// No such layer.
     pub fn remove_layer(&mut self, id: LayerId) -> Result<()> {
-        let parent = self.layer_ref(id)?.parent;
-        self.children_mut(parent)?.retain(|&c| c != id);
-        let gone: Vec<LayerId> = self
-            .s
-            .layers
-            .keys()
-            .copied()
-            .filter(|&l| self.is_inside(l, id))
-            .collect();
-        for l in &gone {
-            self.s.layers.remove(l);
-        }
-        self.s.cels.retain(|(l, _), _| !gone.contains(l));
-        self.drop_unused_images();
-        Ok(())
+        self.change("remove layer", |this| {
+            let parent = this.layer_ref(id)?.parent;
+            this.children_mut(parent)?.retain(|&c| c != id);
+            let gone: Vec<LayerId> = this
+                .s
+                .layers
+                .keys()
+                .copied()
+                .filter(|&l| this.is_inside(l, id))
+                .collect();
+            for l in &gone {
+                this.s.layers.remove(l);
+            }
+            this.s.cels.retain(|(l, _), _| !gone.contains(l));
+            Ok(())
+        })
     }
 
     /// Moves a layer into `parent` at position `at`. A group cannot go inside itself.
@@ -326,17 +336,19 @@ impl Sprite {
     ///
     /// No such layer, `parent` is not a group, or it is the layer or inside it.
     pub fn move_layer(&mut self, id: LayerId, parent: Option<LayerId>, at: usize) -> Result<()> {
-        let old = self.layer_ref(id)?.parent;
-        if parent.is_some_and(|p| self.is_inside(p, id)) {
-            return Err(Error::Invalid("group inside itself"));
-        }
-        self.children_mut(parent)?;
-        self.children_mut(old)?.retain(|&c| c != id);
-        let list = self.children_mut(parent)?;
-        let at = at.min(list.len());
-        list.insert(at, id);
-        self.layer_mut(id)?.parent = parent;
-        Ok(())
+        self.change("move layer", |this| {
+            let old = this.layer_ref(id)?.parent;
+            if parent.is_some_and(|p| this.is_inside(p, id)) {
+                return Err(Error::Invalid("group inside itself"));
+            }
+            this.children_mut(parent)?;
+            this.children_mut(old)?.retain(|&c| c != id);
+            let list = this.children_mut(parent)?;
+            let at = at.min(list.len());
+            list.insert(at, id);
+            this.layer_mut(id)?.parent = parent;
+            Ok(())
+        })
     }
 
     /// Copies a layer (and its children) right above it, with copies of its cels. Cels
@@ -347,14 +359,16 @@ impl Sprite {
     ///
     /// No such layer.
     pub fn duplicate_layer(&mut self, id: LayerId) -> Result<LayerId> {
-        let parent = self.layer_ref(id)?.parent;
-        let at = self
-            .children(parent)
-            .iter()
-            .position(|&c| c == id)
-            .map_or(0, |p| p + 1);
-        let mut images = HashMap::new();
-        self.copy_layer(id, parent, at, &mut images)
+        self.change("duplicate layer", |this| {
+            let parent = this.layer_ref(id)?.parent;
+            let at = this
+                .children(parent)
+                .iter()
+                .position(|&c| c == id)
+                .map_or(0, |p| p + 1);
+            let mut images = HashMap::new();
+            this.copy_layer(id, parent, at, &mut images)
+        })
     }
 
     fn copy_layer(
