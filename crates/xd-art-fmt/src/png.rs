@@ -1,0 +1,503 @@
+//! PNG files: importing as a sprite or a layer, exporting frames, layers and numbered
+//! sequences.
+//!
+//! An indexed PNG becomes an indexed sprite with the file's palette and its indices as
+//! they are; the first fully transparent palette entry becomes the transparent index.
+//! Gray PNGs become gray sprites and everything else RGBA, with 16 bit channels cut to
+//! 8 bits. Exports are RGBA, except [`indexed`], which writes the sprite's own indices
+//! and palette.
+
+use std::io::Cursor;
+use std::path::{Path, PathBuf};
+
+use ::png as codec;
+use xd_art_doc::color::{self, ColorMode};
+use xd_art_doc::image::{Image, Rect};
+use xd_art_doc::layer::LayerId;
+use xd_art_doc::palette::Palette;
+use xd_art_doc::sprite::{Sprite, convert};
+use xd_art_paint::{compose, scale};
+
+use crate::container::Limits;
+use crate::{Error, Result};
+
+fn bad(e: impl std::fmt::Display) -> Error {
+    Error::Format(format!("png: {e}"))
+}
+
+/// A decoded PNG: pixels in a sprite color mode, and the palette for indexed ones.
+#[derive(Debug)]
+pub struct Decoded {
+    /// The pixels.
+    pub image: Image,
+    /// The file's palette when it is indexed, empty otherwise.
+    pub palette: Palette,
+}
+
+/// Decodes a PNG file's bytes, refusing images larger than `limits`.
+///
+/// # Errors
+///
+/// Not a PNG, damaged, or too large.
+pub fn decode(bytes: &[u8], limits: &Limits) -> Result<Decoded> {
+    let mut dec = codec::Decoder::new_with_limits(
+        Cursor::new(bytes),
+        codec::Limits {
+            bytes: limits.bytes,
+        },
+    );
+    let indexed = {
+        let probe = codec::Decoder::new(Cursor::new(bytes))
+            .read_info()
+            .map_err(bad)?;
+        probe.info().color_type == codec::ColorType::Indexed
+    };
+    dec.set_transformations(if indexed {
+        codec::Transformations::IDENTITY
+    } else {
+        codec::Transformations::normalize_to_color8()
+    });
+    let mut reader = dec.read_info().map_err(bad)?;
+    let (w, h) = reader.info().size();
+    if w > limits.side || h > limits.side {
+        return Err(Error::TooLarge);
+    }
+    let size = reader.output_buffer_size().ok_or(Error::TooLarge)?;
+    if size > limits.bytes {
+        return Err(Error::TooLarge);
+    }
+    let mut buf = vec![0; size];
+    let out = reader.next_frame(&mut buf).map_err(bad)?;
+    let info = reader.info();
+    let stride = out.line_size;
+    if indexed {
+        let depth = info.bit_depth as u8;
+        let mut data = Vec::with_capacity(w as usize * h as usize);
+        for y in 0..h as usize {
+            let row = &buf[y * stride..(y + 1) * stride];
+            for x in 0..w as usize {
+                let bit = x * usize::from(depth);
+                let byte = row[bit / 8];
+                let shift = 8 - usize::from(depth) - bit % 8;
+                data.push((byte >> shift) & ((1u16 << depth) - 1) as u8);
+            }
+        }
+        let pal = info.palette.as_deref().unwrap_or(&[]);
+        let trns = info.trns.as_deref().unwrap_or(&[]);
+        let colors = pal
+            .chunks_exact(3)
+            .enumerate()
+            .map(|(i, c)| [c[0], c[1], c[2], trns.get(i).copied().unwrap_or(255)]);
+        let mut palette = Palette::new(colors);
+        let clear = trns.iter().position(|&a| a == 0).map(|i| i as u8);
+        palette.set_transparent(clear);
+        let image = Image::from_bytes(w, h, ColorMode::Indexed, data)?;
+        return Ok(Decoded { image, palette });
+    }
+    let (mode, n) = match out.color_type {
+        codec::ColorType::Grayscale => (ColorMode::Gray, 1),
+        codec::ColorType::GrayscaleAlpha => (ColorMode::Gray, 2),
+        codec::ColorType::Rgb => (ColorMode::Rgba, 3),
+        _ => (ColorMode::Rgba, 4),
+    };
+    let mut image = Image::new(w, h, mode)?;
+    for y in 0..h as usize {
+        let row = &buf[y * stride..y * stride + w as usize * n];
+        for (x, p) in row.chunks_exact(n).enumerate() {
+            let v = match n {
+                1 => color::gray(p[0], 255),
+                2 => color::gray(p[0], p[1]),
+                3 => color::pack([p[0], p[1], p[2], 255]),
+                _ => color::pack([p[0], p[1], p[2], p[3]]),
+            };
+            image.set(x as i32, y as i32, v);
+        }
+    }
+    Ok(Decoded {
+        image,
+        palette: Palette::default(),
+    })
+}
+
+/// A new one frame sprite from a PNG file's bytes.
+///
+/// # Errors
+///
+/// See [`decode`].
+pub fn sprite(bytes: &[u8], limits: &Limits) -> Result<Sprite> {
+    let d = decode(bytes, limits)?;
+    let mut s = Sprite::bare(
+        d.image.width(),
+        d.image.height(),
+        d.image.mode(),
+        limits.side,
+    )?;
+    s.begin("open");
+    let result = (|| {
+        s.set_palette(d.palette)?;
+        let l = s.add_layer("Layer 1", None, 0)?;
+        s.put_cel(l, 0, d.image, (0, 0), 255)?;
+        Ok(())
+    })();
+    s.commit();
+    s.clear_history();
+    result.map(|()| s)
+}
+
+/// Adds a PNG as a new layer on top of `s`, in `frame`, at the top left corner,
+/// converted to the sprite's mode and cut to the canvas. One undo step.
+///
+/// # Errors
+///
+/// See [`decode`], or the colors do not fit the sprite's palette.
+pub fn layer(
+    s: &mut Sprite,
+    bytes: &[u8],
+    name: &str,
+    frame: usize,
+    limits: &Limits,
+) -> Result<LayerId> {
+    let d = decode(bytes, limits)?;
+    let (w, h) = s.size();
+    let part = d.image.crop(Rect::new(
+        0,
+        0,
+        w.min(d.image.width()),
+        h.min(d.image.height()),
+    ))?;
+    let palette = if part.mode() == ColorMode::Indexed {
+        d.palette
+    } else {
+        s.palette().clone()
+    };
+    let rgba: Image = convert(&[&part], &palette, ColorMode::Rgba)?.0.remove(0);
+    let img = rgba_to_mode(s, &rgba)?;
+    s.begin("import layer");
+    let result = (|| {
+        let at = s.children(None).len();
+        let l = s.add_layer(name, None, at)?;
+        s.put_cel(l, frame, img, (0, 0), 255)?;
+        Ok(l)
+    })();
+    match result {
+        Ok(_) => s.commit(),
+        Err(_) => s.rollback(),
+    }
+    result
+}
+
+fn rgba_to_mode(s: &Sprite, rgba: &Image) -> Result<Image> {
+    let mut out = Image::new(rgba.width(), rgba.height(), s.mode())?;
+    for y in 0..rgba.height() {
+        for x in 0..rgba.width() {
+            out.set(x as i32, y as i32, s.value(color::unpack(rgba.at(x, y))));
+        }
+    }
+    Ok(out)
+}
+
+/// Encodes an RGBA image as a PNG, scaled up `scale` times with hard pixel edges.
+///
+/// # Errors
+///
+/// The scaled image is too large.
+pub fn encode(rgba: &Image, factor: u32) -> Result<Vec<u8>> {
+    let img = if factor > 1 {
+        scale::nearest(rgba, rgba.width() * factor, rgba.height() * factor)?
+    } else {
+        rgba.clone()
+    };
+    let data: Vec<u8> = img.pixels().flat_map(color::unpack).collect();
+    let mut out = Vec::new();
+    let mut enc = codec::Encoder::new(&mut out, img.width(), img.height());
+    enc.set_color(codec::ColorType::Rgba);
+    enc.set_depth(codec::BitDepth::Eight);
+    let mut w = enc.write_header().map_err(bad)?;
+    w.write_image_data(&data).map_err(bad)?;
+    w.finish().map_err(bad)?;
+    Ok(out)
+}
+
+/// Frame `f` as everyone sees it, as a PNG.
+///
+/// # Errors
+///
+/// See [`encode`].
+pub fn frame(s: &Sprite, f: usize, factor: u32) -> Result<Vec<u8>> {
+    encode(&compose::frame_image(s, f), factor)
+}
+
+/// One layer of frame `f` on its own (its opacity and blend mode applied over
+/// nothing), as a PNG the size of the sprite.
+///
+/// # Errors
+///
+/// See [`encode`].
+pub fn layer_png(s: &Sprite, layer: LayerId, f: usize, factor: u32) -> Result<Vec<u8>> {
+    let mut out = compose::canvas(s);
+    if let (Some(c), Some(img), Some(l)) = (s.cel(layer, f), s.cel_image(layer, f), s.layer(layer))
+    {
+        let opacity = compose::mul(l.opacity, c.opacity);
+        for y in 0..img.height() {
+            for x in 0..img.width() {
+                let mut p = s.rgba(img.at(x, y));
+                p[3] = compose::mul(p[3], opacity);
+                out.set(c.x + x as i32, c.y + y as i32, color::pack(p));
+            }
+        }
+    }
+    encode(&out, factor)
+}
+
+/// Frame `f` of an indexed sprite as an indexed PNG with the sprite's palette, indices
+/// kept as they are (see `compose::frame_native`).
+///
+/// # Errors
+///
+/// The sprite is not indexed or has an empty palette.
+pub fn indexed(s: &Sprite, f: usize, factor: u32) -> Result<Vec<u8>> {
+    if s.mode() != ColorMode::Indexed || s.palette().is_empty() {
+        return Err(Error::Format(
+            "indexed png needs an indexed sprite with a palette".into(),
+        ));
+    }
+    let native = compose::frame_native(s, f);
+    let img = if factor > 1 {
+        scale::nearest(&native, native.width() * factor, native.height() * factor)?
+    } else {
+        native
+    };
+    let p = s.palette();
+    let rgb: Vec<u8> = p.colors().flat_map(|c| [c[0], c[1], c[2]]).collect();
+    let trns: Vec<u8> = (0..p.len()).map(|i| s.rgba(i as u32)[3]).collect();
+    let mut out = Vec::new();
+    let mut enc = codec::Encoder::new(&mut out, img.width(), img.height());
+    enc.set_color(codec::ColorType::Indexed);
+    enc.set_depth(codec::BitDepth::Eight);
+    enc.set_palette(rgb);
+    if trns.iter().any(|&a| a < 255) {
+        enc.set_trns(trns);
+    }
+    let mut w = enc.write_header().map_err(bad)?;
+    w.write_image_data(img.bytes()).map_err(bad)?;
+    w.finish().map_err(bad)?;
+    Ok(out)
+}
+
+/// The file name of frame `i` of `count` in a numbered sequence: `stem_007.png`, with
+/// at least three digits and more when the count needs them.
+#[must_use]
+pub fn numbered(stem: &str, i: usize, count: usize) -> String {
+    let digits = count.saturating_sub(1).to_string().len().max(3);
+    format!("{stem}_{i:0digits$}.png")
+}
+
+/// Writes every frame of `s` into `dir` as a numbered sequence and returns the files.
+///
+/// # Errors
+///
+/// A file cannot be written.
+pub fn sequence(s: &Sprite, dir: &Path, stem: &str, factor: u32) -> Result<Vec<PathBuf>> {
+    let n = s.frame_count();
+    (0..n)
+        .map(|f| {
+            let path = dir.join(numbered(stem, f, n));
+            std::fs::write(&path, frame(s, f, factor)?)?;
+            Ok(path)
+        })
+        .collect()
+}
+
+/// A sprite with one frame per file, in the order of the names' numbers (`a_2` before
+/// `a_10`). The sprite is as large as the largest file; each image sits at the top left.
+///
+/// # Errors
+///
+/// No files, a file that cannot be read or decoded, or frames of different modes.
+pub fn read_sequence(paths: &[PathBuf], limits: &Limits) -> Result<Sprite> {
+    let mut paths = paths.to_vec();
+    paths.sort_by_key(|p| natural_key(p));
+    let frames: Vec<Decoded> = paths
+        .iter()
+        .map(|p| decode(&std::fs::read(p)?, limits))
+        .collect::<Result<_>>()?;
+    let first = frames
+        .first()
+        .ok_or_else(|| Error::Format("no files".into()))?;
+    let mode = if frames
+        .iter()
+        .all(|d| d.image.mode() == ColorMode::Indexed && d.palette == first.palette)
+    {
+        ColorMode::Indexed
+    } else {
+        ColorMode::Rgba
+    };
+    let w = frames.iter().map(|d| d.image.width()).max().unwrap_or(1);
+    let h = frames.iter().map(|d| d.image.height()).max().unwrap_or(1);
+    let mut s = Sprite::bare(w, h, mode, limits.side)?;
+    s.begin("open");
+    let result = (|| {
+        if mode == ColorMode::Indexed {
+            s.set_palette(first.palette.clone())?;
+        }
+        let l = s.add_layer("Layer 1", None, 0)?;
+        for (i, d) in frames.iter().enumerate() {
+            if i > 0 {
+                s.add_frame(i);
+            }
+            let img = if mode == ColorMode::Indexed {
+                d.image.clone()
+            } else {
+                convert(&[&d.image], &d.palette, ColorMode::Rgba)?
+                    .0
+                    .remove(0)
+            };
+            s.put_cel(l, i, img, (0, 0), 255)?;
+        }
+        Ok(())
+    })();
+    s.commit();
+    s.clear_history();
+    result.map(|()| s)
+}
+
+/// Sorts names with numbers by value: the text, then the last run of digits as a number.
+fn natural_key(p: &Path) -> (String, u64, String) {
+    let name = p
+        .file_stem()
+        .map(|s| s.to_string_lossy().into_owned())
+        .unwrap_or_default();
+    let digits: String = name
+        .chars()
+        .rev()
+        .take_while(char::is_ascii_digit)
+        .collect::<Vec<_>>()
+        .into_iter()
+        .rev()
+        .collect();
+    let head = name[..name.len() - digits.len()].to_owned();
+    (head, digits.parse().unwrap_or(0), name)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn indexed_sprite() -> Sprite {
+        let mut s = Sprite::new(5, 3, ColorMode::Indexed).unwrap();
+        let mut p = Palette::new([
+            [0, 0, 0, 0],
+            [255, 0, 0, 255],
+            [255, 0, 0, 255],
+            [0, 0, 255, 128],
+        ]);
+        p.set_transparent(Some(0));
+        s.set_palette(p).unwrap();
+        let l = s.image_layers()[0];
+        s.begin("x");
+        let id = s.ensure_cel(l, 0, Rect::new(0, 0, 5, 3)).unwrap();
+        let img = s.edit(id, Rect::new(0, 0, 5, 3)).unwrap();
+        for (i, v) in [1, 2, 3, 0, 1].into_iter().enumerate() {
+            img.set(i as i32, 1, v);
+        }
+        s.commit();
+        s
+    }
+
+    #[test]
+    fn indexed_png_keeps_indices_and_palette() {
+        let s = indexed_sprite();
+        let bytes = indexed(&s, 0, 1).unwrap();
+        let back = sprite(&bytes, &Limits::default()).unwrap();
+        assert_eq!(back.mode(), ColorMode::Indexed);
+        assert_eq!(
+            back.palette().colors().collect::<Vec<_>>(),
+            s.palette().colors().collect::<Vec<_>>()
+        );
+        assert_eq!(back.palette().transparent(), Some(0));
+        let row: Vec<u32> = (0..5)
+            .map(|x| back.cel_image(back.image_layers()[0], 0).unwrap().at(x, 1))
+            .collect();
+        assert_eq!(row, [1, 2, 3, 0, 1], "duplicate reds stay apart");
+    }
+
+    #[test]
+    fn rgba_export_and_import() {
+        let s = indexed_sprite();
+        let bytes = frame(&s, 0, 2).unwrap();
+        let back = sprite(&bytes, &Limits::default()).unwrap();
+        assert_eq!((back.mode(), back.size()), (ColorMode::Rgba, (10, 6)));
+        let img = back.cel_image(back.image_layers()[0], 0).unwrap();
+        assert_eq!(color::unpack(img.at(4, 2)), [0, 0, 255, 128]);
+        assert_eq!(color::unpack(img.at(6, 2)), [0, 0, 0, 0]);
+    }
+
+    #[test]
+    fn importing_as_a_layer_converts_to_the_sprite() {
+        let mut s = indexed_sprite();
+        let mut other = Sprite::new(8, 2, ColorMode::Rgba).unwrap();
+        let l = other.image_layers()[0];
+        other.begin("x");
+        let id = other.ensure_cel(l, 0, Rect::new(0, 0, 8, 2)).unwrap();
+        other
+            .edit(id, Rect::new(0, 0, 8, 2))
+            .unwrap()
+            .fill(color::pack([250, 10, 10, 255]));
+        other.commit();
+        let n = layer(
+            &mut s,
+            &frame(&other, 0, 1).unwrap(),
+            "photo",
+            0,
+            &Limits::default(),
+        )
+        .unwrap();
+        let img = s.cel_image(n, 0).unwrap();
+        assert_eq!((img.width(), img.height()), (5, 2), "cut to the canvas");
+        assert_eq!(img.at(0, 0), 1, "closest palette color");
+        s.undo();
+        assert!(s.layer(n).is_none());
+    }
+
+    #[test]
+    fn sequences_round_trip_in_number_order() {
+        let mut s = indexed_sprite();
+        s.add_frame(1);
+        let dir = std::env::temp_dir().join(format!("xd-art-png-{}", std::process::id()));
+        std::fs::create_dir_all(&dir).unwrap();
+        let files = sequence(&s, &dir, "walk", 1).unwrap();
+        assert_eq!(files[1].file_name().unwrap(), "walk_001.png");
+        let back =
+            read_sequence(&[files[1].clone(), files[0].clone()], &Limits::default()).unwrap();
+        assert_eq!(back.frame_count(), 2);
+        assert!(
+            back.cel_image(back.image_layers()[0], 0)
+                .unwrap()
+                .content(0)
+                .is_some()
+        );
+        std::fs::remove_dir_all(&dir).unwrap();
+        assert_eq!(numbered("a", 5, 1500), "a_0005.png");
+        let mut names = [PathBuf::from("f_10.png"), PathBuf::from("f_2.png")];
+        names.sort_by_key(|p| natural_key(p));
+        assert_eq!(names[0], PathBuf::from("f_2.png"));
+    }
+
+    #[test]
+    fn broken_files_are_errors() {
+        let s = indexed_sprite();
+        let bytes = frame(&s, 0, 1).unwrap();
+        // A cut inside the final end marker leaves every pixel there, and decodes.
+        for cut in [0, 8, 20, bytes.len() / 2] {
+            assert!(
+                sprite(&bytes[..cut], &Limits::default()).is_err(),
+                "cut at {cut}"
+            );
+        }
+        let small = Limits {
+            side: 4,
+            ..Limits::default()
+        };
+        assert!(matches!(sprite(&bytes, &small), Err(Error::TooLarge)));
+    }
+}

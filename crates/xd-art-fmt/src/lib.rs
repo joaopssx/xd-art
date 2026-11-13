@@ -18,6 +18,7 @@
 
 pub mod container;
 pub mod error;
+pub mod png;
 pub mod xda;
 
 pub use error::{Error, Result};

@@ -46,3 +46,12 @@ impl From<std::io::Error> for Error {
         Self::Io(e)
     }
 }
+
+impl From<xd_art_paint::Error> for Error {
+    fn from(e: xd_art_paint::Error) -> Self {
+        match e {
+            xd_art_paint::Error::Doc(d) => Self::Doc(d),
+            other => Self::Format(other.to_string()),
+        }
+    }
+}
