@@ -1,0 +1,163 @@
+# Drawing and compositing
+
+`crates/xd-art-paint` draws on a sprite and turns its layers into one picture. It knows
+nothing about windows; the interface turns pointer events into calls here. The
+algorithms are the classic published ones, written for xd-art (see
+[../clean-room.md](../clean-room.md)).
+
+## Compositing
+
+Layers are drawn bottom to top, each blended onto what is below with its blend mode and
+its opacity times its cel's opacity. A group is composited on its own first and the
+result blended as one layer, so a group in multiply mode multiplies its whole content.
+
+The blend modes use the standard separable formulas with straight alpha. With `s` the
+layer's pixel, `b` the pixel below and `B` the mode's formula:
+
+```text
+a = as + ab (1 - as)
+c = (as (1 - ab) cs + as ab B(cb, cs) + (1 - as) ab cb) / a
+```
+
+Where nothing is below, the layer shows as it is; where the layer is transparent, the
+bottom shows as it is. The modes are normal, multiply, screen, overlay, darken,
+lighten, addition, subtract, difference, color dodge and color burn.
+
+Display is always RGBA. When a result has to go back into the sprite's own mode
+(merging layers, flattening, exporting an indexed PNG):
+
+- **Gray** comes back exactly: every formula works per channel, so equal channels stay
+  equal.
+- **Indexed** keeps the index of every pixel that comes plainly from one layer (normal
+  mode, full opacity for the layer, its groups and its cel, and an opaque palette
+  color), even when the palette has the same color twice. Anywhere else the blended
+  color takes the closest palette color.
+
+### Updating only what changed
+
+A `View` keeps one frame composited and redoes only the rectangles edits report.
+Nearby rectangles merge as they come in, so a stroke of hundreds of dabs becomes a few
+rectangles. Measured with `cargo bench -p xd-art-bench --bench studio` (four full RGBA
+layers, two blended; machine in `docs/performance.md`):
+
+| sprite | whole frame | one 16x16 dab |
+|---|---|---|
+| 256x256 | 2.94 ms | 10.1 µs |
+| 1024x1024 | 47.2 ms | 10.1 µs |
+
+### Onion skin
+
+Frames before the current one show tinted red, frames after it blue, under the current
+frame. The nearest one is the most visible and each further one fades by the same step.
+It is drawn inside the area being recomposited only, so its cost is that area times the
+number of frames shown.
+
+## Strokes
+
+A stroke runs from pointer down to pointer up and is one undo step. Pointer positions
+come in far apart when the hand moves fast; each is joined to the last with a line and
+the brush stamped on every pixel of it. A pixel changes at most once per stroke, so inks
+that look at the old value do not build up where dabs overlap. Everything a stroke sets
+stays on the canvas and inside the selection, and a locked layer refuses to start one.
+
+- **Brushes**: circle, square, an angled one pixel line, or a custom shape taken from the
+  selection or from what is drawn in an image. Circles stay round and symmetric at every
+  size from 1 to 64.
+- **Lines** are Bresenham's integer lines, computed from the same end whichever way they
+  are drawn, so a line looks the same backwards. Snapping (Shift) picks the closest of
+  the angles pixel art likes: straight, diagonal, and the 2:1 steps.
+- **Pixel perfect** (one pixel brushes): when the last three pixels of a freehand line
+  make an L, the middle one is put back, leaving a clean diagonal step.
+
+## Inks
+
+The ink decides what each touched pixel becomes:
+
+| ink | result |
+|---|---|
+| simple | the color, alpha included |
+| alpha | the color laid over the pixel by its alpha |
+| lock alpha | only drawn pixels change, keeping their alpha |
+| erase | transparent, or the background color in an indexed sprite with no transparent index |
+| shade | one step along a ramp of palette colors, lighter or darker; pixels not on the ramp stay (in RGBA and gray the closest ramp color is the start) |
+| replace | only pixels of one value change |
+| pattern | the color where the dither matrix is under the density, another color or nothing elsewhere |
+
+The pattern ink uses the same Bayer and clustered dot matrices as the conversion engine.
+The pattern is fixed to the canvas, so two strokes that meet line up.
+
+The eraser can work on every visible layer at once. Erasing never creates or grows a
+cel.
+
+## Fill
+
+The bucket is a scanline fill: the whole run of matching pixels on a row, then the rows
+above and below. It is four-connected, or global (every matching pixel). It compares the
+layer, where tolerance 0 compares exact values so duplicate palette colors stay apart,
+or the visible image. Fills stay inside the selection and use the ink, so a pattern ink
+fills with a dither pattern.
+
+## Shapes
+
+- **Rectangles**, with optional rounded corners of a whole number radius.
+- **Ellipses** with the midpoint algorithm: one quarter computed and mirrored, so every
+  ellipse is symmetric and fills its box exactly. A test checks every size from 1x1 to
+  23x23.
+- **Polygons**, closed, filled by the even-odd rule on pixel centers with the outline
+  always included. A freehand contour is a polygon with a corner per pointer position.
+- **Curves**: cubic Bézier, split with de Casteljau's construction until each piece is
+  under a pixel, joined with lines and thinned at L turns.
+- **Gradients**, linear or radial, in a set number of flat bands, between two colors or
+  along a palette ramp, with the engine's ordered matrices dithering between bands.
+
+Drags can be kept square and start from the center.
+
+## Spray and smudge
+
+The spray drops dots evenly over a circle. With a fixed seed the same stroke gives the
+same dots, which keeps scripts and tests repeatable.
+
+Smudge drags color along the stroke: each pixel mixes with what the brush carries and
+the brush picks some of it up. In RGBA and gray the mix is weighted by alpha, so color
+fades out instead of turning dark. In indexed sprites a pixel either takes the carried
+index or stays, so smudging never invents colors that are not in the palette.
+
+## Symmetry and tiling
+
+Strokes mirror every pixel they set across a vertical axis, a horizontal one, both, or
+around a center in 2 to 32 copies. Axes sit on pixel edges or centers. Tiled drawing
+brings pixels drawn past one edge back in from the opposite edge, for textures that
+repeat without seams. Both happen inside the stroke, so every tool that draws through a
+stroke has them.
+
+## Selections and transforms
+
+Selections are made as rectangles, ellipses, lassos and polygons, with the magic wand
+(the fill's search, ignoring the current selection) or by color. The outline comes as
+joined segments, so the interface can draw a moving dashed border without walking the
+whole mask every frame.
+
+Selected pixels can be lifted off the layer and float while they are moved, flipped,
+turned by quarter turns or any angle, and scaled. The layer does not change until they
+are put down, so the floating pixels can be shown on top as a preview; moving is one
+undo step, and cancelling puts everything back. They can also go onto a new layer.
+
+## Scaling
+
+- **Nearest neighbour**, any size.
+- **Scale2x** (AdvMAME2x): each pixel becomes four, and a corner takes its two
+  neighbours' color when they agree and the shape is not a straight edge.
+- **EPX**, the older description of the same idea. Both are implemented from their
+  usual descriptions; written out they give the same pixels, which a test checks on
+  random images.
+
+4x and 8x apply the doubling two and three times. They only ever pick colors that are
+already there, so they work the same on indices, grays and RGBA.
+
+## Tests
+
+Each module has unit tests that draw small cases and compare them as text. The
+compositing has reference images in `crates/xd-art-paint/tests/golden` (every blend
+mode, nested groups, onion skin, indexed and gray), all synthetic; a failure reports how
+many pixels differ, by how much and where, and `scripts/bless-paint-goldens.sh` rewrites
+the references after a deliberate change.
