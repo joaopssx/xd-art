@@ -22,5 +22,6 @@ pub mod blend;
 pub mod compose;
 pub mod dirty;
 pub mod error;
+pub mod onion;
 
 pub use error::{Error, Result};

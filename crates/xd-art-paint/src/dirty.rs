@@ -11,6 +11,7 @@ use xd_art_doc::image::{Image, Rect};
 use xd_art_doc::sprite::Sprite;
 
 use crate::compose;
+use crate::onion::{self, Onion};
 
 /// Most separate rectangles kept before merging them all.
 pub const MAX_RECTS: usize = 16;
@@ -71,6 +72,7 @@ pub struct View {
     frame: usize,
     image: Image,
     dirty: Dirty,
+    onion: Option<Onion>,
 }
 
 impl View {
@@ -84,6 +86,7 @@ impl View {
             frame,
             image,
             dirty,
+            onion: None,
         }
     }
 
@@ -113,6 +116,14 @@ impl View {
         self.dirty.add(self.image.rect());
     }
 
+    /// Turns the onion skin on with `onion`, or off.
+    pub fn set_onion(&mut self, s: &Sprite, onion: Option<Onion>) {
+        if onion != self.onion {
+            self.onion = onion;
+            self.invalidate_all(s);
+        }
+    }
+
     /// Shows another frame.
     pub fn set_frame(&mut self, s: &Sprite, frame: usize) {
         self.frame = frame;
@@ -126,7 +137,10 @@ impl View {
         }
         let rects = self.dirty.take();
         for &r in &rects {
-            compose::frame(s, self.frame, r, &mut self.image);
+            match &self.onion {
+                Some(o) => onion::frame(s, self.frame, r, &mut self.image, o),
+                None => compose::frame(s, self.frame, r, &mut self.image),
+            }
         }
         rects
     }
