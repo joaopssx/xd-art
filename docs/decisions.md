@@ -448,3 +448,12 @@ seconds per target, on the machine in `docs/performance.md`, found nothing:
 
 That is a smoke test, not a guarantee; longer runs are the next step when a reader
 changes.
+
+## 2026-11-14: Studio tool keys
+
+Tools get single keys without modifiers, picked for xd-art: mostly a letter of a word
+that describes the tool (P pencil, X eraser, F fill, L line, R rectangle, O ellipse,
+N polygon, C curve, S select box, W wand, G grab to move, K picker). They are not taken
+from any other editor's defaults (see [clean-room.md](clean-room.md)), and the shortcut
+editor will let anyone change them. Keys with Ctrl stay the operating system
+conventions (Ctrl+Z, Ctrl+S and so on).

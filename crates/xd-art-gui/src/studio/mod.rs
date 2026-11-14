@@ -9,6 +9,7 @@ pub mod newdlg;
 pub mod panels;
 pub mod prefs;
 pub mod session;
+pub mod tool;
 
 use std::path::PathBuf;
 
@@ -40,6 +41,7 @@ pub struct Studio {
     prefs: prefs::Prefs,
     drag: Option<panels::Drag>,
     focus_mode: bool,
+    tool: tool::Tool,
 }
 
 impl Studio {
@@ -56,6 +58,7 @@ impl Studio {
             prefs: prefs::Prefs::decode(saved),
             drag: None,
             focus_mode: false,
+            tool: tool::Tool::default(),
         }
     }
 
@@ -297,6 +300,38 @@ impl Studio {
             .child(self.preset_menu(t, cx))
     }
 
+    /// The thin column of tool icons, in groups.
+    fn rail(&self, t: Palette, cx: &mut Context<Self>) -> impl IntoElement {
+        let mut col = div()
+            .w(px(34.0))
+            .flex_none()
+            .flex()
+            .flex_col()
+            .items_center()
+            .gap(px(2.0))
+            .py_1()
+            .bg(t.panel)
+            .border_r_1()
+            .border_color(t.border);
+        for (g, group) in tool::Tool::GROUPS.iter().enumerate() {
+            if g > 0 {
+                col = col.child(div().w(px(18.0)).h(px(1.0)).my_1().bg(t.border));
+            }
+            for &tl in *group {
+                let key = tl.key().to_uppercase();
+                col = col.child(
+                    icon_button(("tool", tl as usize), tl.icon(), self.tool == tl, t)
+                        .tooltip(Tooltip::text(tr(tl.name()), Some(&key), t))
+                        .on_click(cx.listener(move |s, _, _, cx| {
+                            s.tool = tl;
+                            cx.notify();
+                        })),
+                );
+            }
+        }
+        col
+    }
+
     fn preset_menu(&self, t: Palette, cx: &mut Context<Self>) -> impl IntoElement {
         let has_own = self.prefs.own.is_some();
         let presets = prefs::Preset::BUILT_IN
@@ -386,6 +421,16 @@ impl Render for Studio {
             .on_action(cx.listener(|s, _: &CloseSprite, window, cx| s.close(window, cx)))
             .on_action(cx.listener(|s, _: &StudioUndo, _, cx| s.undo(false, cx)))
             .on_action(cx.listener(|s, _: &StudioRedo, _, cx| s.undo(true, cx)))
+            .on_key_down(cx.listener(|s, e: &gpui::KeyDownEvent, _, cx| {
+                let m = e.keystroke.modifiers;
+                if m.control || m.alt || m.platform {
+                    return;
+                }
+                if let Some(t) = tool::Tool::by_key(&e.keystroke.key) {
+                    s.tool = t;
+                    cx.notify();
+                }
+            }))
             .on_mouse_move(cx.listener(Self::drag_move))
             .on_mouse_up(
                 gpui::MouseButton::Left,
@@ -410,6 +455,7 @@ impl Render for Studio {
                     .flex()
                     .flex_row()
                     .children(self.dock_view(dock::Side::Left, t, cx))
+                    .child(self.rail(t, cx))
                     .child(
                         div()
                             .flex_1()

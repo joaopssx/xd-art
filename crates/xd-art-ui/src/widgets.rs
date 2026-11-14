@@ -72,14 +72,15 @@ impl Tooltip {
     /// A builder for `.tooltip(...)`.
     pub fn text(
         text: impl Into<SharedString>,
-        keys: Option<&'static str>,
+        keys: Option<&str>,
         t: Palette,
     ) -> impl Fn(&mut Window, &mut App) -> AnyView + 'static {
         let text = text.into();
+        let keys: Option<SharedString> = keys.map(|k| SharedString::from(k.to_owned()));
         move |_, cx| {
             let tip = Tooltip {
                 text: text.clone(),
-                keys: keys.map(SharedString::from),
+                keys: keys.clone(),
                 t,
             };
             cx.new(|_| tip).into()
