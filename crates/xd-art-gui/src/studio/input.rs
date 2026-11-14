@@ -14,6 +14,7 @@ use xd_art_paint::stroke::{Options, Stroke};
 use xd_art_paint::symmetry::Symmetry;
 use xd_art_paint::tiled::Wrap;
 
+use super::inks::InkSettings;
 use super::moving::{Moving, Outline};
 use super::multi::{Curve, Poly, Press, outline_commit};
 use super::selecting::{Making, apply, op, wand_at};
@@ -73,8 +74,8 @@ pub struct Tools {
     pub bg: Rgba,
     /// The brush.
     pub brush: Brush,
-    /// The ink.
-    pub ink: Ink,
+    /// The ink and its settings.
+    pub inks: InkSettings,
     /// Pixel perfect freehand lines.
     pub pixel_perfect: bool,
     /// Mirrors.
@@ -128,7 +129,7 @@ impl Default for Tools {
             fg: [0, 0, 0, 255],
             bg: [255, 255, 255, 255],
             brush: Brush::default(),
-            ink: Ink::Simple,
+            inks: InkSettings::default(),
             pixel_perfect: false,
             symmetry: Symmetry::default(),
             wrap: Wrap::Off,
@@ -171,7 +172,7 @@ impl Tools {
             ink: if self.tool == Tool::Eraser {
                 Ink::Erase
             } else {
-                self.ink.clone()
+                self.inks.ink(doc, bg)
             },
             pixel_perfect: self.pixel_perfect,
             symmetry: self.symmetry_for(doc),

@@ -7,6 +7,7 @@ pub mod brushes;
 pub mod canvas;
 
 pub mod dock;
+pub mod inks;
 pub mod input;
 
 pub mod keys;
@@ -71,6 +72,7 @@ pub struct Studio {
     split: Option<tabs::Split>,
     ants: u32,
     brush_picker: bool,
+    ink_picker: bool,
     custom_brushes: Vec<xd_art_paint::brush::Mask>,
     _ants: gpui::Task<()>,
 }
@@ -120,6 +122,7 @@ impl Studio {
             split: None,
             ants: 0,
             brush_picker: false,
+            ink_picker: false,
             custom_brushes: Vec::new(),
             _ants: ants,
         }
@@ -886,7 +889,8 @@ impl Render for Studio {
                                 div()
                                     .relative()
                                     .child(self.options_bar(t, window, cx))
-                                    .children(self.brush_picker(t, cx).map(gpui::deferred)),
+                                    .children(self.brush_picker(t, cx).map(gpui::deferred))
+                                    .children(self.ink_picker(t, cx).map(gpui::deferred)),
                             )
                             .child(
                                 div()

@@ -239,6 +239,7 @@ impl Studio {
                     .hover(|d| d.text_color(t.text))
                     .on_click(cx.listener(|s, _, _, cx| {
                         s.brush_picker = !s.brush_picker;
+                        s.ink_picker = false;
                         cx.notify();
                     }))
                     .child(tr(shape_name(&tools.brush.shape)).to_owned())
@@ -246,6 +247,23 @@ impl Studio {
             );
         }
         if tools.tool.uses_brush() || matches!(tools.tool, Tool::Spray | Tool::Bucket) {
+            if tools.tool != Tool::Eraser {
+                let name = tools.inks.kind.name();
+                items.push(
+                    div()
+                        .id("ink")
+                        .px_2()
+                        .text_color(t.muted)
+                        .hover(|d| d.text_color(t.text))
+                        .on_click(cx.listener(|s, _, _, cx| {
+                            s.ink_picker = !s.ink_picker;
+                            s.brush_picker = false;
+                            cx.notify();
+                        }))
+                        .child(format!("{}: {}", tr("ink"), tr(name)))
+                        .into_any_element(),
+                );
+            }
             self.symmetry_options(&mut items, t, cx);
         }
         match tools.tool {
