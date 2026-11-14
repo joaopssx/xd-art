@@ -42,6 +42,8 @@ actions!(
         BackgroundView,
         /// Show the sprite repeated around itself.
         TiledView,
+        /// Show a second document, or the same one whole, next to the canvas.
+        SplitView,
     ]
 );
 
@@ -70,6 +72,7 @@ pub const SHORTCUTS: &[(&str, &str, &str)] = &[
         "cmd-shift-w",
         mark("tiled preview on or off"),
     ),
+    ("ctrl-alt-v", "cmd-alt-v", mark("split view on or off")),
 ];
 
 /// The action of [`SHORTCUTS`] entry `i`.
@@ -89,6 +92,7 @@ pub fn command(i: usize) -> Option<Box<dyn Action>> {
         11 => Box::new(GridView),
         12 => Box::new(BackgroundView),
         13 => Box::new(TiledView),
+        14 => Box::new(SplitView),
         _ => return None,
     })
 }

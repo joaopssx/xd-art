@@ -420,6 +420,7 @@ pub(crate) static TABLE: &[(&str, &str)] = &[
     ("sort by hue", "ordenar por matiz"),
     ("sort by lightness", "ordenar por luminosidade"),
     ("source", "original"),
+    ("split view on or off", "visão dividida ligada ou desligada"),
     ("spray", "spray"),
     ("sprite sheet", "sprite sheet"),
     ("start from", "começar de"),

@@ -10,6 +10,8 @@ pub mod newdlg;
 pub mod panels;
 pub mod prefs;
 pub mod session;
+pub mod tabs;
+
 pub mod tool;
 
 use std::path::PathBuf;
@@ -53,6 +55,7 @@ pub struct Studio {
     background: canvas::Background,
     custom_bg: [u8; 3],
     tiled: bool,
+    split: Option<tabs::Split>,
 }
 
 impl Studio {
@@ -77,6 +80,7 @@ impl Studio {
             background: canvas::Background::default(),
             custom_bg: [96, 96, 104],
             tiled: false,
+            split: None,
         }
     }
 
@@ -210,7 +214,7 @@ impl Studio {
     }
 
     /// Closes the document on screen, asking first when it has unsaved changes.
-    fn close(&mut self, window: &mut Window, cx: &mut Context<Self>) {
+    pub(crate) fn close(&mut self, window: &mut Window, cx: &mut Context<Self>) {
         let Some(doc) = self.doc() else { return };
         if !doc.dirty() {
             self.remove(self.active, cx);
@@ -322,29 +326,7 @@ impl Studio {
     }
 
     fn top_bar(&self, t: Palette, cx: &mut Context<Self>) -> impl IntoElement {
-        let tabs = self.docs.iter().enumerate().map(|(i, d)| {
-            let on = i == self.active;
-            let name = if d.dirty() {
-                format!("{} *", d.title())
-            } else {
-                d.title()
-            };
-            div()
-                .id(("doc-tab", i))
-                .px_2()
-                .h(px(24.0))
-                .flex()
-                .items_center()
-                .rounded(px(4.0))
-                .text_color(if on { t.text } else { t.muted })
-                .when(on, |d| d.bg(t.elevated))
-                .hover(|d| d.text_color(t.text))
-                .on_click(cx.listener(move |s, _, _, cx| {
-                    s.active = i;
-                    cx.notify();
-                }))
-                .child(name)
-        });
+        let tabs = self.tabs(t, cx);
         div()
             .h(px(36.0))
             .flex_none()
@@ -476,6 +458,7 @@ impl Studio {
         } else {
             Vec::new()
         };
+        self.split_follow(&dirty);
         let grid_color = t.grid;
         let overlay =
             move |b: gpui::Bounds<gpui::Pixels>, window: &mut Window, _: &mut gpui::App| {
@@ -510,7 +493,7 @@ impl Studio {
 }
 
 /// The canvas colors for background `bg` in the current theme, as bytes.
-fn backdrop(t: Palette, bg: canvas::Background, tiled: bool) -> canvas::Backdrop {
+pub(crate) fn backdrop(t: Palette, bg: canvas::Background, tiled: bool) -> canvas::Backdrop {
     let rgb = |c: gpui::Rgba| {
         [
             (c.r * 255.0).round() as u8,
@@ -589,6 +572,7 @@ impl Render for Studio {
                 s.tiled = !s.tiled;
                 cx.notify();
             }))
+            .on_action(cx.listener(|s, _: &keys::SplitView, _, cx| s.toggle_split(cx)))
             .on_action(cx.listener(|s, _: &GridView, _, cx| {
                 s.grid = !s.grid;
                 cx.notify();
@@ -645,7 +629,15 @@ impl Render for Studio {
                             .min_w(px(0.0))
                             .flex()
                             .flex_col()
-                            .child(self.body(t, window, cx))
+                            .child(
+                                div()
+                                    .flex_1()
+                                    .min_h(px(0.0))
+                                    .flex()
+                                    .flex_row()
+                                    .child(self.body(t, window, cx))
+                                    .children(self.split_view(t, window)),
+                            )
                             .children(self.dock_view(dock::Side::Bottom, t, cx)),
                     )
                     .children(self.dock_view(dock::Side::Right, t, cx)),
