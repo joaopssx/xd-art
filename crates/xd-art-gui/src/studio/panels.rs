@@ -39,7 +39,7 @@ impl Studio {
                     Side::Right => -f32::from(d.x),
                     Side::Bottom => -f32::from(d.y),
                 };
-                self.layout.resize(side, delta);
+                self.prefs.layout.resize(side, delta);
                 self.drag = Some(Drag::Dock(side, e.position));
             }
             Drag::Stack(side, i, last) => {
@@ -49,7 +49,7 @@ impl Studio {
                     Side::Bottom => (f32::from(d.x), f32::from(size.width)),
                     _ => (f32::from(d.y), f32::from(size.height) - 120.0),
                 };
-                self.layout.resize_stacks(side, i, delta, length);
+                self.prefs.layout.resize_stacks(side, i, delta, length);
                 self.drag = Some(Drag::Stack(side, i, e.position));
             }
         }
@@ -88,7 +88,7 @@ impl Studio {
         t: Palette,
         cx: &mut Context<Self>,
     ) -> Option<AnyElement> {
-        let dock = self.layout.dock(side);
+        let dock = self.prefs.layout.dock(side);
         if !dock.open || dock.stacks.is_empty() || self.focus_mode {
             return None;
         }
@@ -133,10 +133,10 @@ impl Studio {
                         .when(on, |d| d.border_b_1().border_color(t.accent))
                         .hover(|d| d.text_color(t.text))
                         .on_click(cx.listener(move |s, _, _, cx| {
-                            if let Some(st) = s.layout.dock_mut(side).stacks.get_mut(i) {
+                            if let Some(st) = s.prefs.layout.dock_mut(side).stacks.get_mut(i) {
                                 st.active = j;
                             }
-                            cx.notify();
+                            s.store(cx);
                         }))
                         .child(tr(p.name()).to_owned())
                 })

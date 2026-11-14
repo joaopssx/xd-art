@@ -743,7 +743,7 @@ impl Root {
     }
 
     /// Writes the config half a second after the last change, on a background thread.
-    fn persist(&mut self, cx: &mut Context<Self>) {
+    pub(crate) fn persist(&mut self, cx: &mut Context<Self>) {
         self.config.left_open = self.layout.left_open;
         self.config.right_open = self.layout.right_open;
         self.config.left_width = self.layout.left_width;

@@ -7,6 +7,7 @@ pub mod dock;
 pub mod keys;
 pub mod newdlg;
 pub mod panels;
+pub mod prefs;
 pub mod session;
 
 use std::path::PathBuf;
@@ -22,6 +23,11 @@ use crate::shell::{self, Mode};
 use keys::{CloseSprite, NewSprite, OpenSprite, SaveSprite, SaveSpriteAs, StudioRedo, StudioUndo};
 use session::Session;
 
+/// Studio's preferences changed; the bytes go into the config file.
+pub struct PrefsChanged(pub Vec<u8>);
+
+impl gpui::EventEmitter<PrefsChanged> for Studio {}
+
 /// The Studio view.
 pub struct Studio {
     focus: FocusHandle,
@@ -31,14 +37,14 @@ pub struct Studio {
     notice: Option<SharedString>,
     new_dialog: Option<newdlg::Dialog>,
     new_spec: newdlg::Spec,
-    layout: dock::Layout,
+    prefs: prefs::Prefs,
     drag: Option<panels::Drag>,
     focus_mode: bool,
 }
 
 impl Studio {
-    /// An empty Studio.
-    pub fn new(cx: &mut Context<Self>) -> Self {
+    /// An empty Studio with the preferences `saved` in the config file.
+    pub fn new(saved: &[u8], cx: &mut Context<Self>) -> Self {
         Self {
             focus: cx.focus_handle(),
             docs: Vec::new(),
@@ -47,10 +53,21 @@ impl Studio {
             notice: None,
             new_dialog: None,
             new_spec: newdlg::Spec::default(),
-            layout: dock::Layout::default(),
+            prefs: prefs::Prefs::decode(saved),
             drag: None,
             focus_mode: false,
         }
+    }
+
+    /// Tells the shell to keep the preferences in the config file.
+    pub(crate) fn store(&mut self, cx: &mut Context<Self>) {
+        cx.emit(PrefsChanged(self.prefs.encode()));
+        cx.notify();
+    }
+
+    fn use_preset(&mut self, p: prefs::Preset, cx: &mut Context<Self>) {
+        self.prefs.apply(p);
+        self.store(cx);
     }
 
     /// Where keys go while Studio is on screen.
@@ -276,7 +293,42 @@ impl Studio {
                     .tooltip(Tooltip::text(tr("save"), Some("Ctrl+S"), t))
                     .on_click(cx.listener(|s, _, window, cx| s.save(false, window, cx))),
             )
-            .child(div().flex().gap_1().ml_2().children(tabs))
+            .child(div().flex().flex_1().gap_1().ml_2().children(tabs))
+            .child(self.preset_menu(t, cx))
+    }
+
+    fn preset_menu(&self, t: Palette, cx: &mut Context<Self>) -> impl IntoElement {
+        let has_own = self.prefs.own.is_some();
+        let presets = prefs::Preset::BUILT_IN
+            .into_iter()
+            .chain(has_own.then_some(prefs::Preset::Own))
+            .enumerate()
+            .map(|(i, p)| {
+                let on = self.prefs.preset == p;
+                div()
+                    .id(("preset", i))
+                    .px_2()
+                    .text_size(theme::size::small())
+                    .text_color(if on { t.text } else { t.muted })
+                    .hover(|d| d.text_color(t.text))
+                    .on_click(cx.listener(move |s, _, _, cx| s.use_preset(p, cx)))
+                    .child(tr(p.name()).to_owned())
+            })
+            .collect::<Vec<_>>();
+        div().flex().items_center().children(presets).child(
+            div()
+                .id("preset-save")
+                .px_2()
+                .text_size(theme::size::small())
+                .text_color(t.muted)
+                .hover(|d| d.text_color(t.accent))
+                .tooltip(Tooltip::text(tr("keep this layout as Mine"), None, t))
+                .on_click(cx.listener(|s, _, _, cx| {
+                    s.prefs.save_own();
+                    s.store(cx);
+                }))
+                .child(tr("keep").to_owned()),
+        )
     }
 
     fn body(&self, t: Palette) -> impl IntoElement {
@@ -337,7 +389,11 @@ impl Render for Studio {
             .on_mouse_move(cx.listener(Self::drag_move))
             .on_mouse_up(
                 gpui::MouseButton::Left,
-                cx.listener(|s, _, _, _| s.drag = None),
+                cx.listener(|s, _, _, cx| {
+                    if s.drag.take().is_some() {
+                        s.store(cx);
+                    }
+                }),
             )
             .size_full()
             .flex()

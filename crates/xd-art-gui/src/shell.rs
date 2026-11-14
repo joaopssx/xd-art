@@ -37,6 +37,7 @@ pub struct Shell {
     mode: Mode,
     convert: Entity<Root>,
     studio: Option<Entity<Studio>>,
+    _prefs: Option<gpui::Subscription>,
 }
 
 impl Shell {
@@ -46,6 +47,7 @@ impl Shell {
             mode: Mode::Convert,
             convert,
             studio: None,
+            _prefs: None,
         }
     }
 
@@ -63,7 +65,24 @@ impl Shell {
                 window.focus(&focus);
             }
             Mode::Studio => {
-                let studio = self.studio.get_or_insert_with(|| cx.new(Studio::new));
+                if self.studio.is_none() {
+                    let saved = self.convert.read(cx).config.studio.clone();
+                    let studio = cx.new(|cx| Studio::new(&saved, cx));
+                    // Studio's preferences live in Convert's config file, which Convert
+                    // writes.
+                    self._prefs = Some(cx.subscribe(
+                        &studio,
+                        |shell, _, e: &crate::studio::PrefsChanged, cx| {
+                            let bytes = e.0.clone();
+                            shell.convert.update(cx, |root, cx| {
+                                root.config.studio = bytes;
+                                root.persist(cx);
+                            });
+                        },
+                    ));
+                    self.studio = Some(studio);
+                }
+                let Some(studio) = &self.studio else { return };
                 let focus = studio.read(cx).focus_handle();
                 window.focus(&focus);
             }

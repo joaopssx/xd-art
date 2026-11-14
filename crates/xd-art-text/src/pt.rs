@@ -3,6 +3,7 @@
 /// English text and its translation.
 pub(crate) static TABLE: &[(&str, &str)] = &[
     ("1 px apart", "1 px de distância"),
+    ("Animate", "Animar"),
     ("Cancel", "Cancelar"),
     ("Close it anyway?", "Fechar mesmo assim?"),
     ("Close without saving", "Fechar sem salvar"),
@@ -18,6 +19,7 @@ pub(crate) static TABLE: &[(&str, &str)] = &[
         "Ctrl+N cria um sprite novo, Ctrl+O abre um.",
     ),
     ("Dithering", "Dithering"),
+    ("Draw", "Desenhar"),
     ("Export", "Exportar"),
     ("GIF", "GIF"),
     ("Generate", "Gerar"),
@@ -25,6 +27,7 @@ pub(crate) static TABLE: &[(&str, &str)] = &[
     ("Input", "Entrada"),
     ("Layers", "Camadas"),
     ("Map", "Mapa"),
+    ("Mine", "Meu"),
     ("New sprite", "Sprite novo"),
     ("Open the first one", "Abrir a primeira"),
     ("Output", "Saída"),
@@ -234,12 +237,13 @@ pub(crate) static TABLE: &[(&str, &str)] = &[
     ),
     ("inline (color 1)", "contorno interno (cor 1)"),
     ("k-means", "k-means"),
-    ("keep", "manter"),
+    ("keep", "guardar"),
     ("keep current settings", "guardar as configurações atuais"),
     (
         "keep current settings as a variation",
         "guardar as configurações atuais como variação",
     ),
+    ("keep this layout as Mine", "guardar este layout como Meu"),
     (
         "language: English or Portuguese",
         "idioma: inglês ou português",

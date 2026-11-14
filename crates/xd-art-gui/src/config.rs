@@ -11,7 +11,11 @@
 //! left width: f32   right width: f32
 //! recent count: u8, then for each: length: u16, UTF-8 path
 //! recipe: length: u32, UTF-8 recipe JSON of the last settings
+//! studio: length: u32, Studio's own preferences (optional; files from before Studio
+//!   end after the recipe)
 //! ```
+//!
+//! The Studio part has its own version byte inside, see `studio::prefs`.
 //!
 //! A missing file, a short or damaged file, or another version all give the defaults.
 //! There is no migration: the file only holds preferences, and losing them costs a
@@ -49,6 +53,8 @@ pub struct Config {
     pub recents: Vec<PathBuf>,
     /// The last settings, as a recipe.
     pub recipe: String,
+    /// Studio's preferences, kept as bytes Studio reads itself.
+    pub studio: Vec<u8>,
 }
 
 impl Default for Config {
@@ -65,6 +71,7 @@ impl Default for Config {
             right_width: 250.0,
             recents: Vec::new(),
             recipe: String::new(),
+            studio: Vec::new(),
         }
     }
 }
@@ -104,6 +111,8 @@ impl Config {
         }
         b.extend_from_slice(&(self.recipe.len() as u32).to_le_bytes());
         b.extend_from_slice(self.recipe.as_bytes());
+        b.extend_from_slice(&(self.studio.len() as u32).to_le_bytes());
+        b.extend_from_slice(&self.studio);
         b
     }
 
@@ -127,6 +136,12 @@ impl Config {
         }
         let n = u32::from_le_bytes(r.take(4)?.try_into().ok()?) as usize;
         let recipe = std::str::from_utf8(r.take(n)?).ok()?.to_string();
+        let studio = if r.0.is_empty() {
+            Vec::new()
+        } else {
+            let n = u32::from_le_bytes(r.take(4)?.try_into().ok()?) as usize;
+            r.take(n)?.to_vec()
+        };
         if !r.0.is_empty() || !left_width.is_finite() || !right_width.is_finite() {
             return None;
         }
@@ -146,6 +161,7 @@ impl Config {
             right_width,
             recents,
             recipe,
+            studio,
         })
     }
 
@@ -233,6 +249,18 @@ mod tests {
             c.recents,
             vec![PathBuf::from("a.png"), PathBuf::from("b.png")]
         );
+    }
+
+    #[test]
+    fn files_from_before_studio_still_read() {
+        let c = Config {
+            studio: vec![1, 2, 3],
+            ..Config::default()
+        };
+        let b = c.encode();
+        assert_eq!(Config::decode(&b).unwrap().studio, [1, 2, 3]);
+        let old = &b[..b.len() - 7];
+        assert_eq!(Config::decode(old), Some(Config::default()));
     }
 
     #[test]
