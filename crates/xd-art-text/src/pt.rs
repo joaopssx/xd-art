@@ -466,6 +466,7 @@ pub(crate) static TABLE: &[(&str, &str)] = &[
         "show or hide the pixel grid",
         "mostrar ou esconder a grade de pixels",
     ),
+    ("show or hide the rulers", "mostrar ou ocultar as réguas"),
     (
         "show or hide the settings panel",
         "mostrar ou esconder o painel de configurações",
@@ -484,6 +485,12 @@ pub(crate) static TABLE: &[(&str, &str)] = &[
     ("sizes 32, 64, 128", "tamanhos 32, 64, 128"),
     ("skip", "pular"),
     ("smudge", "borrar"),
+    (
+        "snap to guides on or off",
+        "atrair para as guias ligado ou desligado",
+    ),
+    ("snapping to guides off", "atração às guias desligada"),
+    ("snapping to guides on", "atração às guias ligada"),
     ("sort by hue", "ordenar por matiz"),
     ("sort by lightness", "ordenar por luminosidade"),
     ("source", "original"),

@@ -62,6 +62,10 @@ actions!(
         PasteInPlace,
         /// Paste as a new sprite.
         PasteAsSprite,
+        /// Show or hide the rulers.
+        RulersView,
+        /// Snap to guides or not.
+        SnapView,
     ]
 );
 
@@ -104,6 +108,12 @@ pub const SHORTCUTS: &[(&str, &str, &str)] = &[
     ("ctrl-v", "cmd-v", mark("paste on a new layer")),
     ("ctrl-shift-v", "cmd-shift-v", mark("paste onto the layer")),
     ("ctrl-alt-n", "cmd-alt-n", mark("paste as a new sprite")),
+    ("ctrl-r", "cmd-r", mark("show or hide the rulers")),
+    (
+        "ctrl-shift-r",
+        "cmd-shift-r",
+        mark("snap to guides on or off"),
+    ),
 ];
 
 /// The action of [`SHORTCUTS`] entry `i`.
@@ -133,6 +143,8 @@ pub fn command(i: usize) -> Option<Box<dyn Action>> {
         21 => Box::new(PastePixels),
         22 => Box::new(PasteInPlace),
         23 => Box::new(PasteAsSprite),
+        24 => Box::new(RulersView),
+        25 => Box::new(SnapView),
         _ => return None,
     })
 }

@@ -40,6 +40,8 @@ pub struct Palette {
     pub selection: Rgba,
     /// Studio: background of the active layer's row.
     pub active_layer: Rgba,
+    /// Studio: guides and their marks on the rulers.
+    pub guide: Rgba,
 }
 
 /// The theme variants.
@@ -97,6 +99,7 @@ impl Variant {
             grid: rgb(0x0030_3442),
             selection: rgb(0x00e8_e9f0),
             active_layer: rgb(active),
+            guide: rgb(0x0046_c8d8),
         };
         match self {
             Self::Dark => shared(

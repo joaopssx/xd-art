@@ -501,3 +501,14 @@ top left corner. gpui 0.2.2 reads and writes clipboard images on Windows through
 "PNG" format; only PNG data is accepted, anything else is refused with a notice.
 Keys: Ctrl+C, Ctrl+Shift+C (all layers as seen), Ctrl+X, Ctrl+V (new layer),
 Ctrl+Shift+V (onto the active layer), Ctrl+Alt+N (new sprite).
+
+## 2026-11-14: rulers and guides (V14)
+
+Guides lie on pixel edges and belong to the open session; they are not written to
+.xda files, so the format stays as it is. The top ruler holds the marks of vertical
+guides and the left one of horizontal guides: a press on a mark grabs that guide, a
+press elsewhere pulls out a new guide running across the ruler, and a guide let go
+of over a ruler is removed. Snapping pulls the pointer onto the pixel on its side of
+a guide within 6 logical pixels, for every tool. The pixel grid needs no snapping
+since tools already work in whole pixels. Ctrl+R shows the rulers, Ctrl+Shift+R
+turns snapping off and on.

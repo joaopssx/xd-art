@@ -35,6 +35,8 @@ pub struct Session {
     pub fitted: bool,
     /// The canvas tiles.
     pub tiles: super::canvas::Tiles,
+    /// Guides; they belong to the session and are not saved.
+    pub guides: super::guides::Guides,
     /// The selection the outline was made for, and the outline.
     outline: Option<(xd_art_doc::selection::Mask, Vec<Segment>)>,
     saved: Option<usize>,
@@ -55,6 +57,7 @@ impl Session {
             camera: super::canvas::Camera::default(),
             fitted: true,
             tiles: super::canvas::Tiles::default(),
+            guides: super::guides::Guides::default(),
             outline: None,
             saved: None,
         }

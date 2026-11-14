@@ -8,6 +8,8 @@ pub mod canvas;
 pub mod clip;
 
 pub mod dock;
+pub mod guides;
+
 pub mod inks;
 pub mod input;
 
@@ -65,6 +67,8 @@ pub struct Studio {
     input: input::Input,
     canvas_bounds: std::rc::Rc<std::cell::Cell<gpui::Bounds<gpui::Pixels>>>,
     grid: bool,
+    rulers: bool,
+    snap: bool,
     pan: Option<gpui::Point<gpui::Pixels>>,
     space: bool,
     background: canvas::Background,
@@ -116,6 +120,8 @@ impl Studio {
             input: input::Input::default(),
             canvas_bounds: std::rc::Rc::default(),
             grid: true,
+            rulers: true,
+            snap: true,
             pan: None,
             space: false,
             background: canvas::Background::default(),
@@ -424,7 +430,7 @@ impl Studio {
     ) -> Option<input::Pointer> {
         let doc = self.doc()?;
         Some(input::Pointer {
-            at: doc.camera.to_sprite(self.local(position)),
+            at: self.snapped(doc.camera.to_sprite(self.local(position))),
             button,
             shift: m.shift,
             alt: m.alt,
@@ -665,6 +671,22 @@ impl Studio {
             Vec::new()
         };
         let accent = t.accent;
+        let guide_color = gpui::Hsla {
+            a: 0.8,
+            ..t.guide.into()
+        };
+        let guide_lines: Vec<(f32, f32, f32, f32)> = doc
+            .guides
+            .x
+            .iter()
+            .map(|&g| (cam.origin.0 + g as f32 * cam.zoom, 0.0, 1.0, area.1))
+            .chain(
+                doc.guides
+                    .y
+                    .iter()
+                    .map(|&g| (0.0, cam.origin.1 + g as f32 * cam.zoom, area.0, 1.0)),
+            )
+            .collect();
         // Symmetry guides: the axes across the whole canvas, in the accent color.
         let sym = self.tools.symmetry_for(doc);
         let guides: Vec<(f32, f32, f32, f32)> = {
@@ -729,6 +751,13 @@ impl Studio {
                         gpui::Bounds::new(b.origin + at, gpui::size(px(8.0), px(8.0))),
                         accent,
                     ));
+                }
+                for (x, y, w, h) in guide_lines {
+                    let r = gpui::Bounds::new(
+                        b.origin + gpui::point(px(x), px(y)),
+                        gpui::size(px(w), px(h)),
+                    );
+                    window.paint_quad(gpui::fill(r, guide_color));
                 }
                 for (x, y, w, h) in guides {
                     let r = gpui::Bounds::new(
@@ -891,6 +920,22 @@ impl Render for Studio {
             .on_action(cx.listener(|s, _: &keys::PastePixels, _, cx| s.paste(Some(false), cx)))
             .on_action(cx.listener(|s, _: &keys::PasteInPlace, _, cx| s.paste(Some(true), cx)))
             .on_action(cx.listener(|s, _: &keys::PasteAsSprite, _, cx| s.paste(None, cx)))
+            .on_action(cx.listener(|s, _: &keys::RulersView, _, cx| {
+                s.rulers = !s.rulers;
+                cx.notify();
+            }))
+            .on_action(cx.listener(|s, _: &keys::SnapView, _, cx| {
+                s.snap = !s.snap;
+                s.notice = Some(
+                    tr(if s.snap {
+                        "snapping to guides on"
+                    } else {
+                        "snapping to guides off"
+                    })
+                    .into(),
+                );
+                cx.notify();
+            }))
             .on_action(cx.listener(|s, _: &GridView, _, cx| {
                 s.grid = !s.grid;
                 cx.notify();
@@ -932,8 +977,13 @@ impl Render for Studio {
                 gpui::MouseButton::Left,
                 cx.listener(|s, e: &gpui::MouseUpEvent, _, cx| {
                     s.release(e, cx);
-                    if s.drag.take().is_some() {
-                        s.store(cx);
+                    match s.drag.take() {
+                        Some(panels::Drag::Guide(v, i)) => {
+                            s.guide_dropped(v, i, e.position);
+                            cx.notify();
+                        }
+                        Some(_) => s.store(cx),
+                        None => {}
                     }
                 }),
             )
@@ -972,7 +1022,10 @@ impl Render for Studio {
                                     .min_h(px(0.0))
                                     .flex()
                                     .flex_row()
-                                    .child(self.body(t, window, cx))
+                                    .child({
+                                        let b = self.body(t, window, cx);
+                                        self.with_rulers(b, t, cx)
+                                    })
                                     .children(self.split_view(t, window)),
                             )
                             .children(self.dock_view(dock::Side::Bottom, t, cx)),

@@ -16,6 +16,8 @@ pub enum Drag {
     Dock(Side, Point<Pixels>),
     /// The border between stacks `i` and `i + 1` of a dock.
     Stack(Side, usize, Point<Pixels>),
+    /// Guide `i`, vertical or not, of the active document.
+    Guide(bool, usize),
 }
 
 impl Studio {
@@ -55,6 +57,7 @@ impl Studio {
                 self.prefs.layout.resize_stacks(side, i, delta, length);
                 self.drag = Some(Drag::Stack(side, i, e.position));
             }
+            Drag::Guide(vertical, i) => self.guide_moved(vertical, i, e.position),
         }
         cx.notify();
     }
