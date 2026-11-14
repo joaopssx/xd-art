@@ -14,6 +14,8 @@ pub mod optbar;
 pub mod panels;
 pub mod prefs;
 pub mod session;
+pub mod shapes;
+
 pub mod tabs;
 
 pub mod tool;
@@ -322,6 +324,7 @@ impl Studio {
             button,
             shift: m.shift,
             alt: m.alt,
+            space: self.space,
         })
     }
 
@@ -536,10 +539,29 @@ impl Studio {
         } else {
             Vec::new()
         };
-        self.split_follow(&dirty);
         let grid_color = t.grid;
+        let preview = shapes::runs(&self.input.preview());
+        let preview_color = gpui::Rgba {
+            r: f32::from(self.tools.fg[0]) / 255.0,
+            g: f32::from(self.tools.fg[1]) / 255.0,
+            b: f32::from(self.tools.fg[2]) / 255.0,
+            a: 1.0,
+        };
+        let cam = doc.camera;
+        self.split_follow(&dirty);
         let overlay =
             move |b: gpui::Bounds<gpui::Pixels>, window: &mut Window, _: &mut gpui::App| {
+                for (x, y, n) in preview {
+                    let at = gpui::point(
+                        px(cam.origin.0 + x as f32 * cam.zoom),
+                        px(cam.origin.1 + y as f32 * cam.zoom),
+                    );
+                    let r = gpui::Bounds::new(
+                        b.origin + at,
+                        gpui::size(px(n as f32 * cam.zoom), px(cam.zoom)),
+                    );
+                    window.paint_quad(gpui::fill(r, preview_color));
+                }
                 for (x, y, lw, lh) in lines {
                     let r = gpui::Bounds::new(
                         b.origin + gpui::point(px(x), px(y)),

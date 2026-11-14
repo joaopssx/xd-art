@@ -15,7 +15,9 @@ use xd_art_paint::symmetry::Symmetry;
 use xd_art_paint::tiled::Wrap;
 
 use super::session::Session;
+use super::shapes::{Drag, Kind};
 use super::tool::Tool;
+use xd_art_paint::fill::{Area, fill};
 
 /// Which button drew. The secondary one draws with the background color.
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
@@ -38,6 +40,8 @@ pub struct Pointer {
     pub shift: bool,
     /// Alt held.
     pub alt: bool,
+    /// Space held: a shape being drawn moves instead of changing size.
+    pub space: bool,
 }
 
 impl Pointer {
@@ -70,6 +74,12 @@ pub struct Tools {
     pub erase_all: bool,
     /// The picker reads what is seen, not only the active layer.
     pub pick_seen: bool,
+    /// Where the bucket spreads.
+    pub fill: Area,
+    /// Rectangles and ellipses are filled.
+    pub filled: bool,
+    /// Rectangle corner radius.
+    pub radius: u32,
 }
 
 impl Default for Tools {
@@ -85,6 +95,12 @@ impl Default for Tools {
             wrap: Wrap::Off,
             erase_all: false,
             pick_seen: true,
+            fill: Area {
+                contiguous: true,
+                ..Area::default()
+            },
+            filled: false,
+            radius: 0,
         }
     }
 }
@@ -117,6 +133,8 @@ pub enum Active {
     Idle,
     /// A freehand stroke.
     Stroke(Box<Stroke>),
+    /// A shape being dragged, not drawn yet.
+    Shape(Box<Drag>),
 }
 
 /// The input state of one canvas.
@@ -147,10 +165,42 @@ impl Input {
             pick(doc, tools, p);
             return Rect::default();
         }
+        let opts = tools.options(doc, p.button);
+        let shape = match tool {
+            Tool::Line => Some(Kind::Line),
+            Tool::Rect => Some(Kind::Rect),
+            Tool::Ellipse => Some(Kind::Ellipse),
+            _ => None,
+        };
+        if let Some(kind) = shape {
+            self.active = Active::Shape(Box::new(Drag::new(
+                kind,
+                p,
+                tools.filled,
+                tools.radius,
+                opts,
+            )));
+            return Rect::default();
+        }
+        if tool == Tool::Bucket {
+            return match fill(
+                &mut doc.sprite,
+                layer,
+                doc.frame,
+                p.pixel(),
+                tools.fill,
+                &opts,
+            ) {
+                Ok(r) => r,
+                Err(e) => {
+                    self.error = Some(e.to_string());
+                    Rect::default()
+                }
+            };
+        }
         if !matches!(tool, Tool::Pencil | Tool::Eraser) {
             return Rect::default();
         }
-        let opts = tools.options(doc, p.button);
         let started = if tool == Tool::Eraser && tools.erase_all {
             Stroke::begin_visible(&mut doc.sprite, doc.frame, &opts, tool.name())
         } else {
@@ -182,6 +232,15 @@ impl Input {
                 st.to(&mut doc.sprite, p.pixel());
                 st.take_dirty()
             }
+            Active::Shape(s) => {
+                if p.space {
+                    let (x, y) = p.pixel();
+                    s.shift(x - s.end.0, y - s.end.1);
+                } else {
+                    s.update(p);
+                }
+                Rect::default()
+            }
             Active::Idle => Rect::default(),
         }
     }
@@ -193,7 +252,22 @@ impl Input {
                 self.last = st.last();
                 st.end(&mut doc.sprite)
             }
+            Active::Shape(s) => match s.commit(doc, s.kind.label()) {
+                Ok(r) => r,
+                Err(e) => {
+                    self.error = Some(e);
+                    Rect::default()
+                }
+            },
             Active::Idle => Rect::default(),
+        }
+    }
+
+    /// The pixels to show over the canvas for what is in progress.
+    pub fn preview(&self) -> Vec<(i32, i32)> {
+        match &self.active {
+            Active::Shape(s) => s.preview(),
+            _ => Vec::new(),
         }
     }
 
@@ -345,6 +419,38 @@ pub(crate) mod tests {
         };
         i.down(&mut d, &mut t, right);
         assert_eq!(t.bg, [0, 0, 0, 0]);
+    }
+
+    #[test]
+    fn shapes_and_the_bucket() {
+        let mut d = doc();
+        let mut i = Input::default();
+        let mut t = Tools {
+            tool: Tool::Rect,
+            ..Tools::default()
+        };
+        i.down(&mut d, &mut t, at(2.0, 2.0));
+        i.moved(&mut d, &mut t, at(8.0, 8.0));
+        assert!(!i.preview().is_empty());
+        assert_eq!(
+            color(&d, 2, 2),
+            [0, 0, 0, 0],
+            "nothing drawn while dragging"
+        );
+        let space = Pointer {
+            space: true,
+            ..at(9.0, 9.0)
+        };
+        i.moved(&mut d, &mut t, space);
+        i.up(&mut d, &mut t, space);
+        assert_eq!(color(&d, 3, 3), [0, 0, 0, 255], "moved by one with Space");
+        assert_eq!(color(&d, 2, 2), [0, 0, 0, 0]);
+        t.tool = Tool::Bucket;
+        t.fg = [255, 0, 0, 255];
+        i.down(&mut d, &mut t, at(5.0, 5.0));
+        assert_eq!(color(&d, 5, 5), [255, 0, 0, 255]);
+        assert_eq!(color(&d, 0, 0), [0, 0, 0, 0], "the outline stops the fill");
+        assert_eq!(d.sprite.history().done().count(), 2);
     }
 
     #[test]

@@ -163,6 +163,64 @@ impl Studio {
                 cx,
                 |t| t.erase_all = !t.erase_all,
             )),
+            Tool::Bucket => {
+                items.push(stepper(
+                    "fill-tolerance",
+                    mark("tolerance"),
+                    u32::from(tools.fill.tolerance),
+                    t,
+                    cx,
+                    |t, d| {
+                        t.fill.tolerance =
+                            (i32::from(t.fill.tolerance) + d * 4).clamp(0, 255) as u8;
+                    },
+                ));
+                items.push(toggle(
+                    "fill-contiguous",
+                    mark("connected only"),
+                    tools.fill.contiguous,
+                    t,
+                    cx,
+                    |t| {
+                        t.fill.contiguous = !t.fill.contiguous;
+                    },
+                ));
+                let seen = tools.fill.source == xd_art_paint::fill::Source::Composite;
+                items.push(toggle(
+                    "fill-seen",
+                    mark("what is seen"),
+                    seen,
+                    t,
+                    cx,
+                    |t| {
+                        t.fill.source = match t.fill.source {
+                            xd_art_paint::fill::Source::Layer => {
+                                xd_art_paint::fill::Source::Composite
+                            }
+                            xd_art_paint::fill::Source::Composite => {
+                                xd_art_paint::fill::Source::Layer
+                            }
+                        };
+                    },
+                ));
+            }
+            Tool::Rect | Tool::Ellipse => {
+                items.push(toggle("filled", mark("filled"), tools.filled, t, cx, |t| {
+                    t.filled = !t.filled
+                }));
+                if tools.tool == Tool::Rect {
+                    items.push(stepper(
+                        "radius",
+                        mark("corners"),
+                        tools.radius,
+                        t,
+                        cx,
+                        |t, d| {
+                            t.radius = (t.radius as i32 + d).clamp(0, 64) as u32;
+                        },
+                    ));
+                }
+            }
             Tool::Picker => items.push(toggle(
                 "pick-seen",
                 mark("what is seen"),
