@@ -3,7 +3,9 @@
 //! This view only turns input into calls on `xd-art-doc`, `xd-art-paint` and
 //! `xd-art-fmt`, and shows the result. Each open document is a [`session::Session`].
 
+pub mod brushes;
 pub mod canvas;
+
 pub mod dock;
 pub mod input;
 
@@ -68,6 +70,8 @@ pub struct Studio {
     tiled: bool,
     split: Option<tabs::Split>,
     ants: u32,
+    brush_picker: bool,
+    custom_brushes: Vec<xd_art_paint::brush::Mask>,
     _ants: gpui::Task<()>,
 }
 
@@ -115,6 +119,8 @@ impl Studio {
             tiled: false,
             split: None,
             ants: 0,
+            brush_picker: false,
+            custom_brushes: Vec::new(),
             _ants: ants,
         }
     }
@@ -876,7 +882,12 @@ impl Render for Studio {
                             .min_w(px(0.0))
                             .flex()
                             .flex_col()
-                            .child(self.options_bar(t, window, cx))
+                            .child(
+                                div()
+                                    .relative()
+                                    .child(self.options_bar(t, window, cx))
+                                    .children(self.brush_picker(t, cx).map(gpui::deferred)),
+                            )
                             .child(
                                 div()
                                     .flex_1()

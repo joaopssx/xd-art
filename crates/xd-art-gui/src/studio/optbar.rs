@@ -91,15 +91,6 @@ pub fn resize_brush(t: &mut Tools, by: i32) {
     t.brush.size = (t.brush.size as i32 + by).clamp(1, MAX_SIZE as i32) as u32;
 }
 
-/// The next brush shape among circle, square and line.
-pub fn next_shape(t: &mut Tools) {
-    t.brush.shape = match t.brush.shape {
-        Shape::Circle => Shape::Square,
-        Shape::Square => Shape::Line { angle: 45 },
-        _ => Shape::Circle,
-    };
-}
-
 fn shape_name(s: &Shape) -> &'static str {
     match s {
         Shape::Circle => mark("circle"),
@@ -247,7 +238,7 @@ impl Studio {
                     .text_color(t.muted)
                     .hover(|d| d.text_color(t.text))
                     .on_click(cx.listener(|s, _, _, cx| {
-                        next_shape(&mut s.tools);
+                        s.brush_picker = !s.brush_picker;
                         cx.notify();
                     }))
                     .child(tr(shape_name(&tools.brush.shape)).to_owned())
@@ -533,10 +524,5 @@ mod tests {
             resize_brush(&mut t, 1);
         }
         assert_eq!(t.brush.size, MAX_SIZE);
-        next_shape(&mut t);
-        assert_eq!(t.brush.shape, Shape::Square);
-        next_shape(&mut t);
-        next_shape(&mut t);
-        assert_eq!(t.brush.shape, Shape::Circle);
     }
 }

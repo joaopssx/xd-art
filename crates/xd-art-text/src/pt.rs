@@ -4,6 +4,7 @@
 pub(crate) static TABLE: &[(&str, &str)] = &[
     ("1 px apart", "1 px de distância"),
     ("Animate", "Animar"),
+    ("Brushes", "Pincéis"),
     ("Cancel", "Cancelar"),
     ("Close it anyway?", "Fechar mesmo assim?"),
     ("Close without saving", "Fechar sem salvar"),
@@ -306,6 +307,10 @@ pub(crate) static TABLE: &[(&str, &str)] = &[
     ("move", "mover"),
     ("move left", "mover para a esquerda"),
     ("move right", "mover para a direita"),
+    (
+        "new brush from the selection or the layer",
+        "pincel novo a partir da seleção ou da camada",
+    ),
     ("new sprite", "sprite novo"),
     (
         "next theme: dark, darker, midnight, plum",
@@ -323,6 +328,10 @@ pub(crate) static TABLE: &[(&str, &str)] = &[
     (
         "not a sprite or image Studio can open",
         "não é um sprite nem uma imagem que o Studio abra",
+    ),
+    (
+        "nothing to make a brush from",
+        "não há de onde fazer um pincel",
     ),
     (
         "nothing to save: no retouches and no mask",
