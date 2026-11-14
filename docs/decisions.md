@@ -457,3 +457,36 @@ N polygon, C curve, S select box, W wand, G grab to move, K picker). They are no
 from any other editor's defaults (see [clean-room.md](clean-room.md)), and the shortcut
 editor will let anyone change them. Keys with Ctrl stay the operating system
 conventions (Ctrl+Z, Ctrl+S and so on).
+
+## 2026-11-14: how the Studio canvas is drawn with gpui (P1)
+
+Read from gpui 0.2.2's source, not assumed:
+
+- Images go through `RenderImage` (BGRA frames) and `Window::paint_image`. The DirectX
+  and Vulkan (Blade) renderers sample every image with linear filtering, hard coded
+  (`D3D11_FILTER_MIN_MAG_MIP_LINEAR`, `FilterMode::Linear`), so a sprite scaled by the
+  GPU would blur. The canvas never asks the GPU to scale: it builds the picture at the
+  screen's device resolution on the CPU, picking each device pixel's sprite pixel by
+  nearest neighbour, and has gpui draw it at 1:1.
+- A `RenderImage` cannot be changed; gpui's atlas keys it by an id. There is no call to
+  update part of one. So the canvas is cut into 256x256 device pixel tiles, each its own
+  `RenderImage`. An edit recomposites only its sprite rectangle (`xd_art_paint::dirty`),
+  and only the tiles that rectangle touches are rebuilt and sent again; the old ones are
+  handed to `Window::drop_image`, otherwise the atlas would keep them. Changing the zoom
+  or scrolling rebuilds the visible tiles, which costs the window's size, not the
+  sprite's.
+- Pointer input: `MouseDownEvent`, `MouseMoveEvent` and `MouseUpEvent` carry the
+  position in logical pixels, the button, the modifiers, and for down the click count;
+  `ScrollWheelEvent` carries pixel or line deltas. There is no pressure or tilt
+  anywhere in the event types, so pressure stays out (as the scope allows). On Windows
+  gpui captures the mouse on button down, so a stroke keeps going outside the window.
+- Overlays (grid, selection outline, guides, the brush outline) are drawn as gpui
+  quads on top of the tiles, so they never cost a tile rebuild.
+
+Nothing is one element per pixel: the canvas is one `canvas` element painting a handful
+of images and quads.
+
+The canvas learns its size during layout, after the frame that needed it was built.
+`Window::refresh` is ignored while a frame is being drawn, so when the size changes the
+canvas asks for one more frame with `Window::request_animation_frame`; that second frame
+builds the tiles for the real size.

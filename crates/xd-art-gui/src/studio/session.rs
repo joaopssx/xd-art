@@ -26,6 +26,12 @@ pub struct Session {
     pub frame: usize,
     /// The layer tools draw on.
     pub layer: Option<xd_art_doc::layer::LayerId>,
+    /// Where the sprite is on screen.
+    pub camera: super::canvas::Camera,
+    /// Whether the camera follows the canvas size to keep the whole sprite in view.
+    pub fitted: bool,
+    /// The canvas tiles.
+    pub tiles: super::canvas::Tiles,
     saved: Option<usize>,
 }
 
@@ -41,6 +47,9 @@ impl Session {
             view,
             frame: 0,
             layer,
+            camera: super::canvas::Camera::default(),
+            fitted: true,
+            tiles: super::canvas::Tiles::default(),
             saved: None,
         }
     }

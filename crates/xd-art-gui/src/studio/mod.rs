@@ -3,6 +3,7 @@
 //! This view only turns input into calls on `xd-art-doc`, `xd-art-paint` and
 //! `xd-art-fmt`, and shows the result. Each open document is a [`session::Session`].
 
+pub mod canvas;
 pub mod dock;
 pub mod keys;
 pub mod newdlg;
@@ -42,6 +43,7 @@ pub struct Studio {
     drag: Option<panels::Drag>,
     focus_mode: bool,
     tool: tool::Tool,
+    canvas_bounds: std::rc::Rc<std::cell::Cell<gpui::Bounds<gpui::Pixels>>>,
 }
 
 impl Studio {
@@ -59,6 +61,7 @@ impl Studio {
             drag: None,
             focus_mode: false,
             tool: tool::Tool::default(),
+            canvas_bounds: std::rc::Rc::default(),
         }
     }
 
@@ -366,26 +369,53 @@ impl Studio {
         )
     }
 
-    fn body(&self, t: Palette) -> impl IntoElement {
-        let text = match self.doc() {
-            Some(d) => {
-                let (w, h) = d.sprite.size();
-                format!(
-                    "{} - {w} x {h}, {} frames",
-                    d.title(),
-                    d.sprite.frame_count()
-                )
-            }
-            None => tr("Ctrl+N makes a new sprite, Ctrl+O opens one.").to_owned(),
+    fn body(&mut self, t: Palette, window: &mut Window) -> gpui::AnyElement {
+        let bounds = self.canvas_bounds.get();
+        let area = (f32::from(bounds.size.width), f32::from(bounds.size.height));
+        let scale = window.scale_factor();
+        let backdrop = backdrop(t);
+        let seen = self.canvas_bounds.clone();
+        let Some(doc) = self.docs.get_mut(self.active) else {
+            return div()
+                .flex_1()
+                .flex()
+                .items_center()
+                .justify_center()
+                .bg(t.canvas)
+                .text_color(t.muted)
+                .child(tr("Ctrl+N makes a new sprite, Ctrl+O opens one."))
+                .into_any_element();
         };
+        let (w, h) = doc.sprite.size();
+        if doc.fitted && area.0 > 0.0 {
+            doc.camera = canvas::Camera::fit(w, h, area);
+        }
+        let dirty = doc.view.update(&doc.sprite);
+        doc.tiles
+            .update(doc.view.image(), doc.camera, area, scale, backdrop, &dirty);
+        let (tiles, retired) = doc.tiles.drawable(scale);
         div()
             .flex_1()
+            .min_h(px(0.0))
             .flex()
-            .items_center()
-            .justify_center()
             .bg(t.canvas)
-            .text_color(t.muted)
-            .child(text)
+            .child(canvas::element(tiles, retired, seen, |_, _, _| {}))
+            .into_any_element()
+    }
+}
+
+/// The canvas colors of the current theme as bytes.
+fn backdrop(t: Palette) -> canvas::Backdrop {
+    let rgb = |c: gpui::Rgba| {
+        [
+            (c.r * 255.0).round() as u8,
+            (c.g * 255.0).round() as u8,
+            (c.b * 255.0).round() as u8,
+        ]
+    };
+    canvas::Backdrop {
+        checker: [rgb(t.checker[0]), rgb(t.checker[1])],
+        outside: rgb(t.canvas),
     }
 }
 
@@ -408,7 +438,7 @@ fn open_file(path: &std::path::Path) -> Result<xd_art_doc::sprite::Sprite, Strin
 }
 
 impl Render for Studio {
-    fn render(&mut self, _: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
+    fn render(&mut self, window: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
         let t = shell::colors(cx);
         let status = self.notice.clone().unwrap_or_else(|| tr("Studio").into());
         div()
@@ -462,7 +492,7 @@ impl Render for Studio {
                             .min_w(px(0.0))
                             .flex()
                             .flex_col()
-                            .child(self.body(t))
+                            .child(self.body(t, window))
                             .children(self.dock_view(dock::Side::Bottom, t, cx)),
                     )
                     .children(self.dock_view(dock::Side::Right, t, cx)),

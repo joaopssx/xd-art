@@ -1,0 +1,341 @@
+//! The canvas: the composited frame drawn at the screen's resolution, in tiles.
+//!
+//! See the 2026-11-14 entry in `docs/decisions.md`. The view keeps one `RenderImage` per
+//! 256x256 device pixel tile. Each frame it rebuilds the tiles that changed (an edit's
+//! rectangle, or all of them after the zoom, the position or the window changed) and
+//! gpui draws the tiles 1:1. Every device pixel takes the sprite pixel under its center,
+//! so pixels stay square and sharp at any zoom and on high density screens.
+
+use std::cell::Cell;
+use std::collections::HashMap;
+use std::rc::Rc;
+use std::sync::Arc;
+use std::time::{Duration, Instant};
+
+use gpui::{
+    App, Bounds, Corners, Pixels, RenderImage, Window, canvas, point, prelude::*, px, size,
+};
+use image::{Frame, RgbaImage};
+use xd_art_doc::color;
+use xd_art_doc::image::{Image, Rect};
+
+/// Side of a tile in device pixels.
+pub const TILE: i32 = 256;
+
+/// Where the sprite is on screen.
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub struct Camera {
+    /// Logical pixels per sprite pixel.
+    pub zoom: f32,
+    /// Where sprite pixel (0, 0) starts, in logical pixels from the canvas' corner.
+    pub origin: (f32, f32),
+}
+
+impl Default for Camera {
+    fn default() -> Self {
+        Self {
+            zoom: 8.0,
+            origin: (0.0, 0.0),
+        }
+    }
+}
+
+impl Camera {
+    /// The sprite position under the logical point `p` (canvas coordinates), with
+    /// fractions.
+    pub fn to_sprite(&self, p: (f32, f32)) -> (f32, f32) {
+        (
+            (p.0 - self.origin.0) / self.zoom,
+            (p.1 - self.origin.1) / self.zoom,
+        )
+    }
+
+    /// The whole sprite pixel under `p`.
+    pub fn pixel(&self, p: (f32, f32)) -> (i32, i32) {
+        let s = self.to_sprite(p);
+        (s.0.floor() as i32, s.1.floor() as i32)
+    }
+
+    /// The camera that shows a `w` by `h` sprite whole and centered in `area`, at a whole
+    /// number zoom when it is at least 1.
+    pub fn fit(w: u32, h: u32, area: (f32, f32)) -> Self {
+        let z = ((area.0 - 24.0) / w as f32)
+            .min((area.1 - 24.0) / h as f32)
+            .max(0.05);
+        let zoom = if z >= 1.0 { z.floor() } else { z };
+        Self {
+            zoom,
+            origin: (
+                ((area.0 - w as f32 * zoom) / 2.0).round(),
+                ((area.1 - h as f32 * zoom) / 2.0).round(),
+            ),
+        }
+    }
+}
+
+/// The two colors of the checkerboard behind transparent pixels, and the color around
+/// the sprite.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct Backdrop {
+    /// Checker squares.
+    pub checker: [[u8; 3]; 2],
+    /// Outside the sprite.
+    pub outside: [u8; 3],
+}
+
+/// Writes tile `(tx, ty)` as BGRA. `scale` is device pixels per sprite pixel and
+/// `origin` where sprite pixel (0, 0) is, in device pixels.
+pub fn render_tile(
+    img: &Image,
+    tile: (i32, i32),
+    origin: (f32, f32),
+    scale: f32,
+    bd: &Backdrop,
+    out: &mut Vec<u8>,
+) {
+    let n = TILE as usize;
+    out.clear();
+    out.resize(n * n * 4, 255);
+    let (w, h) = (img.width() as i32, img.height() as i32);
+    let col = |d: i32| ((d as f32 + 0.5 - origin.0) / scale).floor() as i32;
+    let row = |d: i32| ((d as f32 + 0.5 - origin.1) / scale).floor() as i32;
+    let cols: Vec<i32> = (0..TILE).map(|x| col(tile.0 * TILE + x)).collect();
+    for y in 0..TILE {
+        let dy = tile.1 * TILE + y;
+        let sy = row(dy);
+        let line = &mut out[y as usize * n * 4..(y as usize + 1) * n * 4];
+        for (x, &sx) in cols.iter().enumerate() {
+            let dx = tile.0 * TILE + x as i32;
+            let px = &mut line[x * 4..x * 4 + 4];
+            let c = if sx < 0 || sy < 0 || sx >= w || sy >= h {
+                bd.outside
+            } else {
+                let under = bd.checker[usize::from(((dx >> 3) + (dy >> 3)) & 1 == 1)];
+                let p = color::unpack(img.at(sx as u32, sy as u32));
+                let a = u32::from(p[3]);
+                let mix = |i: usize| {
+                    ((u32::from(p[i]) * a + u32::from(under[i]) * (255 - a) + 127) / 255) as u8
+                };
+                [mix(0), mix(1), mix(2)]
+            };
+            px.copy_from_slice(&[c[2], c[1], c[0], 255]);
+        }
+    }
+}
+
+/// A tile and where it goes, relative to the canvas.
+pub type Placed = (Bounds<Pixels>, Arc<RenderImage>);
+
+/// The tiles of one document's canvas.
+#[derive(Default)]
+pub struct Tiles {
+    tiles: HashMap<(i32, i32), Arc<RenderImage>>,
+    retired: Vec<Arc<RenderImage>>,
+    key: Option<(Camera, (i32, i32), u32, Backdrop)>,
+    buf: Vec<u8>,
+    /// How long the last update took.
+    pub last: Duration,
+}
+
+impl Tiles {
+    /// Brings the tiles up to date for a canvas of `bounds` (logical) at `scale` device
+    /// pixels per logical pixel, rebuilding those touched by the sprite rectangles
+    /// `dirty`, or all after a change of camera, size or backdrop.
+    pub fn update(
+        &mut self,
+        img: &Image,
+        cam: Camera,
+        bounds: (f32, f32),
+        scale: f32,
+        bd: Backdrop,
+        dirty: &[Rect],
+    ) {
+        let started = Instant::now();
+        let dev = (
+            (bounds.0 * scale).ceil() as i32,
+            (bounds.1 * scale).ceil() as i32,
+        );
+        let key = (cam, dev, scale.to_bits(), bd);
+        let origin = (cam.origin.0 * scale, cam.origin.1 * scale);
+        let z = cam.zoom * scale;
+        let grid = ((dev.0 + TILE - 1) / TILE, (dev.1 + TILE - 1) / TILE);
+        let mut todo: Vec<(i32, i32)> = Vec::new();
+        if self.key != Some(key) {
+            self.retired.extend(self.tiles.drain().map(|(_, t)| t));
+            self.key = Some(key);
+            todo.extend((0..grid.1).flat_map(|y| (0..grid.0).map(move |x| (x, y))));
+        } else {
+            for r in dirty {
+                let x0 = ((origin.0 + r.x as f32 * z).floor() as i32).div_euclid(TILE);
+                let y0 = ((origin.1 + r.y as f32 * z).floor() as i32).div_euclid(TILE);
+                let x1 = ((origin.0 + r.right() as f32 * z).ceil() as i32 - 1).div_euclid(TILE);
+                let y1 = ((origin.1 + r.bottom() as f32 * z).ceil() as i32 - 1).div_euclid(TILE);
+                for ty in y0.max(0)..=y1.min(grid.1 - 1) {
+                    for tx in x0.max(0)..=x1.min(grid.0 - 1) {
+                        if !todo.contains(&(tx, ty)) {
+                            todo.push((tx, ty));
+                        }
+                    }
+                }
+            }
+        }
+        for t in todo {
+            render_tile(img, t, origin, z, &bd, &mut self.buf);
+            let n = TILE as u32;
+            let Some(frame) = RgbaImage::from_raw(n, n, std::mem::take(&mut self.buf)) else {
+                continue;
+            };
+            let fresh = Arc::new(RenderImage::new(vec![Frame::new(frame)]));
+            if let Some(old) = self.tiles.insert(t, fresh) {
+                self.retired.push(old);
+            }
+        }
+        self.last = started.elapsed();
+    }
+
+    /// Every tile with its logical bounds inside a canvas at `at`, and the images to
+    /// drop; for the paint step.
+    pub fn drawable(&mut self, scale: f32) -> (Vec<Placed>, Vec<Arc<RenderImage>>) {
+        let side = TILE as f32 / scale;
+        let tiles = self
+            .tiles
+            .iter()
+            .map(|(&(x, y), img)| {
+                (
+                    Bounds::new(
+                        point(px(x as f32 * side), px(y as f32 * side)),
+                        size(px(side), px(side)),
+                    ),
+                    img.clone(),
+                )
+            })
+            .collect();
+        (tiles, std::mem::take(&mut self.retired))
+    }
+}
+
+/// The canvas element: paints `tiles` (bounds relative to the canvas) and remembers the
+/// canvas' bounds in `seen` for the next update.
+pub fn element(
+    tiles: Vec<Placed>,
+    retired: Vec<Arc<RenderImage>>,
+    seen: Rc<Cell<Bounds<Pixels>>>,
+    overlay: impl FnOnce(Bounds<Pixels>, &mut Window, &mut App) + 'static,
+) -> impl IntoElement {
+    canvas(
+        move |bounds: Bounds<Pixels>, window: &mut Window, _: &mut App| {
+            // The tiles were made for the size seen last frame; a new size needs one more.
+            if seen.get() != bounds {
+                seen.set(bounds);
+                window.request_animation_frame();
+            }
+        },
+        move |bounds, (), window: &mut Window, cx| {
+            for old in retired {
+                window.drop_image(old).ok();
+            }
+            window.with_content_mask(Some(gpui::ContentMask { bounds }), |window| {
+                for (b, img) in tiles {
+                    let at = Bounds::new(bounds.origin + b.origin, b.size);
+                    window
+                        .paint_image(at, Corners::default(), img, 0, false)
+                        .ok();
+                }
+                overlay(bounds, window, cx);
+            });
+        },
+    )
+    .flex_1()
+    .size_full()
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use xd_art_doc::color::{ColorMode, pack};
+
+    const BD: Backdrop = Backdrop {
+        checker: [[10, 10, 10], [20, 20, 20]],
+        outside: [1, 2, 3],
+    };
+
+    fn pixel(buf: &[u8], x: usize, y: usize) -> [u8; 3] {
+        let i = (y * TILE as usize + x) * 4;
+        [buf[i + 2], buf[i + 1], buf[i]]
+    }
+
+    #[test]
+    fn tiles_show_square_pixels_and_the_backdrop() {
+        let mut img = Image::new(2, 2, ColorMode::Rgba).unwrap();
+        img.set(0, 0, pack([255, 0, 0, 255]));
+        img.set(1, 1, pack([0, 0, 255, 128]));
+        let mut buf = Vec::new();
+        // 3 device pixels per sprite pixel, sprite starting at device (4, 4).
+        render_tile(&img, (0, 0), (4.0, 4.0), 3.0, &BD, &mut buf);
+        assert_eq!(pixel(&buf, 3, 3), [1, 2, 3], "outside");
+        assert_eq!(pixel(&buf, 4, 4), [255, 0, 0]);
+        assert_eq!(pixel(&buf, 6, 6), [255, 0, 0]);
+        assert_eq!(
+            pixel(&buf, 7, 4),
+            BD.checker[0],
+            "transparent shows the checker"
+        );
+        let half = pixel(&buf, 8, 8);
+        assert!(half[2] > 120 && half[0] < 20, "{half:?}");
+        assert_eq!(pixel(&buf, 10, 10), [1, 2, 3]);
+    }
+
+    #[test]
+    fn only_touched_tiles_are_rebuilt() {
+        let img = Image::new(200, 200, ColorMode::Rgba).unwrap();
+        let mut t = Tiles::default();
+        let cam = Camera {
+            zoom: 4.0,
+            origin: (0.0, 0.0),
+        };
+        t.update(&img, cam, (800.0, 800.0), 1.0, BD, &[]);
+        assert_eq!(t.tiles.len(), 16);
+        let (_, retired) = t.drawable(1.0);
+        assert!(retired.is_empty());
+        let before: Vec<_> = t.tiles.values().map(|a| Arc::as_ptr(a) as usize).collect();
+        // A dab at sprite (70, 70) is device 280: tile (1, 1) only.
+        t.update(
+            &img,
+            cam,
+            (800.0, 800.0),
+            1.0,
+            BD,
+            &[Rect::new(70, 70, 2, 2)],
+        );
+        let after: Vec<_> = t.tiles.values().map(|a| Arc::as_ptr(a) as usize).collect();
+        assert_eq!(before.iter().filter(|p| !after.contains(p)).count(), 1);
+        assert_eq!(t.drawable(1.0).1.len(), 1, "the old tile is retired");
+        t.update(
+            &img,
+            Camera { zoom: 5.0, ..cam },
+            (800.0, 800.0),
+            1.0,
+            BD,
+            &[],
+        );
+        assert_eq!(
+            t.drawable(1.0).1.len(),
+            16,
+            "a new zoom rebuilds everything"
+        );
+    }
+
+    #[test]
+    fn camera_maps_and_fits() {
+        let c = Camera {
+            zoom: 4.0,
+            origin: (10.0, 20.0),
+        };
+        assert_eq!(c.pixel((10.0, 20.0)), (0, 0));
+        assert_eq!(c.pixel((13.9, 23.9)), (0, 0));
+        assert_eq!(c.pixel((9.0, 20.0)), (-1, 0));
+        let f = Camera::fit(32, 16, (424.0, 424.0));
+        assert_eq!(f.zoom, 12.0);
+        assert_eq!(f.origin, (20.0, 116.0));
+    }
+}
