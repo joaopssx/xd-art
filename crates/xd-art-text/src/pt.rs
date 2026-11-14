@@ -77,6 +77,8 @@ pub(crate) static TABLE: &[(&str, &str)] = &[
         "average of the whole area; clean, a bit blurry",
         "média da área inteira; limpo, um pouco borrado",
     ),
+    ("axis x", "eixo x"),
+    ("axis y", "eixo y"),
     ("background", "fundo"),
     ("balanced", "equilibrado"),
     ("bands", "faixas"),
@@ -118,6 +120,7 @@ pub(crate) static TABLE: &[(&str, &str)] = &[
         "canvas background: checkerboard, flat, custom",
         "fundo da tela: xadrez, liso, personalizado",
     ),
+    ("center", "centro"),
     (
         "checker between the two closest colors, only in between",
         "xadrez entre as duas cores mais próximas, só nas transições",
@@ -158,6 +161,7 @@ pub(crate) static TABLE: &[(&str, &str)] = &[
         "convert needs an input file",
         "convert precisa de um arquivo de entrada",
     ),
+    ("copies", "cópias"),
     ("corner by corner", "canto a canto"),
     ("corners", "cantos"),
     (
@@ -291,6 +295,9 @@ pub(crate) static TABLE: &[(&str, &str)] = &[
     ("merge colors closer than", "juntar cores mais próximas que"),
     ("method", "método"),
     ("midnight", "meia-noite"),
+    ("mirror both ways", "espelho nos dois sentidos"),
+    ("mirror left-right", "espelho esquerda-direita"),
+    ("mirror top-bottom", "espelho cima-baixo"),
     ("mode", "modo"),
     (
         "most common color of the area; keeps flat colors",
@@ -311,6 +318,7 @@ pub(crate) static TABLE: &[(&str, &str)] = &[
         "no preset named {0}, see `xd-art-cli list presets`",
         "não existe preset chamado {0}, veja `xd-art-cli list presets`",
     ),
+    ("no symmetry", "sem simetria"),
     ("none", "nenhuma"),
     (
         "not a sprite or image Studio can open",
@@ -495,6 +503,7 @@ pub(crate) static TABLE: &[(&str, &str)] = &[
         "this build has no lospec support (feature online-palettes)",
         "esta versão foi compilada sem suporte ao lospec (feature online-palettes)",
     ),
+    ("through pixel centers", "pelo centro dos pixels"),
     (
         "tiled preview on or off",
         "prévia em mosaico ligada ou desligada",

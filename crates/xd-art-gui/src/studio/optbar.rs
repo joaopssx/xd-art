@@ -10,6 +10,7 @@ use xd_art_ui::theme::{self, Palette};
 use super::Studio;
 use super::input::Tools;
 use super::tool::Tool;
+use xd_art_paint::symmetry::Mode as SymMode;
 
 /// A small labelled on/off switch.
 pub(crate) fn toggle(
@@ -108,7 +109,114 @@ fn shape_name(s: &Shape) -> &'static str {
     }
 }
 
+/// The next symmetry mode in the cycle off, left-right, top-bottom, both, radial.
+pub fn next_symmetry(m: SymMode) -> SymMode {
+    match m {
+        SymMode::Off => SymMode::Horizontal,
+        SymMode::Horizontal => SymMode::Vertical,
+        SymMode::Vertical => SymMode::Both,
+        SymMode::Both => SymMode::Radial(6),
+        SymMode::Radial(_) => SymMode::Off,
+    }
+}
+
+fn symmetry_name(m: SymMode) -> &'static str {
+    match m {
+        SymMode::Off => mark("no symmetry"),
+        SymMode::Horizontal => mark("mirror left-right"),
+        SymMode::Vertical => mark("mirror top-bottom"),
+        SymMode::Both => mark("mirror both ways"),
+        SymMode::Radial(_) => mark("radial"),
+    }
+}
+
 impl Studio {
+    fn symmetry_options(&self, items: &mut Vec<AnyElement>, t: Palette, cx: &mut Context<Self>) {
+        let mode = self.tools.symmetry.mode;
+        items.push(
+            div()
+                .id("symmetry")
+                .px_2()
+                .text_color(if mode == SymMode::Off {
+                    t.muted
+                } else {
+                    t.text
+                })
+                .hover(|d| d.text_color(t.text))
+                .on_click(cx.listener(|s, _, _, cx| {
+                    s.tools.symmetry.mode = next_symmetry(s.tools.symmetry.mode);
+                    cx.notify();
+                }))
+                .child(tr(symmetry_name(mode)).to_owned())
+                .into_any_element(),
+        );
+        if let SymMode::Radial(n) = mode {
+            items.push(stepper(
+                "radial-copies",
+                mark("copies"),
+                u32::from(n),
+                t,
+                cx,
+                |t, d| {
+                    if let SymMode::Radial(n) = t.symmetry.mode {
+                        t.symmetry.mode = SymMode::Radial((i32::from(n) + d).clamp(2, 32) as u8);
+                    }
+                },
+            ));
+        }
+        if mode != SymMode::Off {
+            let axis = self
+                .doc()
+                .map(|d| self.tools.symmetry_for(d).axis)
+                .unwrap_or_default();
+            let size = self.doc().map_or((0, 0), |d| d.sprite.size());
+            // Axes are kept doubled; the steppers move whole pixels and show pixels.
+            items.push(stepper(
+                "axis-x",
+                mark("axis x"),
+                (axis.0.max(0) / 2) as u32,
+                t,
+                cx,
+                move |t, d| {
+                    let a = t.axis.unwrap_or((size.0 as i32, size.1 as i32));
+                    t.axis = Some((a.0 + 2 * d, a.1));
+                },
+            ));
+            items.push(stepper(
+                "axis-y",
+                mark("axis y"),
+                (axis.1.max(0) / 2) as u32,
+                t,
+                cx,
+                move |t, d| {
+                    let a = t.axis.unwrap_or((size.0 as i32, size.1 as i32));
+                    t.axis = Some((a.0, a.1 + 2 * d));
+                },
+            ));
+            let centers = axis.0 % 2 == 1;
+            items.push(toggle(
+                "axis-odd",
+                mark("through pixel centers"),
+                centers,
+                t,
+                cx,
+                move |t| {
+                    let a = t.axis.unwrap_or((size.0 as i32, size.1 as i32));
+                    let flip = |v: i32| if v % 2 == 1 { v - 1 } else { v + 1 };
+                    t.axis = Some((flip(a.0), flip(a.1)));
+                },
+            ));
+            items.push(toggle(
+                "axis-center",
+                mark("center"),
+                self.tools.axis.is_none(),
+                t,
+                cx,
+                |t| t.axis = None,
+            ));
+        }
+    }
+
     pub(crate) fn options_bar(
         &self,
         t: Palette,
@@ -145,6 +253,9 @@ impl Studio {
                     .child(tr(shape_name(&tools.brush.shape)).to_owned())
                     .into_any_element(),
             );
+        }
+        if tools.tool.uses_brush() || matches!(tools.tool, Tool::Spray | Tool::Bucket) {
+            self.symmetry_options(&mut items, t, cx);
         }
         match tools.tool {
             Tool::Pencil => items.push(toggle(
@@ -398,6 +509,20 @@ impl Studio {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn symmetry_cycles_and_centers_on_the_sprite() {
+        let mut m = SymMode::Off;
+        for _ in 0..5 {
+            m = next_symmetry(m);
+        }
+        assert_eq!(m, SymMode::Off);
+        let d = crate::studio::input::tests::doc();
+        let mut t = Tools::default();
+        assert_eq!(t.symmetry_for(&d).axis, (16, 16));
+        t.axis = Some((3, 4));
+        assert_eq!(t.symmetry_for(&d).axis, (3, 4));
+    }
 
     #[test]
     fn brush_steps_stay_in_range() {

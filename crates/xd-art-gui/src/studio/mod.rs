@@ -588,6 +588,21 @@ impl Studio {
             Vec::new()
         };
         let accent = t.accent;
+        // Symmetry guides: the axes across the whole canvas, in the accent color.
+        let sym = self.tools.symmetry_for(doc);
+        let guides: Vec<(f32, f32, f32, f32)> = {
+            use xd_art_paint::symmetry::Mode;
+            let gx = cam.origin.0 + sym.axis.0 as f32 / 2.0 * cam.zoom;
+            let gy = cam.origin.1 + sym.axis.1 as f32 / 2.0 * cam.zoom;
+            let v = (gx, 0.0, 1.0, area.1);
+            let hz = (0.0, gy, area.0, 1.0);
+            match sym.mode {
+                Mode::Off => Vec::new(),
+                Mode::Horizontal => vec![v],
+                Mode::Vertical => vec![hz],
+                Mode::Both | Mode::Radial(_) => vec![v, hz],
+            }
+        };
         let dashes = selecting::ants(doc.outline(), cam.zoom, cam.origin, self.ants);
         let (ant_a, ant_b) = (t.selection, t.base);
         self.split_follow(&dirty);
@@ -636,6 +651,19 @@ impl Studio {
                     window.paint_quad(gpui::fill(
                         gpui::Bounds::new(b.origin + at, gpui::size(px(8.0), px(8.0))),
                         accent,
+                    ));
+                }
+                for (x, y, w, h) in guides {
+                    let r = gpui::Bounds::new(
+                        b.origin + gpui::point(px(x), px(y)),
+                        gpui::size(px(w), px(h)),
+                    );
+                    window.paint_quad(gpui::fill(
+                        r,
+                        gpui::Hsla {
+                            a: 0.7,
+                            ..accent.into()
+                        },
                     ));
                 }
                 // The outline goes last: it sits on pixel edges, where the grid lines are.

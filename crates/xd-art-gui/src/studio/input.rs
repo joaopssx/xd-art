@@ -116,6 +116,9 @@ pub struct Tools {
     pub wand: Area,
     /// The move tool moves the selection outline, not the pixels.
     pub move_outline: bool,
+    /// Where the symmetry axes are, doubled (see `xd_art_paint::symmetry`); `None`
+    /// keeps them through the middle of the sprite.
+    pub axis: Option<(i32, i32)>,
 }
 
 impl Default for Tools {
@@ -152,6 +155,7 @@ impl Default for Tools {
                 ..Area::default()
             },
             move_outline: false,
+            axis: None,
         }
     }
 }
@@ -170,8 +174,17 @@ impl Tools {
                 self.ink.clone()
             },
             pixel_perfect: self.pixel_perfect,
-            symmetry: self.symmetry,
+            symmetry: self.symmetry_for(doc),
             wrap: self.wrap,
+        }
+    }
+
+    /// The symmetry with its axes placed for `doc`.
+    pub fn symmetry_for(&self, doc: &Session) -> Symmetry {
+        let (w, h) = doc.sprite.size();
+        Symmetry {
+            mode: self.symmetry.mode,
+            axis: self.axis.unwrap_or((w as i32, h as i32)),
         }
     }
 }
