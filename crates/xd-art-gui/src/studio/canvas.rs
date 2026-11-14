@@ -56,6 +56,24 @@ impl Camera {
         (s.0.floor() as i32, s.1.floor() as i32)
     }
 
+    /// The camera zoomed to `zoom`, keeping the sprite point under `anchor` (canvas
+    /// coordinates) where it is.
+    pub fn zoom_at(&self, zoom: f32, anchor: (f32, f32)) -> Self {
+        let s = self.to_sprite(anchor);
+        Self {
+            zoom,
+            origin: (
+                (anchor.0 - s.0 * zoom).round(),
+                (anchor.1 - s.1 * zoom).round(),
+            ),
+        }
+    }
+
+    /// The next zoom level up or down.
+    pub fn step(&self, up: bool) -> f32 {
+        crate::preview::step(self.zoom, up)
+    }
+
     /// The camera that shows a `w` by `h` sprite whole and centered in `area`, at a whole
     /// number zoom when it is at least 1.
     pub fn fit(w: u32, h: u32, area: (f32, f32)) -> Self {
@@ -214,6 +232,39 @@ impl Tiles {
     }
 }
 
+/// Lines between sprite pixels, as `(x, y, width, height)` in canvas coordinates, when
+/// pixels are at least `GRID_FROM` device pixels wide; only those inside `bounds`.
+pub fn grid_lines(
+    cam: &Camera,
+    sprite: (u32, u32),
+    bounds: (f32, f32),
+    scale: f32,
+) -> Vec<(f32, f32, f32, f32)> {
+    if cam.zoom * scale < crate::preview::GRID_FROM {
+        return Vec::new();
+    }
+    let (w, h) = (sprite.0 as f32 * cam.zoom, sprite.1 as f32 * cam.zoom);
+    let (x0, y0) = (cam.origin.0.max(0.0), cam.origin.1.max(0.0));
+    let (x1, y1) = (
+        (cam.origin.0 + w).min(bounds.0),
+        (cam.origin.1 + h).min(bounds.1),
+    );
+    let mut out = Vec::new();
+    for i in 0..=sprite.0 {
+        let x = cam.origin.0 + i as f32 * cam.zoom;
+        if x >= 0.0 && x <= bounds.0 {
+            out.push((x, y0, 1.0 / scale, y1 - y0));
+        }
+    }
+    for j in 0..=sprite.1 {
+        let y = cam.origin.1 + j as f32 * cam.zoom;
+        if y >= 0.0 && y <= bounds.1 {
+            out.push((x0, y, x1 - x0, 1.0 / scale));
+        }
+    }
+    out
+}
+
 /// The canvas element: paints `tiles` (bounds relative to the canvas) and remembers the
 /// canvas' bounds in `seen` for the next update.
 pub fn element(
@@ -323,6 +374,29 @@ mod tests {
             16,
             "a new zoom rebuilds everything"
         );
+    }
+
+    #[test]
+    fn zoom_keeps_the_point_under_the_pointer() {
+        let c = Camera {
+            zoom: 4.0,
+            origin: (10.0, 20.0),
+        };
+        let z = c.zoom_at(8.0, (50.0, 60.0));
+        assert_eq!(c.to_sprite((50.0, 60.0)), z.to_sprite((50.0, 60.0)));
+        assert_eq!(c.step(true), 5.0);
+        assert_eq!(c.step(false), 3.0);
+    }
+
+    #[test]
+    fn grid_needs_big_pixels() {
+        let c = Camera {
+            zoom: 10.0,
+            origin: (0.0, 0.0),
+        };
+        assert_eq!(grid_lines(&c, (4, 2), (100.0, 100.0), 1.0).len(), 5 + 3);
+        let small = Camera { zoom: 2.0, ..c };
+        assert!(grid_lines(&small, (4, 2), (100.0, 100.0), 1.0).is_empty());
     }
 
     #[test]

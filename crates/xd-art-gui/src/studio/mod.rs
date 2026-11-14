@@ -22,7 +22,10 @@ use xd_art_ui::theme::{self, Palette};
 use xd_art_ui::widgets::{self, Tooltip, icon_button};
 
 use crate::shell::{self, Mode};
-use keys::{CloseSprite, NewSprite, OpenSprite, SaveSprite, SaveSpriteAs, StudioRedo, StudioUndo};
+use keys::{
+    ActualView, CloseSprite, FitView, GridView, NewSprite, OpenSprite, SaveSprite, SaveSpriteAs,
+    StudioRedo, StudioUndo, ZoomInView, ZoomOutView,
+};
 use session::Session;
 
 /// Studio's preferences changed; the bytes go into the config file.
@@ -44,6 +47,9 @@ pub struct Studio {
     focus_mode: bool,
     tool: tool::Tool,
     canvas_bounds: std::rc::Rc<std::cell::Cell<gpui::Bounds<gpui::Pixels>>>,
+    grid: bool,
+    pan: Option<gpui::Point<gpui::Pixels>>,
+    space: bool,
 }
 
 impl Studio {
@@ -62,6 +68,9 @@ impl Studio {
             focus_mode: false,
             tool: tool::Tool::default(),
             canvas_bounds: std::rc::Rc::default(),
+            grid: true,
+            pan: None,
+            space: false,
         }
     }
 
@@ -249,6 +258,63 @@ impl Studio {
         }
     }
 
+    /// A point in window coordinates, relative to the canvas.
+    fn local(&self, p: gpui::Point<gpui::Pixels>) -> (f32, f32) {
+        let b = self.canvas_bounds.get();
+        (f32::from(p.x - b.origin.x), f32::from(p.y - b.origin.y))
+    }
+
+    fn camera_mut(&mut self) -> Option<&mut canvas::Camera> {
+        let doc = self.docs.get_mut(self.active)?;
+        doc.fitted = false;
+        Some(&mut doc.camera)
+    }
+
+    fn zoom_view(&mut self, up: bool, anchor: Option<(f32, f32)>, cx: &mut Context<Self>) {
+        let b = self.canvas_bounds.get();
+        let center = (
+            f32::from(b.size.width) / 2.0,
+            f32::from(b.size.height) / 2.0,
+        );
+        if let Some(c) = self.camera_mut() {
+            *c = c.zoom_at(c.step(up), anchor.unwrap_or(center));
+        }
+        cx.notify();
+    }
+
+    fn on_wheel(&mut self, e: &gpui::ScrollWheelEvent, _: &mut Window, cx: &mut Context<Self>) {
+        let dy = match e.delta {
+            gpui::ScrollDelta::Pixels(p) => f32::from(p.y),
+            gpui::ScrollDelta::Lines(l) => l.y * 20.0,
+        };
+        if dy.abs() < 0.5 {
+            return;
+        }
+        let at = self.local(e.position);
+        self.zoom_view(dy > 0.0, Some(at), cx);
+    }
+
+    fn start_pan(&mut self, e: &gpui::MouseDownEvent, _: &mut Window, cx: &mut Context<Self>) {
+        self.pan = Some(e.position);
+        cx.stop_propagation();
+    }
+
+    /// Moves the view while panning; returns whether a pan is going on.
+    pub(crate) fn pan_move(&mut self, e: &gpui::MouseMoveEvent, cx: &mut Context<Self>) -> bool {
+        let Some(last) = self.pan else { return false };
+        if e.pressed_button.is_none() {
+            self.pan = None;
+            return false;
+        }
+        let d = e.position - last;
+        self.pan = Some(e.position);
+        if let Some(c) = self.camera_mut() {
+            c.origin = (c.origin.0 + f32::from(d.x), c.origin.1 + f32::from(d.y));
+        }
+        cx.notify();
+        true
+    }
+
     fn top_bar(&self, t: Palette, cx: &mut Context<Self>) -> impl IntoElement {
         let tabs = self.docs.iter().enumerate().map(|(i, d)| {
             let on = i == self.active;
@@ -369,7 +435,12 @@ impl Studio {
         )
     }
 
-    fn body(&mut self, t: Palette, window: &mut Window) -> gpui::AnyElement {
+    fn body(
+        &mut self,
+        t: Palette,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) -> gpui::AnyElement {
         let bounds = self.canvas_bounds.get();
         let area = (f32::from(bounds.size.width), f32::from(bounds.size.height));
         let scale = window.scale_factor();
@@ -394,12 +465,40 @@ impl Studio {
         doc.tiles
             .update(doc.view.image(), doc.camera, area, scale, backdrop, &dirty);
         let (tiles, retired) = doc.tiles.drawable(scale);
+        let lines = if self.grid {
+            canvas::grid_lines(&doc.camera, (w, h), area, scale)
+        } else {
+            Vec::new()
+        };
+        let grid_color = t.grid;
+        let overlay =
+            move |b: gpui::Bounds<gpui::Pixels>, window: &mut Window, _: &mut gpui::App| {
+                for (x, y, lw, lh) in lines {
+                    let r = gpui::Bounds::new(
+                        b.origin + gpui::point(px(x), px(y)),
+                        gpui::size(px(lw), px(lh)),
+                    );
+                    window.paint_quad(gpui::fill(r, grid_color));
+                }
+            };
         div()
+            .id("canvas")
             .flex_1()
             .min_h(px(0.0))
             .flex()
             .bg(t.canvas)
-            .child(canvas::element(tiles, retired, seen, |_, _, _| {}))
+            .when(self.space, |d| d.cursor_grab())
+            .on_scroll_wheel(cx.listener(Self::on_wheel))
+            .on_mouse_down(gpui::MouseButton::Middle, cx.listener(Self::start_pan))
+            .on_mouse_down(
+                gpui::MouseButton::Left,
+                cx.listener(|s, e: &gpui::MouseDownEvent, w, cx| {
+                    if s.space {
+                        s.start_pan(e, w, cx);
+                    }
+                }),
+            )
+            .child(canvas::element(tiles, retired, seen, overlay))
             .into_any_element()
     }
 }
@@ -451,8 +550,42 @@ impl Render for Studio {
             .on_action(cx.listener(|s, _: &CloseSprite, window, cx| s.close(window, cx)))
             .on_action(cx.listener(|s, _: &StudioUndo, _, cx| s.undo(false, cx)))
             .on_action(cx.listener(|s, _: &StudioRedo, _, cx| s.undo(true, cx)))
+            .on_action(cx.listener(|s, _: &FitView, _, cx| {
+                if let Some(d) = s.docs.get_mut(s.active) {
+                    d.fitted = true;
+                }
+                cx.notify();
+            }))
+            .on_action(cx.listener(|s, _: &ActualView, _, cx| {
+                let b = s.canvas_bounds.get();
+                let center = (
+                    f32::from(b.size.width) / 2.0,
+                    f32::from(b.size.height) / 2.0,
+                );
+                if let Some(c) = s.camera_mut() {
+                    *c = c.zoom_at(1.0, center);
+                }
+                cx.notify();
+            }))
+            .on_action(cx.listener(|s, _: &ZoomInView, _, cx| s.zoom_view(true, None, cx)))
+            .on_action(cx.listener(|s, _: &ZoomOutView, _, cx| s.zoom_view(false, None, cx)))
+            .on_action(cx.listener(|s, _: &GridView, _, cx| {
+                s.grid = !s.grid;
+                cx.notify();
+            }))
+            .on_key_up(cx.listener(|s, e: &gpui::KeyUpEvent, _, cx| {
+                if e.keystroke.key == "space" {
+                    s.space = false;
+                    cx.notify();
+                }
+            }))
             .on_key_down(cx.listener(|s, e: &gpui::KeyDownEvent, _, cx| {
                 let m = e.keystroke.modifiers;
+                if e.keystroke.key == "space" {
+                    s.space = true;
+                    cx.notify();
+                    return;
+                }
                 if m.control || m.alt || m.platform {
                     return;
                 }
@@ -492,7 +625,7 @@ impl Render for Studio {
                             .min_w(px(0.0))
                             .flex()
                             .flex_col()
-                            .child(self.body(t, window))
+                            .child(self.body(t, window, cx))
                             .children(self.dock_view(dock::Side::Bottom, t, cx)),
                     )
                     .children(self.dock_view(dock::Side::Right, t, cx)),

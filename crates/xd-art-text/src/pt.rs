@@ -210,6 +210,7 @@ pub(crate) static TABLE: &[(&str, &str)] = &[
     ("fill", "balde"),
     ("filled outline", "contorno preenchido"),
     ("fit the image into the view", "ajustar a imagem à janela"),
+    ("fit the sprite in the view", "encaixar o sprite na vista"),
     ("fixed", "fixo"),
     ("fixed width", "largura fixa"),
     ("for an editor", "para um editor"),
@@ -400,6 +401,7 @@ pub(crate) static TABLE: &[(&str, &str)] = &[
         "mostrar ou esconder o painel de configurações",
     ),
     ("show the image at 100%", "mostrar a imagem em 100%"),
+    ("show the sprite at 100%", "mostrar o sprite em 100%"),
     (
         "six by six blend; sharpest of the smooth ones",
         "mistura seis por seis; a mais nítida das suaves",

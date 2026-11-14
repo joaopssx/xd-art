@@ -26,6 +26,9 @@ impl Studio {
         window: &mut Window,
         cx: &mut Context<Self>,
     ) {
+        if self.pan_move(e, cx) {
+            return;
+        }
         let Some(drag) = self.drag else { return };
         if !e.dragging() {
             self.drag = None;

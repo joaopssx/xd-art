@@ -28,6 +28,16 @@ actions!(
         StudioUndo,
         /// Redo.
         StudioRedo,
+        /// Fit the sprite in the view.
+        FitView,
+        /// Show the sprite at 100%.
+        ActualView,
+        /// Zoom in.
+        ZoomInView,
+        /// Zoom out.
+        ZoomOutView,
+        /// Show or hide the pixel grid.
+        GridView,
     ]
 );
 
@@ -41,6 +51,11 @@ pub const SHORTCUTS: &[(&str, &str, &str)] = &[
     ("ctrl-w", "cmd-w", mark("close the sprite")),
     ("ctrl-z", "cmd-z", mark("undo")),
     ("ctrl-shift-z", "cmd-shift-z", mark("redo")),
+    ("ctrl-0", "cmd-0", mark("fit the sprite in the view")),
+    ("ctrl-1", "cmd-1", mark("show the sprite at 100%")),
+    ("ctrl-=", "cmd-=", mark("zoom in")),
+    ("ctrl--", "cmd--", mark("zoom out")),
+    ("ctrl-g", "cmd-g", mark("show or hide the pixel grid")),
 ];
 
 /// The action of [`SHORTCUTS`] entry `i`.
@@ -53,6 +68,11 @@ pub fn command(i: usize) -> Option<Box<dyn Action>> {
         4 => Box::new(CloseSprite),
         5 => Box::new(StudioUndo),
         6 => Box::new(StudioRedo),
+        7 => Box::new(FitView),
+        8 => Box::new(ActualView),
+        9 => Box::new(ZoomInView),
+        10 => Box::new(ZoomOutView),
+        11 => Box::new(GridView),
         _ => return None,
     })
 }
