@@ -3,8 +3,10 @@
 //! This view only turns input into calls on `xd-art-doc`, `xd-art-paint` and
 //! `xd-art-fmt`, and shows the result. Each open document is a [`session::Session`].
 
+pub mod dock;
 pub mod keys;
 pub mod newdlg;
+pub mod panels;
 pub mod session;
 
 use std::path::PathBuf;
@@ -29,6 +31,9 @@ pub struct Studio {
     notice: Option<SharedString>,
     new_dialog: Option<newdlg::Dialog>,
     new_spec: newdlg::Spec,
+    layout: dock::Layout,
+    drag: Option<panels::Drag>,
+    focus_mode: bool,
 }
 
 impl Studio {
@@ -42,6 +47,9 @@ impl Studio {
             notice: None,
             new_dialog: None,
             new_spec: newdlg::Spec::default(),
+            layout: dock::Layout::default(),
+            drag: None,
+            focus_mode: false,
         }
     }
 
@@ -326,6 +334,11 @@ impl Render for Studio {
             .on_action(cx.listener(|s, _: &CloseSprite, window, cx| s.close(window, cx)))
             .on_action(cx.listener(|s, _: &StudioUndo, _, cx| s.undo(false, cx)))
             .on_action(cx.listener(|s, _: &StudioRedo, _, cx| s.undo(true, cx)))
+            .on_mouse_move(cx.listener(Self::drag_move))
+            .on_mouse_up(
+                gpui::MouseButton::Left,
+                cx.listener(|s, _, _, _| s.drag = None),
+            )
             .size_full()
             .flex()
             .flex_col()
@@ -334,7 +347,24 @@ impl Render for Studio {
             .text_size(theme::size::body())
             .text_color(t.text)
             .child(self.top_bar(t, cx))
-            .child(self.body(t))
+            .child(
+                div()
+                    .flex_1()
+                    .min_h(px(0.0))
+                    .flex()
+                    .flex_row()
+                    .children(self.dock_view(dock::Side::Left, t, cx))
+                    .child(
+                        div()
+                            .flex_1()
+                            .min_w(px(0.0))
+                            .flex()
+                            .flex_col()
+                            .child(self.body(t))
+                            .children(self.dock_view(dock::Side::Bottom, t, cx)),
+                    )
+                    .children(self.dock_view(dock::Side::Right, t, cx)),
+            )
             .child(
                 div()
                     .h(px(22.0))
