@@ -66,6 +66,10 @@ pub struct Tools {
     pub symmetry: Symmetry,
     /// Drawing wraps around the edges.
     pub wrap: Wrap,
+    /// The eraser works on every visible layer, not only the active one.
+    pub erase_all: bool,
+    /// The picker reads what is seen, not only the active layer.
+    pub pick_seen: bool,
 }
 
 impl Default for Tools {
@@ -79,6 +83,8 @@ impl Default for Tools {
             pixel_perfect: false,
             symmetry: Symmetry::default(),
             wrap: Wrap::Off,
+            erase_all: false,
+            pick_seen: true,
         }
     }
 }
@@ -91,7 +97,11 @@ impl Tools {
             brush: self.brush.clone(),
             color: if button == Button::Primary { fg } else { bg },
             bg,
-            ink: self.ink.clone(),
+            ink: if self.tool == Tool::Eraser {
+                Ink::Erase
+            } else {
+                self.ink.clone()
+            },
             pixel_perfect: self.pixel_perfect,
             symmetry: self.symmetry,
             wrap: self.wrap,
@@ -122,17 +132,31 @@ pub struct Input {
 
 impl Input {
     /// A press.
-    pub fn down(&mut self, doc: &mut Session, tools: &Tools, p: Pointer) -> Rect {
+    pub fn down(&mut self, doc: &mut Session, tools: &mut Tools, p: Pointer) -> Rect {
         self.cancel(doc);
         let Some(layer) = doc.layer else {
             self.error = Some("no layer to draw on".into());
             return Rect::default();
         };
-        if tools.tool != Tool::Pencil {
+        // Alt while drawing picks a color without changing the tool.
+        let tool = match tools.tool {
+            Tool::Pencil | Tool::Eraser if p.alt => Tool::Picker,
+            t => t,
+        };
+        if tool == Tool::Picker {
+            pick(doc, tools, p);
+            return Rect::default();
+        }
+        if !matches!(tool, Tool::Pencil | Tool::Eraser) {
             return Rect::default();
         }
         let opts = tools.options(doc, p.button);
-        match Stroke::begin(&mut doc.sprite, layer, doc.frame, &opts, tools.tool.name()) {
+        let started = if tool == Tool::Eraser && tools.erase_all {
+            Stroke::begin_visible(&mut doc.sprite, doc.frame, &opts, tool.name())
+        } else {
+            Stroke::begin(&mut doc.sprite, layer, doc.frame, &opts, tool.name())
+        };
+        match started {
             Ok(mut st) => {
                 let at = p.pixel();
                 match (p.shift, self.last) {
@@ -152,7 +176,7 @@ impl Input {
     }
 
     /// A move with the button held.
-    pub fn moved(&mut self, doc: &mut Session, _: &Tools, p: Pointer) -> Rect {
+    pub fn moved(&mut self, doc: &mut Session, _: &mut Tools, p: Pointer) -> Rect {
         match &mut self.active {
             Active::Stroke(st) => {
                 st.to(&mut doc.sprite, p.pixel());
@@ -163,7 +187,7 @@ impl Input {
     }
 
     /// The release: finishes what the press started as one undo step.
-    pub fn up(&mut self, doc: &mut Session, _: &Tools, _: Pointer) -> Rect {
+    pub fn up(&mut self, doc: &mut Session, _: &mut Tools, _: Pointer) -> Rect {
         match std::mem::take(&mut self.active) {
             Active::Stroke(st) => {
                 self.last = st.last();
@@ -183,6 +207,28 @@ impl Input {
     /// Whether a press is in progress.
     pub fn busy(&self) -> bool {
         !matches!(self.active, Active::Idle)
+    }
+}
+
+/// The picker: the color under `p` becomes the foreground (primary button) or the
+/// background color.
+fn pick(doc: &Session, tools: &mut Tools, p: Pointer) {
+    let (x, y) = p.pixel();
+    let c = if tools.pick_seen {
+        doc.view.image().get(x, y).map(xd_art_doc::color::unpack)
+    } else {
+        let s = &doc.sprite;
+        doc.layer.and_then(|l| {
+            let c = s.cel(l, doc.frame)?;
+            let v = s.cel_image(l, doc.frame)?.get(x - c.x, y - c.y)?;
+            Some(s.rgba(v))
+        })
+    };
+    if let Some(c) = c {
+        match p.button {
+            Button::Primary => tools.fg = c,
+            Button::Secondary => tools.bg = c,
+        }
     }
 }
 
@@ -219,12 +265,12 @@ pub(crate) mod tests {
     fn a_drag_is_one_stroke_and_one_undo_step() {
         let mut d = doc();
         let mut i = Input::default();
-        let t = Tools::default();
-        let r = i.down(&mut d, &t, at(1.5, 1.5));
+        let mut t = Tools::default();
+        let r = i.down(&mut d, &mut t, at(1.5, 1.5));
         assert_eq!(r, Rect::new(1, 1, 1, 1));
         assert!(i.busy());
-        i.moved(&mut d, &t, at(9.2, 1.9));
-        i.up(&mut d, &t, at(9.2, 1.9));
+        i.moved(&mut d, &mut t, at(9.2, 1.9));
+        i.up(&mut d, &mut t, at(9.2, 1.9));
         assert!(!i.busy());
         for x in 1..=9 {
             assert_eq!(color(&d, x, 1), [0, 0, 0, 255], "no gap at {x}");
@@ -238,15 +284,15 @@ pub(crate) mod tests {
     fn shift_draws_a_line_from_the_last_stroke() {
         let mut d = doc();
         let mut i = Input::default();
-        let t = Tools::default();
-        i.down(&mut d, &t, at(0.5, 0.5));
-        i.up(&mut d, &t, at(0.5, 0.5));
+        let mut t = Tools::default();
+        i.down(&mut d, &mut t, at(0.5, 0.5));
+        i.up(&mut d, &mut t, at(0.5, 0.5));
         let shift = Pointer {
             shift: true,
             ..at(4.5, 4.5)
         };
-        i.down(&mut d, &t, shift);
-        i.up(&mut d, &t, shift);
+        i.down(&mut d, &mut t, shift);
+        i.up(&mut d, &mut t, shift);
         for k in 0..=4 {
             assert_eq!(color(&d, k, k), [0, 0, 0, 255]);
         }
@@ -256,14 +302,49 @@ pub(crate) mod tests {
     fn the_secondary_button_draws_the_background_color() {
         let mut d = doc();
         let mut i = Input::default();
-        let t = Tools::default();
+        let mut t = Tools::default();
         let p = Pointer {
             button: Button::Secondary,
             ..at(3.0, 3.0)
         };
-        i.down(&mut d, &t, p);
-        i.up(&mut d, &t, p);
+        i.down(&mut d, &mut t, p);
+        i.up(&mut d, &mut t, p);
         assert_eq!(color(&d, 3, 3), [255, 255, 255, 255]);
+    }
+
+    #[test]
+    fn erasing_and_picking() {
+        let mut d = doc();
+        let mut i = Input::default();
+        let mut t = Tools::default();
+        i.down(&mut d, &mut t, at(2.0, 2.0));
+        i.moved(&mut d, &mut t, at(5.0, 2.0));
+        i.up(&mut d, &mut t, at(5.0, 2.0));
+        t.tool = Tool::Eraser;
+        i.down(&mut d, &mut t, at(3.0, 2.0));
+        i.up(&mut d, &mut t, at(3.0, 2.0));
+        assert_eq!(color(&d, 3, 2), [0, 0, 0, 0]);
+        assert_eq!(color(&d, 4, 2), [0, 0, 0, 255]);
+        // The picker reads what is seen, which needs the composited view.
+        d.view
+            .invalidate(xd_art_doc::image::Rect::new(0, 0, 16, 16));
+        d.view.update(&d.sprite);
+        t.tool = Tool::Pencil;
+        t.fg = [9, 9, 9, 255];
+        let alt = Pointer {
+            alt: true,
+            ..at(4.0, 2.0)
+        };
+        i.down(&mut d, &mut t, alt);
+        assert_eq!(t.fg, [0, 0, 0, 255], "Alt picks with the pencil in hand");
+        assert_eq!(t.tool, Tool::Pencil);
+        t.tool = Tool::Picker;
+        let right = Pointer {
+            button: Button::Secondary,
+            ..at(3.0, 2.0)
+        };
+        i.down(&mut d, &mut t, right);
+        assert_eq!(t.bg, [0, 0, 0, 0]);
     }
 
     #[test]
@@ -272,7 +353,7 @@ pub(crate) mod tests {
         let l = d.layer.unwrap();
         d.sprite.set_layer(l, None, Some(true), None, None).unwrap();
         let mut i = Input::default();
-        i.down(&mut d, &Tools::default(), at(1.0, 1.0));
+        i.down(&mut d, &mut Tools::default(), at(1.0, 1.0));
         assert!(i.error.is_some());
         assert!(!i.busy());
     }

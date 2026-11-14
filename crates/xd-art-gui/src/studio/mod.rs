@@ -326,13 +326,13 @@ impl Studio {
     /// Hands a canvas event to the input layer and marks what it changed.
     fn feed(
         &mut self,
-        f: impl FnOnce(&mut input::Input, &mut Session, &input::Tools) -> xd_art_doc::image::Rect,
+        f: impl FnOnce(&mut input::Input, &mut Session, &mut input::Tools) -> xd_art_doc::image::Rect,
         cx: &mut Context<Self>,
     ) {
         let Some(doc) = self.docs.get_mut(self.active) else {
             return;
         };
-        let r = f(&mut self.input, doc, &self.tools);
+        let r = f(&mut self.input, doc, &mut self.tools);
         if !r.is_empty() {
             doc.view.invalidate(r);
         }
