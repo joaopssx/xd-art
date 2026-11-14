@@ -50,6 +50,18 @@ actions!(
         Deselect,
         /// Select what is not selected.
         InvertSelection,
+        /// Copy the selected pixels of the layer.
+        CopyPixels,
+        /// Copy the selected pixels as they are seen, all layers together.
+        CopyMerged,
+        /// Copy the selected pixels and clear them.
+        CutPixels,
+        /// Paste on a new layer.
+        PastePixels,
+        /// Paste onto the active layer.
+        PasteInPlace,
+        /// Paste as a new sprite.
+        PasteAsSprite,
     ]
 );
 
@@ -82,6 +94,16 @@ pub const SHORTCUTS: &[(&str, &str, &str)] = &[
     ("ctrl-a", "cmd-a", mark("select everything")),
     ("ctrl-d", "cmd-d", mark("select nothing")),
     ("ctrl-shift-i", "cmd-shift-i", mark("invert the selection")),
+    ("ctrl-c", "cmd-c", mark("copy")),
+    (
+        "ctrl-shift-c",
+        "cmd-shift-c",
+        mark("copy what is seen, all layers"),
+    ),
+    ("ctrl-x", "cmd-x", mark("cut")),
+    ("ctrl-v", "cmd-v", mark("paste on a new layer")),
+    ("ctrl-shift-v", "cmd-shift-v", mark("paste onto the layer")),
+    ("ctrl-alt-n", "cmd-alt-n", mark("paste as a new sprite")),
 ];
 
 /// The action of [`SHORTCUTS`] entry `i`.
@@ -105,6 +127,12 @@ pub fn command(i: usize) -> Option<Box<dyn Action>> {
         15 => Box::new(SelectAll),
         16 => Box::new(Deselect),
         17 => Box::new(InvertSelection),
+        18 => Box::new(CopyPixels),
+        19 => Box::new(CopyMerged),
+        20 => Box::new(CutPixels),
+        21 => Box::new(PastePixels),
+        22 => Box::new(PasteInPlace),
+        23 => Box::new(PasteAsSprite),
         _ => return None,
     })
 }

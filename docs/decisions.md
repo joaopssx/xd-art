@@ -490,3 +490,14 @@ The canvas learns its size during layout, after the frame that needed it was bui
 `Window::refresh` is ignored while a frame is being drawn, so when the size changes the
 canvas asks for one more frame with `Window::request_animation_frame`; that second frame
 builds the tiles for the real size.
+
+## 2026-11-14: Studio clipboard (M10, F10)
+
+Copied pixels are kept as RGBA with the place they came from, so they paste into a
+sprite of any color mode, and go to the system clipboard as one PNG. A paste prefers
+the system clipboard's image unless it is the PNG Studio wrote itself; then the kept
+copy is used, which still knows its place. Images from other programs come in at the
+top left corner. gpui 0.2.2 reads and writes clipboard images on Windows through the
+"PNG" format; only PNG data is accepted, anything else is refused with a notice.
+Keys: Ctrl+C, Ctrl+Shift+C (all layers as seen), Ctrl+X, Ctrl+V (new layer),
+Ctrl+Shift+V (onto the active layer), Ctrl+Alt+N (new sprite).

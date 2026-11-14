@@ -5,6 +5,7 @@
 
 pub mod brushes;
 pub mod canvas;
+pub mod clip;
 
 pub mod dock;
 pub mod inks;
@@ -32,7 +33,7 @@ use std::path::PathBuf;
 use gpui::{
     Context, FocusHandle, PathPromptOptions, PromptLevel, SharedString, Window, div, prelude::*, px,
 };
-use xd_art_text::{fill, tr};
+use xd_art_text::{fill, mark, tr};
 use xd_art_ui::theme::{self, Palette};
 use xd_art_ui::widgets::{self, Tooltip, icon_button};
 
@@ -74,6 +75,7 @@ pub struct Studio {
     brush_picker: bool,
     ink_picker: bool,
     custom_brushes: Vec<xd_art_paint::brush::Mask>,
+    clip: Option<clip::Clip>,
     _ants: gpui::Task<()>,
 }
 
@@ -124,6 +126,7 @@ impl Studio {
             brush_picker: false,
             ink_picker: false,
             custom_brushes: Vec::new(),
+            clip: None,
             _ants: ants,
         }
     }
@@ -286,6 +289,71 @@ impl Studio {
             self.active = self.active.min(self.docs.len().saturating_sub(1));
             cx.notify();
         }
+    }
+
+    /// Copies (or cuts) to Studio's clipboard and the system's.
+    fn copy(&mut self, merged: bool, cut: bool, cx: &mut Context<Self>) {
+        if self.input.busy() {
+            return;
+        }
+        let Some(doc) = self.docs.get_mut(self.active) else {
+            return;
+        };
+        let made = if cut {
+            clip::cut(doc)
+        } else {
+            clip::copy(doc, merged)
+        };
+        match made {
+            Ok(c) => {
+                cx.write_to_clipboard(gpui::ClipboardItem::new_image(&gpui::Image::from_bytes(
+                    gpui::ImageFormat::Png,
+                    c.png.clone(),
+                )));
+                self.clip = Some(c);
+            }
+            Err(e) => self.notice = Some(tr(&e).to_owned().into()),
+        }
+        cx.notify();
+    }
+
+    /// What a paste brings: an image another program put on the system clipboard, or
+    /// else what was copied here.
+    fn clip_to_paste(&self, cx: &Context<Self>) -> Result<clip::Clip, String> {
+        let outside = cx.read_from_clipboard().and_then(|item| {
+            item.into_entries().find_map(|e| match e {
+                gpui::ClipboardEntry::Image(i) => Some(i),
+                gpui::ClipboardEntry::String(_) => None,
+            })
+        });
+        match (outside, &self.clip) {
+            (Some(i), Some(c)) if i.bytes == c.png => Ok(c.clone()),
+            (Some(i), _) if i.format == gpui::ImageFormat::Png => clip::Clip::from_png(&i.bytes),
+            (Some(_), _) => Err(mark("only PNG images can be pasted").to_owned()),
+            (None, Some(c)) => Ok(c.clone()),
+            (None, None) => Err(mark("nothing to paste").to_owned()),
+        }
+    }
+
+    /// Pastes on a new layer, in place with `Some(true)`, or as a new sprite with `None`.
+    fn paste(&mut self, in_place: Option<bool>, cx: &mut Context<Self>) {
+        if self.input.busy() {
+            return;
+        }
+        let made = self.clip_to_paste(cx).and_then(|c| match in_place {
+            None => c.sprite().map(|s| {
+                self.untitled += 1;
+                self.add(Session::new(s, self.untitled), cx);
+            }),
+            Some(p) => match self.docs.get_mut(self.active) {
+                Some(doc) => clip::paste(doc, &c, p),
+                None => Err(mark("no sprite to paste into").to_owned()),
+            },
+        });
+        if let Err(e) = made {
+            self.notice = Some(tr(&e).to_owned().into());
+        }
+        cx.notify();
     }
 
     fn undo(&mut self, redo: bool, cx: &mut Context<Self>) {
@@ -817,6 +885,12 @@ impl Render for Studio {
                 }
                 cx.notify();
             }))
+            .on_action(cx.listener(|s, _: &keys::CopyPixels, _, cx| s.copy(false, false, cx)))
+            .on_action(cx.listener(|s, _: &keys::CopyMerged, _, cx| s.copy(true, false, cx)))
+            .on_action(cx.listener(|s, _: &keys::CutPixels, _, cx| s.copy(false, true, cx)))
+            .on_action(cx.listener(|s, _: &keys::PastePixels, _, cx| s.paste(Some(false), cx)))
+            .on_action(cx.listener(|s, _: &keys::PasteInPlace, _, cx| s.paste(Some(true), cx)))
+            .on_action(cx.listener(|s, _: &keys::PasteAsSprite, _, cx| s.paste(None, cx)))
             .on_action(cx.listener(|s, _: &GridView, _, cx| {
                 s.grid = !s.grid;
                 cx.notify();

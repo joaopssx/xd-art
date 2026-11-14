@@ -166,6 +166,11 @@ pub(crate) static TABLE: &[(&str, &str)] = &[
         "convert precisa de um arquivo de entrada",
     ),
     ("copies", "cópias"),
+    ("copy", "copiar"),
+    (
+        "copy what is seen, all layers",
+        "copiar o que se vê, todas as camadas",
+    ),
     ("corner by corner", "canto a canto"),
     ("corners", "cantos"),
     (
@@ -185,6 +190,7 @@ pub(crate) static TABLE: &[(&str, &str)] = &[
     ("crt curve", "curva de CRT"),
     ("curve", "curva"),
     ("custom", "personalizado"),
+    ("cut", "recortar"),
     ("dark", "escuro"),
     ("darker", "mais escuro"),
     ("density", "densidade"),
@@ -328,20 +334,24 @@ pub(crate) static TABLE: &[(&str, &str)] = &[
     ("no", "não"),
     ("no dither", "sem dither"),
     ("no image", "sem imagem"),
+    ("no layer", "nenhuma camada"),
     (
         "no preset named {0}, see `xd-art-cli list presets`",
         "não existe preset chamado {0}, veja `xd-art-cli list presets`",
     ),
+    ("no sprite to paste into", "nenhum sprite onde colar"),
     ("no symmetry", "sem simetria"),
     ("none", "nenhuma"),
     (
         "not a sprite or image Studio can open",
         "não é um sprite nem uma imagem que o Studio abra",
     ),
+    ("nothing to copy", "nada para copiar"),
     (
         "nothing to make a brush from",
         "não há de onde fazer um pincel",
     ),
+    ("nothing to paste", "nada para colar"),
     (
         "nothing to save: no retouches and no mask",
         "nada para salvar: sem retoques e sem máscara",
@@ -361,6 +371,10 @@ pub(crate) static TABLE: &[(&str, &str)] = &[
     (
         "one source pixel per output pixel; sharp, can miss thin lines",
         "um pixel da original por pixel da saída; nítido, pode perder linhas finas",
+    ),
+    (
+        "only PNG images can be pasted",
+        "só imagens PNG podem ser coladas",
     ),
     ("only the selection outline", "só o contorno da seleção"),
     ("open", "abrir"),
@@ -385,6 +399,9 @@ pub(crate) static TABLE: &[(&str, &str)] = &[
     ("palette: {0}", "paleta: {0}"),
     ("palette: {0} colors", "paleta: {0} cores"),
     ("palette: {0} from the image", "paleta: {0} da imagem"),
+    ("paste as a new sprite", "colar como novo sprite"),
+    ("paste on a new layer", "colar numa nova camada"),
+    ("paste onto the layer", "colar na camada"),
     ("pattern", "padrão"),
     ("pencil", "lápis"),
     (

@@ -85,6 +85,20 @@ impl Floating {
         })
     }
 
+    /// Pixels that come from elsewhere, such as a paste: `image` in the sprite's mode
+    /// with `at` its top left corner, and `shape` saying which pixels count (one entry
+    /// per pixel, row by row; missing entries do not count).
+    #[must_use]
+    pub fn new(image: Image, mut shape: Vec<bool>, at: (i32, i32)) -> Self {
+        shape.resize((image.width() * image.height()) as usize, false);
+        Self {
+            image,
+            shape,
+            at,
+            cut: false,
+        }
+    }
+
     /// The canvas area the pixels cover now.
     #[must_use]
     pub fn rect(&self) -> Rect {
