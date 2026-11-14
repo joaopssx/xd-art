@@ -8,6 +8,7 @@ pub mod dock;
 pub mod input;
 
 pub mod keys;
+pub mod moving;
 pub mod multi;
 
 pub mod newdlg;
@@ -575,6 +576,18 @@ impl Studio {
             a: 1.0,
         };
         let cam = doc.camera;
+        let lifted = self.input.floating(doc);
+        let grips = if self.tools.tool == tool::Tool::Move && !self.input.busy() {
+            let reach = (6.0 / cam.zoom).ceil() as i32;
+            doc.sprite
+                .selection()
+                .and_then(xd_art_doc::selection::Mask::bounds)
+                .map(|b| moving::handles(b, reach).to_vec())
+                .unwrap_or_default()
+        } else {
+            Vec::new()
+        };
+        let accent = t.accent;
         let dashes = selecting::ants(doc.outline(), cam.zoom, cam.origin, self.ants);
         let (ant_a, ant_b) = (t.selection, t.base);
         self.split_follow(&dirty);
@@ -597,6 +610,33 @@ impl Studio {
                         gpui::size(px(lw), px(lh)),
                     );
                     window.paint_quad(gpui::fill(r, grid_color));
+                }
+                for (x, y, n, c) in lifted {
+                    let at = gpui::point(
+                        px(cam.origin.0 + x as f32 * cam.zoom),
+                        px(cam.origin.1 + y as f32 * cam.zoom),
+                    );
+                    let r = gpui::Bounds::new(
+                        b.origin + at,
+                        gpui::size(px(n as f32 * cam.zoom), px(cam.zoom)),
+                    );
+                    let color = gpui::Rgba {
+                        r: f32::from(c[0]) / 255.0,
+                        g: f32::from(c[1]) / 255.0,
+                        b: f32::from(c[2]) / 255.0,
+                        a: f32::from(c[3]) / 255.0,
+                    };
+                    window.paint_quad(gpui::fill(r, color));
+                }
+                for (x, y) in grips.iter().copied() {
+                    let at = gpui::point(
+                        px(cam.origin.0 + x as f32 * cam.zoom - 4.0),
+                        px(cam.origin.1 + y as f32 * cam.zoom - 4.0),
+                    );
+                    window.paint_quad(gpui::fill(
+                        gpui::Bounds::new(b.origin + at, gpui::size(px(8.0), px(8.0))),
+                        accent,
+                    ));
                 }
                 // The outline goes last: it sits on pixel edges, where the grid lines are.
                 for (x, y, w, h, on) in dashes {

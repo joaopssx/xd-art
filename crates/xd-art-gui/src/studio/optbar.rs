@@ -360,6 +360,16 @@ impl Studio {
                     ));
                 }
             }
+            Tool::Move => items.push(toggle(
+                "move-outline",
+                mark("only the selection outline"),
+                tools.move_outline,
+                t,
+                cx,
+                |t| {
+                    t.move_outline = !t.move_outline;
+                },
+            )),
             Tool::Picker => items.push(toggle(
                 "pick-seen",
                 mark("what is seen"),

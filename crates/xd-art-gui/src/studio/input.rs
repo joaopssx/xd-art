@@ -14,6 +14,7 @@ use xd_art_paint::stroke::{Options, Stroke};
 use xd_art_paint::symmetry::Symmetry;
 use xd_art_paint::tiled::Wrap;
 
+use super::moving::{Moving, Outline};
 use super::multi::{Curve, Poly, Press, outline_commit};
 use super::selecting::{Making, apply, op, wand_at};
 use super::session::Session;
@@ -113,6 +114,8 @@ pub struct Tools {
     pub lasso_clicks: bool,
     /// Where the magic wand spreads.
     pub wand: Area,
+    /// The move tool moves the selection outline, not the pixels.
+    pub move_outline: bool,
 }
 
 impl Default for Tools {
@@ -148,6 +151,7 @@ impl Default for Tools {
                 contiguous: true,
                 ..Area::default()
             },
+            move_outline: false,
         }
     }
 }
@@ -198,6 +202,10 @@ pub enum Active {
     Select(Making, Op),
     /// A selection polygon taking corners.
     SelectPoly(Box<Poly>, Op),
+    /// Pixels being moved, scaled or turned.
+    Move(Box<Moving>),
+    /// The selection outline being moved.
+    MoveOutline(Outline),
 }
 
 /// The input state of one canvas.
@@ -240,6 +248,23 @@ impl Input {
         self.cancel(doc);
         if let Some(r) = self.select_down(doc, tools, p) {
             return r;
+        }
+        if tools.tool == Tool::Move {
+            if tools.move_outline {
+                self.active = Active::MoveOutline(Outline::new(p.pixel()));
+                return Rect::default();
+            }
+            return match Moving::start(doc, p.pixel(), reach) {
+                Ok(m) => {
+                    let r = m.floating.rect();
+                    self.active = Active::Move(Box::new(m));
+                    r
+                }
+                Err(e) => {
+                    self.error = Some(e);
+                    Rect::default()
+                }
+            };
         }
         let Some(layer) = doc.layer else {
             self.error = Some("no layer to draw on".into());
@@ -417,6 +442,14 @@ impl Input {
                 m.moved(p.pixel());
                 Rect::default()
             }
+            Active::Move(m) => {
+                m.moved(p.pixel());
+                Rect::default()
+            }
+            Active::MoveOutline(o) => {
+                o.moved(doc, p.pixel());
+                Rect::default()
+            }
             Active::SelectPoly(poly, _) => {
                 poly.moved(p.pixel());
                 Rect::default()
@@ -512,6 +545,11 @@ impl Input {
                 let mask = m.mask(doc);
                 apply(doc, &mask, o)
             }
+            Active::Move(m) => m.finish(doc).unwrap_or_else(|e| {
+                self.error = Some(e);
+                Rect::default()
+            }),
+            Active::MoveOutline(_) => Rect::default(),
             Active::SelectPoly(mut poly, o) => {
                 poly.moving = None;
                 self.active = Active::SelectPoly(poly, o);
@@ -581,8 +619,18 @@ impl Input {
 
     /// Throws away what is in progress (Escape, losing focus).
     pub fn cancel(&mut self, doc: &mut Session) {
-        if let Active::Stroke(st) = std::mem::take(&mut self.active) {
-            st.cancel(&mut doc.sprite);
+        match std::mem::take(&mut self.active) {
+            Active::Stroke(st) => st.cancel(&mut doc.sprite),
+            Active::Move(m) => m.cancel(doc),
+            _ => {}
+        }
+    }
+
+    /// Lifted pixels with their colors, for the overlay.
+    pub fn floating(&self, doc: &Session) -> Vec<(i32, i32, i32, Rgba)> {
+        match &self.active {
+            Active::Move(m) => m.preview(doc),
+            _ => Vec::new(),
         }
     }
 

@@ -336,6 +336,7 @@ pub(crate) static TABLE: &[(&str, &str)] = &[
         "one source pixel per output pixel; sharp, can miss thin lines",
         "um pixel da original por pixel da saída; nítido, pode perder linhas finas",
     ),
+    ("only the selection outline", "só o contorno da seleção"),
     ("open", "abrir"),
     ("open a sprite or image", "abrir um sprite ou uma imagem"),
     ("open an image", "abrir uma imagem"),
