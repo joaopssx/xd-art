@@ -31,6 +31,7 @@ icons!(
     "lock",
     "history",
     "command",
+    "new",
 );
 
 /// The embedded files.

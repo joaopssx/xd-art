@@ -4,6 +4,7 @@
 //! `xd-art-fmt`, and shows the result. Each open document is a [`session::Session`].
 
 pub mod keys;
+pub mod newdlg;
 pub mod session;
 
 use std::path::PathBuf;
@@ -11,7 +12,6 @@ use std::path::PathBuf;
 use gpui::{
     Context, FocusHandle, PathPromptOptions, PromptLevel, SharedString, Window, div, prelude::*, px,
 };
-use xd_art_doc::color::ColorMode;
 use xd_art_text::{fill, tr};
 use xd_art_ui::theme::{self, Palette};
 use xd_art_ui::widgets::{self, Tooltip, icon_button};
@@ -27,6 +27,8 @@ pub struct Studio {
     active: usize,
     untitled: usize,
     notice: Option<SharedString>,
+    new_dialog: Option<newdlg::Dialog>,
+    new_spec: newdlg::Spec,
 }
 
 impl Studio {
@@ -38,6 +40,8 @@ impl Studio {
             active: 0,
             untitled: 0,
             notice: None,
+            new_dialog: None,
+            new_spec: newdlg::Spec::default(),
         }
     }
 
@@ -60,15 +64,6 @@ impl Studio {
         self.docs.push(doc);
         self.active = self.docs.len() - 1;
         cx.notify();
-    }
-
-    /// A new blank sprite.
-    pub fn new_sprite(&mut self, w: u32, h: u32, mode: ColorMode, cx: &mut Context<Self>) {
-        self.untitled += 1;
-        match Session::blank(w, h, mode, self.untitled) {
-            Ok(doc) => self.add(doc, cx),
-            Err(e) => self.notice = Some(e.to_string().into()),
-        }
     }
 
     fn prompt_open(&mut self, window: &mut Window, cx: &mut Context<Self>) {
@@ -259,6 +254,11 @@ impl Studio {
             .border_color(t.border)
             .child(shell::mode_switch(Mode::Studio, t))
             .child(
+                icon_button("studio-new", "new", false, t)
+                    .tooltip(Tooltip::text(tr("new sprite"), Some("Ctrl+N"), t))
+                    .on_click(cx.listener(|s, _, _, cx| s.open_new_dialog(cx))),
+            )
+            .child(
                 icon_button("studio-open", "open", false, t)
                     .tooltip(Tooltip::text(tr("open"), Some("Ctrl+O"), t))
                     .on_click(cx.listener(|s, _, window, cx| s.prompt_open(window, cx))),
@@ -319,9 +319,7 @@ impl Render for Studio {
         div()
             .key_context(keys::CONTEXT)
             .track_focus(&self.focus)
-            .on_action(
-                cx.listener(|s, _: &NewSprite, _, cx| s.new_sprite(32, 32, ColorMode::Rgba, cx)),
-            )
+            .on_action(cx.listener(|s, _: &NewSprite, _, cx| s.open_new_dialog(cx)))
             .on_action(cx.listener(|s, _: &OpenSprite, window, cx| s.prompt_open(window, cx)))
             .on_action(cx.listener(|s, _: &SaveSprite, window, cx| s.save(false, window, cx)))
             .on_action(cx.listener(|s, _: &SaveSpriteAs, window, cx| s.save(true, window, cx)))
@@ -352,5 +350,6 @@ impl Render for Studio {
                     .child(status),
             )
             .child(widgets::footer(t))
+            .children(self.new_dialog_view(t, cx))
     }
 }

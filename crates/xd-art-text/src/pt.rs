@@ -12,6 +12,7 @@ pub(crate) static TABLE: &[(&str, &str)] = &[
         "Convert {0} images with the current settings?",
         "Converter {0} imagens com as configurações atuais?",
     ),
+    ("Create", "Criar"),
     (
         "Ctrl+N makes a new sprite, Ctrl+O opens one.",
         "Ctrl+N cria um sprite novo, Ctrl+O abre um.",
@@ -21,6 +22,7 @@ pub(crate) static TABLE: &[(&str, &str)] = &[
     ("GIF", "GIF"),
     ("History", "Histórico"),
     ("Input", "Entrada"),
+    ("New sprite", "Sprite novo"),
     ("Open the first one", "Abrir a primeira"),
     ("Output", "Saída"),
     ("PNG", "PNG"),
@@ -34,6 +36,7 @@ pub(crate) static TABLE: &[(&str, &str)] = &[
     ),
     ("Post", "Acabamento"),
     ("Prepare", "Preparar"),
+    ("RGBA", "RGBA"),
     ("Retouch", "Retoque"),
     ("Sampling", "Amostragem"),
     ("Shortcuts", "Atalhos"),
@@ -63,6 +66,7 @@ pub(crate) static TABLE: &[(&str, &str)] = &[
         "average of the whole area; clean, a bit blurry",
         "média da área inteira; limpo, um pouco borrado",
     ),
+    ("background", "fundo"),
     ("balanced", "equilibrado"),
     (
         "batch needs -o <folder> or --next-to-input",
@@ -76,6 +80,7 @@ pub(crate) static TABLE: &[(&str, &str)] = &[
         "before and after: divider, source only, off",
         "antes e depois: divisor, só a original, desligado",
     ),
+    ("black", "preto"),
     (
         "blend of four pixels; soft",
         "mistura de quatro pixels; suave",
@@ -120,6 +125,7 @@ pub(crate) static TABLE: &[(&str, &str)] = &[
         "clustered dots, like print halftone",
         "pontos agrupados, como retícula de impressão",
     ),
+    ("color mode", "modo de cor"),
     (
         "color {0}: {1}   enter applies, escape cancels",
         "cor {0}: {1}   enter aplica, esc cancela",
@@ -203,6 +209,7 @@ pub(crate) static TABLE: &[(&str, &str)] = &[
         "gif-palette: {0} is not shared or per-frame",
         "gif-palette: {0} não é shared nem per-frame",
     ),
+    ("gray", "cinza"),
     ("grid", "grade"),
     ("height", "altura"),
     ("hue", "matiz"),
@@ -210,6 +217,7 @@ pub(crate) static TABLE: &[(&str, &str)] = &[
         "image only, full screen (escape leaves)",
         "só a imagem, tela cheia (esc sai)",
     ),
+    ("indexed", "indexado"),
     (
         "indexed PNG, .gpl, .hex and JSON",
         "PNG indexado, .gpl, .hex e JSON",
@@ -436,6 +444,7 @@ pub(crate) static TABLE: &[(&str, &str)] = &[
     ("transitions off or on", "transições, liga ou desliga"),
     ("transitions on", "transições ligadas"),
     ("transparency", "transparência"),
+    ("transparent", "transparente"),
     (
         "type a name or link, enter",
         "digite um nome ou link e tecle enter",
@@ -475,6 +484,7 @@ pub(crate) static TABLE: &[(&str, &str)] = &[
     ),
     ("variations side by side", "variações lado a lado"),
     ("version {0}", "versão {0}"),
+    ("white", "branco"),
     ("width", "largura"),
     ("yes", "sim"),
     ("zoom in", "aproximar"),
