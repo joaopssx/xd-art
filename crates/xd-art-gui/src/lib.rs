@@ -81,6 +81,7 @@ pub fn run() {
             trace::mark(start, "platform", platform);
             theme::Theme::set(theme::Variant::from_index(config.theme), cx);
             actions::bind(cx);
+            studio::keys::bind(cx);
             let bounds = Bounds::centered(None, size(px(1280.0), px(800.0)), cx);
             let options = WindowOptions {
                 window_bounds: Some(WindowBounds::Windowed(bounds)),

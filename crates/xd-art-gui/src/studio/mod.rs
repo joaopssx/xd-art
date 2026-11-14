@@ -1,19 +1,32 @@
 //! The Studio mode: the sprite editor.
 //!
-//! For now this is the frame the editor will fill: its own top bar with the mode switch,
-//! an empty canvas area, a status line and the footer. The editing logic lives in the
-//! `xd-art-doc` and `xd-art-paint` crates, which this view will drive.
+//! This view only turns input into calls on `xd-art-doc`, `xd-art-paint` and
+//! `xd-art-fmt`, and shows the result. Each open document is a [`session::Session`].
 
-use gpui::{Context, FocusHandle, Window, div, prelude::*, px};
-use xd_art_text::tr;
-use xd_art_ui::theme;
-use xd_art_ui::widgets;
+pub mod keys;
+pub mod session;
+
+use std::path::PathBuf;
+
+use gpui::{
+    Context, FocusHandle, PathPromptOptions, PromptLevel, SharedString, Window, div, prelude::*, px,
+};
+use xd_art_doc::color::ColorMode;
+use xd_art_text::{fill, tr};
+use xd_art_ui::theme::{self, Palette};
+use xd_art_ui::widgets::{self, Tooltip, icon_button};
 
 use crate::shell::{self, Mode};
+use keys::{CloseSprite, NewSprite, OpenSprite, SaveSprite, SaveSpriteAs, StudioRedo, StudioUndo};
+use session::Session;
 
 /// The Studio view.
 pub struct Studio {
     focus: FocusHandle,
+    docs: Vec<Session>,
+    active: usize,
+    untitled: usize,
+    notice: Option<SharedString>,
 }
 
 impl Studio {
@@ -21,6 +34,10 @@ impl Studio {
     pub fn new(cx: &mut Context<Self>) -> Self {
         Self {
             focus: cx.focus_handle(),
+            docs: Vec::new(),
+            active: 0,
+            untitled: 0,
+            notice: None,
         }
     }
 
@@ -28,13 +45,289 @@ impl Studio {
     pub fn focus_handle(&self) -> FocusHandle {
         self.focus.clone()
     }
+
+    /// The document on screen.
+    pub fn doc(&self) -> Option<&Session> {
+        self.docs.get(self.active)
+    }
+
+    fn doc_mut(&mut self) -> Option<&mut Session> {
+        self.docs.get_mut(self.active)
+    }
+
+    /// Adds a document and shows it.
+    pub fn add(&mut self, doc: Session, cx: &mut Context<Self>) {
+        self.docs.push(doc);
+        self.active = self.docs.len() - 1;
+        cx.notify();
+    }
+
+    /// A new blank sprite.
+    pub fn new_sprite(&mut self, w: u32, h: u32, mode: ColorMode, cx: &mut Context<Self>) {
+        self.untitled += 1;
+        match Session::blank(w, h, mode, self.untitled) {
+            Ok(doc) => self.add(doc, cx),
+            Err(e) => self.notice = Some(e.to_string().into()),
+        }
+    }
+
+    fn prompt_open(&mut self, window: &mut Window, cx: &mut Context<Self>) {
+        let pick = cx.prompt_for_paths(PathPromptOptions {
+            files: true,
+            directories: false,
+            multiple: true,
+            prompt: None,
+        });
+        let handle = window.window_handle();
+        cx.spawn(async move |this, cx| {
+            let Ok(Ok(Some(paths))) = pick.await else {
+                return;
+            };
+            handle
+                .update(cx, |_, _, cx| {
+                    this.update(cx, |s, cx| s.open_paths(paths, cx)).ok();
+                })
+                .ok();
+        })
+        .detach();
+    }
+
+    /// Opens files in the background; each becomes a document when it is read.
+    pub fn open_paths(&mut self, paths: Vec<PathBuf>, cx: &mut Context<Self>) {
+        for path in paths {
+            cx.spawn(async move |this, cx| {
+                let p = path.clone();
+                let read = cx
+                    .background_executor()
+                    .spawn(async move { open_file(&p) })
+                    .await;
+                this.update(cx, |s, cx| match read {
+                    Ok(sprite) => {
+                        let is_xda = path
+                            .extension()
+                            .is_some_and(|e| e.eq_ignore_ascii_case("xda"));
+                        let doc = if is_xda {
+                            Session::opened(sprite, path)
+                        } else {
+                            s.untitled += 1;
+                            Session::new(sprite, s.untitled)
+                        };
+                        s.add(doc, cx);
+                    }
+                    Err(e) => {
+                        s.notice = Some(
+                            fill(tr("could not open {0}: {1}"), &[&path.display(), &e]).into(),
+                        );
+                        cx.notify();
+                    }
+                })
+                .ok();
+            })
+            .detach();
+        }
+    }
+
+    fn save(&mut self, choose: bool, window: &mut Window, cx: &mut Context<Self>) {
+        let Some(doc) = self.doc() else { return };
+        if let (Some(path), false) = (doc.path.clone(), choose) {
+            self.save_to(&path, cx);
+            return;
+        }
+        let dir = doc
+            .path
+            .as_ref()
+            .and_then(|p| p.parent())
+            .map_or_else(|| PathBuf::from("."), PathBuf::from);
+        let pick = cx.prompt_for_new_path(
+            &dir,
+            Some(&format!("{}.xda", doc.title().trim_end_matches(".xda"))),
+        );
+        let handle = window.window_handle();
+        cx.spawn(async move |this, cx| {
+            let Ok(Ok(Some(mut path))) = pick.await else {
+                return;
+            };
+            if path.extension().is_none() {
+                path.set_extension("xda");
+            }
+            handle
+                .update(cx, |_, _, cx| {
+                    this.update(cx, |s, cx| s.save_to(&path, cx)).ok();
+                })
+                .ok();
+        })
+        .detach();
+    }
+
+    fn save_to(&mut self, path: &std::path::Path, cx: &mut Context<Self>) {
+        let Some(doc) = self.doc_mut() else { return };
+        self.notice = Some(match doc.save_to(path) {
+            Ok(()) => fill(tr("saved {0}"), &[&doc.title()]).into(),
+            Err(e) => fill(tr("could not save {0}: {1}"), &[&path.display(), &e]).into(),
+        });
+        cx.notify();
+    }
+
+    /// Closes the document on screen, asking first when it has unsaved changes.
+    fn close(&mut self, window: &mut Window, cx: &mut Context<Self>) {
+        let Some(doc) = self.doc() else { return };
+        if !doc.dirty() {
+            self.remove(self.active, cx);
+            return;
+        }
+        let index = self.active;
+        let answer = window.prompt(
+            PromptLevel::Warning,
+            &fill(tr("{0} has unsaved changes."), &[&doc.title()]),
+            Some(tr("Close it anyway?")),
+            &[tr("Close without saving"), tr("Cancel")],
+            cx,
+        );
+        cx.spawn(async move |this, cx| {
+            if let Ok(0) = answer.await {
+                this.update(cx, |s, cx| s.remove(index, cx)).ok();
+            }
+        })
+        .detach();
+    }
+
+    fn remove(&mut self, index: usize, cx: &mut Context<Self>) {
+        if index < self.docs.len() {
+            self.docs.remove(index);
+            self.active = self.active.min(self.docs.len().saturating_sub(1));
+            cx.notify();
+        }
+    }
+
+    fn undo(&mut self, redo: bool, cx: &mut Context<Self>) {
+        let Some(doc) = self.doc_mut() else { return };
+        let label = if redo {
+            doc.sprite.redo()
+        } else {
+            doc.sprite.undo()
+        };
+        if let Some(l) = label {
+            doc.refresh();
+            self.notice = Some(
+                fill(
+                    if redo {
+                        tr("redo: {0}")
+                    } else {
+                        tr("undo: {0}")
+                    },
+                    &[&tr(&l)],
+                )
+                .into(),
+            );
+            cx.notify();
+        }
+    }
+
+    fn top_bar(&self, t: Palette, cx: &mut Context<Self>) -> impl IntoElement {
+        let tabs = self.docs.iter().enumerate().map(|(i, d)| {
+            let on = i == self.active;
+            let name = if d.dirty() {
+                format!("{} *", d.title())
+            } else {
+                d.title()
+            };
+            div()
+                .id(("doc-tab", i))
+                .px_2()
+                .h(px(24.0))
+                .flex()
+                .items_center()
+                .rounded(px(4.0))
+                .text_color(if on { t.text } else { t.muted })
+                .when(on, |d| d.bg(t.elevated))
+                .hover(|d| d.text_color(t.text))
+                .on_click(cx.listener(move |s, _, _, cx| {
+                    s.active = i;
+                    cx.notify();
+                }))
+                .child(name)
+        });
+        div()
+            .h(px(36.0))
+            .flex_none()
+            .flex()
+            .items_center()
+            .gap_1()
+            .px_2()
+            .bg(t.panel)
+            .border_b_1()
+            .border_color(t.border)
+            .child(shell::mode_switch(Mode::Studio, t))
+            .child(
+                icon_button("studio-open", "open", false, t)
+                    .tooltip(Tooltip::text(tr("open"), Some("Ctrl+O"), t))
+                    .on_click(cx.listener(|s, _, window, cx| s.prompt_open(window, cx))),
+            )
+            .child(
+                icon_button("studio-save", "save", false, t)
+                    .tooltip(Tooltip::text(tr("save"), Some("Ctrl+S"), t))
+                    .on_click(cx.listener(|s, _, window, cx| s.save(false, window, cx))),
+            )
+            .child(div().flex().gap_1().ml_2().children(tabs))
+    }
+
+    fn body(&self, t: Palette) -> impl IntoElement {
+        let text = match self.doc() {
+            Some(d) => {
+                let (w, h) = d.sprite.size();
+                format!(
+                    "{} - {w} x {h}, {} frames",
+                    d.title(),
+                    d.sprite.frame_count()
+                )
+            }
+            None => tr("Ctrl+N makes a new sprite, Ctrl+O opens one.").to_owned(),
+        };
+        div()
+            .flex_1()
+            .flex()
+            .items_center()
+            .justify_center()
+            .bg(t.canvas)
+            .text_color(t.muted)
+            .child(text)
+    }
+}
+
+/// Reads a file as a sprite: `.xda`, or an image (PNG, GIF) as a new sprite.
+fn open_file(path: &std::path::Path) -> Result<xd_art_doc::sprite::Sprite, String> {
+    use xd_art_fmt::container::Limits;
+    let ext = path
+        .extension()
+        .and_then(|e| e.to_str())
+        .unwrap_or("")
+        .to_ascii_lowercase();
+    let limits = Limits::default();
+    let read = || std::fs::read(path).map_err(|e| e.to_string());
+    match ext.as_str() {
+        "xda" => session::load(path).map_err(|e| e.to_string()),
+        "png" => xd_art_fmt::png::sprite(&read()?, &limits).map_err(|e| e.to_string()),
+        "gif" => xd_art_fmt::gif::read(&read()?, &limits).map_err(|e| e.to_string()),
+        _ => Err(tr("not a sprite or image Studio can open").to_owned()),
+    }
 }
 
 impl Render for Studio {
     fn render(&mut self, _: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
         let t = shell::colors(cx);
+        let status = self.notice.clone().unwrap_or_else(|| tr("Studio").into());
         div()
+            .key_context(keys::CONTEXT)
             .track_focus(&self.focus)
+            .on_action(
+                cx.listener(|s, _: &NewSprite, _, cx| s.new_sprite(32, 32, ColorMode::Rgba, cx)),
+            )
+            .on_action(cx.listener(|s, _: &OpenSprite, window, cx| s.prompt_open(window, cx)))
+            .on_action(cx.listener(|s, _: &SaveSprite, window, cx| s.save(false, window, cx)))
+            .on_action(cx.listener(|s, _: &SaveSpriteAs, window, cx| s.save(true, window, cx)))
+            .on_action(cx.listener(|s, _: &CloseSprite, window, cx| s.close(window, cx)))
+            .on_action(cx.listener(|s, _: &StudioUndo, _, cx| s.undo(false, cx)))
+            .on_action(cx.listener(|s, _: &StudioRedo, _, cx| s.undo(true, cx)))
             .size_full()
             .flex()
             .flex_col()
@@ -42,29 +335,8 @@ impl Render for Studio {
             .font(theme::ui_font())
             .text_size(theme::size::body())
             .text_color(t.text)
-            .child(
-                div()
-                    .h(px(36.0))
-                    .flex_none()
-                    .flex()
-                    .items_center()
-                    .gap_2()
-                    .px_2()
-                    .bg(t.panel)
-                    .border_b_1()
-                    .border_color(t.border)
-                    .child(shell::mode_switch(Mode::Studio, t)),
-            )
-            .child(
-                div()
-                    .flex_1()
-                    .flex()
-                    .items_center()
-                    .justify_center()
-                    .bg(t.canvas)
-                    .text_color(t.muted)
-                    .child(tr("Studio is not ready yet. Convert works as before.")),
-            )
+            .child(self.top_bar(t, cx))
+            .child(self.body(t))
             .child(
                 div()
                     .h(px(22.0))
@@ -77,7 +349,7 @@ impl Render for Studio {
                     .border_color(t.border)
                     .text_size(theme::size::small())
                     .text_color(t.muted)
-                    .child(tr("Studio")),
+                    .child(status),
             )
             .child(widgets::footer(t))
     }

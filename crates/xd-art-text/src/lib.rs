@@ -223,12 +223,23 @@ mod tests {
     fn every_used_string_is_translated() {
         let root = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("..");
         let mut missing = Vec::new();
-        for dir in ["xd-art-gui/src", "xd-art-ui/src", "xd-art-cli/src"] {
-            let Ok(entries) = std::fs::read_dir(root.join(dir)) else {
-                continue;
-            };
-            for e in entries.flatten() {
-                let text = std::fs::read_to_string(e.path()).unwrap_or_default();
+        let mut files = Vec::new();
+        let mut dirs: Vec<_> = ["xd-art-gui/src", "xd-art-ui/src", "xd-art-cli/src"]
+            .iter()
+            .map(|d| root.join(d))
+            .collect();
+        while let Some(dir) = dirs.pop() {
+            for e in std::fs::read_dir(dir).into_iter().flatten().flatten() {
+                if e.path().is_dir() {
+                    dirs.push(e.path());
+                } else {
+                    files.push(e.path());
+                }
+            }
+        }
+        {
+            for path in files {
+                let text = std::fs::read_to_string(path).unwrap_or_default();
                 for call in ["tr(\"", "mark(\""] {
                     let mut rest = text.as_str();
                     while let Some(i) = rest.find(call) {

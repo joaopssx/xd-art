@@ -4,11 +4,17 @@
 pub(crate) static TABLE: &[(&str, &str)] = &[
     ("1 px apart", "1 px de distância"),
     ("Cancel", "Cancelar"),
+    ("Close it anyway?", "Fechar mesmo assim?"),
+    ("Close without saving", "Fechar sem salvar"),
     ("Color", "Cor"),
     ("Convert", "Converter"),
     (
         "Convert {0} images with the current settings?",
         "Converter {0} imagens com as configurações atuais?",
+    ),
+    (
+        "Ctrl+N makes a new sprite, Ctrl+O opens one.",
+        "Ctrl+N cria um sprite novo, Ctrl+O abre um.",
     ),
     ("Dithering", "Dithering"),
     ("Export", "Exportar"),
@@ -105,6 +111,7 @@ pub(crate) static TABLE: &[(&str, &str)] = &[
         "click the image to take a color",
         "clique na imagem para pegar uma cor",
     ),
+    ("close the sprite", "fechar o sprite"),
     (
         "closest color only; flat areas, hard edges",
         "só a cor mais próxima; áreas chapadas, bordas duras",
@@ -130,11 +137,16 @@ pub(crate) static TABLE: &[(&str, &str)] = &[
         "could not create {0}: {1}",
         "não foi possível criar {0}: {1}",
     ),
+    ("could not open {0}: {1}", "não foi possível abrir {0}: {1}"),
     (
         "could not read recipe {0}: {1}",
         "não foi possível ler a receita {0}: {1}",
     ),
     ("could not read {0}: {1}", "não foi possível ler {0}: {1}"),
+    (
+        "could not save {0}: {1}",
+        "não foi possível salvar {0}: {1}",
+    ),
     ("crt curve", "curva de CRT"),
     ("custom", "personalizado"),
     ("dark", "escuro"),
@@ -242,6 +254,7 @@ pub(crate) static TABLE: &[(&str, &str)] = &[
     ),
     ("move left", "mover para a esquerda"),
     ("move right", "mover para a direita"),
+    ("new sprite", "sprite novo"),
     (
         "next theme: dark, darker, midnight, plum",
         "próximo tema: escuro, mais escuro, meia-noite, ameixa",
@@ -254,6 +267,10 @@ pub(crate) static TABLE: &[(&str, &str)] = &[
         "não existe preset chamado {0}, veja `xd-art-cli list presets`",
     ),
     ("none", "nenhuma"),
+    (
+        "not a sprite or image Studio can open",
+        "não é um sprite nem uma imagem que o Studio abra",
+    ),
     (
         "nothing to save: no retouches and no mask",
         "nada para salvar: sem retoques e sem máscara",
@@ -274,6 +291,8 @@ pub(crate) static TABLE: &[(&str, &str)] = &[
         "one source pixel per output pixel; sharp, can miss thin lines",
         "um pixel da original por pixel da saída; nítido, pode perder linhas finas",
     ),
+    ("open", "abrir"),
+    ("open a sprite or image", "abrir um sprite ou uma imagem"),
     ("open an image", "abrir uma imagem"),
     ("opened", "aberta"),
     ("opening {0}", "abrindo {0}"),
@@ -309,6 +328,7 @@ pub(crate) static TABLE: &[(&str, &str)] = &[
     ("recipe saved to {0}", "receita salva em {0}"),
     ("recipe {0}", "receita {0}"),
     ("redo", "refazer"),
+    ("redo: {0}", "refazer: {0}"),
     ("remove", "remover"),
     ("remove more", "remover mais"),
     ("remove single dots", "remover pontos soltos"),
@@ -319,6 +339,8 @@ pub(crate) static TABLE: &[(&str, &str)] = &[
     ("row", "linha"),
     ("sampling: {0}", "amostragem: {0}"),
     ("saturation", "saturação"),
+    ("save", "salvar"),
+    ("save as", "salvar como"),
     ("save recipe", "salvar receita"),
     ("save with image", "salvar junto da imagem"),
     ("saved {0}", "salvo em {0}"),
@@ -419,6 +441,7 @@ pub(crate) static TABLE: &[(&str, &str)] = &[
         "digite um nome ou link e tecle enter",
     ),
     ("undo", "desfazer"),
+    ("undo: {0}", "desfazer: {0}"),
     ("unexpected argument {0}", "argumento inesperado {0}"),
     (
         "unknown command {0}, try --help",
@@ -481,6 +504,7 @@ pub(crate) static TABLE: &[(&str, &str)] = &[
         "{0} frames, {1} selected, shift click selects a range",
         "{0} quadros, {1} selecionados, shift + clique seleciona um intervalo",
     ),
+    ("{0} has unsaved changes.", "{0} tem alterações não salvas."),
     (
         "{0} is not a built-in palette and could not be loaded: {1}",
         "{0} não é uma paleta embutida e não pôde ser carregada: {1}",

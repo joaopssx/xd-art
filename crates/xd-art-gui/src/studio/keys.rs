@@ -1,0 +1,93 @@
+//! Studio's actions and their default shortcuts, in one table.
+//!
+//! Studio binds its keys in its own key context, so the same keys can mean something
+//! else in Convert (Ctrl+S exports there and saves here).
+
+use std::rc::Rc;
+
+use gpui::{Action, App, DummyKeyboardMapper, KeyBinding, KeyBindingContextPredicate, actions};
+use xd_art_text::mark;
+
+/// The key context of the Studio view.
+pub const CONTEXT: &str = "studio";
+
+actions!(
+    studio,
+    [
+        /// A new sprite.
+        NewSprite,
+        /// Open a sprite or an image.
+        OpenSprite,
+        /// Save the sprite.
+        SaveSprite,
+        /// Save the sprite under a new name.
+        SaveSpriteAs,
+        /// Close the sprite.
+        CloseSprite,
+        /// Undo.
+        StudioUndo,
+        /// Redo.
+        StudioRedo,
+    ]
+);
+
+/// `(keys on Windows and Linux, keys on macOS, what it does)`, in the order of
+/// [`command`].
+pub const SHORTCUTS: &[(&str, &str, &str)] = &[
+    ("ctrl-n", "cmd-n", mark("new sprite")),
+    ("ctrl-o", "cmd-o", mark("open a sprite or image")),
+    ("ctrl-s", "cmd-s", mark("save")),
+    ("ctrl-shift-s", "cmd-shift-s", mark("save as")),
+    ("ctrl-w", "cmd-w", mark("close the sprite")),
+    ("ctrl-z", "cmd-z", mark("undo")),
+    ("ctrl-shift-z", "cmd-shift-z", mark("redo")),
+];
+
+/// The action of [`SHORTCUTS`] entry `i`.
+pub fn command(i: usize) -> Option<Box<dyn Action>> {
+    Some(match i {
+        0 => Box::new(NewSprite),
+        1 => Box::new(OpenSprite),
+        2 => Box::new(SaveSprite),
+        3 => Box::new(SaveSpriteAs),
+        4 => Box::new(CloseSprite),
+        5 => Box::new(StudioUndo),
+        6 => Box::new(StudioRedo),
+        _ => return None,
+    })
+}
+
+/// Binds every Studio shortcut.
+pub fn bind(cx: &mut App) {
+    let mac = cfg!(target_os = "macos");
+    let Ok(context) = KeyBindingContextPredicate::parse(CONTEXT) else {
+        return;
+    };
+    let context: Rc<KeyBindingContextPredicate> = context.into();
+    let bindings = SHORTCUTS.iter().enumerate().filter_map(|(i, (pc, m, _))| {
+        let keys = if mac { m } else { pc };
+        KeyBinding::load(
+            keys,
+            command(i)?,
+            Some(context.clone()),
+            false,
+            None,
+            &DummyKeyboardMapper,
+        )
+        .ok()
+    });
+    cx.bind_keys(bindings.collect::<Vec<_>>());
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn every_shortcut_has_an_action() {
+        for (i, s) in SHORTCUTS.iter().enumerate() {
+            assert!(command(i).is_some(), "{}", s.2);
+        }
+        assert!(command(SHORTCUTS.len()).is_none());
+    }
+}

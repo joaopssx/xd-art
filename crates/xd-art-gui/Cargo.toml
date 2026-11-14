@@ -21,6 +21,9 @@ path = "src/main.rs"
 xd-art-core = { path = "../xd-art-core" }
 xd-art-text = { path = "../xd-art-text" }
 xd-art-ui = { path = "../xd-art-ui" }
+xd-art-doc = { path = "../xd-art-doc" }
+xd-art-paint = { path = "../xd-art-paint" }
+xd-art-fmt = { path = "../xd-art-fmt" }
 gpui = "=0.2.2"
 # Only for the frame type gpui draws images from; the same version gpui uses.
 image = { version = "0.25.10", default-features = false }

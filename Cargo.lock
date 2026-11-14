@@ -7118,6 +7118,9 @@ dependencies = [
  "gpui",
  "image",
  "xd-art-core",
+ "xd-art-doc",
+ "xd-art-fmt",
+ "xd-art-paint",
  "xd-art-text",
  "xd-art-ui",
 ]
