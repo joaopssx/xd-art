@@ -112,6 +112,10 @@ pub(crate) static TABLE: &[(&str, &str)] = &[
         "não dá para rodar {0}: esta versão foi compilada sem Lua (feature lua)",
     ),
     (
+        "canvas background: checkerboard, flat, custom",
+        "fundo da tela: xadrez, liso, personalizado",
+    ),
+    (
         "checker between the two closest colors, only in between",
         "xadrez entre as duas cores mais próximas, só nas transições",
     ),
@@ -466,6 +470,10 @@ pub(crate) static TABLE: &[(&str, &str)] = &[
     (
         "this build has no lospec support (feature online-palettes)",
         "esta versão foi compilada sem suporte ao lospec (feature online-palettes)",
+    ),
+    (
+        "tiled preview on or off",
+        "prévia em mosaico ligada ou desligada",
     ),
     ("tint strength", "força da tonalidade"),
     ("transitions off", "transições desligadas"),

@@ -50,6 +50,9 @@ pub struct Studio {
     grid: bool,
     pan: Option<gpui::Point<gpui::Pixels>>,
     space: bool,
+    background: canvas::Background,
+    custom_bg: [u8; 3],
+    tiled: bool,
 }
 
 impl Studio {
@@ -71,6 +74,9 @@ impl Studio {
             grid: true,
             pan: None,
             space: false,
+            background: canvas::Background::default(),
+            custom_bg: [96, 96, 104],
+            tiled: false,
         }
     }
 
@@ -444,7 +450,7 @@ impl Studio {
         let bounds = self.canvas_bounds.get();
         let area = (f32::from(bounds.size.width), f32::from(bounds.size.height));
         let scale = window.scale_factor();
-        let backdrop = backdrop(t);
+        let backdrop = backdrop(t, self.background, self.tiled);
         let seen = self.canvas_bounds.clone();
         let Some(doc) = self.docs.get_mut(self.active) else {
             return div()
@@ -503,8 +509,8 @@ impl Studio {
     }
 }
 
-/// The canvas colors of the current theme as bytes.
-fn backdrop(t: Palette) -> canvas::Backdrop {
+/// The canvas colors for background `bg` in the current theme, as bytes.
+fn backdrop(t: Palette, bg: canvas::Background, tiled: bool) -> canvas::Backdrop {
     let rgb = |c: gpui::Rgba| {
         [
             (c.r * 255.0).round() as u8,
@@ -512,9 +518,15 @@ fn backdrop(t: Palette) -> canvas::Backdrop {
             (c.b * 255.0).round() as u8,
         ]
     };
+    let checker = match bg {
+        canvas::Background::Checker => [rgb(t.checker[0]), rgb(t.checker[1])],
+        canvas::Background::Solid => [rgb(t.checker[1]); 2],
+        canvas::Background::Custom(c) => [c; 2],
+    };
     canvas::Backdrop {
-        checker: [rgb(t.checker[0]), rgb(t.checker[1])],
+        checker,
         outside: rgb(t.canvas),
+        tiled,
     }
 }
 
@@ -569,6 +581,14 @@ impl Render for Studio {
             }))
             .on_action(cx.listener(|s, _: &ZoomInView, _, cx| s.zoom_view(true, None, cx)))
             .on_action(cx.listener(|s, _: &ZoomOutView, _, cx| s.zoom_view(false, None, cx)))
+            .on_action(cx.listener(|s, _: &keys::BackgroundView, _, cx| {
+                s.background = s.background.next(s.custom_bg);
+                cx.notify();
+            }))
+            .on_action(cx.listener(|s, _: &keys::TiledView, _, cx| {
+                s.tiled = !s.tiled;
+                cx.notify();
+            }))
             .on_action(cx.listener(|s, _: &GridView, _, cx| {
                 s.grid = !s.grid;
                 cx.notify();

@@ -91,14 +91,39 @@ impl Camera {
     }
 }
 
-/// The two colors of the checkerboard behind transparent pixels, and the color around
-/// the sprite.
+/// What shows behind transparent pixels.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub enum Background {
+    /// The theme's dark checkerboard.
+    #[default]
+    Checker,
+    /// The theme's canvas color, flat.
+    Solid,
+    /// A color of the user's.
+    Custom([u8; 3]),
+}
+
+impl Background {
+    /// The next one, for the cycle shortcut.
+    pub fn next(self, custom: [u8; 3]) -> Self {
+        match self {
+            Self::Checker => Self::Solid,
+            Self::Solid => Self::Custom(custom),
+            Self::Custom(_) => Self::Checker,
+        }
+    }
+}
+
+/// The two colors of the checkerboard behind transparent pixels, the color around the
+/// sprite, and whether the sprite repeats around itself (the tiled preview).
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub struct Backdrop {
-    /// Checker squares.
+    /// Checker squares; the same color twice for a flat background.
     pub checker: [[u8; 3]; 2],
     /// Outside the sprite.
     pub outside: [u8; 3],
+    /// Repeat the sprite in every direction.
+    pub tiled: bool,
 }
 
 /// Writes tile `(tx, ty)` as BGRA. `scale` is device pixels per sprite pixel and
@@ -125,6 +150,11 @@ pub fn render_tile(
         for (x, &sx) in cols.iter().enumerate() {
             let dx = tile.0 * TILE + x as i32;
             let px = &mut line[x * 4..x * 4 + 4];
+            let (sx, sy) = if bd.tiled {
+                (sx.rem_euclid(w), sy.rem_euclid(h))
+            } else {
+                (sx, sy)
+            };
             let c = if sx < 0 || sy < 0 || sx >= w || sy >= h {
                 bd.outside
             } else {
@@ -308,6 +338,7 @@ mod tests {
     const BD: Backdrop = Backdrop {
         checker: [[10, 10, 10], [20, 20, 20]],
         outside: [1, 2, 3],
+        tiled: false,
     };
 
     fn pixel(buf: &[u8], x: usize, y: usize) -> [u8; 3] {
@@ -334,6 +365,27 @@ mod tests {
         let half = pixel(&buf, 8, 8);
         assert!(half[2] > 120 && half[0] < 20, "{half:?}");
         assert_eq!(pixel(&buf, 10, 10), [1, 2, 3]);
+    }
+
+    #[test]
+    fn the_tiled_preview_repeats_the_sprite() {
+        let mut img = Image::new(2, 1, ColorMode::Rgba).unwrap();
+        img.set(0, 0, pack([255, 0, 0, 255]));
+        img.set(1, 0, pack([0, 255, 0, 255]));
+        let mut buf = Vec::new();
+        let bd = Backdrop { tiled: true, ..BD };
+        render_tile(&img, (0, 0), (10.0, 10.0), 1.0, &bd, &mut buf);
+        assert_eq!(
+            pixel(&buf, 8, 3),
+            [255, 0, 0],
+            "left of the sprite, wrapped"
+        );
+        assert_eq!(pixel(&buf, 13, 40), [0, 255, 0]);
+        assert_eq!(Background::Checker.next([1, 1, 1]), Background::Solid);
+        assert_eq!(
+            Background::Solid.next([1, 1, 1]),
+            Background::Custom([1, 1, 1])
+        );
     }
 
     #[test]

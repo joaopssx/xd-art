@@ -38,6 +38,10 @@ actions!(
         ZoomOutView,
         /// Show or hide the pixel grid.
         GridView,
+        /// Next canvas background: checkerboard, flat, custom color.
+        BackgroundView,
+        /// Show the sprite repeated around itself.
+        TiledView,
     ]
 );
 
@@ -56,6 +60,16 @@ pub const SHORTCUTS: &[(&str, &str, &str)] = &[
     ("ctrl-=", "cmd-=", mark("zoom in")),
     ("ctrl--", "cmd--", mark("zoom out")),
     ("ctrl-g", "cmd-g", mark("show or hide the pixel grid")),
+    (
+        "ctrl-b",
+        "cmd-b",
+        mark("canvas background: checkerboard, flat, custom"),
+    ),
+    (
+        "ctrl-shift-w",
+        "cmd-shift-w",
+        mark("tiled preview on or off"),
+    ),
 ];
 
 /// The action of [`SHORTCUTS`] entry `i`.
@@ -73,6 +87,8 @@ pub fn command(i: usize) -> Option<Box<dyn Action>> {
         9 => Box::new(ZoomInView),
         10 => Box::new(ZoomOutView),
         11 => Box::new(GridView),
+        12 => Box::new(BackgroundView),
+        13 => Box::new(TiledView),
         _ => return None,
     })
 }
