@@ -18,7 +18,11 @@ use super::multi::{Curve, Poly, Press, outline_commit};
 use super::session::Session;
 use super::shapes::{Drag, Kind};
 use super::tool::Tool;
+use xd_art_core::settings::DitherMode;
 use xd_art_paint::fill::{Area, fill};
+use xd_art_paint::gradient::{self, Gradient, Shape as GradientShape};
+use xd_art_paint::smudge::Smudge;
+use xd_art_paint::spray::Spray;
 
 /// Which button drew. The secondary one draws with the background color.
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
@@ -83,6 +87,23 @@ pub struct Tools {
     pub filled: bool,
     /// Rectangle corner radius.
     pub radius: u32,
+    /// Gradient shape.
+    pub gradient: GradientShape,
+    /// Gradient bands.
+    pub steps: u32,
+    /// Dither between gradient bands.
+    pub dither: DitherMode,
+    /// A palette range to use as the gradient's colors instead of foreground to
+    /// background.
+    pub ramp: Option<(u8, u8)>,
+    /// Spray radius.
+    pub spray_radius: u32,
+    /// Spray dots per dab.
+    pub spray_density: u32,
+    /// Fixed spray seed, for repeatable dots.
+    pub spray_seed: Option<u64>,
+    /// Smudge strength, 0 to 255.
+    pub smudge: u8,
 }
 
 impl Default for Tools {
@@ -104,6 +125,14 @@ impl Default for Tools {
             },
             filled: false,
             radius: 0,
+            gradient: GradientShape::Linear,
+            steps: 4,
+            dither: DitherMode::Bayer4,
+            ramp: None,
+            spray_radius: 6,
+            spray_density: 12,
+            spray_seed: None,
+            smudge: 160,
         }
     }
 }
@@ -144,6 +173,12 @@ pub enum Active {
     Outline(Vec<(i32, i32)>, Box<Options>),
     /// A curve taking its ends and controls.
     Curve(Box<Curve>),
+    /// A gradient being dragged: start, end.
+    Gradient((i32, i32), (i32, i32)),
+    /// Spraying.
+    Spray(Box<Stroke>, Spray),
+    /// Smudging.
+    Smudge(Box<Smudge>),
 }
 
 /// The input state of one canvas.
@@ -223,6 +258,46 @@ impl Input {
                 self.active = Active::Curve(Box::new(Curve::new(p.pixel(), opts)));
                 return Rect::default();
             }
+            Tool::Gradient => {
+                self.active = Active::Gradient(p.pixel(), p.pixel());
+                return Rect::default();
+            }
+            Tool::Spray => {
+                let mut spray =
+                    Spray::new(tools.spray_radius, tools.spray_density, tools.spray_seed);
+                return match Stroke::begin(&mut doc.sprite, layer, doc.frame, &opts, tool.name()) {
+                    Ok(mut st) => {
+                        st.pixels(&mut doc.sprite, &spray.dab(p.pixel()));
+                        let r = st.take_dirty();
+                        self.active = Active::Spray(Box::new(st), spray);
+                        r
+                    }
+                    Err(e) => {
+                        self.error = Some(e.to_string());
+                        Rect::default()
+                    }
+                };
+            }
+            Tool::Smudge => {
+                return match Smudge::begin(
+                    &mut doc.sprite,
+                    layer,
+                    doc.frame,
+                    &tools.brush,
+                    tools.smudge,
+                ) {
+                    Ok(mut sm) => {
+                        sm.to(&mut doc.sprite, p.pixel());
+                        let r = sm.take_dirty();
+                        self.active = Active::Smudge(Box::new(sm));
+                        r
+                    }
+                    Err(e) => {
+                        self.error = Some(e.to_string());
+                        Rect::default()
+                    }
+                };
+            }
             _ => {}
         }
         if tool == Tool::Bucket {
@@ -298,6 +373,18 @@ impl Input {
                 c.moved(p.pixel());
                 Rect::default()
             }
+            Active::Gradient(_, end) => {
+                *end = p.pixel();
+                Rect::default()
+            }
+            Active::Spray(st, spray) => {
+                st.pixels(&mut doc.sprite, &spray.dab(p.pixel()));
+                st.take_dirty()
+            }
+            Active::Smudge(sm) => {
+                sm.to(&mut doc.sprite, p.pixel());
+                sm.take_dirty()
+            }
             Active::Idle => Rect::default(),
         }
     }
@@ -332,7 +419,7 @@ impl Input {
     }
 
     /// The release: finishes what the press started as one undo step.
-    pub fn up(&mut self, doc: &mut Session, _: &mut Tools, _: Pointer) -> Rect {
+    pub fn up(&mut self, doc: &mut Session, tools: &mut Tools, _: Pointer) -> Rect {
         match std::mem::take(&mut self.active) {
             Active::Stroke(st) => {
                 self.last = st.last();
@@ -359,8 +446,53 @@ impl Input {
                 self.active = Active::Curve(c);
                 Rect::default()
             }
+            Active::Gradient(start, end) => self.gradient(doc, tools, start, end),
+            Active::Spray(st, _) => st.end(&mut doc.sprite),
+            Active::Smudge(sm) => sm.end(&mut doc.sprite),
             Active::Idle => Rect::default(),
         }
+    }
+
+    fn gradient(
+        &mut self,
+        doc: &mut Session,
+        tools: &Tools,
+        start: (i32, i32),
+        end: (i32, i32),
+    ) -> Rect {
+        let Some(layer) = doc.layer else {
+            return Rect::default();
+        };
+        let colors: Vec<u32> = match tools.ramp {
+            Some((a, b)) => {
+                let (lo, hi) = (a.min(b), a.max(b));
+                let ids: Vec<u32> = (lo..=hi).map(u32::from).collect();
+                if a <= b {
+                    ids
+                } else {
+                    ids.into_iter().rev().collect()
+                }
+            }
+            None => vec![doc.sprite.value(tools.fg), doc.sprite.value(tools.bg)],
+        };
+        let steps = if tools.ramp.is_some() {
+            colors.len() as u32
+        } else {
+            tools.steps
+        };
+        let g = Gradient {
+            shape: tools.gradient,
+            start,
+            end,
+            colors,
+            steps,
+            dither: tools.dither,
+        };
+        let opts = tools.options(doc, Button::Primary);
+        gradient::draw(&mut doc.sprite, layer, doc.frame, &g, &opts).unwrap_or_else(|e| {
+            self.error = Some(e.to_string());
+            Rect::default()
+        })
     }
 
     /// The pixels to show over the canvas for what is in progress.
@@ -370,6 +502,7 @@ impl Input {
             Active::Poly(p) => p.preview(),
             Active::Curve(c) => c.preview(),
             Active::Outline(path, _) => xd_art_paint::polygon::polygon(path, false),
+            Active::Gradient(a, b) => xd_art_paint::line::line(*a, *b),
             _ => Vec::new(),
         }
     }
@@ -554,6 +687,38 @@ pub(crate) mod tests {
         assert_eq!(color(&d, 5, 5), [255, 0, 0, 255]);
         assert_eq!(color(&d, 0, 0), [0, 0, 0, 0], "the outline stops the fill");
         assert_eq!(d.sprite.history().done().count(), 2);
+    }
+
+    #[test]
+    fn gradients_spray_and_smudge() {
+        let mut d = doc();
+        let mut i = Input::default();
+        let mut t = Tools {
+            tool: Tool::Gradient,
+            dither: DitherMode::None,
+            steps: 2,
+            ..Tools::default()
+        };
+        i.down(&mut d, &mut t, at(0.0, 0.0));
+        i.moved(&mut d, &mut t, at(15.0, 0.0));
+        i.up(&mut d, &mut t, at(15.0, 0.0));
+        assert_eq!(color(&d, 0, 5), [0, 0, 0, 255]);
+        assert_eq!(color(&d, 15, 5), [255, 255, 255, 255]);
+        t.tool = Tool::Spray;
+        t.spray_seed = Some(3);
+        t.fg = [255, 0, 0, 255];
+        i.down(&mut d, &mut t, at(8.0, 8.0));
+        i.up(&mut d, &mut t, at(8.0, 8.0));
+        let red = (0..16)
+            .flat_map(|y| (0..16).map(move |x| (x, y)))
+            .filter(|&(x, y)| color(&d, x, y) == [255, 0, 0, 255])
+            .count();
+        assert!(red > 3, "{red}");
+        t.tool = Tool::Smudge;
+        i.down(&mut d, &mut t, at(0.0, 3.0));
+        i.moved(&mut d, &mut t, at(12.0, 3.0));
+        i.up(&mut d, &mut t, at(12.0, 3.0));
+        assert_eq!(d.sprite.history().done().count(), 3);
     }
 
     #[test]

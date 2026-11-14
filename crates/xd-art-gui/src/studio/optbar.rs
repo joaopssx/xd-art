@@ -221,6 +221,97 @@ impl Studio {
                     ));
                 }
             }
+            Tool::Gradient => {
+                let radial = tools.gradient == xd_art_paint::gradient::Shape::Radial;
+                items.push(toggle(
+                    "gradient-radial",
+                    mark("radial"),
+                    radial,
+                    t,
+                    cx,
+                    |t| {
+                        t.gradient = match t.gradient {
+                            xd_art_paint::gradient::Shape::Linear => {
+                                xd_art_paint::gradient::Shape::Radial
+                            }
+                            xd_art_paint::gradient::Shape::Radial => {
+                                xd_art_paint::gradient::Shape::Linear
+                            }
+                        };
+                    },
+                ));
+                items.push(stepper(
+                    "gradient-steps",
+                    mark("bands"),
+                    tools.steps,
+                    t,
+                    cx,
+                    |t, d| {
+                        t.steps = (t.steps as i32 + d).clamp(2, 32) as u32;
+                    },
+                ));
+                let dithered = tools.dither != xd_art_core::settings::DitherMode::None;
+                items.push(toggle(
+                    "gradient-dither",
+                    mark("dither"),
+                    dithered,
+                    t,
+                    cx,
+                    |t| {
+                        t.dither = if t.dither == xd_art_core::settings::DitherMode::None {
+                            xd_art_core::settings::DitherMode::Bayer4
+                        } else {
+                            xd_art_core::settings::DitherMode::None
+                        };
+                    },
+                ));
+            }
+            Tool::Spray => {
+                items.push(stepper(
+                    "spray-radius",
+                    mark("radius"),
+                    tools.spray_radius,
+                    t,
+                    cx,
+                    |t, d| {
+                        t.spray_radius = (t.spray_radius as i32 + d).clamp(1, 64) as u32;
+                    },
+                ));
+                items.push(stepper(
+                    "spray-density",
+                    mark("dots"),
+                    tools.spray_density,
+                    t,
+                    cx,
+                    |t, d| {
+                        t.spray_density = (t.spray_density as i32 + d * 2).clamp(1, 200) as u32;
+                    },
+                ));
+                items.push(toggle(
+                    "spray-seed",
+                    mark("same dots every time"),
+                    tools.spray_seed.is_some(),
+                    t,
+                    cx,
+                    |t| {
+                        t.spray_seed = if t.spray_seed.is_some() {
+                            None
+                        } else {
+                            Some(1)
+                        };
+                    },
+                ));
+            }
+            Tool::Smudge => items.push(stepper(
+                "smudge",
+                mark("strength"),
+                u32::from(tools.smudge),
+                t,
+                cx,
+                |t, d| {
+                    t.smudge = (i32::from(t.smudge) + d * 16).clamp(0, 255) as u8;
+                },
+            )),
             Tool::Picker => items.push(toggle(
                 "pick-seen",
                 mark("what is seen"),
