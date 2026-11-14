@@ -8,6 +8,8 @@ pub mod dock;
 pub mod input;
 
 pub mod keys;
+pub mod multi;
+
 pub mod newdlg;
 pub mod optbar;
 
@@ -325,6 +327,7 @@ impl Studio {
             shift: m.shift,
             alt: m.alt,
             space: self.space,
+            reach: (6.0 / doc.camera.zoom).ceil() as i32,
         })
     }
 
@@ -368,7 +371,7 @@ impl Studio {
             return false;
         };
         if e.pressed_button.is_none() {
-            self.feed(|i, d, t| i.up(d, t, p), cx);
+            self.feed(|i, d, t| i.hover(d, t, p), cx);
         } else {
             self.feed(|i, d, t| i.moved(d, t, p), cx);
         }
@@ -695,6 +698,17 @@ impl Render for Studio {
                 let m = e.keystroke.modifiers;
                 if e.keystroke.key == "space" {
                     s.space = true;
+                    cx.notify();
+                    return;
+                }
+                if e.keystroke.key == "enter" {
+                    s.feed(|i, d, _| i.finish(d), cx);
+                    return;
+                }
+                if e.keystroke.key == "escape" {
+                    if let Some(d) = s.docs.get_mut(s.active) {
+                        s.input.cancel(d);
+                    }
                     cx.notify();
                     return;
                 }

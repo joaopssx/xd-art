@@ -14,6 +14,7 @@ use xd_art_paint::stroke::{Options, Stroke};
 use xd_art_paint::symmetry::Symmetry;
 use xd_art_paint::tiled::Wrap;
 
+use super::multi::{Curve, Poly, Press, outline_commit};
 use super::session::Session;
 use super::shapes::{Drag, Kind};
 use super::tool::Tool;
@@ -42,6 +43,8 @@ pub struct Pointer {
     pub alt: bool,
     /// Space held: a shape being drawn moves instead of changing size.
     pub space: bool,
+    /// How many sprite pixels away still counts as on a point, for picking up corners.
+    pub reach: i32,
 }
 
 impl Pointer {
@@ -135,6 +138,12 @@ pub enum Active {
     Stroke(Box<Stroke>),
     /// A shape being dragged, not drawn yet.
     Shape(Box<Drag>),
+    /// A polygon taking corners.
+    Poly(Box<Poly>),
+    /// A freehand outline being drawn, and how to draw it.
+    Outline(Vec<(i32, i32)>, Box<Options>),
+    /// A curve taking its ends and controls.
+    Curve(Box<Curve>),
 }
 
 /// The input state of one canvas.
@@ -151,6 +160,23 @@ pub struct Input {
 impl Input {
     /// A press.
     pub fn down(&mut self, doc: &mut Session, tools: &mut Tools, p: Pointer) -> Rect {
+        let reach = p.reach.max(1);
+        match &mut self.active {
+            Active::Poly(poly) if tools.tool == Tool::Polygon => {
+                if poly.press(p.pixel(), reach) == Press::Close {
+                    return self.finish(doc);
+                }
+                return Rect::default();
+            }
+            Active::Curve(c) if tools.tool == Tool::Curve && c.shaping => {
+                c.press(p.pixel(), reach);
+                if c.moving.is_none() {
+                    return self.finish(doc);
+                }
+                return Rect::default();
+            }
+            _ => {}
+        }
         self.cancel(doc);
         let Some(layer) = doc.layer else {
             self.error = Some("no layer to draw on".into());
@@ -181,6 +207,23 @@ impl Input {
                 opts,
             )));
             return Rect::default();
+        }
+        match tool {
+            Tool::Polygon => {
+                let mut poly = Poly::new(tools.filled, opts);
+                poly.press(p.pixel(), reach);
+                self.active = Active::Poly(Box::new(poly));
+                return Rect::default();
+            }
+            Tool::Contour => {
+                self.active = Active::Outline(vec![p.pixel()], Box::new(opts));
+                return Rect::default();
+            }
+            Tool::Curve => {
+                self.active = Active::Curve(Box::new(Curve::new(p.pixel(), opts)));
+                return Rect::default();
+            }
+            _ => {}
         }
         if tool == Tool::Bucket {
             return match fill(
@@ -241,8 +284,51 @@ impl Input {
                 }
                 Rect::default()
             }
+            Active::Poly(poly) => {
+                poly.moved(p.pixel());
+                Rect::default()
+            }
+            Active::Outline(path, _) => {
+                if path.last() != Some(&p.pixel()) {
+                    path.push(p.pixel());
+                }
+                Rect::default()
+            }
+            Active::Curve(c) => {
+                c.moved(p.pixel());
+                Rect::default()
+            }
             Active::Idle => Rect::default(),
         }
+    }
+
+    /// The pointer moved with no button held.
+    pub fn hover(&mut self, doc: &mut Session, tools: &mut Tools, p: Pointer) -> Rect {
+        match &mut self.active {
+            Active::Poly(poly) => {
+                poly.moved(p.pixel());
+                Rect::default()
+            }
+            Active::Curve(_) | Active::Idle => Rect::default(),
+            // A press session without a button: the release was missed.
+            _ => self.up(doc, tools, p),
+        }
+    }
+
+    /// Enter: draws a polygon or curve in progress.
+    pub fn finish(&mut self, doc: &mut Session) -> Rect {
+        let done = match std::mem::take(&mut self.active) {
+            Active::Poly(poly) if poly.corners.len() >= 2 => poly.commit(doc, "polygon"),
+            Active::Curve(c) => c.commit(doc),
+            other => {
+                self.active = other;
+                return Rect::default();
+            }
+        };
+        done.unwrap_or_else(|e| {
+            self.error = Some(e);
+            Rect::default()
+        })
     }
 
     /// The release: finishes what the press started as one undo step.
@@ -259,6 +345,20 @@ impl Input {
                     Rect::default()
                 }
             },
+            Active::Outline(path, opts) => outline_commit(doc, &opts, &path).unwrap_or_else(|e| {
+                self.error = Some(e);
+                Rect::default()
+            }),
+            Active::Poly(mut poly) => {
+                poly.moving = None;
+                self.active = Active::Poly(poly);
+                Rect::default()
+            }
+            Active::Curve(mut c) => {
+                c.released();
+                self.active = Active::Curve(c);
+                Rect::default()
+            }
             Active::Idle => Rect::default(),
         }
     }
@@ -267,6 +367,9 @@ impl Input {
     pub fn preview(&self) -> Vec<(i32, i32)> {
         match &self.active {
             Active::Shape(s) => s.preview(),
+            Active::Poly(p) => p.preview(),
+            Active::Curve(c) => c.preview(),
+            Active::Outline(path, _) => xd_art_paint::polygon::polygon(path, false),
             _ => Vec::new(),
         }
     }

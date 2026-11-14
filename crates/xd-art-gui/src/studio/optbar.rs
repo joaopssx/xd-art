@@ -204,7 +204,7 @@ impl Studio {
                     },
                 ));
             }
-            Tool::Rect | Tool::Ellipse => {
+            Tool::Rect | Tool::Ellipse | Tool::Polygon => {
                 items.push(toggle("filled", mark("filled"), tools.filled, t, cx, |t| {
                     t.filled = !t.filled
                 }));
