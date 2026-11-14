@@ -1,0 +1,279 @@
+//! From pointer events to edits.
+//!
+//! The view converts each pointer event to sprite coordinates and hands it here; this
+//! module knows nothing about gpui, so tools are tested without a window. A press
+//! starts a session on the model (a stroke, a shape being dragged, a selection), moves
+//! feed it, and the release finishes it, which closes its undo step. Every call returns
+//! the sprite area it changed, for the canvas to redraw.
+
+use xd_art_doc::color::Rgba;
+use xd_art_doc::image::Rect;
+use xd_art_paint::brush::Brush;
+use xd_art_paint::ink::Ink;
+use xd_art_paint::stroke::{Options, Stroke};
+use xd_art_paint::symmetry::Symmetry;
+use xd_art_paint::tiled::Wrap;
+
+use super::session::Session;
+use super::tool::Tool;
+
+/// Which button drew. The secondary one draws with the background color.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub enum Button {
+    /// Left, usually.
+    #[default]
+    Primary,
+    /// Right, usually.
+    Secondary,
+}
+
+/// One pointer event in sprite coordinates.
+#[derive(Clone, Copy, Debug, Default, PartialEq)]
+pub struct Pointer {
+    /// Position in sprite pixels, with fractions.
+    pub at: (f32, f32),
+    /// The button held.
+    pub button: Button,
+    /// Shift held.
+    pub shift: bool,
+    /// Alt held.
+    pub alt: bool,
+}
+
+impl Pointer {
+    /// The sprite pixel under the pointer.
+    pub fn pixel(&self) -> (i32, i32) {
+        (self.at.0.floor() as i32, self.at.1.floor() as i32)
+    }
+}
+
+/// Everything the tools draw with.
+#[derive(Clone, Debug, PartialEq)]
+pub struct Tools {
+    /// The tool in hand.
+    pub tool: Tool,
+    /// Foreground color.
+    pub fg: Rgba,
+    /// Background color.
+    pub bg: Rgba,
+    /// The brush.
+    pub brush: Brush,
+    /// The ink.
+    pub ink: Ink,
+    /// Pixel perfect freehand lines.
+    pub pixel_perfect: bool,
+    /// Mirrors.
+    pub symmetry: Symmetry,
+    /// Drawing wraps around the edges.
+    pub wrap: Wrap,
+}
+
+impl Default for Tools {
+    fn default() -> Self {
+        Self {
+            tool: Tool::Pencil,
+            fg: [0, 0, 0, 255],
+            bg: [255, 255, 255, 255],
+            brush: Brush::default(),
+            ink: Ink::Simple,
+            pixel_perfect: false,
+            symmetry: Symmetry::default(),
+            wrap: Wrap::Off,
+        }
+    }
+}
+
+impl Tools {
+    /// Stroke options for drawing on `doc` with `button`.
+    pub fn options(&self, doc: &Session, button: Button) -> Options {
+        let (fg, bg) = (doc.sprite.value(self.fg), doc.sprite.value(self.bg));
+        Options {
+            brush: self.brush.clone(),
+            color: if button == Button::Primary { fg } else { bg },
+            bg,
+            ink: self.ink.clone(),
+            pixel_perfect: self.pixel_perfect,
+            symmetry: self.symmetry,
+            wrap: self.wrap,
+        }
+    }
+}
+
+/// What a press started.
+#[derive(Debug, Default)]
+pub enum Active {
+    /// Nothing.
+    #[default]
+    Idle,
+    /// A freehand stroke.
+    Stroke(Box<Stroke>),
+}
+
+/// The input state of one canvas.
+#[derive(Debug, Default)]
+pub struct Input {
+    /// What is in progress.
+    pub active: Active,
+    /// Where the last stroke ended, for Shift lines.
+    pub last: Option<(i32, i32)>,
+    /// What went wrong last, to show in the status bar.
+    pub error: Option<String>,
+}
+
+impl Input {
+    /// A press.
+    pub fn down(&mut self, doc: &mut Session, tools: &Tools, p: Pointer) -> Rect {
+        self.cancel(doc);
+        let Some(layer) = doc.layer else {
+            self.error = Some("no layer to draw on".into());
+            return Rect::default();
+        };
+        if tools.tool != Tool::Pencil {
+            return Rect::default();
+        }
+        let opts = tools.options(doc, p.button);
+        match Stroke::begin(&mut doc.sprite, layer, doc.frame, &opts, tools.tool.name()) {
+            Ok(mut st) => {
+                let at = p.pixel();
+                match (p.shift, self.last) {
+                    (true, Some(from)) => st.line(&mut doc.sprite, from, at),
+                    _ => st.to(&mut doc.sprite, at),
+                }
+                let r = st.take_dirty();
+                self.active = Active::Stroke(Box::new(st));
+                self.error = None;
+                r
+            }
+            Err(e) => {
+                self.error = Some(e.to_string());
+                Rect::default()
+            }
+        }
+    }
+
+    /// A move with the button held.
+    pub fn moved(&mut self, doc: &mut Session, _: &Tools, p: Pointer) -> Rect {
+        match &mut self.active {
+            Active::Stroke(st) => {
+                st.to(&mut doc.sprite, p.pixel());
+                st.take_dirty()
+            }
+            Active::Idle => Rect::default(),
+        }
+    }
+
+    /// The release: finishes what the press started as one undo step.
+    pub fn up(&mut self, doc: &mut Session, _: &Tools, _: Pointer) -> Rect {
+        match std::mem::take(&mut self.active) {
+            Active::Stroke(st) => {
+                self.last = st.last();
+                st.end(&mut doc.sprite)
+            }
+            Active::Idle => Rect::default(),
+        }
+    }
+
+    /// Throws away what is in progress (Escape, losing focus).
+    pub fn cancel(&mut self, doc: &mut Session) {
+        if let Active::Stroke(st) = std::mem::take(&mut self.active) {
+            st.cancel(&mut doc.sprite);
+        }
+    }
+
+    /// Whether a press is in progress.
+    pub fn busy(&self) -> bool {
+        !matches!(self.active, Active::Idle)
+    }
+}
+
+#[cfg(test)]
+pub(crate) mod tests {
+    use super::*;
+    use xd_art_doc::color::ColorMode;
+
+    /// A blank 16x16 RGBA document.
+    pub fn doc() -> Session {
+        Session::blank(16, 16, ColorMode::Rgba, 1).unwrap()
+    }
+
+    pub fn at(x: f32, y: f32) -> Pointer {
+        Pointer {
+            at: (x, y),
+            ..Pointer::default()
+        }
+    }
+
+    /// The color of sprite pixel `(x, y)` in frame 0 of the active layer.
+    pub fn color(d: &Session, x: i32, y: i32) -> Rgba {
+        let l = d.layer.unwrap();
+        let v = d
+            .sprite
+            .cel(l, 0)
+            .zip(d.sprite.cel_image(l, 0))
+            .and_then(|(c, i)| i.get(x - c.x, y - c.y))
+            .unwrap_or(0);
+        d.sprite.rgba(v)
+    }
+
+    #[test]
+    fn a_drag_is_one_stroke_and_one_undo_step() {
+        let mut d = doc();
+        let mut i = Input::default();
+        let t = Tools::default();
+        let r = i.down(&mut d, &t, at(1.5, 1.5));
+        assert_eq!(r, Rect::new(1, 1, 1, 1));
+        assert!(i.busy());
+        i.moved(&mut d, &t, at(9.2, 1.9));
+        i.up(&mut d, &t, at(9.2, 1.9));
+        assert!(!i.busy());
+        for x in 1..=9 {
+            assert_eq!(color(&d, x, 1), [0, 0, 0, 255], "no gap at {x}");
+        }
+        assert_eq!(d.sprite.history().done().count(), 1);
+        d.sprite.undo();
+        assert_eq!(color(&d, 5, 1), [0, 0, 0, 0]);
+    }
+
+    #[test]
+    fn shift_draws_a_line_from_the_last_stroke() {
+        let mut d = doc();
+        let mut i = Input::default();
+        let t = Tools::default();
+        i.down(&mut d, &t, at(0.5, 0.5));
+        i.up(&mut d, &t, at(0.5, 0.5));
+        let shift = Pointer {
+            shift: true,
+            ..at(4.5, 4.5)
+        };
+        i.down(&mut d, &t, shift);
+        i.up(&mut d, &t, shift);
+        for k in 0..=4 {
+            assert_eq!(color(&d, k, k), [0, 0, 0, 255]);
+        }
+    }
+
+    #[test]
+    fn the_secondary_button_draws_the_background_color() {
+        let mut d = doc();
+        let mut i = Input::default();
+        let t = Tools::default();
+        let p = Pointer {
+            button: Button::Secondary,
+            ..at(3.0, 3.0)
+        };
+        i.down(&mut d, &t, p);
+        i.up(&mut d, &t, p);
+        assert_eq!(color(&d, 3, 3), [255, 255, 255, 255]);
+    }
+
+    #[test]
+    fn a_locked_layer_reports_instead_of_drawing() {
+        let mut d = doc();
+        let l = d.layer.unwrap();
+        d.sprite.set_layer(l, None, Some(true), None, None).unwrap();
+        let mut i = Input::default();
+        i.down(&mut d, &Tools::default(), at(1.0, 1.0));
+        assert!(i.error.is_some());
+        assert!(!i.busy());
+    }
+}

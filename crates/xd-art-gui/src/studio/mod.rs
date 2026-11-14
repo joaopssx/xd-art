@@ -5,6 +5,8 @@
 
 pub mod canvas;
 pub mod dock;
+pub mod input;
+
 pub mod keys;
 pub mod newdlg;
 pub mod panels;
@@ -47,7 +49,8 @@ pub struct Studio {
     prefs: prefs::Prefs,
     drag: Option<panels::Drag>,
     focus_mode: bool,
-    tool: tool::Tool,
+    tools: input::Tools,
+    input: input::Input,
     canvas_bounds: std::rc::Rc<std::cell::Cell<gpui::Bounds<gpui::Pixels>>>,
     grid: bool,
     pan: Option<gpui::Point<gpui::Pixels>>,
@@ -72,7 +75,8 @@ impl Studio {
             prefs: prefs::Prefs::decode(saved),
             drag: None,
             focus_mode: false,
-            tool: tool::Tool::default(),
+            tools: input::Tools::default(),
+            input: input::Input::default(),
             canvas_bounds: std::rc::Rc::default(),
             grid: true,
             pan: None,
@@ -304,6 +308,78 @@ impl Studio {
         self.zoom_view(dy > 0.0, Some(at), cx);
     }
 
+    fn pointer(
+        &self,
+        position: gpui::Point<gpui::Pixels>,
+        button: input::Button,
+        m: gpui::Modifiers,
+    ) -> Option<input::Pointer> {
+        let doc = self.doc()?;
+        Some(input::Pointer {
+            at: doc.camera.to_sprite(self.local(position)),
+            button,
+            shift: m.shift,
+            alt: m.alt,
+        })
+    }
+
+    /// Hands a canvas event to the input layer and marks what it changed.
+    fn feed(
+        &mut self,
+        f: impl FnOnce(&mut input::Input, &mut Session, &input::Tools) -> xd_art_doc::image::Rect,
+        cx: &mut Context<Self>,
+    ) {
+        let Some(doc) = self.docs.get_mut(self.active) else {
+            return;
+        };
+        let r = f(&mut self.input, doc, &self.tools);
+        if !r.is_empty() {
+            doc.view.invalidate(r);
+        }
+        if let Some(e) = &self.input.error {
+            self.notice = Some(e.clone().into());
+        }
+        cx.notify();
+    }
+
+    fn press(&mut self, e: &gpui::MouseDownEvent, button: input::Button, cx: &mut Context<Self>) {
+        let Some(p) = self.pointer(e.position, button, e.modifiers) else {
+            return;
+        };
+        self.feed(|i, d, t| i.down(d, t, p), cx);
+    }
+
+    /// Feeds a move to the input layer while a press is in progress; returns whether it
+    /// took it.
+    pub(crate) fn pointer_move(
+        &mut self,
+        e: &gpui::MouseMoveEvent,
+        cx: &mut Context<Self>,
+    ) -> bool {
+        if !self.input.busy() {
+            return false;
+        }
+        let Some(p) = self.pointer(e.position, input::Button::Primary, e.modifiers) else {
+            return false;
+        };
+        if e.pressed_button.is_none() {
+            self.feed(|i, d, t| i.up(d, t, p), cx);
+        } else {
+            self.feed(|i, d, t| i.moved(d, t, p), cx);
+        }
+        true
+    }
+
+    fn release(&mut self, e: &gpui::MouseUpEvent, cx: &mut Context<Self>) {
+        if !self.input.busy() {
+            return;
+        }
+        let Some(p) = self.pointer(e.position, input::Button::Primary, e.modifiers) else {
+            return;
+        };
+        self.feed(|i, d, t| i.up(d, t, p), cx);
+    }
+
     fn start_pan(&mut self, e: &gpui::MouseDownEvent, _: &mut Window, cx: &mut Context<Self>) {
         self.pan = Some(e.position);
         cx.stop_propagation();
@@ -377,10 +453,10 @@ impl Studio {
             for &tl in *group {
                 let key = tl.key().to_uppercase();
                 col = col.child(
-                    icon_button(("tool", tl as usize), tl.icon(), self.tool == tl, t)
+                    icon_button(("tool", tl as usize), tl.icon(), self.tools.tool == tl, t)
                         .tooltip(Tooltip::text(tr(tl.name()), Some(&key), t))
                         .on_click(cx.listener(move |s, _, _, cx| {
-                            s.tool = tl;
+                            s.tools.tool = tl;
                             cx.notify();
                         })),
                 );
@@ -484,7 +560,15 @@ impl Studio {
                 cx.listener(|s, e: &gpui::MouseDownEvent, w, cx| {
                     if s.space {
                         s.start_pan(e, w, cx);
+                    } else {
+                        s.press(e, input::Button::Primary, cx);
                     }
+                }),
+            )
+            .on_mouse_down(
+                gpui::MouseButton::Right,
+                cx.listener(|s, e: &gpui::MouseDownEvent, _, cx| {
+                    s.press(e, input::Button::Secondary, cx)
                 }),
             )
             .child(canvas::element(tiles, retired, seen, overlay))
@@ -594,14 +678,15 @@ impl Render for Studio {
                     return;
                 }
                 if let Some(t) = tool::Tool::by_key(&e.keystroke.key) {
-                    s.tool = t;
+                    s.tools.tool = t;
                     cx.notify();
                 }
             }))
             .on_mouse_move(cx.listener(Self::drag_move))
             .on_mouse_up(
                 gpui::MouseButton::Left,
-                cx.listener(|s, _, _, cx| {
+                cx.listener(|s, e: &gpui::MouseUpEvent, _, cx| {
+                    s.release(e, cx);
                     if s.drag.take().is_some() {
                         s.store(cx);
                     }
