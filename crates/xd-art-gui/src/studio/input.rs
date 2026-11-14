@@ -15,12 +15,15 @@ use xd_art_paint::symmetry::Symmetry;
 use xd_art_paint::tiled::Wrap;
 
 use super::multi::{Curve, Poly, Press, outline_commit};
+use super::selecting::{Making, apply, op, wand_at};
 use super::session::Session;
 use super::shapes::{Drag, Kind};
 use super::tool::Tool;
 use xd_art_core::settings::DitherMode;
+use xd_art_doc::selection::Op;
 use xd_art_paint::fill::{Area, fill};
 use xd_art_paint::gradient::{self, Gradient, Shape as GradientShape};
+use xd_art_paint::select;
 use xd_art_paint::smudge::Smudge;
 use xd_art_paint::spray::Spray;
 
@@ -104,6 +107,12 @@ pub struct Tools {
     pub spray_seed: Option<u64>,
     /// Smudge strength, 0 to 255.
     pub smudge: u8,
+    /// What a new selection does without modifier keys.
+    pub select_op: Op,
+    /// The lasso takes corners by clicks instead of freehand.
+    pub lasso_clicks: bool,
+    /// Where the magic wand spreads.
+    pub wand: Area,
 }
 
 impl Default for Tools {
@@ -133,6 +142,12 @@ impl Default for Tools {
             spray_density: 12,
             spray_seed: None,
             smudge: 160,
+            select_op: Op::Replace,
+            lasso_clicks: false,
+            wand: Area {
+                contiguous: true,
+                ..Area::default()
+            },
         }
     }
 }
@@ -179,6 +194,10 @@ pub enum Active {
     Spray(Box<Stroke>, Spray),
     /// Smudging.
     Smudge(Box<Smudge>),
+    /// A selection being dragged.
+    Select(Making, Op),
+    /// A selection polygon taking corners.
+    SelectPoly(Box<Poly>, Op),
 }
 
 /// The input state of one canvas.
@@ -203,6 +222,12 @@ impl Input {
                 }
                 return Rect::default();
             }
+            Active::SelectPoly(poly, _) if tools.tool == Tool::Lasso => {
+                if poly.press(p.pixel(), reach) == Press::Close {
+                    return self.finish(doc);
+                }
+                return Rect::default();
+            }
             Active::Curve(c) if tools.tool == Tool::Curve && c.shaping => {
                 c.press(p.pixel(), reach);
                 if c.moving.is_none() {
@@ -213,6 +238,9 @@ impl Input {
             _ => {}
         }
         self.cancel(doc);
+        if let Some(r) = self.select_down(doc, tools, p) {
+            return r;
+        }
         let Some(layer) = doc.layer else {
             self.error = Some("no layer to draw on".into());
             return Rect::default();
@@ -385,19 +413,48 @@ impl Input {
                 sm.to(&mut doc.sprite, p.pixel());
                 sm.take_dirty()
             }
+            Active::Select(m, _) => {
+                m.moved(p.pixel());
+                Rect::default()
+            }
+            Active::SelectPoly(poly, _) => {
+                poly.moved(p.pixel());
+                Rect::default()
+            }
             Active::Idle => Rect::default(),
         }
+    }
+
+    /// Starts a selection tool, or `None` when the tool does not select.
+    fn select_down(&mut self, doc: &mut Session, tools: &Tools, p: Pointer) -> Option<Rect> {
+        let o = op(&p, tools.select_op);
+        let at = p.pixel();
+        self.active = match tools.tool {
+            Tool::SelectRect => Active::Select(Making::Rect(at, at), o),
+            Tool::SelectEllipse => Active::Select(Making::Ellipse(at, at), o),
+            Tool::Lasso if tools.lasso_clicks => {
+                let mut poly = Poly::new(false, tools.options(doc, Button::Primary));
+                poly.press(at, p.reach.max(1));
+                Active::SelectPoly(Box::new(poly), o)
+            }
+            Tool::Lasso => Active::Select(Making::Lasso(vec![at]), o),
+            Tool::Wand => {
+                let layer = doc.layer?;
+                return Some(wand_at(doc, layer, tools.wand, at, o));
+            }
+            _ => return None,
+        };
+        Some(Rect::default())
     }
 
     /// The pointer moved with no button held.
     pub fn hover(&mut self, doc: &mut Session, tools: &mut Tools, p: Pointer) -> Rect {
         match &mut self.active {
-            Active::Poly(poly) => {
+            Active::Poly(poly) | Active::SelectPoly(poly, _) => {
                 poly.moved(p.pixel());
                 Rect::default()
             }
-            Active::Curve(_) | Active::Idle => Rect::default(),
-            // A press session without a button: the release was missed.
+            Active::Curve(_) | Active::Idle => Rect::default(), // A press session without a button: the release was missed.
             _ => self.up(doc, tools, p),
         }
     }
@@ -406,6 +463,10 @@ impl Input {
     pub fn finish(&mut self, doc: &mut Session) -> Rect {
         let done = match std::mem::take(&mut self.active) {
             Active::Poly(poly) if poly.corners.len() >= 2 => poly.commit(doc, "polygon"),
+            Active::SelectPoly(poly, o) => {
+                let m = select::polygon(&doc.sprite, &poly.corners);
+                Ok(apply(doc, &m, o))
+            }
             Active::Curve(c) => c.commit(doc),
             other => {
                 self.active = other;
@@ -447,6 +508,15 @@ impl Input {
                 Rect::default()
             }
             Active::Gradient(start, end) => self.gradient(doc, tools, start, end),
+            Active::Select(m, o) => {
+                let mask = m.mask(doc);
+                apply(doc, &mask, o)
+            }
+            Active::SelectPoly(mut poly, o) => {
+                poly.moving = None;
+                self.active = Active::SelectPoly(poly, o);
+                Rect::default()
+            }
             Active::Spray(st, _) => st.end(&mut doc.sprite),
             Active::Smudge(sm) => sm.end(&mut doc.sprite),
             Active::Idle => Rect::default(),
@@ -503,6 +573,8 @@ impl Input {
             Active::Curve(c) => c.preview(),
             Active::Outline(path, _) => xd_art_paint::polygon::polygon(path, false),
             Active::Gradient(a, b) => xd_art_paint::line::line(*a, *b),
+            Active::Select(m, _) => m.preview(),
+            Active::SelectPoly(p, _) => p.preview(),
             _ => Vec::new(),
         }
     }
@@ -719,6 +791,43 @@ pub(crate) mod tests {
         i.moved(&mut d, &mut t, at(12.0, 3.0));
         i.up(&mut d, &mut t, at(12.0, 3.0));
         assert_eq!(d.sprite.history().done().count(), 3);
+    }
+
+    #[test]
+    fn selection_tools_select() {
+        let mut d = doc();
+        let mut i = Input::default();
+        let mut t = Tools {
+            tool: Tool::SelectRect,
+            ..Tools::default()
+        };
+        i.down(&mut d, &mut t, at(1.0, 1.0));
+        i.moved(&mut d, &mut t, at(4.0, 4.0));
+        i.up(&mut d, &mut t, at(4.0, 4.0));
+        assert_eq!(d.sprite.selection().unwrap().count(), 16);
+        let shift = Pointer {
+            shift: true,
+            ..at(10.0, 10.0)
+        };
+        i.down(&mut d, &mut t, shift);
+        i.up(&mut d, &mut t, shift);
+        assert_eq!(d.sprite.selection().unwrap().count(), 17, "Shift adds");
+        t.tool = Tool::Wand;
+        i.down(&mut d, &mut t, at(8.0, 8.0));
+        assert_eq!(
+            d.sprite.selection().unwrap().count(),
+            256,
+            "the empty layer is one region"
+        );
+        t.tool = Tool::Lasso;
+        t.lasso_clicks = true;
+        for c in [(0.0, 0.0), (5.0, 0.0), (5.0, 5.0)] {
+            i.down(&mut d, &mut t, at(c.0, c.1));
+            i.up(&mut d, &mut t, at(c.0, c.1));
+        }
+        i.finish(&mut d);
+        assert!(d.sprite.selection().unwrap().contains(4, 1));
+        assert!(!d.sprite.selection().unwrap().contains(1, 4));
     }
 
     #[test]

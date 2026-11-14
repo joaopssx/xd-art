@@ -12,6 +12,9 @@ use xd_art_fmt::container::Limits;
 use xd_art_fmt::xda;
 use xd_art_paint::dirty::View;
 
+/// A piece of the selection outline, from one pixel corner to another.
+pub type Segment = ((i32, i32), (i32, i32));
+
 /// An open document.
 pub struct Session {
     /// The drawing.
@@ -32,6 +35,8 @@ pub struct Session {
     pub fitted: bool,
     /// The canvas tiles.
     pub tiles: super::canvas::Tiles,
+    /// The selection the outline was made for, and the outline.
+    outline: Option<(xd_art_doc::selection::Mask, Vec<Segment>)>,
     saved: Option<usize>,
 }
 
@@ -50,6 +55,7 @@ impl Session {
             camera: super::canvas::Camera::default(),
             fitted: true,
             tiles: super::canvas::Tiles::default(),
+            outline: None,
             saved: None,
         }
     }
@@ -97,6 +103,19 @@ impl Session {
         self.path = Some(path.to_path_buf());
         self.saved = Some(self.done());
         Ok(())
+    }
+
+    /// The selection outline as segments, worked out again only when the selection
+    /// changed.
+    pub fn outline(&mut self) -> &[Segment] {
+        let Some(m) = self.sprite.selection() else {
+            self.outline = None;
+            return &[];
+        };
+        if self.outline.as_ref().is_none_or(|(old, _)| old != m) {
+            self.outline = Some((m.clone(), xd_art_paint::select::edges(m)));
+        }
+        self.outline.as_ref().map_or(&[], |o| o.1.as_slice())
     }
 
     /// Recomposites after the whole sprite may have changed (undo, structure edits).

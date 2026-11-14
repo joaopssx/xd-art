@@ -44,6 +44,12 @@ actions!(
         TiledView,
         /// Show a second document, or the same one whole, next to the canvas.
         SplitView,
+        /// Select everything.
+        SelectAll,
+        /// Select nothing.
+        Deselect,
+        /// Select what is not selected.
+        InvertSelection,
     ]
 );
 
@@ -73,6 +79,9 @@ pub const SHORTCUTS: &[(&str, &str, &str)] = &[
         mark("tiled preview on or off"),
     ),
     ("ctrl-alt-v", "cmd-alt-v", mark("split view on or off")),
+    ("ctrl-a", "cmd-a", mark("select everything")),
+    ("ctrl-d", "cmd-d", mark("select nothing")),
+    ("ctrl-shift-i", "cmd-shift-i", mark("invert the selection")),
 ];
 
 /// The action of [`SHORTCUTS`] entry `i`.
@@ -93,6 +102,9 @@ pub fn command(i: usize) -> Option<Box<dyn Action>> {
         12 => Box::new(BackgroundView),
         13 => Box::new(TiledView),
         14 => Box::new(SplitView),
+        15 => Box::new(SelectAll),
+        16 => Box::new(Deselect),
+        17 => Box::new(InvertSelection),
         _ => return None,
     })
 }

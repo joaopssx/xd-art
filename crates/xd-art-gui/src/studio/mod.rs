@@ -15,6 +15,7 @@ pub mod optbar;
 
 pub mod panels;
 pub mod prefs;
+pub mod selecting;
 pub mod session;
 pub mod shapes;
 
@@ -65,11 +66,32 @@ pub struct Studio {
     custom_bg: [u8; 3],
     tiled: bool,
     split: Option<tabs::Split>,
+    ants: u32,
+    _ants: gpui::Task<()>,
 }
 
 impl Studio {
     /// An empty Studio with the preferences `saved` in the config file.
     pub fn new(saved: &[u8], cx: &mut Context<Self>) -> Self {
+        // The selection outline moves a step every 150 ms, and only while there is a
+        // selection to show; transitions off keeps it still.
+        let ants = cx.spawn(async move |this, cx| {
+            loop {
+                cx.background_executor()
+                    .timer(std::time::Duration::from_millis(150))
+                    .await;
+                let alive = this.update(cx, |s, cx| {
+                    let selected = s.doc().is_some_and(|d| d.sprite.selection().is_some());
+                    if selected && !xd_art_ui::theme::system_reduced_motion() {
+                        s.ants = s.ants.wrapping_add(1);
+                        cx.notify();
+                    }
+                });
+                if alive.is_err() {
+                    break;
+                }
+            }
+        });
         Self {
             focus: cx.focus_handle(),
             docs: Vec::new(),
@@ -91,6 +113,8 @@ impl Studio {
             custom_bg: [96, 96, 104],
             tiled: false,
             split: None,
+            ants: 0,
+            _ants: ants,
         }
     }
 
@@ -551,6 +575,8 @@ impl Studio {
             a: 1.0,
         };
         let cam = doc.camera;
+        let dashes = selecting::ants(doc.outline(), cam.zoom, cam.origin, self.ants);
+        let (ant_a, ant_b) = (t.selection, t.base);
         self.split_follow(&dirty);
         let overlay =
             move |b: gpui::Bounds<gpui::Pixels>, window: &mut Window, _: &mut gpui::App| {
@@ -571,6 +597,14 @@ impl Studio {
                         gpui::size(px(lw), px(lh)),
                     );
                     window.paint_quad(gpui::fill(r, grid_color));
+                }
+                // The outline goes last: it sits on pixel edges, where the grid lines are.
+                for (x, y, w, h, on) in dashes {
+                    let r = gpui::Bounds::new(
+                        b.origin + gpui::point(px(x), px(y)),
+                        gpui::size(px(w), px(h)),
+                    );
+                    window.paint_quad(gpui::fill(r, if on { ant_a } else { ant_b }));
                 }
             };
         div()
@@ -684,6 +718,28 @@ impl Render for Studio {
                 cx.notify();
             }))
             .on_action(cx.listener(|s, _: &keys::SplitView, _, cx| s.toggle_split(cx)))
+            .on_action(cx.listener(|s, _: &keys::SelectAll, _, cx| {
+                if let Some(d) = s.docs.get_mut(s.active) {
+                    let (w, h) = d.sprite.size();
+                    let _ = d.sprite.select(
+                        &xd_art_doc::selection::Mask::full(w, h),
+                        xd_art_doc::selection::Op::Replace,
+                    );
+                }
+                cx.notify();
+            }))
+            .on_action(cx.listener(|s, _: &keys::Deselect, _, cx| {
+                if let Some(d) = s.docs.get_mut(s.active) {
+                    d.sprite.deselect();
+                }
+                cx.notify();
+            }))
+            .on_action(cx.listener(|s, _: &keys::InvertSelection, _, cx| {
+                if let Some(d) = s.docs.get_mut(s.active) {
+                    d.sprite.invert_selection();
+                }
+                cx.notify();
+            }))
             .on_action(cx.listener(|s, _: &GridView, _, cx| {
                 s.grid = !s.grid;
                 cx.notify();

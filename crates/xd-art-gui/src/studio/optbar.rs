@@ -312,6 +312,54 @@ impl Studio {
                     t.smudge = (i32::from(t.smudge) + d * 16).clamp(0, 255) as u8;
                 },
             )),
+            Tool::SelectRect | Tool::SelectEllipse | Tool::Lasso | Tool::Wand => {
+                use xd_art_doc::selection::Op;
+                for (id, label, o) in [
+                    ("op-replace", mark("replace"), Op::Replace),
+                    ("op-add", mark("add"), Op::Add),
+                    ("op-subtract", mark("subtract"), Op::Subtract),
+                    ("op-intersect", mark("intersect"), Op::Intersect),
+                ] {
+                    items.push(toggle(id, label, tools.select_op == o, t, cx, move |t| {
+                        t.select_op = o
+                    }));
+                }
+                if tools.tool == Tool::Lasso {
+                    items.push(toggle(
+                        "lasso-clicks",
+                        mark("corner by corner"),
+                        tools.lasso_clicks,
+                        t,
+                        cx,
+                        |t| {
+                            t.lasso_clicks = !t.lasso_clicks;
+                        },
+                    ));
+                }
+                if tools.tool == Tool::Wand {
+                    items.push(stepper(
+                        "wand-tolerance",
+                        mark("tolerance"),
+                        u32::from(tools.wand.tolerance),
+                        t,
+                        cx,
+                        |t, d| {
+                            t.wand.tolerance =
+                                (i32::from(t.wand.tolerance) + d * 4).clamp(0, 255) as u8;
+                        },
+                    ));
+                    items.push(toggle(
+                        "wand-contiguous",
+                        mark("connected only"),
+                        tools.wand.contiguous,
+                        t,
+                        cx,
+                        |t| {
+                            t.wand.contiguous = !t.wand.contiguous;
+                        },
+                    ));
+                }
+            }
             Tool::Picker => items.push(toggle(
                 "pick-seen",
                 mark("what is seen"),
