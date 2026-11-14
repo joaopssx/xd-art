@@ -59,6 +59,7 @@ pub(crate) static TABLE: &[(&str, &str)] = &[
         "accent color from the image on or off",
         "cor de destaque da imagem, liga ou desliga",
     ),
+    ("all visible layers", "todas as camadas visíveis"),
     ("alpha", "alfa"),
     ("alpha threshold", "limite de alfa"),
     (
@@ -119,6 +120,7 @@ pub(crate) static TABLE: &[(&str, &str)] = &[
         "checker between the two closest colors, only in between",
         "xadrez entre as duas cores mais próximas, só nas transições",
     ),
+    ("circle", "círculo"),
     ("clear mask", "limpar máscara"),
     ("clear retouches", "limpar retoques"),
     (
@@ -266,6 +268,7 @@ pub(crate) static TABLE: &[(&str, &str)] = &[
         "difusão de erro mais leve; mais nítido",
     ),
     ("line", "linha"),
+    ("line brush", "pincel de linha"),
     ("list every shortcut", "listar todos os atalhos"),
     ("load recipe or palette", "carregar receita ou paleta"),
     ("loaded file", "arquivo carregado"),
@@ -352,6 +355,7 @@ pub(crate) static TABLE: &[(&str, &str)] = &[
         "escolha primeiro uma cor da paleta",
     ),
     ("picker", "conta-gotas"),
+    ("pixel perfect", "pixel perfeito"),
     ("play", "tocar"),
     ("plum", "ameixa"),
     ("polygon", "polígono"),
@@ -423,6 +427,7 @@ pub(crate) static TABLE: &[(&str, &str)] = &[
     ("split view on or off", "visão dividida ligada ou desligada"),
     ("spray", "spray"),
     ("sprite sheet", "sprite sheet"),
+    ("square", "quadrado"),
     ("start from", "começar de"),
     (
         "startup and conversion times",
@@ -521,6 +526,7 @@ pub(crate) static TABLE: &[(&str, &str)] = &[
     ),
     ("variations side by side", "variações lado a lado"),
     ("version {0}", "versão {0}"),
+    ("what is seen", "o que se vê"),
     ("white", "branco"),
     ("width", "largura"),
     ("yes", "sim"),

@@ -9,6 +9,8 @@ pub mod input;
 
 pub mod keys;
 pub mod newdlg;
+pub mod optbar;
+
 pub mod panels;
 pub mod prefs;
 pub mod session;
@@ -714,6 +716,7 @@ impl Render for Studio {
                             .min_w(px(0.0))
                             .flex()
                             .flex_col()
+                            .child(self.options_bar(t, window, cx))
                             .child(
                                 div()
                                     .flex_1()
