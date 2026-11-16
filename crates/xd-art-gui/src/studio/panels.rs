@@ -20,6 +20,8 @@ pub enum Drag {
     Guide(bool, usize),
     /// A part of the color panel.
     Picker(super::picker::Part),
+    /// The minimap.
+    Minimap,
 }
 
 impl Studio {
@@ -63,6 +65,7 @@ impl Studio {
             }
             Drag::Guide(vertical, i) => self.guide_moved(vertical, i, e.position),
             Drag::Picker(part) => self.picker_at(part, e.position, cx),
+            Drag::Minimap => self.minimap_at(e.position, cx),
         }
         cx.notify();
     }
@@ -205,6 +208,7 @@ impl Studio {
             Panel::History => return self.history_panel(t, cx),
             Panel::Timeline => return self.timeline_panel(t, cx),
             Panel::Preview => return self.anim_preview(t, true, cx),
+            Panel::Minimap => return self.minimap_panel(t, cx),
             _ => {}
         }
         div()

@@ -19,6 +19,7 @@ pub mod input;
 
 pub mod keys;
 pub mod layers;
+pub mod minimap;
 pub mod moving;
 pub mod multi;
 
@@ -100,6 +101,9 @@ pub struct Studio {
     anim_shown: std::cell::RefCell<anim::Shown>,
     onion: Option<xd_art_paint::onion::Onion>,
     tag_sel: Option<usize>,
+    map_bounds: std::rc::Rc<std::cell::Cell<gpui::Bounds<gpui::Pixels>>>,
+    map_shown: std::cell::RefCell<anim::Shown>,
+    dpr: f32,
     snap: bool,
     pan: Option<gpui::Point<gpui::Pixels>>,
     space: bool,
@@ -176,6 +180,9 @@ impl Studio {
             anim_shown: std::cell::RefCell::default(),
             onion: None,
             tag_sel: None,
+            map_bounds: std::rc::Rc::default(),
+            map_shown: std::cell::RefCell::default(),
+            dpr: 1.0,
             snap: true,
             pan: None,
             space: false,
@@ -918,6 +925,7 @@ fn open_file(path: &std::path::Path) -> Result<xd_art_doc::sprite::Sprite, Strin
 
 impl Render for Studio {
     fn render(&mut self, window: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
+        self.dpr = window.scale_factor();
         let t = shell::colors(cx);
         div()
             .key_context(keys::CONTEXT)
@@ -1057,7 +1065,7 @@ impl Render for Studio {
                 cx.listener(|s, e: &gpui::MouseUpEvent, _, cx| {
                     s.release(e, cx);
                     match s.drag.take() {
-                        Some(panels::Drag::Picker(_)) => {}
+                        Some(panels::Drag::Picker(_) | panels::Drag::Minimap) => {}
                         Some(panels::Drag::Guide(v, i)) => {
                             s.guide_dropped(v, i, e.position);
                             cx.notify();

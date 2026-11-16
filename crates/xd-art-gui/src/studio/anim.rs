@@ -110,9 +110,20 @@ impl Player {
 #[must_use]
 pub fn upscale(img: &Image, k: u32, checker: [[u8; 3]; 2]) -> RgbaImage {
     let k = k.max(1);
-    let mut out = RgbaImage::new(img.width() * k, img.height() * k);
+    sample(img, (img.width() * k, img.height() * k), checker)
+}
+
+/// `img` drawn at `size`, each output pixel taking the sprite pixel under its center
+/// (nearest, so pixels stay sharp at any size), over a checkerboard, as BGRA.
+#[must_use]
+pub fn sample(img: &Image, size: (u32, u32), checker: [[u8; 3]; 2]) -> RgbaImage {
+    let (w, h) = (size.0.max(1), size.1.max(1));
+    let mut out = RgbaImage::new(w, h);
+    let (iw, ih) = (u64::from(img.width()), u64::from(img.height()));
     for (x, y, p) in out.enumerate_pixels_mut() {
-        let c = color::unpack(img.at(x / k, y / k));
+        let sx = ((u64::from(x) * 2 + 1) * iw / (u64::from(w) * 2)) as u32;
+        let sy = ((u64::from(y) * 2 + 1) * ih / (u64::from(h) * 2)) as u32;
+        let c = color::unpack(img.at(sx, sy));
         let under = checker[usize::from(((x >> 3) + (y >> 3)) & 1 == 1)];
         let a = u32::from(c[3]);
         let mix =
@@ -135,29 +146,29 @@ pub fn fit_scale(w: u32, h: u32, want: u32) -> u32 {
 /// The preview image, made again only when the frame, the scale or the sprite changed.
 #[derive(Default)]
 pub struct Shown {
-    key: Option<(usize, usize, u64, u32)>,
+    key: Option<(usize, usize, u64, (u32, u32))>,
     image: Option<Arc<RenderImage>>,
     retired: Vec<Arc<RenderImage>>,
 }
 
 impl Shown {
-    /// The image for document `doc` showing frame `frame` at scale `k`, and the old
-    /// images to drop.
+    /// The image for document `doc` showing frame `frame` at `size` pixels, and the
+    /// old images to drop.
     pub fn get(
         &mut self,
         doc: usize,
         s: &Sprite,
         frame: usize,
-        k: u32,
+        size: (u32, u32),
         checker: [[u8; 3]; 2],
     ) -> (Arc<RenderImage>, Vec<Arc<RenderImage>>) {
-        let key = (doc, frame, s.history().version(), k);
+        let key = (doc, frame, s.history().version(), size);
         let image = match &self.image {
             Some(img) if self.key == Some(key) => img.clone(),
             _ => {
                 let img = xd_art_paint::compose::frame_image(s, frame);
-                let fresh = Arc::new(RenderImage::new(vec![Frame::new(upscale(
-                    &img, k, checker,
+                let fresh = Arc::new(RenderImage::new(vec![Frame::new(sample(
+                    &img, size, checker,
                 ))]));
                 if let Some(old) = self.image.replace(fresh.clone()) {
                     self.retired.push(old);
@@ -171,7 +182,7 @@ impl Shown {
 }
 
 /// Paints `img` at its size in device pixels, centered, and drops `retired`.
-fn picture(img: Arc<RenderImage>, retired: Vec<Arc<RenderImage>>) -> impl IntoElement {
+pub(crate) fn picture(img: Arc<RenderImage>, retired: Vec<Arc<RenderImage>>) -> impl IntoElement {
     canvas(
         |_, _, _| {},
         move |b: Bounds<Pixels>, (), window: &mut Window, _: &mut App| {
@@ -353,10 +364,13 @@ impl Studio {
         let (w, h) = doc.sprite.size();
         let k = fit_scale(w, h, self.anim_scale);
         let bd = super::backdrop(t, super::canvas::Background::Checker, false);
-        let (img, retired) =
-            self.anim_shown
-                .borrow_mut()
-                .get(self.active, &doc.sprite, doc.frame, k, bd.checker);
+        let (img, retired) = self.anim_shown.borrow_mut().get(
+            self.active,
+            &doc.sprite,
+            doc.frame,
+            (w * k, h * k),
+            bd.checker,
+        );
         let scales = [1u32, 2, 4].map(|s| {
             div()
                 .id(("anim-scale", s as usize))
@@ -515,6 +529,15 @@ mod tests {
         assert_eq!(p.wait(&s), Duration::from_millis(100), "4x speed");
         p.advance(&s);
         assert_eq!(p.frame(&s), 2);
+    }
+
+    #[test]
+    fn sampling_down_takes_the_pixel_under_each_center() {
+        let mut img = Image::new(4, 4, ColorMode::Rgba).unwrap();
+        img.set(3, 3, color::pack([255, 0, 0, 255]));
+        let out = sample(&img, (2, 2), [[0, 0, 0], [0, 0, 0]]);
+        assert_eq!(out.get_pixel(1, 1).0, [0, 0, 255, 255]);
+        assert_eq!(out.get_pixel(0, 0).0, [0, 0, 0, 255]);
     }
 
     #[test]
