@@ -360,6 +360,7 @@ pub(crate) static TABLE: &[(&str, &str)] = &[
     ("no symmetry", "sem simetria"),
     ("none", "nenhuma"),
     ("normal", "normal"),
+    ("not a hex color", "não é uma cor hex"),
     (
         "not a sprite or image Studio can open",
         "não é um sprite nem uma imagem que o Studio abra",
@@ -543,6 +544,7 @@ pub(crate) static TABLE: &[(&str, &str)] = &[
     ("stray pixels", "pixels soltos"),
     ("strength", "força"),
     ("subtract", "subtrair"),
+    ("swap", "trocar"),
     ("swap colors", "trocar as cores"),
     (
         "switch between Convert and Studio",

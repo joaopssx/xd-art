@@ -18,6 +18,8 @@ pub enum Drag {
     Stack(Side, usize, Point<Pixels>),
     /// Guide `i`, vertical or not, of the active document.
     Guide(bool, usize),
+    /// A part of the color panel.
+    Picker(super::picker::Part),
 }
 
 impl Studio {
@@ -60,6 +62,7 @@ impl Studio {
                 self.drag = Some(Drag::Stack(side, i, e.position));
             }
             Drag::Guide(vertical, i) => self.guide_moved(vertical, i, e.position),
+            Drag::Picker(part) => self.picker_at(part, e.position, cx),
         }
         cx.notify();
     }
@@ -195,8 +198,10 @@ impl Studio {
 
     /// What a panel shows.
     pub(crate) fn panel_body(&self, p: Panel, t: Palette, cx: &mut Context<Self>) -> AnyElement {
-        if p == Panel::Layers {
-            return self.layers_panel(t, cx);
+        match p {
+            Panel::Layers => return self.layers_panel(t, cx),
+            Panel::Color => return self.color_panel(t, cx),
+            _ => {}
         }
         div()
             .p_2()

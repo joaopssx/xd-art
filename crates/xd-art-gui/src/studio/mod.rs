@@ -24,6 +24,7 @@ pub mod newdlg;
 pub mod optbar;
 
 pub mod panels;
+pub mod picker;
 pub mod prefs;
 pub mod selecting;
 pub mod session;
@@ -79,6 +80,9 @@ pub struct Studio {
     field: Option<field::Field>,
     blend_menu: bool,
     layer_menu: bool,
+    picker: picker::Edit,
+    picker_places: picker::Places,
+    edit_bg: bool,
     snap: bool,
     pan: Option<gpui::Point<gpui::Pixels>>,
     space: bool,
@@ -138,6 +142,12 @@ impl Studio {
             field: None,
             blend_menu: false,
             layer_menu: false,
+            picker: picker::Edit {
+                rgb: [0, 0, 0],
+                hsv: (0.0, 0.0, 0.0),
+            },
+            picker_places: picker::Places::default(),
+            edit_bg: false,
             snap: true,
             pan: None,
             space: false,
@@ -1011,6 +1021,7 @@ impl Render for Studio {
                 cx.listener(|s, e: &gpui::MouseUpEvent, _, cx| {
                     s.release(e, cx);
                     match s.drag.take() {
+                        Some(panels::Drag::Picker(_)) => {}
                         Some(panels::Drag::Guide(v, i)) => {
                             s.guide_dropped(v, i, e.position);
                             cx.notify();

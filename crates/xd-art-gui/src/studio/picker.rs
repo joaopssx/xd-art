@@ -1,0 +1,488 @@
+//! The color panel: a saturation and value square for the current hue, bars for red,
+//! green, blue, hue, saturation and value, a hex field, and the foreground and
+//! background swatches. A click or drag on any of them sets the color being edited.
+
+use std::cell::RefCell;
+use std::collections::HashMap;
+use std::rc::Rc;
+
+use gpui::{
+    AnyElement, Bounds, Context, Hsla, MouseButton, Pixels, Point, Rgba, canvas, div,
+    linear_color_stop, linear_gradient, prelude::*, px,
+};
+use xd_art_text::{mark, tr};
+use xd_art_ui::theme::{self, Palette};
+
+use super::Studio;
+use super::field::Target;
+use super::panels::Drag;
+
+/// Hue in degrees (0 to 360), saturation and value (0 to 1).
+pub type Hsv = (f32, f32, f32);
+
+/// The HSV form of an RGB color. Gray colors get hue 0.
+#[must_use]
+pub fn to_hsv(c: [u8; 3]) -> Hsv {
+    let [r, g, b] = c.map(|v| f32::from(v) / 255.0);
+    let max = r.max(g).max(b);
+    let min = r.min(g).min(b);
+    let d = max - min;
+    let h = if d == 0.0 {
+        0.0
+    } else if max == r {
+        60.0 * ((g - b) / d).rem_euclid(6.0)
+    } else if max == g {
+        60.0 * ((b - r) / d + 2.0)
+    } else {
+        60.0 * ((r - g) / d + 4.0)
+    };
+    let s = if max == 0.0 { 0.0 } else { d / max };
+    (h, s, max)
+}
+
+/// The RGB form of an HSV color, rounded.
+#[must_use]
+pub fn to_rgb((h, s, v): Hsv) -> [u8; 3] {
+    let h = h.rem_euclid(360.0) / 60.0;
+    let c = v * s;
+    let x = c * (1.0 - (h.rem_euclid(2.0) - 1.0).abs());
+    let (r, g, b) = match h as u32 {
+        0 => (c, x, 0.0),
+        1 => (x, c, 0.0),
+        2 => (0.0, c, x),
+        3 => (0.0, x, c),
+        4 => (x, 0.0, c),
+        _ => (c, 0.0, x),
+    };
+    let m = v - c;
+    [r, g, b].map(|u| ((u + m) * 255.0).round().clamp(0.0, 255.0) as u8)
+}
+
+/// `#rrggbb` (the `#` is optional) as a color; three digit forms double each digit.
+#[must_use]
+pub fn parse_hex(text: &str) -> Option<[u8; 3]> {
+    let t = text.trim().trim_start_matches('#');
+    let digits: Vec<u8> = t
+        .chars()
+        .map(|c| c.to_digit(16).map(|d| d as u8))
+        .collect::<Option<_>>()?;
+    match digits.len() {
+        3 => Some([digits[0] * 17, digits[1] * 17, digits[2] * 17]),
+        6 => Some([
+            digits[0] * 16 + digits[1],
+            digits[2] * 16 + digits[3],
+            digits[4] * 16 + digits[5],
+        ]),
+        _ => None,
+    }
+}
+
+/// `#rrggbb`.
+#[must_use]
+pub fn hex(c: [u8; 3]) -> String {
+    format!("#{:02x}{:02x}{:02x}", c[0], c[1], c[2])
+}
+
+/// One bar of the panel.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
+pub enum Channel {
+    /// Red.
+    R,
+    /// Green.
+    G,
+    /// Blue.
+    B,
+    /// Hue.
+    H,
+    /// Saturation.
+    S,
+    /// Value.
+    V,
+}
+
+impl Channel {
+    /// Every bar, top to bottom.
+    pub const ALL: [Self; 6] = [Self::R, Self::G, Self::B, Self::H, Self::S, Self::V];
+
+    fn label(self) -> &'static str {
+        match self {
+            Self::R => "R",
+            Self::G => "G",
+            Self::B => "B",
+            Self::H => "H",
+            Self::S => "S",
+            Self::V => "V",
+        }
+    }
+}
+
+/// A place in the panel that takes clicks and drags.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
+pub enum Part {
+    /// The saturation and value square.
+    Square,
+    /// A bar.
+    Bar(Channel),
+}
+
+/// The color being edited, with its HSV form kept so the hue survives grays.
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub struct Edit {
+    /// RGB.
+    pub rgb: [u8; 3],
+    /// HSV.
+    pub hsv: Hsv,
+}
+
+impl Edit {
+    /// Follows `rgb`, keeping the hue and saturation when they still give it.
+    #[must_use]
+    pub fn follow(self, rgb: [u8; 3]) -> Self {
+        if to_rgb(self.hsv) == rgb {
+            Self { rgb, ..self }
+        } else {
+            Self {
+                rgb,
+                hsv: to_hsv(rgb),
+            }
+        }
+    }
+
+    /// Where the marker sits on a bar, 0 to 1.
+    #[must_use]
+    pub fn get(self, ch: Channel) -> f32 {
+        let (h, s, v) = self.hsv;
+        match ch {
+            Channel::R => f32::from(self.rgb[0]) / 255.0,
+            Channel::G => f32::from(self.rgb[1]) / 255.0,
+            Channel::B => f32::from(self.rgb[2]) / 255.0,
+            Channel::H => h / 360.0,
+            Channel::S => s,
+            Channel::V => v,
+        }
+    }
+
+    /// The color with bar `ch` set to `f` (0 to 1).
+    #[must_use]
+    pub fn set(self, ch: Channel, f: f32) -> Self {
+        let f = f.clamp(0.0, 1.0);
+        let byte = (f * 255.0).round() as u8;
+        let (h, s, v) = self.hsv;
+        let rgb = |c: [u8; 3]| Self {
+            rgb: c,
+            hsv: to_hsv(c),
+        };
+        let hsv = |n: Hsv| Self {
+            rgb: to_rgb(n),
+            hsv: n,
+        };
+        let [r, g, b] = self.rgb;
+        match ch {
+            Channel::R => rgb([byte, g, b]),
+            Channel::G => rgb([r, byte, b]),
+            Channel::B => rgb([r, g, byte]),
+            Channel::H => hsv((f * 359.9, s, v)),
+            Channel::S => hsv((h, f, v)),
+            Channel::V => hsv((h, s, f)),
+        }
+    }
+
+    /// The square at `(x, y)`, both 0 to 1, `y` growing down: saturation across and
+    /// value up.
+    #[must_use]
+    pub fn square(self, x: f32, y: f32) -> Self {
+        let n = (self.hsv.0, x.clamp(0.0, 1.0), 1.0 - y.clamp(0.0, 1.0));
+        Self {
+            rgb: to_rgb(n),
+            hsv: n,
+        }
+    }
+
+    /// The colors at the two ends of bar `ch`, with this color's other channels.
+    #[must_use]
+    pub fn ends(self, ch: Channel) -> ([u8; 3], [u8; 3]) {
+        (self.set(ch, 0.0).rgb, self.set(ch, 1.0).rgb)
+    }
+}
+
+fn rgba(c: [u8; 3]) -> Rgba {
+    Rgba {
+        r: f32::from(c[0]) / 255.0,
+        g: f32::from(c[1]) / 255.0,
+        b: f32::from(c[2]) / 255.0,
+        a: 1.0,
+    }
+}
+
+/// Where each part was laid out last frame, for turning pointer positions into values.
+pub type Places = Rc<RefCell<HashMap<Part, Bounds<Pixels>>>>;
+
+/// An invisible element that records its bounds as `part`.
+fn place(places: &Places, part: Part) -> impl IntoElement {
+    let places = places.clone();
+    canvas(
+        move |b, _, _| {
+            places.borrow_mut().insert(part, b);
+        },
+        |_, (), _, _| {},
+    )
+    .absolute()
+    .size_full()
+}
+
+impl Studio {
+    /// The color the panel edits: foreground, or background when that was picked.
+    fn edited(&self) -> [u8; 3] {
+        let c = if self.edit_bg {
+            self.tools.bg
+        } else {
+            self.tools.fg
+        };
+        [c[0], c[1], c[2]]
+    }
+
+    fn picker_edit(&self) -> Edit {
+        self.picker.follow(self.edited())
+    }
+
+    /// Sets the color being edited, keeping its alpha.
+    pub(crate) fn set_edited(&mut self, e: Edit, cx: &mut Context<Self>) {
+        self.picker = e;
+        let c = if self.edit_bg {
+            &mut self.tools.bg
+        } else {
+            &mut self.tools.fg
+        };
+        c[..3].copy_from_slice(&e.rgb);
+        cx.notify();
+    }
+
+    /// Follows a press or drag over `part` at window position `p`.
+    pub(crate) fn picker_at(&mut self, part: Part, p: Point<Pixels>, cx: &mut Context<Self>) {
+        let Some(b) = self.picker_places.borrow().get(&part).copied() else {
+            return;
+        };
+        let x = f32::from(p.x - b.origin.x) / f32::from(b.size.width).max(1.0);
+        let y = f32::from(p.y - b.origin.y) / f32::from(b.size.height).max(1.0);
+        let e = self.picker_edit();
+        let e = match part {
+            Part::Square => e.square(x, y),
+            Part::Bar(ch) => e.set(ch, x),
+        };
+        self.set_edited(e, cx);
+    }
+
+    fn pressable(&self, part: Part, cx: &mut Context<Self>) -> gpui::Div {
+        div()
+            .relative()
+            .on_mouse_down(
+                MouseButton::Left,
+                cx.listener(move |s, e: &gpui::MouseDownEvent, _, cx| {
+                    s.drag = Some(Drag::Picker(part));
+                    s.picker_at(part, e.position, cx);
+                }),
+            )
+            .child(place(&self.picker_places, part))
+    }
+
+    /// The color panel.
+    pub(crate) fn color_panel(&self, t: Palette, cx: &mut Context<Self>) -> AnyElement {
+        let e = self.picker_edit();
+        let hue = to_rgb((e.hsv.0, 1.0, 1.0));
+        let marker = |x: f32, y: f32| {
+            div()
+                .absolute()
+                .left(gpui::relative(x))
+                .top(gpui::relative(y))
+                .ml(px(-5.0))
+                .mt(px(-5.0))
+                .size(px(10.0))
+                .rounded_full()
+                .border_2()
+                .border_color(gpui::white())
+        };
+        let square = self
+            .pressable(Part::Square, cx)
+            .h(px(120.0))
+            .w_full()
+            .rounded(px(3.0))
+            .overflow_hidden()
+            .bg(linear_gradient(
+                90.0,
+                linear_color_stop(gpui::white(), 0.0),
+                linear_color_stop(rgba(hue), 1.0),
+            ))
+            .child(div().absolute().size_full().bg(linear_gradient(
+                180.0,
+                linear_color_stop(Hsla::transparent_black(), 0.0),
+                linear_color_stop(gpui::black(), 1.0),
+            )))
+            .child(marker(e.hsv.1, 1.0 - e.hsv.2));
+        let bars = Channel::ALL.map(|ch| {
+            let track = self.pressable(Part::Bar(ch), cx).h(px(10.0)).flex_1();
+            let track = if ch == Channel::H {
+                // Six hue segments, each a two-color gradient.
+                track.flex().children((0..6).map(|i| {
+                    let a = to_rgb((i as f32 * 60.0, 1.0, 1.0));
+                    let b = to_rgb(((i + 1) as f32 * 60.0, 1.0, 1.0));
+                    div().h_full().flex_1().bg(linear_gradient(
+                        90.0,
+                        linear_color_stop(rgba(a), 0.0),
+                        linear_color_stop(rgba(b), 1.0),
+                    ))
+                }))
+            } else {
+                let (a, b) = e.ends(ch);
+                track.bg(linear_gradient(
+                    90.0,
+                    linear_color_stop(rgba(a), 0.0),
+                    linear_color_stop(rgba(b), 1.0),
+                ))
+            };
+            div()
+                .flex()
+                .items_center()
+                .gap_2()
+                .child(div().w(px(10.0)).text_color(t.muted).child(ch.label()))
+                .child(track.child(marker(e.get(ch), 0.5)))
+                .child(
+                    div()
+                        .w(px(28.0))
+                        .flex()
+                        .justify_end()
+                        .font(theme::number_font())
+                        .text_color(t.muted)
+                        .child(match ch {
+                            Channel::H => format!("{}", e.hsv.0.round() as u32),
+                            Channel::S | Channel::V => {
+                                format!("{}", (e.get(ch) * 100.0).round() as u32)
+                            }
+                            _ => format!("{}", (e.get(ch) * 255.0).round() as u32),
+                        }),
+                )
+        });
+        let swatch = |id: &'static str, c: [u8; 4], on: bool, bg: bool| {
+            div()
+                .id(id)
+                .size(px(26.0))
+                .rounded(px(3.0))
+                .border_2()
+                .border_color(if on { t.accent } else { t.border })
+                .bg(rgba([c[0], c[1], c[2]]))
+                .on_click(cx.listener(move |s, _, _, cx| {
+                    s.edit_bg = bg;
+                    cx.notify();
+                }))
+        };
+        let hex_text = hex(e.rgb);
+        let hex_field = self.field_view(Target::Hex, t).unwrap_or_else(|| {
+            div()
+                .id("hex")
+                .flex_1()
+                .px_1()
+                .rounded(px(3.0))
+                .font(theme::number_font())
+                .text_color(t.text)
+                .hover(|d| d.bg(t.elevated))
+                .on_click(cx.listener(move |s, _, _, cx| {
+                    s.open_field(Target::Hex, &hex_text, cx);
+                }))
+                .child(hex(e.rgb))
+                .into_any_element()
+        });
+        div()
+            .size_full()
+            .p_2()
+            .flex()
+            .flex_col()
+            .gap_2()
+            .text_size(theme::size::small())
+            .child(square)
+            .children(bars)
+            .child(
+                div()
+                    .flex()
+                    .items_center()
+                    .gap_2()
+                    .child(swatch("swatch-fg", self.tools.fg, !self.edit_bg, false))
+                    .child(swatch("swatch-bg", self.tools.bg, self.edit_bg, true))
+                    .child(
+                        div()
+                            .id("swap-colors")
+                            .px_1()
+                            .rounded(px(3.0))
+                            .text_color(t.muted)
+                            .hover(|d| d.bg(t.elevated).text_color(t.text))
+                            .on_click(cx.listener(|s, _, _, cx| {
+                                std::mem::swap(&mut s.tools.fg, &mut s.tools.bg);
+                                cx.notify();
+                            }))
+                            .child(tr(mark("swap")).to_owned()),
+                    )
+                    .child(hex_field),
+            )
+            .into_any_element()
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn hsv_round_trips_on_primaries_and_grays() {
+        for c in [
+            [255, 0, 0],
+            [0, 255, 0],
+            [0, 0, 255],
+            [255, 255, 0],
+            [12, 200, 99],
+            [128, 128, 128],
+            [0, 0, 0],
+            [255, 255, 255],
+        ] {
+            assert_eq!(to_rgb(to_hsv(c)), c, "{c:?}");
+        }
+        assert_eq!(to_hsv([0, 255, 0]).0, 120.0);
+        assert_eq!(to_hsv([128, 128, 128]).1, 0.0);
+    }
+
+    #[test]
+    fn hex_reads_and_writes() {
+        assert_eq!(parse_hex("#ff8000"), Some([255, 128, 0]));
+        assert_eq!(parse_hex("f80"), Some([255, 136, 0]));
+        assert_eq!(parse_hex("#12345"), None);
+        assert_eq!(parse_hex("zzzzzz"), None);
+        assert_eq!(hex([1, 171, 255]), "#01abff");
+    }
+
+    #[test]
+    fn bars_change_one_thing() {
+        let e = Edit {
+            rgb: [10, 20, 30],
+            hsv: to_hsv([10, 20, 30]),
+        };
+        assert_eq!(e.set(Channel::R, 1.0).rgb, [255, 20, 30]);
+        assert_eq!(e.set(Channel::B, 0.0).rgb, [10, 20, 0]);
+        let red = e
+            .set(Channel::H, 0.0)
+            .set(Channel::S, 1.0)
+            .set(Channel::V, 1.0);
+        assert_eq!(red.rgb, [255, 0, 0]);
+        assert_eq!(e.ends(Channel::G), ([10, 0, 30], [10, 255, 30]));
+    }
+
+    #[test]
+    fn the_hue_survives_black() {
+        let e = Edit {
+            rgb: [0, 255, 0],
+            hsv: to_hsv([0, 255, 0]),
+        };
+        let black = e.square(1.0, 1.0);
+        assert_eq!(black.rgb, [0, 0, 0]);
+        assert_eq!(black.follow([0, 0, 0]).hsv.0, 120.0);
+        // A color set elsewhere replaces the kept form.
+        assert_eq!(black.follow([255, 0, 0]).hsv.0, 0.0);
+        assert_eq!(black.square(1.0, 0.0).rgb, [0, 255, 0]);
+    }
+}

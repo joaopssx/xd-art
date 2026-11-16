@@ -12,6 +12,8 @@ use super::Studio;
 pub enum Target {
     /// A layer's name.
     LayerName(LayerId),
+    /// The color panel's hex value.
+    Hex,
 }
 
 /// An open field.
@@ -101,6 +103,18 @@ impl Studio {
                     self.layer_op(super::layers::Op::Rename(id, name.to_owned()), cx);
                 }
             }
+            Target::Hex => match super::picker::parse_hex(&f.text) {
+                Some(c) => {
+                    let e = super::picker::Edit {
+                        rgb: c,
+                        hsv: super::picker::to_hsv(c),
+                    };
+                    self.set_edited(e, cx);
+                }
+                None => {
+                    self.notice = Some(xd_art_text::tr("not a hex color").to_owned().into());
+                }
+            },
         }
     }
 
