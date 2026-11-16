@@ -523,3 +523,12 @@ logical pixels of the middle nothing is pointed at, so letting go there picks no
 Escape closes it without picking. A click on the middle swaps the two colors. The wheel
 does not open while a stroke or drag is in progress. The slots are fixed; making them
 configurable waits for a reason.
+
+## 2026-11-15: brush preview cursor (T11, V17)
+
+With a tool that uses the brush, the canvas outlines the pixels one dab would cover
+under the pointer, with the same two-color dashes as the selection, so it shows on
+light and dark pixels alike. The outline is computed from the brush mask, so custom
+brushes show their real shape. The system pointer stays visible on top: hiding it
+would leave nothing to aim with when the brush is one pixel at a low zoom. The
+canvas redraws only when the pixel under the pointer changes.

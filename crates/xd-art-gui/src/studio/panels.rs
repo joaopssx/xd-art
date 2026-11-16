@@ -29,6 +29,7 @@ impl Studio {
         cx: &mut Context<Self>,
     ) {
         self.last_pointer = e.position;
+        self.track_hover(cx);
         if self.wheel_moved(e.position, cx) || self.pan_move(e, cx) || self.pointer_move(e, cx) {
             return;
         }

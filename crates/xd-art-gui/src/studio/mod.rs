@@ -6,6 +6,7 @@
 pub mod brushes;
 pub mod canvas;
 pub mod clip;
+pub mod cursor;
 
 pub mod dock;
 pub mod guides;
@@ -71,6 +72,7 @@ pub struct Studio {
     rulers: bool,
     wheel: Option<wheel::Wheel>,
     last_pointer: gpui::Point<gpui::Pixels>,
+    hover: Option<(i32, i32)>,
     snap: bool,
     pan: Option<gpui::Point<gpui::Pixels>>,
     space: bool,
@@ -126,6 +128,7 @@ impl Studio {
             rulers: true,
             wheel: None,
             last_pointer: gpui::Point::default(),
+            hover: None,
             snap: true,
             pan: None,
             space: false,
@@ -631,6 +634,7 @@ impl Studio {
         let scale = window.scale_factor();
         let backdrop = backdrop(t, self.background, self.tiled);
         let seen = self.canvas_bounds.clone();
+        let brush = self.brush_outline();
         let Some(doc) = self.docs.get_mut(self.active) else {
             return div()
                 .flex_1()
@@ -707,7 +711,8 @@ impl Studio {
                 Mode::Both | Mode::Radial(_) => vec![v, hz],
             }
         };
-        let dashes = selecting::ants(doc.outline(), cam.zoom, cam.origin, self.ants);
+        let mut dashes = selecting::ants(doc.outline(), cam.zoom, cam.origin, self.ants);
+        dashes.extend(selecting::ants(&brush, cam.zoom, cam.origin, 0));
         let (ant_a, ant_b) = (t.selection, t.base);
         self.split_follow(&dirty);
         let overlay =
