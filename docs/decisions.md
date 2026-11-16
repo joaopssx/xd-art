@@ -603,3 +603,15 @@ per parameter, and the answer is raw RGBA on standard output. Raw bytes were cho
 over PNG so a program in any language can answer without an image library, and the
 exact length doubles as a check. No network or remote service is part of this, and
 no key is ever stored by xd-art; the example program reads no files at all.
+
+## 2026-11-15: converting animations in Studio (G3)
+
+Studio does not convert animation frames itself: `xd_art_core::anim::convert` already
+builds one palette from all frames before mapping any (no color flicker), converts
+frames in parallel each with its own pipeline, and keeps their order. `xd-art-gen`
+feeds it a layer's frames, each drawn on a transparent canvas the size of the sprite,
+and writes the results back as one undo step; each converted cel then covers the
+canvas. The number of threads comes from the preferences (0 for every core) and runs
+in its own rayon pool. A test converts the same frames on one and on four threads and
+gets identical frames and palette, and checks that a frame converted alone with the
+shared palette equals its slot in the batch.

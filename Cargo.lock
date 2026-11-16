@@ -7107,6 +7107,7 @@ dependencies = [
 name = "xd-art-gen"
 version = "0.1.0"
 dependencies = [
+ "rayon",
  "xd-art-core",
  "xd-art-doc",
 ]

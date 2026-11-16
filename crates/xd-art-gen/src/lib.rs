@@ -9,6 +9,7 @@
 pub mod convert;
 pub mod error;
 pub mod external;
+pub mod frames;
 pub mod generator;
 pub mod live;
 

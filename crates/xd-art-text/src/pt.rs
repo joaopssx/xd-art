@@ -215,6 +215,9 @@ pub(crate) static TABLE: &[(&str, &str)] = &[
     ("complement", "complementar"),
     ("connected only", "só o que está ligado"),
     ("contrast", "contraste"),
+    ("convert", "converter"),
+    ("convert animation", "converter animação"),
+    ("convert layer", "converter camada"),
     ("convert needs -o <output>", "convert precisa de -o <saída>"),
     (
         "convert needs an input file",
@@ -222,6 +225,11 @@ pub(crate) static TABLE: &[(&str, &str)] = &[
     ),
     ("converted", "convertido"),
     ("converted image", "imagem convertida"),
+    ("converted {0} frames", "{0} quadros convertidos"),
+    (
+        "converting {0} of {1} frames",
+        "convertendo {0} de {1} quadros",
+    ),
     ("converting...", "convertendo..."),
     ("copies", "cópias"),
     ("copy", "copiar"),
@@ -749,6 +757,7 @@ pub(crate) static TABLE: &[(&str, &str)] = &[
         "esta versão foi compilada sem suporte ao lospec (feature online-palettes)",
     ),
     ("this cel", "este cel"),
+    ("this layer has no cels", "esta camada não tem cels"),
     ("threads for conversions", "threads para conversões"),
     ("through pixel centers", "pelo centro dos pixels"),
     (

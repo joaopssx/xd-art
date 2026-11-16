@@ -11,7 +11,10 @@ publish = false
 
 [dependencies]
 xd-art-doc = { path = "../xd-art-doc", default-features = false }
-xd-art-core = { path = "../xd-art-core", default-features = false }
+# The engine's animation conversion (shared palette, frames in parallel).
+xd-art-core = { path = "../xd-art-core", default-features = false, features = ["gif", "parallel"] }
+# Only to run a conversion on a chosen number of threads.
+rayon = "1.12.0"
 
 [[example]]
 name = "stripes"

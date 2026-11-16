@@ -402,6 +402,92 @@ impl Studio {
         cx.notify();
     }
 
+    /// Converts every frame of the active layer with one shared palette, in the
+    /// background, on the threads the preferences allow, showing the progress.
+    fn run_all_frames(&mut self, cx: &mut Context<Self>) {
+        let Some(s) = self.gen_settings() else { return };
+        let threads = usize::from(self.prefs.settings.threads);
+        let Some(doc) = self.docs.get(self.active) else {
+            return;
+        };
+        let Some(layer) = doc.layer else { return };
+        let size = doc.sprite.size();
+        let frames = match xd_art_gen::frames::layer_frames(&doc.sprite, layer) {
+            Ok(f) if !f.is_empty() => f,
+            Ok(_) => {
+                self.notice = Some(tr("this layer has no cels").to_owned().into());
+                cx.notify();
+                return;
+            }
+            Err(e) => {
+                self.notice = Some(tr(&e.to_string()).to_owned().into());
+                cx.notify();
+                return;
+            }
+        };
+        let cancel = Cancel::new();
+        let (c, progress) = (cancel.clone(), cancel.clone());
+        let task = cx.spawn(async move |this, cx| {
+            let numbers: Vec<usize> = frames.iter().map(|(f, _)| *f).collect();
+            let images: Vec<Image> = frames.into_iter().map(|(_, i)| i).collect();
+            let work = cx.background_executor().spawn(async move {
+                xd_art_gen::frames::convert_frames(&images, &s, size, threads, &c)
+            });
+            // Show how far it got while it runs.
+            let watch = async {
+                loop {
+                    cx.background_executor()
+                        .timer(std::time::Duration::from_millis(200))
+                        .await;
+                    let (done, total) = progress.progress();
+                    let alive = this.update(cx, |st, cx| {
+                        st.notice =
+                            Some(fill(tr("converting {0} of {1} frames"), &[&done, &total]).into());
+                        cx.notify();
+                    });
+                    if alive.is_err() || (total > 0 && done >= total) {
+                        break;
+                    }
+                }
+            };
+            let out = while_running(work, watch).await;
+            this.update(cx, |st, cx| st.frames_converted(layer, numbers, out, cx))
+                .ok();
+        });
+        if let Some(d) = self.gen_dlg.as_mut() {
+            d.running = Some((cancel, task));
+        }
+        cx.notify();
+    }
+
+    fn frames_converted(
+        &mut self,
+        layer: xd_art_doc::layer::LayerId,
+        numbers: Vec<usize>,
+        out: xd_art_gen::Result<(Vec<Image>, Vec<[u8; 3]>)>,
+        cx: &mut Context<Self>,
+    ) {
+        if let Some(d) = self.gen_dlg.as_mut() {
+            d.running = None;
+        }
+        let result = out.and_then(|(images, _)| {
+            let doc = self
+                .docs
+                .get_mut(self.active)
+                .ok_or(xd_art_gen::Error::Invalid("document"))?;
+            let back: Vec<(usize, Image)> = numbers.into_iter().zip(images).collect();
+            xd_art_gen::frames::apply_frames(&mut doc.sprite, layer, &back)?;
+            doc.refresh();
+            Ok(back.len())
+        });
+        self.notice = Some(match result {
+            Ok(n) => fill(tr("converted {0} frames"), &[&n]).into(),
+            Err(xd_art_gen::Error::Cancelled) => tr("cancelled").to_owned().into(),
+            Err(e) => tr(&e.to_string()).to_owned().into(),
+        });
+        cx.notify();
+    }
+
     /// Converts in the background; the result becomes a new sprite, or a new layer of
     /// the open document when `layer`.
     fn run_generate(&mut self, layer: bool, cx: &mut Context<Self>) {
@@ -711,6 +797,10 @@ impl Studio {
                                     .on_click(cx.listener(|s, _, _, cx| s.run_on_cel(true, cx))),
                             )
                             .child(
+                                button(("gen-all", 0), tr("all frames").to_owned(), false)
+                                    .on_click(cx.listener(|s, _, _, cx| s.run_all_frames(cx))),
+                            )
+                            .child(
                                 button(("gen-layer", 0), tr("new layer").to_owned(), false)
                                     .on_click(cx.listener(|s, _, _, cx| s.run_generate(true, cx))),
                             )
@@ -725,6 +815,27 @@ impl Studio {
                 .into_any_element(),
         )
     }
+}
+
+/// Waits for `work` while running `side` next to it; `side` stops mattering once
+/// `work` is done.
+async fn while_running<T>(
+    work: impl std::future::Future<Output = T>,
+    side: impl std::future::Future<Output = ()>,
+) -> T {
+    let mut work = std::pin::pin!(work);
+    let mut side = std::pin::pin!(side);
+    let mut side_done = false;
+    std::future::poll_fn(move |cx| {
+        if let std::task::Poll::Ready(v) = work.as_mut().poll(cx) {
+            return std::task::Poll::Ready(v);
+        }
+        if !side_done && side.as_mut().poll(cx).is_ready() {
+            side_done = true;
+        }
+        std::task::Poll::Pending
+    })
+    .await
 }
 
 /// Puts `img` on a new layer above the active one, at the sprite's corner.
