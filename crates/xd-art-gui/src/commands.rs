@@ -25,23 +25,37 @@ pub struct Commands {
 
 /// Indices into [`SHORTCUTS`] whose description contains every word of `query`.
 pub fn matches(query: &str) -> Vec<usize> {
+    filter(SHORTCUTS.iter().map(|s| s.2), query)
+}
+
+/// Indices of the `labels` (English) that contain every word of `query`, in English or
+/// in the current language, so typing either works.
+pub fn filter<'a>(labels: impl Iterator<Item = &'a str>, query: &str) -> Vec<usize> {
     let words: Vec<String> = query.split_whitespace().map(str::to_lowercase).collect();
-    (0..SHORTCUTS.len())
-        .filter(|&i| {
-            // English and the current language both match, so typing either works.
-            let text = format!("{} {}", SHORTCUTS[i].2, tr(SHORTCUTS[i].2)).to_lowercase();
+    labels
+        .enumerate()
+        .filter(|(_, l)| {
+            let text = format!("{l} {}", tr(l)).to_lowercase();
             words.iter().all(|w| text.contains(w.as_str()))
         })
+        .map(|(i, _)| i)
         .collect()
 }
 
 /// The keys of a shortcut as shown on this platform.
 pub fn keys(i: usize) -> String {
-    let k = if cfg!(target_os = "macos") {
+    pretty(if cfg!(target_os = "macos") {
         SHORTCUTS[i].1
     } else {
         SHORTCUTS[i].0
-    };
+    })
+}
+
+/// Keys as people write them: `ctrl-shift-s` as `Ctrl+Shift+S`.
+pub fn pretty(k: &str) -> String {
+    if k.is_empty() {
+        return String::new();
+    }
     // "ctrl--" is Ctrl and the minus key, so the key is split off from the end.
     let (mods, key) = match k.strip_suffix("--") {
         Some(m) => (m, "-"),

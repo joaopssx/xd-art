@@ -68,6 +68,8 @@ actions!(
         SnapView,
         /// Change Studio's shortcuts.
         EditShortcuts,
+        /// Find and run a Studio command.
+        StudioCommands,
     ]
 );
 
@@ -117,6 +119,7 @@ pub const SHORTCUTS: &[(&str, &str, &str)] = &[
         mark("snap to guides on or off"),
     ),
     ("ctrl-alt-k", "cmd-alt-k", mark("change shortcuts")),
+    ("ctrl-k", "cmd-k", mark("command palette")),
 ];
 
 /// The action of [`SHORTCUTS`] entry `i`.
@@ -149,6 +152,7 @@ pub fn command(i: usize) -> Option<Box<dyn Action>> {
         24 => Box::new(RulersView),
         25 => Box::new(SnapView),
         26 => Box::new(EditShortcuts),
+        27 => Box::new(StudioCommands),
         _ => return None,
     })
 }

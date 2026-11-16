@@ -8,6 +8,7 @@ pub mod brushes;
 pub mod canvas;
 pub mod cels;
 pub mod clip;
+pub mod cmdpal;
 pub mod cursor;
 
 pub mod dock;
@@ -107,6 +108,7 @@ pub struct Studio {
     dpr: f32,
     key_editor: bool,
     capturing: Option<usize>,
+    palette: Option<cmdpal::CommandPalette>,
     snap: bool,
     pan: Option<gpui::Point<gpui::Pixels>>,
     space: bool,
@@ -188,6 +190,7 @@ impl Studio {
             dpr: 1.0,
             key_editor: false,
             capturing: None,
+            palette: None,
             snap: true,
             pan: None,
             space: false,
@@ -1003,6 +1006,7 @@ impl Render for Studio {
                 cx.notify();
             }))
             .on_action(cx.listener(|s, _: &keys::EditShortcuts, _, cx| s.toggle_key_editor(cx)))
+            .on_action(cx.listener(|s, _: &keys::StudioCommands, _, cx| s.toggle_palette(cx)))
             .on_action(cx.listener(|s, _: &keys::SnapView, _, cx| {
                 s.snap = !s.snap;
                 s.notice = Some(
@@ -1028,7 +1032,11 @@ impl Render for Studio {
                     cx.notify();
                 }
             }))
-            .on_key_down(cx.listener(|s, e: &gpui::KeyDownEvent, _, cx| {
+            .on_key_down(cx.listener(|s, e: &gpui::KeyDownEvent, window, cx| {
+                if s.palette_key(e, window, cx) {
+                    cx.stop_propagation();
+                    return;
+                }
                 if s.capture_key(e, cx) {
                     cx.stop_propagation();
                     return;
@@ -1135,5 +1143,6 @@ impl Render for Studio {
             .children(self.new_dialog_view(t, cx))
             .children(self.wheel_view(t, cx).map(gpui::deferred))
             .children(self.key_editor_view(t, cx).map(gpui::deferred))
+            .children(self.palette_view(t, cx).map(gpui::deferred))
     }
 }

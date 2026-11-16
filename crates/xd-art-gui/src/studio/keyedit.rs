@@ -11,28 +11,7 @@ use xd_art_ui::theme::{self, Palette};
 use super::Studio;
 use super::keys::{self, SHORTCUTS, conflicts, effective, reserved};
 
-/// Keys shown the way people write them: `ctrl-shift-s` as `Ctrl+Shift+S`.
-#[must_use]
-pub fn pretty(keys: &str) -> String {
-    if keys.is_empty() {
-        return String::new();
-    }
-    let (mods, key) = match keys.strip_suffix("--") {
-        Some(m) => (m, "-"),
-        None => keys.rsplit_once('-').unwrap_or(("", keys)),
-    };
-    let mut parts: Vec<String> = mods
-        .split('-')
-        .filter(|p| !p.is_empty())
-        .map(|p| {
-            let mut c = p.chars();
-            c.next()
-                .map_or_else(String::new, |f| f.to_uppercase().chain(c).collect())
-        })
-        .collect();
-    parts.push(key.to_uppercase());
-    parts.join("+")
-}
+use crate::commands::pretty;
 
 /// What is wrong with action `i`'s keys, if anything.
 #[must_use]
