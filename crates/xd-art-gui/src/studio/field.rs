@@ -14,6 +14,8 @@ pub enum Target {
     LayerName(LayerId),
     /// The color panel's hex value.
     Hex,
+    /// Duration of the marked frames, in milliseconds.
+    Duration,
 }
 
 /// An open field.
@@ -103,6 +105,18 @@ impl Studio {
                     self.layer_op(super::layers::Op::Rename(id, name.to_owned()), cx);
                 }
             }
+            Target::Duration => match f.text.trim().parse::<u16>() {
+                Ok(ms) if ms > 0 => {
+                    self.frame_op(super::timeline::FrameOp::Duration(ms), cx);
+                }
+                _ => {
+                    self.notice = Some(
+                        xd_art_text::tr("a duration from 1 to 65535 ms")
+                            .to_owned()
+                            .into(),
+                    );
+                }
+            },
             Target::Hex => match super::picker::parse_hex(&f.text) {
                 Some(c) => {
                     let e = super::picker::Edit {

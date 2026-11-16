@@ -2,18 +2,20 @@
 //! frame, with tags in a band above the frame numbers. Only the columns in view are
 //! built, so a sprite with thousands of frames costs no more than one with ten. The
 //! wheel scrolls it sideways; a click picks a frame, or a frame and a layer, and Shift
-//! and click marks a range of frames.
+//! and click marks a range of frames. The buttons above work on the marked frames,
+//! and a frame number dragged onto another moves that frame there.
 
 use std::cell::Cell;
 use std::ops::Range;
 use std::rc::Rc;
 
 use gpui::{AnyElement, Bounds, Context, MouseButton, Pixels, Rgba, canvas, div, prelude::*, px};
-use xd_art_text::{fill, tr};
+use xd_art_text::{fill, mark as marked_text, tr};
 use xd_art_ui::theme::{self, Palette};
 use xd_art_ui::widgets::Tooltip;
 
 use super::Studio;
+use super::field::Target;
 use super::layers::rows;
 use super::session::Session;
 
@@ -69,6 +71,112 @@ pub fn pick(anchor: Option<usize>, frame: usize, shift: bool) -> (usize, usize) 
     }
 }
 
+/// A change to frames made from the timeline. Range operations use the marked
+/// frames, or the shown frame when none are marked.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum FrameOp {
+    /// An empty frame after the shown one.
+    Add,
+    /// Copies of the marked frames, after them.
+    Duplicate,
+    /// Remove the marked frames.
+    Remove,
+    /// Reverse the order of the marked frames.
+    Reverse,
+    /// Set the duration of the marked frames, in milliseconds.
+    Duration(u16),
+    /// Move a frame to another place.
+    Move(usize, usize),
+}
+
+/// The marked frames, or the shown one.
+#[must_use]
+pub fn marked(doc: &Session) -> (usize, usize) {
+    let last = doc.sprite.frame_count().saturating_sub(1);
+    let (a, b) = doc.frames.unwrap_or((doc.frame, doc.frame));
+    (a.min(last), b.min(last))
+}
+
+/// Applies `op` to `doc`, as one undo step, and shows the frame it is about.
+///
+/// # Errors
+///
+/// The sprite refused the change.
+pub fn apply(doc: &mut Session, op: FrameOp) -> Result<(), String> {
+    let (a, b) = marked(doc);
+    let s = &mut doc.sprite;
+    let err = |e: xd_art_doc::Error| e.to_string();
+    let show = match op {
+        FrameOp::Add => s.add_frame(doc.frame + 1),
+        FrameOp::Duplicate => {
+            s.begin("duplicate frame");
+            // Each copy lands right after its frame; going from the last one keeps
+            // the indexes of the ones still to copy.
+            for f in (a..=b).rev() {
+                if let Err(e) = s.duplicate_frame(f) {
+                    s.rollback();
+                    return Err(err(e));
+                }
+            }
+            s.commit();
+            b + 1
+        }
+        FrameOp::Remove => {
+            if b - a + 1 >= s.frame_count() {
+                return Err("the last frame stays".into());
+            }
+            s.begin("remove frame");
+            for f in (a..=b).rev() {
+                if let Err(e) = s.remove_frame(f) {
+                    s.rollback();
+                    return Err(err(e));
+                }
+            }
+            s.commit();
+            a.min(s.frame_count() - 1)
+        }
+        FrameOp::Reverse => {
+            s.reverse_frames(a..=b).map_err(err)?;
+            doc.frame
+        }
+        FrameOp::Duration(ms) => {
+            s.set_duration(a..=b, ms).map_err(err)?;
+            doc.frame
+        }
+        FrameOp::Move(from, to) => {
+            if from == to {
+                return Ok(());
+            }
+            s.move_frame(from, to).map_err(err)?;
+            to
+        }
+    };
+    doc.frame = show.min(doc.sprite.frame_count() - 1);
+    if matches!(op, FrameOp::Add | FrameOp::Remove | FrameOp::Move(..)) {
+        doc.frames = None;
+        doc.frame_anchor = Some(doc.frame);
+    }
+    doc.refresh();
+    Ok(())
+}
+
+/// A frame number being dragged.
+#[derive(Clone, Debug)]
+pub struct FrameDrag(usize);
+
+impl Render for FrameDrag {
+    fn render(&mut self, _: &mut gpui::Window, cx: &mut Context<Self>) -> impl IntoElement {
+        let t = crate::shell::colors(cx);
+        div()
+            .px_2()
+            .bg(t.elevated)
+            .border_1()
+            .border_color(t.accent)
+            .text_color(t.text)
+            .child(format!("{}", self.0 + 1))
+    }
+}
+
 fn rgb(c: [u8; 3]) -> Rgba {
     Rgba {
         r: f32::from(c[0]) / 255.0,
@@ -79,6 +187,17 @@ fn rgb(c: [u8; 3]) -> Rgba {
 }
 
 impl Studio {
+    /// Applies a frame change to the active document and shows any error.
+    pub(crate) fn frame_op(&mut self, op: FrameOp, cx: &mut Context<Self>) {
+        if let Some(doc) = self.docs.get_mut(self.active) {
+            self.input.cancel(doc);
+            if let Err(e) = apply(doc, op) {
+                self.notice = Some(tr(&e).to_owned().into());
+            }
+        }
+        cx.notify();
+    }
+
     /// Shows `frame` and marks frames as [`pick`] says.
     pub(crate) fn go_to_frame(&mut self, frame: usize, shift: bool, cx: &mut Context<Self>) {
         if let Some(doc) = self.docs.get_mut(self.active) {
@@ -111,6 +230,7 @@ impl Studio {
         let Some(doc) = self.doc() else {
             return div().into_any_element();
         };
+        let buttons = self.frame_buttons(t, cx);
         let bounds: Rc<Cell<Bounds<Pixels>>> = self.timeline_bounds.clone();
         let width = f32::from(bounds.get().size.width) - NAMES;
         let n = doc.sprite.frame_count();
@@ -168,6 +288,11 @@ impl Studio {
                         s.go_to_frame(f, e.modifiers.shift, cx);
                     }),
                 )
+                .on_drag(FrameDrag(f), |d, _, _, cx| cx.new(|_| d.clone()))
+                .drag_over::<FrameDrag>(move |st, _, _, _| st.border_l_2().border_color(t.accent))
+                .on_drop(cx.listener(move |s, d: &FrameDrag, _, cx| {
+                    s.frame_op(FrameOp::Move(d.0, f), cx);
+                }))
                 .child(format!("{}", f + 1))
         });
         let layer_rows = rows(doc);
@@ -255,6 +380,7 @@ impl Studio {
                 s.timeline_scroll(e, cx);
             }))
             .child(place)
+            .child(buttons)
             .child(
                 div()
                     .h(px(14.0))
@@ -300,6 +426,75 @@ impl Studio {
     }
 }
 
+impl Studio {
+    /// The buttons above the timeline.
+    fn frame_buttons(&self, t: Palette, cx: &mut Context<Self>) -> AnyElement {
+        let Some(doc) = self.doc() else {
+            return div().into_any_element();
+        };
+        let (a, b) = marked(doc);
+        let ms = doc.sprite.frames()[a].duration;
+        let button = |id: &'static str, label: &'static str, op: FrameOp| {
+            div()
+                .id(id)
+                .px_1()
+                .rounded(px(3.0))
+                .text_color(t.muted)
+                .hover(|d| d.bg(t.elevated).text_color(t.text))
+                .on_click(cx.listener(move |s, _, _, cx| s.frame_op(op, cx)))
+                .child(tr(label).to_owned())
+        };
+        let duration = self.field_view(Target::Duration, t).unwrap_or_else(|| {
+            let text = ms.to_string();
+            div()
+                .id("frame-duration")
+                .px_1()
+                .rounded(px(3.0))
+                .font(theme::number_font())
+                .text_color(t.text)
+                .hover(|d| d.bg(t.elevated))
+                .tooltip(Tooltip::text(tr("duration of the marked frames"), None, t))
+                .on_click(cx.listener(move |s, _, _, cx| {
+                    s.open_field(Target::Duration, &text, cx);
+                }))
+                .child(fill(tr("{0} ms"), &[&ms]))
+                .into_any_element()
+        });
+        div()
+            .h(px(20.0))
+            .flex()
+            .items_center()
+            .gap_1()
+            .px_1()
+            .border_b_1()
+            .border_color(t.border)
+            .child(button("frame-add", marked_text("new frame"), FrameOp::Add))
+            .child(button(
+                "frame-dup",
+                marked_text("duplicate"),
+                FrameOp::Duplicate,
+            ))
+            .child(button(
+                "frame-remove",
+                marked_text("remove"),
+                FrameOp::Remove,
+            ))
+            .child(button(
+                "frame-reverse",
+                marked_text("reverse"),
+                FrameOp::Reverse,
+            ))
+            .child(div().flex_1())
+            .child(div().text_color(t.muted).child(if a == b {
+                fill(tr("frame {0}"), &[&(a + 1)])
+            } else {
+                fill(tr("frames {0} to {1}"), &[&(a + 1), &(b + 1)])
+            }))
+            .child(duration)
+            .into_any_element()
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -331,6 +526,53 @@ mod tests {
         assert_eq!(mark(&d, l, 2), Mark::Linked);
         d.sprite.unlink_cel(l, 2).unwrap();
         assert_eq!(mark(&d, l, 0), Mark::Cel);
+    }
+
+    fn frames(n: usize) -> Session {
+        let mut d = Session::blank(2, 2, ColorMode::Rgba, 1).unwrap();
+        for _ in 1..n {
+            d.sprite.add_frame(1);
+        }
+        for f in 0..n {
+            d.sprite.set_duration(f..=f, 100 + f as u16).unwrap();
+        }
+        d
+    }
+
+    fn durations(d: &Session) -> Vec<u16> {
+        d.sprite.frames().iter().map(|f| f.duration).collect()
+    }
+
+    #[test]
+    fn frame_operations_on_the_marked_range() {
+        let mut d = frames(4);
+        d.frames = Some((1, 2));
+        apply(&mut d, FrameOp::Reverse).unwrap();
+        assert_eq!(durations(&d), [100, 102, 101, 103]);
+        apply(&mut d, FrameOp::Duplicate).unwrap();
+        assert_eq!(durations(&d), [100, 102, 102, 101, 101, 103]);
+        let steps = d.sprite.history().done().count();
+        d.frames = Some((1, 4));
+        apply(&mut d, FrameOp::Remove).unwrap();
+        assert_eq!(durations(&d), [100, 103]);
+        assert_eq!(d.sprite.history().done().count(), steps + 1, "one step");
+        d.frames = Some((0, 1));
+        assert!(apply(&mut d, FrameOp::Remove).is_err());
+        apply(&mut d, FrameOp::Duration(40)).unwrap();
+        assert_eq!(durations(&d), [40, 40]);
+        d.frames = None;
+        d.frame = 0;
+        apply(&mut d, FrameOp::Add).unwrap();
+        assert_eq!(d.sprite.frame_count(), 3);
+        assert_eq!(d.frame, 1);
+    }
+
+    #[test]
+    fn dragging_a_frame_moves_it() {
+        let mut d = frames(3);
+        apply(&mut d, FrameOp::Move(0, 2)).unwrap();
+        assert_eq!(durations(&d), [101, 102, 100]);
+        assert_eq!(d.frame, 2);
     }
 
     #[test]
