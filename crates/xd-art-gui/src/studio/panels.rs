@@ -203,6 +203,7 @@ impl Studio {
             Panel::Color => return self.color_panel(t, cx),
             Panel::Palette => return self.palette_panel(t, cx),
             Panel::History => return self.history_panel(t, cx),
+            Panel::Timeline => return self.timeline_panel(t, cx),
             _ => {}
         }
         div()

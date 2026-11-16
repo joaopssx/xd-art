@@ -34,6 +34,7 @@ pub mod steps;
 pub mod swatches;
 
 pub mod tabs;
+pub mod timeline;
 
 pub mod tool;
 pub mod wheel;
@@ -88,6 +89,7 @@ pub struct Studio {
     recent: Vec<[u8; 4]>,
     swatch_size: f32,
     swatch_anchor: Option<usize>,
+    timeline_bounds: std::rc::Rc<std::cell::Cell<gpui::Bounds<gpui::Pixels>>>,
     snap: bool,
     pan: Option<gpui::Point<gpui::Pixels>>,
     space: bool,
@@ -156,6 +158,7 @@ impl Studio {
             recent: Vec::new(),
             swatch_size: 20.0,
             swatch_anchor: None,
+            timeline_bounds: std::rc::Rc::default(),
             snap: true,
             pan: None,
             space: false,

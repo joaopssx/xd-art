@@ -265,6 +265,7 @@ pub(crate) static TABLE: &[(&str, &str)] = &[
     ("flatten", "achatar"),
     ("for an editor", "para um editor"),
     ("frame duration", "duração do quadro"),
+    ("frame {0}, {1} ms", "quadro {0}, {1} ms"),
     ("frame {0}/{1}", "quadro {0}/{1}"),
     (
         "frames in one PNG, plus JSON with positions",

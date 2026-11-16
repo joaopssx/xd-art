@@ -37,6 +37,12 @@ pub struct Session {
     pub tiles: super::canvas::Tiles,
     /// Guides; they belong to the session and are not saved.
     pub guides: super::guides::Guides,
+    /// Frames marked in the timeline, first and last.
+    pub frames: Option<(usize, usize)>,
+    /// Where the last plain click in the timeline was, for Shift and click.
+    pub frame_anchor: Option<usize>,
+    /// How far the timeline is scrolled sideways, in pixels.
+    pub timeline_x: f32,
     /// Groups shown closed in the layers panel.
     pub collapsed: std::collections::HashSet<xd_art_doc::layer::LayerId>,
     /// The selection the outline was made for, and the outline.
@@ -63,6 +69,9 @@ impl Session {
             tiles: super::canvas::Tiles::default(),
             guides: super::guides::Guides::default(),
             collapsed: std::collections::HashSet::new(),
+            frames: None,
+            frame_anchor: None,
+            timeline_x: 0.0,
             outline: None,
             saved: None,
             usage: std::cell::RefCell::default(),
