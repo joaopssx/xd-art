@@ -8,6 +8,8 @@
 //! shortcuts (may be missing in older files): u8 count, then for each the action
 //!   index (u8), a length (u8) and that many bytes of keys
 //! settings (may be missing in older files): settings::Settings::encode
+//! recent documents (may be missing): u8 count, then for each a length (u16, little
+//!   endian) and that many bytes of the path in UTF-8
 //! ```
 //!
 //! Anything damaged or of another version gives the defaults, like the rest of the
@@ -113,6 +115,8 @@ pub struct Prefs {
     pub keys: Vec<super::keys::Override>,
     /// Behavior, input and memory settings.
     pub settings: super::settings::Settings,
+    /// Documents opened or saved last, most recent first.
+    pub recents: Vec<std::path::PathBuf>,
 }
 
 impl Prefs {
@@ -140,6 +144,18 @@ impl Prefs {
             b.extend(k.as_bytes());
         }
         b.extend(self.settings.encode());
+        let recents: Vec<&str> = self
+            .recents
+            .iter()
+            .filter_map(|p| p.to_str())
+            .filter(|p| p.len() <= usize::from(u16::MAX))
+            .take(usize::from(u8::MAX))
+            .collect();
+        b.push(recents.len() as u8);
+        for p in recents {
+            b.extend((p.len() as u16).to_le_bytes());
+            b.extend(p.as_bytes());
+        }
         b
     }
 
@@ -168,12 +184,17 @@ impl Prefs {
             .get(used + n..)
             .and_then(super::settings::Settings::decode)
             .unwrap_or_default();
+        let recents = rest
+            .get(used + n + super::settings::Settings::BYTES..)
+            .map(read_recents)
+            .unwrap_or_default();
         Some(Self {
             preset,
             layout,
             own,
             keys,
             settings,
+            recents,
         })
     }
 
@@ -194,6 +215,29 @@ impl Prefs {
         self.own = Some(self.layout.clone());
         self.preset = Preset::Own;
     }
+}
+
+fn read_recents(b: &[u8]) -> Vec<std::path::PathBuf> {
+    let mut out = Vec::new();
+    let Some((&n, mut rest)) = b.split_first() else {
+        return out;
+    };
+    for _ in 0..n {
+        let Some(len) = rest
+            .get(..2)
+            .map(|l| usize::from(u16::from_le_bytes([l[0], l[1]])))
+        else {
+            break;
+        };
+        let Some(bytes) = rest.get(2..2 + len) else {
+            break;
+        };
+        if let Ok(p) = std::str::from_utf8(bytes) {
+            out.push(p.into());
+        }
+        rest = &rest[2 + len..];
+    }
+    out
 }
 
 /// The shortcuts block and how many bytes it took.
@@ -247,7 +291,7 @@ mod tests {
         let b = p.encode();
         assert_eq!(Prefs::decode(&b).keys, p.keys);
         // A file from before shortcuts ends right after the layouts.
-        let old = &b[..b.len() - (1 + 2 + 10 + 2) - super::super::settings::Settings::BYTES];
+        let old = &b[..b.len() - (1 + 2 + 10 + 2) - super::super::settings::Settings::BYTES - 1];
         let back = Prefs::decode(old);
         assert!(back.keys.is_empty());
         assert_eq!(back.layout, p.layout);
@@ -268,8 +312,22 @@ mod tests {
         assert_eq!(back.keys, p.keys);
         // Without the settings block the defaults apply.
         let b = p.encode();
-        let cut = Prefs::decode(&b[..b.len() - super::super::settings::Settings::BYTES]);
+        let cut = Prefs::decode(&b[..b.len() - super::super::settings::Settings::BYTES - 1]);
         assert_eq!(cut.settings, super::super::settings::Settings::default());
+    }
+
+    #[test]
+    fn recent_documents_are_kept() {
+        let p = Prefs {
+            recents: vec!["C:/a/b.xda".into(), "d/é.xda".into()],
+            ..Prefs::default()
+        };
+        let b = p.encode();
+        assert_eq!(Prefs::decode(&b).recents, p.recents);
+        assert!(
+            Prefs::decode(&b[..b.len() - 3]).recents.len() < 2,
+            "cut short"
+        );
     }
 
     #[test]

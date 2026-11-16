@@ -46,6 +46,7 @@ pub mod tagbar;
 pub mod timeline;
 
 pub mod tool;
+pub mod welcome;
 pub mod wheel;
 
 use std::path::PathBuf;
@@ -290,6 +291,7 @@ impl Studio {
                             .extension()
                             .is_some_and(|e| e.eq_ignore_ascii_case("xda"));
                         let doc = if is_xda {
+                            s.remember_path(&path, cx);
                             Session::opened(sprite, path)
                         } else {
                             s.untitled += 1;
@@ -344,10 +346,14 @@ impl Studio {
 
     fn save_to(&mut self, path: &std::path::Path, cx: &mut Context<Self>) {
         let Some(doc) = self.doc_mut() else { return };
-        self.notice = Some(match doc.save_to(path) {
+        let saved = doc.save_to(path);
+        self.notice = Some(match &saved {
             Ok(()) => fill(tr("saved {0}"), &[&doc.title()]).into(),
-            Err(e) => fill(tr("could not save {0}: {1}"), &[&path.display(), &e]).into(),
+            Err(e) => fill(tr("could not save {0}: {1}"), &[&path.display(), e]).into(),
         });
+        if saved.is_ok() {
+            self.remember_path(path, cx);
+        }
         cx.notify();
     }
 
@@ -735,15 +741,7 @@ impl Studio {
         let seen = self.canvas_bounds.clone();
         let brush = self.brush_outline();
         let Some(doc) = self.docs.get_mut(self.active) else {
-            return div()
-                .flex_1()
-                .flex()
-                .items_center()
-                .justify_center()
-                .bg(t.canvas)
-                .text_color(t.muted)
-                .child(tr("Ctrl+N makes a new sprite, Ctrl+O opens one."))
-                .into_any_element();
+            return self.welcome(t, cx);
         };
         let (w, h) = doc.sprite.size();
         if doc.fitted && area.0 > 0.0 {

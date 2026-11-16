@@ -3,6 +3,12 @@
 /// English text and its translation.
 pub(crate) static TABLE: &[(&str, &str)] = &[
     ("1 px apart", "1 px de distância"),
+    ("128 scene", "128 cena"),
+    ("16 icon", "16 ícone"),
+    ("32 character", "32 personagem"),
+    ("32 gray", "32 cinza"),
+    ("64 indexed", "64 indexado"),
+    ("64 portrait", "64 retrato"),
     ("Animate", "Animar"),
     ("Behavior", "Comportamento"),
     ("Brushes", "Pincéis"),
@@ -50,6 +56,7 @@ pub(crate) static TABLE: &[(&str, &str)] = &[
     ("Prepare", "Preparar"),
     ("Preview", "Prévia"),
     ("RGBA", "RGBA"),
+    ("Recent", "Recentes"),
     ("Retouch", "Retoque"),
     ("Sampling", "Amostragem"),
     ("Shortcuts", "Atalhos"),
@@ -550,6 +557,7 @@ pub(crate) static TABLE: &[(&str, &str)] = &[
     ),
     ("reverse", "inverter"),
     ("reverse frames", "inverter quadros"),
+    ("rgba", "rgba"),
     ("row", "linha"),
     ("same as {0}", "igual a {0}"),
     ("same dots every time", "sempre os mesmos pontos"),
@@ -795,6 +803,10 @@ pub(crate) static TABLE: &[(&str, &str)] = &[
         "{0} já existe, use --force para substituir",
     ),
     ("{0} files in {1}", "{0} arquivos em {1}"),
+    (
+        "{0} for any size, {1} to open a file",
+        "{0} para qualquer tamanho, {1} para abrir um arquivo",
+    ),
     ("{0} frames", "{0} quadros"),
     (
         "{0} frames in {1}, with {2} and {3}",
