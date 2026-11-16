@@ -33,6 +33,7 @@ pub mod picker;
 pub mod prefs;
 pub mod selecting;
 pub mod session;
+pub mod settings;
 pub mod shapes;
 pub mod status;
 pub mod steps;
@@ -109,6 +110,9 @@ pub struct Studio {
     key_editor: bool,
     capturing: Option<usize>,
     palette: Option<cmdpal::CommandPalette>,
+    settings_open: bool,
+    /// Transitions off, as the app's setting says.
+    pub(crate) reduced_motion: bool,
     snap: bool,
     pan: Option<gpui::Point<gpui::Pixels>>,
     space: bool,
@@ -136,7 +140,7 @@ impl Studio {
                     .await;
                 let alive = this.update(cx, |s, cx| {
                     let selected = s.doc().is_some_and(|d| d.sprite.selection().is_some());
-                    if selected && !xd_art_ui::theme::system_reduced_motion() {
+                    if selected && !s.reduced_motion && !xd_art_ui::theme::system_reduced_motion() {
                         s.ants = s.ants.wrapping_add(1);
                         cx.notify();
                     }
@@ -191,6 +195,8 @@ impl Studio {
             key_editor: false,
             capturing: None,
             palette: None,
+            settings_open: false,
+            reduced_motion: false,
             snap: true,
             pan: None,
             space: false,
@@ -233,7 +239,10 @@ impl Studio {
     }
 
     /// Adds a document and shows it.
-    pub fn add(&mut self, doc: Session, cx: &mut Context<Self>) {
+    pub fn add(&mut self, mut doc: Session, cx: &mut Context<Self>) {
+        let s = self.prefs.settings;
+        doc.sprite
+            .set_history_limits(usize::from(s.undo_steps), s.undo_bytes());
         self.docs.push(doc);
         self.active = self.docs.len() - 1;
         cx.notify();
@@ -490,7 +499,9 @@ impl Studio {
             return;
         }
         let at = self.local(e.position);
-        self.zoom_view(dy > 0.0, Some(at), cx);
+        for _ in 0..self.prefs.settings.zoom_notch {
+            self.zoom_view(dy > 0.0, Some(at), cx);
+        }
     }
 
     fn pointer(
@@ -1007,6 +1018,7 @@ impl Render for Studio {
             }))
             .on_action(cx.listener(|s, _: &keys::EditShortcuts, _, cx| s.toggle_key_editor(cx)))
             .on_action(cx.listener(|s, _: &keys::StudioCommands, _, cx| s.toggle_palette(cx)))
+            .on_action(cx.listener(|s, _: &keys::StudioPreferences, _, cx| s.toggle_settings(cx)))
             .on_action(cx.listener(|s, _: &keys::SnapView, _, cx| {
                 s.snap = !s.snap;
                 s.notice = Some(
@@ -1144,5 +1156,6 @@ impl Render for Studio {
             .children(self.wheel_view(t, cx).map(gpui::deferred))
             .children(self.key_editor_view(t, cx).map(gpui::deferred))
             .children(self.palette_view(t, cx).map(gpui::deferred))
+            .children(self.settings_view(t, cx).map(gpui::deferred))
     }
 }

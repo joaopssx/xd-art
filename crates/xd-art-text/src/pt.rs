@@ -4,6 +4,7 @@
 pub(crate) static TABLE: &[(&str, &str)] = &[
     ("1 px apart", "1 px de distância"),
     ("Animate", "Animar"),
+    ("Behavior", "Comportamento"),
     ("Brushes", "Pincéis"),
     ("Cancel", "Cancelar"),
     ("Close it anyway?", "Fechar mesmo assim?"),
@@ -39,11 +40,13 @@ pub(crate) static TABLE: &[(&str, &str)] = &[
         "PNG com nome no estilo oak_log_16.png, para resource packs",
     ),
     ("Palette", "Paleta"),
+    ("Performance", "Desempenho"),
     (
         "Pick a folder for the results next.",
         "Em seguida, escolha uma pasta para os resultados.",
     ),
     ("Post", "Acabamento"),
+    ("Preferences", "Preferências"),
     ("Prepare", "Preparar"),
     ("Preview", "Prévia"),
     ("RGBA", "RGBA"),
@@ -69,6 +72,7 @@ pub(crate) static TABLE: &[(&str, &str)] = &[
     ("add color", "adicionar cor"),
     ("addition", "adição"),
     ("after", "depois"),
+    ("all cores", "todos os núcleos"),
     ("all frames", "todos os quadros"),
     ("all visible layers", "todas as camadas visíveis"),
     ("alpha", "alfa"),
@@ -79,6 +83,7 @@ pub(crate) static TABLE: &[(&str, &str)] = &[
     ),
     ("amount", "intensidade"),
     ("analogous", "análoga"),
+    ("animations", "animações"),
     (
         "area average that keeps edges hard",
         "média da área que mantém as bordas duras",
@@ -90,6 +95,7 @@ pub(crate) static TABLE: &[(&str, &str)] = &[
     ),
     ("axis x", "eixo x"),
     ("axis y", "eixo y"),
+    ("back up changed documents", "copiar documentos alterados"),
     ("background", "fundo"),
     ("background between dots", "fundo entre os pontos"),
     ("backward", "para trás"),
@@ -140,6 +146,7 @@ pub(crate) static TABLE: &[(&str, &str)] = &[
     ("cel opacity", "opacidade do cel"),
     ("cels", "cels"),
     ("center", "centro"),
+    ("change", "mudar"),
     ("change color", "mudar cor"),
     ("change shortcuts", "mudar atalhos"),
     (
@@ -333,6 +340,7 @@ pub(crate) static TABLE: &[(&str, &str)] = &[
         "guardar as configurações atuais como variação",
     ),
     ("keep this layout as Mine", "guardar este layout como Meu"),
+    ("language", "idioma"),
     (
         "language: English or Portuguese",
         "idioma: inglês ou português",
@@ -368,6 +376,7 @@ pub(crate) static TABLE: &[(&str, &str)] = &[
     ("merge down", "mesclar para baixo"),
     ("method", "método"),
     ("midnight", "meia-noite"),
+    ("minutes between backups", "minutos entre cópias"),
     ("mirror both ways", "espelho nos dois sentidos"),
     ("mirror left-right", "espelho esquerda-direita"),
     ("mirror top-bottom", "espelho cima-baixo"),
@@ -440,6 +449,7 @@ pub(crate) static TABLE: &[(&str, &str)] = &[
         "offset: {0} is not like 0.25,-0.1",
         "offset: {0} não está no formato 0.25,-0.1",
     ),
+    ("on", "ligado"),
     (
         "one palette color per region of the image; poster look",
         "uma cor da paleta por região da imagem; cara de pôster",
@@ -502,6 +512,7 @@ pub(crate) static TABLE: &[(&str, &str)] = &[
     ("plum", "ameixa"),
     ("polygon", "polígono"),
     ("post-processing", "acabamento"),
+    ("preferences", "preferências"),
     ("press keys", "pressione as teclas"),
     ("preview, click for exact", "prévia, clique para o exato"),
     ("quit", "sair"),
@@ -562,6 +573,7 @@ pub(crate) static TABLE: &[(&str, &str)] = &[
     ("shade", "sombrear"),
     ("sharpen", "nitidez"),
     ("sheet", "folha"),
+    ("shortcuts", "atalhos"),
     ("shorter", "mais curto"),
     (
         "show or hide the information panel",
@@ -664,6 +676,7 @@ pub(crate) static TABLE: &[(&str, &str)] = &[
         "the retouches belong to another output size: clear them to paint here",
         "os retoques são de outro tamanho de saída: limpe-os para pintar aqui",
     ),
+    ("theme", "tema"),
     ("theme: {0}", "tema: {0}"),
     (
         "these settings as a small JSON file",
@@ -677,6 +690,7 @@ pub(crate) static TABLE: &[(&str, &str)] = &[
         "this build has no lospec support (feature online-palettes)",
         "esta versão foi compilada sem suporte ao lospec (feature online-palettes)",
     ),
+    ("threads for conversions", "threads para conversões"),
     ("through pixel centers", "pelo centro dos pixels"),
     (
         "tiled preview on or off",
@@ -703,6 +717,11 @@ pub(crate) static TABLE: &[(&str, &str)] = &[
         "digite um nome ou link e tecle enter",
     ),
     ("undo", "desfazer"),
+    (
+        "undo memory per document",
+        "memória de desfazer por documento",
+    ),
+    ("undo steps", "passos de desfazer"),
     ("undo: {0}", "desfazer: {0}"),
     ("unexpected argument {0}", "argumento inesperado {0}"),
     (
@@ -748,11 +767,16 @@ pub(crate) static TABLE: &[(&str, &str)] = &[
     ("yes", "sim"),
     ("zoom in", "aproximar"),
     ("zoom out", "afastar"),
+    (
+        "zoom steps per wheel notch",
+        "passos de zoom por clique da roda",
+    ),
     ("{0}   {1} pixels, {2}%", "{0}   {1} pixels, {2}%"),
     (
         "{0} ({1} colors) from lospec.com",
         "{0} ({1} cores) do lospec.com",
     ),
+    ("{0} MiB", "{0} MiB"),
     ("{0} colors", "{0} cores"),
     ("{0} colors, {1} used", "{0} cores, {1} em uso"),
     (

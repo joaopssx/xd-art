@@ -7,6 +7,7 @@
 //! has own: u8, then the user's own layout if 1
 //! shortcuts (may be missing in older files): u8 count, then for each the action
 //!   index (u8), a length (u8) and that many bytes of keys
+//! settings (may be missing in older files): settings::Settings::encode
 //! ```
 //!
 //! Anything damaged or of another version gives the defaults, like the rest of the
@@ -110,6 +111,8 @@ pub struct Prefs {
     pub own: Option<Layout>,
     /// Shortcuts the user changed.
     pub keys: Vec<super::keys::Override>,
+    /// Behavior, input and memory settings.
+    pub settings: super::settings::Settings,
 }
 
 impl Prefs {
@@ -136,6 +139,7 @@ impl Prefs {
             b.push(k.len() as u8);
             b.extend(k.as_bytes());
         }
+        b.extend(self.settings.encode());
         b
     }
 
@@ -158,13 +162,18 @@ impl Prefs {
             }
             _ => (None, 1),
         };
-        // Older files end here.
-        let keys = rest.get(used..).map(read_keys).unwrap_or_default();
+        // Older files end here, or after the shortcuts.
+        let (keys, n) = rest.get(used..).map(read_keys).unwrap_or_default();
+        let settings = rest
+            .get(used + n..)
+            .and_then(super::settings::Settings::decode)
+            .unwrap_or_default();
         Some(Self {
             preset,
             layout,
             own,
             keys,
+            settings,
         })
     }
 
@@ -187,24 +196,27 @@ impl Prefs {
     }
 }
 
-fn read_keys(b: &[u8]) -> Vec<super::keys::Override> {
+/// The shortcuts block and how many bytes it took.
+fn read_keys(b: &[u8]) -> (Vec<super::keys::Override>, usize) {
     let mut out = Vec::new();
-    let Some((&n, mut b)) = b.split_first() else {
-        return out;
+    let Some((&n, mut rest)) = b.split_first() else {
+        return (out, 0);
     };
+    let mut used = 1;
     for _ in 0..n {
-        let (Some(&i), Some(&len)) = (b.first(), b.get(1)) else {
+        let (Some(&i), Some(&len)) = (rest.first(), rest.get(1)) else {
             break;
         };
-        let Some(bytes) = b.get(2..2 + usize::from(len)) else {
+        let Some(bytes) = rest.get(2..2 + usize::from(len)) else {
             break;
         };
         if let Ok(k) = std::str::from_utf8(bytes) {
             out.push((i, k.to_owned()));
         }
-        b = &b[2 + usize::from(len)..];
+        rest = &rest[2 + usize::from(len)..];
+        used += 2 + usize::from(len);
     }
-    out
+    (out, used)
 }
 
 /// Docks a preset leaves open, for tests and the menu.
@@ -235,10 +247,29 @@ mod tests {
         let b = p.encode();
         assert_eq!(Prefs::decode(&b).keys, p.keys);
         // A file from before shortcuts ends right after the layouts.
-        let old = &b[..b.len() - (1 + 2 + 10 + 2)];
+        let old = &b[..b.len() - (1 + 2 + 10 + 2) - super::super::settings::Settings::BYTES];
         let back = Prefs::decode(old);
         assert!(back.keys.is_empty());
         assert_eq!(back.layout, p.layout);
+    }
+
+    #[test]
+    fn settings_are_kept_after_the_shortcuts() {
+        let p = Prefs {
+            keys: vec![(1, "ctrl-q".into())],
+            settings: super::super::settings::Settings {
+                undo_steps: 70,
+                ..Default::default()
+            },
+            ..Prefs::default()
+        };
+        let back = Prefs::decode(&p.encode());
+        assert_eq!(back.settings.undo_steps, 70);
+        assert_eq!(back.keys, p.keys);
+        // Without the settings block the defaults apply.
+        let b = p.encode();
+        let cut = Prefs::decode(&b[..b.len() - super::super::settings::Settings::BYTES]);
+        assert_eq!(cut.settings, super::super::settings::Settings::default());
     }
 
     #[test]

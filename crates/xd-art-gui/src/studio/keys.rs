@@ -70,6 +70,8 @@ actions!(
         EditShortcuts,
         /// Find and run a Studio command.
         StudioCommands,
+        /// Studio's preferences.
+        StudioPreferences,
     ]
 );
 
@@ -120,6 +122,7 @@ pub const SHORTCUTS: &[(&str, &str, &str)] = &[
     ),
     ("ctrl-alt-k", "cmd-alt-k", mark("change shortcuts")),
     ("ctrl-k", "cmd-k", mark("command palette")),
+    ("ctrl-,", "cmd-,", mark("preferences")),
 ];
 
 /// The action of [`SHORTCUTS`] entry `i`.
@@ -153,6 +156,7 @@ pub fn command(i: usize) -> Option<Box<dyn Action>> {
         25 => Box::new(SnapView),
         26 => Box::new(EditShortcuts),
         27 => Box::new(StudioCommands),
+        28 => Box::new(StudioPreferences),
         _ => return None,
     })
 }

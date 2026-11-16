@@ -38,6 +38,7 @@ pub struct Shell {
     convert: Entity<Root>,
     studio: Option<Entity<Studio>>,
     _prefs: Option<gpui::Subscription>,
+    _app: Option<gpui::Subscription>,
 }
 
 impl Shell {
@@ -48,6 +49,7 @@ impl Shell {
             convert,
             studio: None,
             _prefs: None,
+            _app: None,
         }
     }
 
@@ -67,7 +69,12 @@ impl Shell {
             Mode::Studio => {
                 if self.studio.is_none() {
                     let saved = self.convert.read(cx).config.studio.clone();
-                    let studio = cx.new(|cx| Studio::new(&saved, cx));
+                    let reduced = self.convert.read(cx).config.reduced_motion;
+                    let studio = cx.new(|cx| {
+                        let mut s = Studio::new(&saved, cx);
+                        s.reduced_motion = reduced;
+                        s
+                    });
                     // Studio's preferences live in Convert's config file, which Convert
                     // writes.
                     self._prefs = Some(cx.subscribe(
@@ -78,6 +85,12 @@ impl Shell {
                                 root.config.studio = bytes;
                                 root.persist(cx);
                             });
+                        },
+                    ));
+                    self._app = Some(cx.subscribe(
+                        &studio,
+                        |shell, _, e: &crate::studio::settings::AppChange, cx| {
+                            shell.convert.update(cx, |root, cx| root.app_change(*e, cx));
                         },
                     ));
                     self.studio = Some(studio);

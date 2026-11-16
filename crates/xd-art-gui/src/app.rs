@@ -726,6 +726,28 @@ impl Root {
 
     /// Applies the theme from the config, with the accent from the current palette when
     /// that is turned on.
+    /// Carries out a change of the app's settings asked for by Studio.
+    pub(crate) fn app_change(
+        &mut self,
+        e: crate::studio::settings::AppChange,
+        cx: &mut Context<Self>,
+    ) {
+        use crate::studio::settings::AppChange;
+        match e {
+            AppChange::Theme(v) => {
+                Theme::set(v, cx);
+                self.apply_theme(cx);
+            }
+            AppChange::Language(l) => {
+                xd_art_text::set(l);
+                self.config.language = Some(l);
+            }
+            AppChange::ReducedMotion(on) => self.config.reduced_motion = on,
+        }
+        self.persist(cx);
+        cx.notify();
+    }
+
     pub(crate) fn apply_theme(&mut self, cx: &mut Context<Self>) {
         let variant = Theme::get(cx).variant;
         let accent = self
