@@ -42,6 +42,8 @@ pub struct Session {
     /// The selection the outline was made for, and the outline.
     outline: Option<(xd_art_doc::selection::Mask, Vec<Segment>)>,
     saved: Option<usize>,
+    /// Pixels per palette color, with the history version it was counted at.
+    usage: std::cell::RefCell<Option<(u64, std::rc::Rc<Vec<u64>>)>>,
 }
 
 impl Session {
@@ -63,6 +65,7 @@ impl Session {
             collapsed: std::collections::HashSet::new(),
             outline: None,
             saved: None,
+            usage: std::cell::RefCell::default(),
         }
     }
 
@@ -124,6 +127,20 @@ impl Session {
         self.outline.as_ref().map_or(&[], |o| o.1.as_slice())
     }
 
+    /// How many pixels use each palette color, over every cel; linked cels count once.
+    /// Counted again only after the history moved.
+    pub fn usage(&self) -> std::rc::Rc<Vec<u64>> {
+        let v = self.sprite.history().version();
+        if let Some((at, u)) = &*self.usage.borrow()
+            && *at == v
+        {
+            return u.clone();
+        }
+        let u = std::rc::Rc::new(usage(&self.sprite));
+        *self.usage.borrow_mut() = Some((v, u.clone()));
+        u
+    }
+
     /// Recomposites after the whole sprite may have changed (undo, structure edits).
     pub fn refresh(&mut self) {
         self.frame = self.frame.min(self.sprite.frame_count().saturating_sub(1));
@@ -134,6 +151,35 @@ impl Session {
     }
 }
 
+/// Pixels per palette color. Indexed pixels count for their index; others for the
+/// palette color they match exactly, if any.
+#[must_use]
+pub fn usage(s: &Sprite) -> Vec<u64> {
+    let pal = s.palette();
+    let mut by_value: std::collections::HashMap<u32, u64> = std::collections::HashMap::new();
+    let images: std::collections::HashSet<_> = s.cels().map(|(_, _, c)| c.image).collect();
+    for id in images {
+        if let Some(img) = s.image(id) {
+            for v in img.pixels() {
+                *by_value.entry(v).or_default() += 1;
+            }
+        }
+    }
+    let mut out = vec![0; pal.len()];
+    for (v, n) in by_value {
+        let i = if s.mode() == ColorMode::Indexed {
+            Some(v as usize)
+        } else {
+            let c = s.rgba(v);
+            pal.colors().position(|p| p == c)
+        };
+        if let Some(slot) = i.and_then(|i| out.get_mut(i)) {
+            *slot += n;
+        }
+    }
+    out
+}
+
 /// Reads an `.xda` file. Runs off the interface thread.
 pub fn load(path: &Path) -> xd_art_fmt::Result<Sprite> {
     xda::load_file(path, &Limits::default())
@@ -142,6 +188,35 @@ pub fn load(path: &Path) -> xd_art_fmt::Result<Sprite> {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn usage_counts_pixels_per_palette_color() {
+        let mut s = Session::blank(4, 2, ColorMode::Indexed, 1).unwrap();
+        let l = s.layer.unwrap();
+        let pal =
+            xd_art_doc::palette::Palette::new([[0, 0, 0, 255], [9, 9, 9, 255], [99, 9, 9, 255]]);
+        s.sprite.set_palette(pal).unwrap();
+        s.sprite.begin("dots");
+        let id = s
+            .sprite
+            .ensure_cel(l, 0, xd_art_doc::image::Rect::new(0, 0, 4, 2))
+            .unwrap();
+        let img = s
+            .sprite
+            .edit(id, xd_art_doc::image::Rect::new(0, 0, 4, 2))
+            .unwrap();
+        img.set(0, 0, 1);
+        img.set(1, 0, 1);
+        img.set(2, 0, 2);
+        s.sprite.commit();
+        let u = s.usage();
+        assert_eq!(u[1], 2);
+        assert_eq!(u[2], 1);
+        // The rest of the cel holds the transparent or first index.
+        assert_eq!(u.iter().sum::<u64>(), 8);
+        s.sprite.undo();
+        assert_ne!(s.usage()[1], 2, "counted again after the undo");
+    }
 
     #[test]
     fn dirty_follows_the_history() {

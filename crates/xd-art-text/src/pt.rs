@@ -646,6 +646,7 @@ pub(crate) static TABLE: &[(&str, &str)] = &[
         "{0} ({1} cores) do lospec.com",
     ),
     ("{0} colors", "{0} cores"),
+    ("{0} colors, {1} used", "{0} cores, {1} em uso"),
     (
         "{0} converted into {1}, {2} failed",
         "{0} convertidas em {1}, {2} com erro",
@@ -675,6 +676,7 @@ pub(crate) static TABLE: &[(&str, &str)] = &[
         "{0} não é uma cor no formato ff8800",
     ),
     ("{0} of {1}", "{0} de {1}"),
+    ("{0} px", "{0} px"),
     ("{0} wide", "{0} de largura"),
     ("{0}: {1}", "{0}: {1}"),
     (

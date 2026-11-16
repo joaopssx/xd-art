@@ -30,6 +30,7 @@ pub mod selecting;
 pub mod session;
 pub mod shapes;
 pub mod status;
+pub mod swatches;
 
 pub mod tabs;
 
@@ -84,6 +85,7 @@ pub struct Studio {
     picker_places: picker::Places,
     edit_bg: bool,
     recent: Vec<[u8; 4]>,
+    swatch_size: f32,
     snap: bool,
     pan: Option<gpui::Point<gpui::Pixels>>,
     space: bool,
@@ -150,6 +152,7 @@ impl Studio {
             picker_places: picker::Places::default(),
             edit_bg: false,
             recent: Vec::new(),
+            swatch_size: 20.0,
             snap: true,
             pan: None,
             space: false,

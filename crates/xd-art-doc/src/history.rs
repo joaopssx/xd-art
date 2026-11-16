@@ -99,6 +99,7 @@ pub struct History {
     steps: usize,
     max_bytes: usize,
     dropped: usize,
+    version: u64,
 }
 
 impl Default for History {
@@ -110,6 +111,7 @@ impl Default for History {
             steps: DEFAULT_STEPS,
             max_bytes: DEFAULT_BYTES,
             dropped: 0,
+            version: 0,
         }
     }
 }
@@ -139,6 +141,14 @@ impl History {
         }
         self.done.drain(..n);
         self.dropped += n;
+    }
+
+    /// A number that changes whenever a step is added, undone or redone, so views
+    /// can tell that what they made from the sprite is out of date. Changes made
+    /// outside a transaction are not counted.
+    #[must_use]
+    pub fn version(&self) -> u64 {
+        self.version
     }
 
     /// Whether a transaction is open.
@@ -320,6 +330,7 @@ impl Sprite {
                 .push(Entry::new(open.label, pixels, structure));
             self.history.undone.clear();
             self.history.trim();
+            self.history.version += 1;
         }
         self.drop_unused_images();
     }
@@ -356,6 +367,7 @@ impl Sprite {
         }
         let label = e.label.clone();
         self.history.undone.push(e);
+        self.history.version += 1;
         Some(label)
     }
 
@@ -371,6 +383,7 @@ impl Sprite {
         }
         let label = e.label.clone();
         self.history.done.push(e);
+        self.history.version += 1;
         Some(label)
     }
 
@@ -493,6 +506,28 @@ mod tests {
         assert_eq!(snapshot(&s), start);
         assert_eq!(s.redo().as_deref(), Some("pencil"));
         assert_eq!(snapshot(&s), end);
+    }
+
+    #[test]
+    fn the_version_moves_with_every_step() {
+        let mut s = Sprite::new(8, 8, ColorMode::Indexed).unwrap();
+        let v0 = s.history().version();
+        s.add_frame(1);
+        let v1 = s.history().version();
+        assert_ne!(v0, v1);
+        s.undo();
+        let v2 = s.history().version();
+        assert_ne!(v1, v2);
+        // A new step after an undo leaves as many steps done as before, but a new
+        // version.
+        s.add_frame(1);
+        assert_ne!(s.history().version(), v1);
+        assert_ne!(s.history().version(), v2);
+        // Nothing changed: no new version.
+        let v = s.history().version();
+        s.begin("nothing");
+        s.commit();
+        assert_eq!(s.history().version(), v);
     }
 
     #[test]
