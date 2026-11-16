@@ -1,0 +1,340 @@
+//! The Generate panel. Its palette part makes colors from the sprite's pixels, from
+//! the foreground color (harmonies) or as a ramp around it, shows them, and replaces
+//! the palette with them or adds them at the end.
+
+use gpui::{AnyElement, Context, div, prelude::*, px};
+use xd_art_doc::palette::Palette as DocPalette;
+use xd_art_gen::palettes::{Harmony, extract, harmony, ramp};
+use xd_art_text::{fill, mark, tr};
+use xd_art_ui::theme::{self, Palette};
+
+use super::Studio;
+use super::session::Session;
+
+/// What the palette generator makes.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum PalKind {
+    /// Colors standing for the sprite's pixels.
+    FromSprite,
+    /// Colors that go with the foreground.
+    Harmony(Harmony),
+    /// A ramp around the foreground.
+    Ramp,
+}
+
+/// The palette generator's choices.
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub struct PalGen {
+    /// What it makes.
+    pub kind: PalKind,
+    /// How many colors (sprite and ramp).
+    pub count: usize,
+    /// Hue shift of a ramp, in degrees.
+    pub shift: f32,
+}
+
+impl Default for PalGen {
+    fn default() -> Self {
+        Self {
+            kind: PalKind::FromSprite,
+            count: 16,
+            shift: 20.0,
+        }
+    }
+}
+
+impl PalGen {
+    /// The next kind, for the kind button.
+    #[must_use]
+    pub fn next_kind(self) -> PalKind {
+        let all: Vec<PalKind> = std::iter::once(PalKind::FromSprite)
+            .chain(Harmony::ALL.into_iter().map(PalKind::Harmony))
+            .chain(std::iter::once(PalKind::Ramp))
+            .collect();
+        let i = all.iter().position(|k| *k == self.kind).unwrap_or(0);
+        all[(i + 1) % all.len()]
+    }
+}
+
+fn kind_name(k: PalKind) -> String {
+    match k {
+        PalKind::FromSprite => tr("from the sprite").to_owned(),
+        PalKind::Harmony(h) => fill(tr("harmony: {0}"), &[&tr(h.name())]),
+        PalKind::Ramp => tr("ramp").to_owned(),
+    }
+}
+
+/// The colors `g` makes for `doc` with foreground `fg`.
+///
+/// # Errors
+///
+/// The sprite has no opaque pixel to take colors from, or a bad count.
+pub fn suggest(doc: &Session, fg: [u8; 3], g: PalGen) -> Result<Vec<[u8; 3]>, String> {
+    match g.kind {
+        PalKind::FromSprite => {
+            let s = &doc.sprite;
+            let images: Vec<_> = s
+                .cels()
+                .filter_map(|(l, f, _)| xd_art_gen::convert::cel_source(s, l, f).ok().flatten())
+                .collect();
+            let refs: Vec<&_> = images.iter().collect();
+            extract(&refs, g.count).map_err(|e| e.to_string())
+        }
+        PalKind::Harmony(h) => Ok(harmony(fg, h)),
+        PalKind::Ramp => ramp(fg, g.count, g.shift).map_err(|e| e.to_string()),
+    }
+}
+
+/// Replaces `doc`'s palette with `colors`, or adds them at its end, as one undo step.
+///
+/// # Errors
+///
+/// The palette would pass 256 colors, or the sprite refused it.
+pub fn use_colors(doc: &mut Session, colors: &[[u8; 3]], replace: bool) -> Result<(), String> {
+    let s = &mut doc.sprite;
+    let rgba = colors.iter().map(|c| [c[0], c[1], c[2], 255]);
+    if replace {
+        return s
+            .set_palette(DocPalette::new(rgba))
+            .map_err(|e| e.to_string());
+    }
+    if s.palette().len() + colors.len() > 256 {
+        return Err("the palette is full".into());
+    }
+    s.begin("add colors");
+    for c in rgba {
+        let at = s.palette().len();
+        if let Err(e) = s.palette_insert(at, c) {
+            s.rollback();
+            return Err(e.to_string());
+        }
+    }
+    s.commit();
+    Ok(())
+}
+
+impl Studio {
+    fn palgen_run(&mut self, cx: &mut Context<Self>) {
+        let fg = [self.tools.fg[0], self.tools.fg[1], self.tools.fg[2]];
+        if let Some(doc) = self.doc() {
+            match suggest(doc, fg, self.palgen) {
+                Ok(c) => self.palgen_colors = c,
+                Err(e) => self.notice = Some(tr(&e).to_owned().into()),
+            }
+        }
+        cx.notify();
+    }
+
+    fn palgen_use(&mut self, replace: bool, cx: &mut Context<Self>) {
+        let colors = self.palgen_colors.clone();
+        if let Some(doc) = self.docs.get_mut(self.active) {
+            match use_colors(doc, &colors, replace) {
+                Ok(()) => doc.refresh(),
+                Err(e) => self.notice = Some(tr(&e).to_owned().into()),
+            }
+        }
+        cx.notify();
+    }
+
+    /// The palette part of the Generate panel.
+    pub(crate) fn palette_generator(&self, t: Palette, cx: &mut Context<Self>) -> AnyElement {
+        let g = self.palgen;
+        let button = |id: &'static str, text: String| {
+            div()
+                .id(id)
+                .px_1()
+                .rounded(px(3.0))
+                .border_1()
+                .border_color(t.border)
+                .text_color(t.text)
+                .hover(|d| d.bg(t.elevated))
+                .child(text)
+        };
+        let step = |id: &'static str, label: &'static str, up: bool| {
+            button(id, label.to_owned()).on_click(cx.listener(move |s, _, _, cx| {
+                let g = &mut s.palgen;
+                match g.kind {
+                    PalKind::Ramp if id.starts_with("shift") => {
+                        g.shift = (g.shift + if up { 5.0 } else { -5.0 }).clamp(0.0, 90.0);
+                    }
+                    _ => {
+                        let max = if g.kind == PalKind::Ramp { 64 } else { 256 };
+                        g.count = if up { g.count + 1 } else { g.count - 1 }.clamp(2, max);
+                    }
+                }
+                s.palgen_run(cx);
+            }))
+        };
+        let swatches = self.palgen_colors.iter().map(|c| {
+            div().size(px(14.0)).bg(gpui::Rgba {
+                r: f32::from(c[0]) / 255.0,
+                g: f32::from(c[1]) / 255.0,
+                b: f32::from(c[2]) / 255.0,
+                a: 1.0,
+            })
+        });
+        let counts = !matches!(g.kind, PalKind::Harmony(_));
+        div()
+            .flex()
+            .flex_col()
+            .gap_1()
+            .p_2()
+            .text_size(theme::size::small())
+            .child(div().text_color(t.text).child(tr("Palette").to_owned()))
+            .child(
+                button("palgen-kind", kind_name(g.kind)).on_click(cx.listener(|s, _, _, cx| {
+                    s.palgen.kind = s.palgen.next_kind();
+                    s.palgen_run(cx);
+                })),
+            )
+            .when(counts, |d| {
+                d.child(
+                    div()
+                        .flex()
+                        .items_center()
+                        .gap_1()
+                        .child(div().text_color(t.muted).child(tr("colors").to_owned()))
+                        .child(step("count-less", "-", false))
+                        .child(div().font(theme::number_font()).child(g.count.to_string()))
+                        .child(step("count-more", "+", true)),
+                )
+            })
+            .when(g.kind == PalKind::Ramp, |d| {
+                d.child(
+                    div()
+                        .flex()
+                        .items_center()
+                        .gap_1()
+                        .child(div().text_color(t.muted).child(tr("hue shift").to_owned()))
+                        .child(step("shift-less", "-", false))
+                        .child(
+                            div()
+                                .font(theme::number_font())
+                                .child(format!("{}", g.shift)),
+                        )
+                        .child(step("shift-more", "+", true)),
+                )
+            })
+            .child(div().flex().flex_wrap().gap(px(2.0)).children(swatches))
+            .child(
+                div()
+                    .flex()
+                    .gap_1()
+                    .child(
+                        button("palgen-make", tr(mark("make")).to_owned())
+                            .on_click(cx.listener(|s, _, _, cx| s.palgen_run(cx))),
+                    )
+                    .when(!self.palgen_colors.is_empty(), |d| {
+                        d.child(
+                            button("palgen-replace", tr("replace palette").to_owned())
+                                .on_click(cx.listener(|s, _, _, cx| s.palgen_use(true, cx))),
+                        )
+                        .child(
+                            button("palgen-add", tr("add to palette").to_owned())
+                                .on_click(cx.listener(|s, _, _, cx| s.palgen_use(false, cx))),
+                        )
+                    }),
+            )
+            .into_any_element()
+    }
+
+    /// The Generate panel.
+    pub(crate) fn generate_panel(&self, t: Palette, cx: &mut Context<Self>) -> AnyElement {
+        if self.doc().is_none() {
+            return div().into_any_element();
+        }
+        div()
+            .id("generate-panel")
+            .size_full()
+            .overflow_y_scroll()
+            .child(self.palette_generator(t, cx))
+            .into_any_element()
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use xd_art_doc::color::ColorMode;
+    use xd_art_doc::image::Rect;
+
+    fn doc() -> Session {
+        let mut d = Session::blank(4, 4, ColorMode::Indexed, 1).unwrap();
+        d.sprite
+            .set_palette(DocPalette::new([
+                [0, 0, 0, 0],
+                [250, 10, 10, 255],
+                [10, 10, 250, 255],
+            ]))
+            .unwrap();
+        let l = d.layer.unwrap();
+        d.sprite.begin("x");
+        let id = d.sprite.ensure_cel(l, 0, Rect::new(0, 0, 4, 4)).unwrap();
+        let img = d.sprite.edit(id, Rect::new(0, 0, 4, 4)).unwrap();
+        img.fill(1);
+        img.set(0, 0, 2);
+        d.sprite.commit();
+        d
+    }
+
+    #[test]
+    fn kinds_cycle_through_everything() {
+        let mut g = PalGen::default();
+        let mut seen = vec![g.kind];
+        for _ in 0..10 {
+            g.kind = g.next_kind();
+            if g.kind == PalKind::FromSprite {
+                break;
+            }
+            seen.push(g.kind);
+        }
+        assert_eq!(seen.len(), 2 + Harmony::ALL.len());
+    }
+
+    #[test]
+    fn suggestions_come_from_the_sprite_or_the_foreground() {
+        let d = doc();
+        let g = PalGen {
+            count: 2,
+            ..PalGen::default()
+        };
+        let c = suggest(&d, [0, 0, 0], g).unwrap();
+        assert!(c.contains(&[250, 10, 10]) && c.contains(&[10, 10, 250]));
+        let h = suggest(
+            &d,
+            [255, 0, 0],
+            PalGen {
+                kind: PalKind::Harmony(Harmony::Triad),
+                ..g
+            },
+        )
+        .unwrap();
+        assert_eq!(h.len(), 3);
+        let r = suggest(
+            &d,
+            [200, 60, 60],
+            PalGen {
+                kind: PalKind::Ramp,
+                count: 5,
+                ..g
+            },
+        )
+        .unwrap();
+        assert_eq!(r.len(), 5);
+    }
+
+    #[test]
+    fn colors_replace_or_extend_the_palette() {
+        let mut d = doc();
+        use_colors(&mut d, &[[1, 2, 3], [4, 5, 6]], false).unwrap();
+        assert_eq!(d.sprite.palette().len(), 5);
+        use_colors(&mut d, &[[240, 0, 0], [0, 0, 240]], true).unwrap();
+        assert_eq!(d.sprite.palette().len(), 2);
+        // Indexed pixels took the closest new colors.
+        let l = d.layer.unwrap();
+        let img = d.sprite.cel_image(l, 0).unwrap();
+        assert_eq!(d.sprite.rgba(img.at(1, 1)), [240, 0, 0, 255]);
+        let many: Vec<[u8; 3]> = (0..=255).map(|i| [i, i, i]).collect();
+        assert!(use_colors(&mut d, &many, false).is_err());
+    }
+}

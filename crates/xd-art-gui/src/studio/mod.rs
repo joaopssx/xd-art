@@ -17,6 +17,7 @@ pub mod dock;
 pub mod field;
 pub mod focus;
 pub mod gendlg;
+pub mod genpanel;
 pub mod guides;
 
 pub mod inks;
@@ -129,6 +130,8 @@ pub struct Studio {
     gen_dlg: Option<gendlg::GenDialog>,
     ref_images: refs::Loaded,
     ref_pixels: Option<refs::Pixels>,
+    palgen: genpanel::PalGen,
+    palgen_colors: Vec<[u8; 3]>,
     /// Transitions off, as the app's setting says.
     pub(crate) reduced_motion: bool,
     snap: bool,
@@ -224,6 +227,8 @@ impl Studio {
             gen_dlg: None,
             ref_images: refs::Loaded::new(),
             ref_pixels: None,
+            palgen: genpanel::PalGen::default(),
+            palgen_colors: Vec::new(),
             reduced_motion: false,
             snap: true,
             pan: None,

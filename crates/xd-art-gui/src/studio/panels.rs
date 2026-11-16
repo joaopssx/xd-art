@@ -204,21 +204,15 @@ impl Studio {
     /// What a panel shows.
     pub(crate) fn panel_body(&self, p: Panel, t: Palette, cx: &mut Context<Self>) -> AnyElement {
         match p {
-            Panel::Layers => return self.layers_panel(t, cx),
-            Panel::Color => return self.color_panel(t, cx),
-            Panel::Palette => return self.palette_panel(t, cx),
-            Panel::History => return self.history_panel(t, cx),
-            Panel::Timeline => return self.timeline_panel(t, cx),
-            Panel::Preview => return self.anim_preview(t, true, cx),
-            Panel::Minimap => return self.minimap_panel(t, cx),
-            Panel::Slices => return self.slices_panel(t, cx),
-            _ => {}
+            Panel::Layers => self.layers_panel(t, cx),
+            Panel::Color => self.color_panel(t, cx),
+            Panel::Palette => self.palette_panel(t, cx),
+            Panel::History => self.history_panel(t, cx),
+            Panel::Timeline => self.timeline_panel(t, cx),
+            Panel::Preview => self.anim_preview(t, true, cx),
+            Panel::Minimap => self.minimap_panel(t, cx),
+            Panel::Slices => self.slices_panel(t, cx),
+            Panel::Generate => self.generate_panel(t, cx),
         }
-        div()
-            .p_2()
-            .text_size(theme::size::small())
-            .text_color(t.muted)
-            .child(tr(p.name()).to_owned())
-            .into_any_element()
     }
 }
