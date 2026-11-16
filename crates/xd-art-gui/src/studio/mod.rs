@@ -36,6 +36,7 @@ pub mod steps;
 pub mod swatches;
 
 pub mod tabs;
+pub mod tagbar;
 pub mod timeline;
 
 pub mod tool;
@@ -97,6 +98,8 @@ pub struct Studio {
     playing: Option<gpui::Task<()>>,
     anim_scale: u32,
     anim_shown: std::cell::RefCell<anim::Shown>,
+    onion: Option<xd_art_paint::onion::Onion>,
+    tag_sel: Option<usize>,
     snap: bool,
     pan: Option<gpui::Point<gpui::Pixels>>,
     space: bool,
@@ -171,6 +174,8 @@ impl Studio {
             playing: None,
             anim_scale: 2,
             anim_shown: std::cell::RefCell::default(),
+            onion: None,
+            tag_sel: None,
             snap: true,
             pan: None,
             space: false,
@@ -700,6 +705,7 @@ impl Studio {
         if doc.fitted && area.0 > 0.0 {
             doc.camera = canvas::Camera::fit(w, h, area);
         }
+        doc.view.set_onion(&doc.sprite, self.onion);
         let dirty = doc.view.update(&doc.sprite);
         doc.tiles
             .update(doc.view.image(), doc.camera, area, scale, backdrop, &dirty);

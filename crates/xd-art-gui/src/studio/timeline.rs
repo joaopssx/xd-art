@@ -233,6 +233,7 @@ impl Studio {
         };
         let buttons = self.frame_buttons(t, cx);
         let cel_buttons = self.cel_buttons(t, cx);
+        let tag_row = self.tag_row(t, cx);
         let bounds: Rc<Cell<Bounds<Pixels>>> = self.timeline_bounds.clone();
         let width = f32::from(bounds.get().size.width) - NAMES;
         let n = doc.sprite.frame_count();
@@ -255,12 +256,22 @@ impl Studio {
                 )
         };
         // Tags, clipped to the columns in view.
-        let tags = doc.sprite.tags().iter().filter_map(|tag| {
+        let picked = self.tag_sel;
+        let tags = doc.sprite.tags().iter().enumerate().filter_map(|(i, tag)| {
             let from = tag.from.max(cols.start);
             let to = tag.to.min(cols.end.saturating_sub(1));
             (from <= to && !cols.is_empty()).then(|| {
                 div()
+                    .id(("tag", i))
                     .absolute()
+                    .when(picked == Some(i), |d| d.border_1().border_color(t.text))
+                    .on_mouse_down(
+                        MouseButton::Left,
+                        cx.listener(move |s, _, _, cx| {
+                            s.tag_sel = Some(i);
+                            cx.notify();
+                        }),
+                    )
                     .left(px((from - cols.start) as f32 * CELL))
                     .w(px((to - from + 1) as f32 * CELL))
                     .h_full()
@@ -393,6 +404,7 @@ impl Studio {
             .child(place)
             .child(buttons)
             .child(cel_buttons)
+            .child(tag_row)
             .child(
                 div()
                     .h(px(14.0))

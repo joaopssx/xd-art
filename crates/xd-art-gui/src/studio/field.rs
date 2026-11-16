@@ -16,6 +16,8 @@ pub enum Target {
     Hex,
     /// Duration of the marked frames, in milliseconds.
     Duration,
+    /// The name of tag `i`.
+    TagName(usize),
 }
 
 /// An open field.
@@ -104,6 +106,12 @@ impl Studio {
                 if !name.is_empty() {
                     self.layer_op(super::layers::Op::Rename(id, name.to_owned()), cx);
                 }
+            }
+            Target::TagName(i) => {
+                self.tag_op(
+                    super::tagbar::TagOp::Rename(i, f.text.trim().to_owned()),
+                    cx,
+                );
             }
             Target::Duration => match f.text.trim().parse::<u16>() {
                 Ok(ms) if ms > 0 => {
