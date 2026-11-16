@@ -291,6 +291,7 @@ pub(crate) static TABLE: &[(&str, &str)] = &[
         "idioma: inglês ou português",
     ),
     ("language: {0}", "idioma: {0}"),
+    ("larger brush", "pincel maior"),
     ("lasso", "laço"),
     (
         "lighter error diffusion; crisper",
@@ -484,6 +485,7 @@ pub(crate) static TABLE: &[(&str, &str)] = &[
     ("size: {0} x {1}", "tamanho: {0} x {1}"),
     ("sizes 32, 64, 128", "tamanhos 32, 64, 128"),
     ("skip", "pular"),
+    ("smaller brush", "pincel menor"),
     ("smudge", "borrar"),
     (
         "snap to guides on or off",
@@ -519,6 +521,7 @@ pub(crate) static TABLE: &[(&str, &str)] = &[
     ("stray pixels", "pixels soltos"),
     ("strength", "força"),
     ("subtract", "subtrair"),
+    ("swap colors", "trocar as cores"),
     (
         "switch between Convert and Studio",
         "alternar entre Convert e Studio",

@@ -32,6 +32,8 @@ icons!(
     "history",
     "command",
     "new",
+    "plus",
+    "minus",
     "t-pencil",
     "t-eraser",
     "t-spray",

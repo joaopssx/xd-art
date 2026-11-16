@@ -28,7 +28,8 @@ impl Studio {
         window: &mut Window,
         cx: &mut Context<Self>,
     ) {
-        if self.pan_move(e, cx) || self.pointer_move(e, cx) {
+        self.last_pointer = e.position;
+        if self.wheel_moved(e.position, cx) || self.pan_move(e, cx) || self.pointer_move(e, cx) {
             return;
         }
         let Some(drag) = self.drag else { return };

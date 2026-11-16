@@ -512,3 +512,14 @@ of over a ruler is removed. Snapping pulls the pointer onto the pixel on its sid
 a guide within 6 logical pixels, for every tool. The pixel grid needs no snapping
 since tools already work in whole pixels. Ctrl+R shows the rulers, Ctrl+Shift+R
 turns snapping off and on.
+
+## 2026-11-14: radial tool wheel (V12)
+
+Holding backslash opens a ring of ten slots around the pointer: pencil, eraser, bucket,
+picker, a larger brush, move, rectangle selection, rectangle, line and a smaller brush.
+Pointing toward a slot and letting go of the key picks it, and so does a click on it;
+each slot owns the tenth of the circle centered on its direction, and within 22
+logical pixels of the middle nothing is pointed at, so letting go there picks nothing.
+Escape closes it without picking. A click on the middle swaps the two colors. The wheel
+does not open while a stroke or drag is in progress. The slots are fixed; making them
+configurable waits for a reason.

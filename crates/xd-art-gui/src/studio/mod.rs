@@ -29,6 +29,7 @@ pub mod shapes;
 pub mod tabs;
 
 pub mod tool;
+pub mod wheel;
 
 use std::path::PathBuf;
 
@@ -68,6 +69,8 @@ pub struct Studio {
     canvas_bounds: std::rc::Rc<std::cell::Cell<gpui::Bounds<gpui::Pixels>>>,
     grid: bool,
     rulers: bool,
+    wheel: Option<wheel::Wheel>,
+    last_pointer: gpui::Point<gpui::Pixels>,
     snap: bool,
     pan: Option<gpui::Point<gpui::Pixels>>,
     space: bool,
@@ -121,6 +124,8 @@ impl Studio {
             canvas_bounds: std::rc::Rc::default(),
             grid: true,
             rulers: true,
+            wheel: None,
+            last_pointer: gpui::Point::default(),
             snap: true,
             pan: None,
             space: false,
@@ -941,6 +946,9 @@ impl Render for Studio {
                 cx.notify();
             }))
             .on_key_up(cx.listener(|s, e: &gpui::KeyUpEvent, _, cx| {
+                if e.keystroke.key == wheel::KEY {
+                    s.close_wheel(true, cx);
+                }
                 if e.keystroke.key == "space" {
                     s.space = false;
                     cx.notify();
@@ -958,6 +966,10 @@ impl Render for Studio {
                     return;
                 }
                 if e.keystroke.key == "escape" {
+                    if s.wheel.is_some() {
+                        s.close_wheel(false, cx);
+                        return;
+                    }
                     if let Some(d) = s.docs.get_mut(s.active) {
                         s.input.cancel(d);
                     }
@@ -965,6 +977,10 @@ impl Render for Studio {
                     return;
                 }
                 if m.control || m.alt || m.platform {
+                    return;
+                }
+                if e.keystroke.key == wheel::KEY {
+                    s.open_wheel(cx);
                     return;
                 }
                 if let Some(t) = tool::Tool::by_key(&e.keystroke.key) {
@@ -1048,5 +1064,6 @@ impl Render for Studio {
             )
             .child(widgets::footer(t))
             .children(self.new_dialog_view(t, cx))
+            .children(self.wheel_view(t, cx).map(gpui::deferred))
     }
 }
