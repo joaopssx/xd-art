@@ -3,6 +3,7 @@
 //! This view only turns input into calls on `xd-art-doc`, `xd-art-paint` and
 //! `xd-art-fmt`, and shows the result. Each open document is a [`session::Session`].
 
+pub mod anim;
 pub mod brushes;
 pub mod canvas;
 pub mod cels;
@@ -92,6 +93,10 @@ pub struct Studio {
     swatch_anchor: Option<usize>,
     timeline_bounds: std::rc::Rc<std::cell::Cell<gpui::Bounds<gpui::Pixels>>>,
     cel_clip: Option<cels::Copied>,
+    player: anim::Player,
+    playing: Option<gpui::Task<()>>,
+    anim_scale: u32,
+    anim_shown: std::cell::RefCell<anim::Shown>,
     snap: bool,
     pan: Option<gpui::Point<gpui::Pixels>>,
     space: bool,
@@ -162,6 +167,10 @@ impl Studio {
             swatch_anchor: None,
             timeline_bounds: std::rc::Rc::default(),
             cel_clip: None,
+            player: anim::Player::default(),
+            playing: None,
+            anim_scale: 2,
+            anim_shown: std::cell::RefCell::default(),
             snap: true,
             pan: None,
             space: false,

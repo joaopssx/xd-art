@@ -446,6 +446,7 @@ impl Studio {
         };
         let (a, b) = marked(doc);
         let ms = doc.sprite.frames()[a].duration;
+        let play = self.play_buttons(t, cx);
         let button = |id: &'static str, label: &'static str, op: FrameOp| {
             div()
                 .id(id)
@@ -496,6 +497,8 @@ impl Studio {
                 marked_text("reverse"),
                 FrameOp::Reverse,
             ))
+            .child(div().w(px(8.0)))
+            .child(play)
             .child(div().flex_1())
             .child(div().text_color(t.muted).child(if a == b {
                 fill(tr("frame {0}"), &[&(a + 1)])
