@@ -1,0 +1,148 @@
+//! The status bar: the last notice on the left, and on the right where the pointer is,
+//! the color under it, the selection size, the zoom, the frame and the layer.
+
+use gpui::{AnyElement, Rgba, div, prelude::*, px};
+use xd_art_doc::color::unpack;
+use xd_art_text::{fill, tr};
+use xd_art_ui::theme::{self, Palette};
+
+use super::Studio;
+use super::session::Session;
+
+/// What the right side of the status bar shows.
+#[derive(Clone, Debug, Default, PartialEq, Eq)]
+pub struct Info {
+    /// The pixel under the pointer, when it is inside the sprite.
+    pub at: Option<(i32, i32)>,
+    /// The color seen there, all layers together.
+    pub color: Option<[u8; 4]>,
+    /// Width and height of the selection's bounds.
+    pub selection: Option<(u32, u32)>,
+    /// Zoom in percent.
+    pub zoom: u32,
+    /// The frame shown, from 1, and how many there are.
+    pub frame: (usize, usize),
+    /// The active layer's name.
+    pub layer: Option<String>,
+}
+
+impl Info {
+    /// Reads `doc` with the pointer over sprite pixel `hover`.
+    #[must_use]
+    pub fn of(doc: &Session, hover: Option<(i32, i32)>) -> Self {
+        let s = &doc.sprite;
+        let (w, h) = s.size();
+        let at = hover.filter(|&(x, y)| x >= 0 && y >= 0 && (x as u32) < w && (y as u32) < h);
+        Self {
+            at,
+            color: at.and_then(|(x, y)| doc.view.image().get(x, y)).map(unpack),
+            selection: s
+                .selection()
+                .and_then(xd_art_doc::selection::Mask::bounds)
+                .map(|b| (b.w, b.h)),
+            zoom: (doc.camera.zoom * 100.0).round() as u32,
+            frame: (doc.frame + 1, s.frame_count()),
+            layer: doc.layer.and_then(|l| s.layer(l)).map(|l| l.name.clone()),
+        }
+    }
+
+    /// The text fields, left to right.
+    #[must_use]
+    pub fn fields(&self) -> Vec<String> {
+        let mut out = Vec::new();
+        if let Some((x, y)) = self.at {
+            out.push(format!("{x}, {y}"));
+        }
+        if let Some(c) = self.color {
+            out.push(if c[3] == 0 {
+                tr("clear").to_owned()
+            } else {
+                format!("#{:02x}{:02x}{:02x}", c[0], c[1], c[2])
+            });
+        }
+        if let Some((w, h)) = self.selection {
+            out.push(fill(tr("selection {0} x {1}"), &[&w, &h]));
+        }
+        out.push(format!("{}%", self.zoom));
+        out.push(fill(tr("frame {0}/{1}"), &[&self.frame.0, &self.frame.1]));
+        if let Some(l) = &self.layer {
+            out.push(l.clone());
+        }
+        out
+    }
+}
+
+impl Studio {
+    /// The status bar, above the footer.
+    pub(crate) fn status_bar(&self, t: Palette) -> AnyElement {
+        let notice = self.notice.clone().unwrap_or_else(|| tr("Studio").into());
+        let info = self.doc().map(|d| Info::of(d, self.hover));
+        let swatch = info.as_ref().and_then(|i| i.color).map(|c| {
+            div()
+                .size(px(10.0))
+                .border_1()
+                .border_color(t.border)
+                .bg(Rgba {
+                    r: f32::from(c[0]) / 255.0,
+                    g: f32::from(c[1]) / 255.0,
+                    b: f32::from(c[2]) / 255.0,
+                    a: f32::from(c[3]) / 255.0,
+                })
+        });
+        div()
+            .h(px(22.0))
+            .flex_none()
+            .px_2()
+            .flex()
+            .items_center()
+            .gap_3()
+            .bg(t.panel)
+            .border_t_1()
+            .border_color(t.border)
+            .text_size(theme::size::small())
+            .text_color(t.muted)
+            .child(div().flex_1().overflow_hidden().child(notice))
+            .children(swatch)
+            .children(
+                info.iter()
+                    .flat_map(Info::fields)
+                    .map(|f| div().flex_none().child(f)),
+            )
+            .into_any_element()
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use xd_art_doc::color::ColorMode;
+    use xd_art_doc::sprite::Sprite;
+
+    fn doc() -> Session {
+        let s = Sprite::new(8, 4, ColorMode::Rgba).unwrap();
+        let mut d = Session::new(s, 1);
+        d.view.update(&d.sprite);
+        d
+    }
+
+    #[test]
+    fn outside_the_sprite_there_is_no_place_or_color() {
+        let d = doc();
+        assert_eq!(Info::of(&d, Some((8, 0))).at, None);
+        assert_eq!(Info::of(&d, Some((-1, 2))).color, None);
+        assert_eq!(Info::of(&d, None).at, None);
+    }
+
+    #[test]
+    fn inside_it_shows_place_color_zoom_and_frame() {
+        let d = doc();
+        let i = Info::of(&d, Some((2, 3)));
+        assert_eq!(i.at, Some((2, 3)));
+        assert_eq!(i.color, Some([0, 0, 0, 0]));
+        assert_eq!(i.frame, (1, 1));
+        let f = i.fields();
+        assert_eq!(f[0], "2, 3");
+        assert_eq!(f[1], "clear");
+        assert!(f.iter().any(|s| s == "frame 1/1"));
+    }
+}

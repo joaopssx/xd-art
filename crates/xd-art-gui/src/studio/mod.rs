@@ -26,6 +26,7 @@ pub mod prefs;
 pub mod selecting;
 pub mod session;
 pub mod shapes;
+pub mod status;
 
 pub mod tabs;
 
@@ -415,6 +416,7 @@ impl Studio {
         if let Some(c) = self.camera_mut() {
             *c = c.zoom_at(c.step(up), anchor.unwrap_or(center));
         }
+        self.track_hover(cx);
         cx.notify();
     }
 
@@ -863,7 +865,6 @@ fn open_file(path: &std::path::Path) -> Result<xd_art_doc::sprite::Sprite, Strin
 impl Render for Studio {
     fn render(&mut self, window: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
         let t = shell::colors(cx);
-        let status = self.notice.clone().unwrap_or_else(|| tr("Studio").into());
         div()
             .key_context(keys::CONTEXT)
             .track_focus(&self.focus)
@@ -1053,20 +1054,7 @@ impl Render for Studio {
                     )
                     .children(self.dock_view(dock::Side::Right, t, cx)),
             )
-            .child(
-                div()
-                    .h(px(22.0))
-                    .flex_none()
-                    .px_2()
-                    .flex()
-                    .items_center()
-                    .bg(t.panel)
-                    .border_t_1()
-                    .border_color(t.border)
-                    .text_size(theme::size::small())
-                    .text_color(t.muted)
-                    .child(status),
-            )
+            .child(self.status_bar(t))
             .child(widgets::footer(t))
             .children(self.new_dialog_view(t, cx))
             .children(self.wheel_view(t, cx).map(gpui::deferred))

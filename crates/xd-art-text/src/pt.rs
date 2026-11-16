@@ -130,6 +130,7 @@ pub(crate) static TABLE: &[(&str, &str)] = &[
         "xadrez entre as duas cores mais próximas, só nas transições",
     ),
     ("circle", "círculo"),
+    ("clear", "transparente"),
     ("clear mask", "limpar máscara"),
     ("clear retouches", "limpar retoques"),
     (
@@ -244,6 +245,7 @@ pub(crate) static TABLE: &[(&str, &str)] = &[
     ("fixed", "fixo"),
     ("fixed width", "largura fixa"),
     ("for an editor", "para um editor"),
+    ("frame {0}/{1}", "quadro {0}/{1}"),
     (
         "frames in one PNG, plus JSON with positions",
         "quadros num só PNG, mais um JSON com as posições",
@@ -454,6 +456,7 @@ pub(crate) static TABLE: &[(&str, &str)] = &[
     ("select ellipse", "seleção elíptica"),
     ("select everything", "selecionar tudo"),
     ("select nothing", "não selecionar nada"),
+    ("selection {0} x {1}", "seleção {0} x {1}"),
     ("settings", "configurações"),
     ("shade", "sombrear"),
     ("sharpen", "nitidez"),
