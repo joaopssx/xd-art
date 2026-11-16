@@ -36,6 +36,19 @@ of a layer, each as one undo step. In an indexed or gray sprite each converted p
 takes the sprite's closest value (the nearest palette color in an indexed sprite).
 Cancelling leaves the cels as they were.
 
+## Palettes
+
+`palettes` makes palettes without a picture to convert:
+
+- `extract(images, n)`: up to `n` colors standing for the opaque pixels of several
+  images together (the engine's k-means, with a fixed seed, so the same images give the
+  same colors).
+- `harmony(color, kind)`: the color and the ones that go with it: complementary,
+  analogous, triad, split complementary or tetrad, keeping saturation and value.
+- `ramp(color, n, shift)`: `n` colors from dark to light around the color's hue. Toward
+  the dark end the hue turns by up to `shift` degrees toward blue and saturation rises;
+  toward the light end it turns toward yellow and saturation falls.
+
 ## Programs as generators
 
 `External` runs a program on your own machine as a generator. xd-art starts it as

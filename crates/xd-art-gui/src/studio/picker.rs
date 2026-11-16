@@ -18,46 +18,9 @@ use super::Studio;
 use super::field::Target;
 use super::panels::Drag;
 
-/// Hue in degrees (0 to 360), saturation and value (0 to 1).
-pub type Hsv = (f32, f32, f32);
-
-/// The HSV form of an RGB color. Gray colors get hue 0.
-#[must_use]
-pub fn to_hsv(c: [u8; 3]) -> Hsv {
-    let [r, g, b] = c.map(|v| f32::from(v) / 255.0);
-    let max = r.max(g).max(b);
-    let min = r.min(g).min(b);
-    let d = max - min;
-    let h = if d == 0.0 {
-        0.0
-    } else if max == r {
-        60.0 * ((g - b) / d).rem_euclid(6.0)
-    } else if max == g {
-        60.0 * ((b - r) / d + 2.0)
-    } else {
-        60.0 * ((r - g) / d + 4.0)
-    };
-    let s = if max == 0.0 { 0.0 } else { d / max };
-    (h, s, max)
-}
-
-/// The RGB form of an HSV color, rounded.
-#[must_use]
-pub fn to_rgb((h, s, v): Hsv) -> [u8; 3] {
-    let h = h.rem_euclid(360.0) / 60.0;
-    let c = v * s;
-    let x = c * (1.0 - (h.rem_euclid(2.0) - 1.0).abs());
-    let (r, g, b) = match h as u32 {
-        0 => (c, x, 0.0),
-        1 => (x, c, 0.0),
-        2 => (0.0, c, x),
-        3 => (0.0, x, c),
-        4 => (x, 0.0, c),
-        _ => (c, 0.0, x),
-    };
-    let m = v - c;
-    [r, g, b].map(|u| ((u + m) * 255.0).round().clamp(0.0, 255.0) as u8)
-}
+/// The color math is the generators' own, so the picker and the palette generators
+/// agree on every color.
+pub use xd_art_gen::palettes::{Hsv, to_hsv, to_rgb};
 
 /// `#rrggbb` (the `#` is optional) as a color; three digit forms double each digit.
 #[must_use]
