@@ -37,6 +37,8 @@ pub struct Session {
     pub tiles: super::canvas::Tiles,
     /// Guides; they belong to the session and are not saved.
     pub guides: super::guides::Guides,
+    /// Groups shown closed in the layers panel.
+    pub collapsed: std::collections::HashSet<xd_art_doc::layer::LayerId>,
     /// The selection the outline was made for, and the outline.
     outline: Option<(xd_art_doc::selection::Mask, Vec<Segment>)>,
     saved: Option<usize>,
@@ -58,6 +60,7 @@ impl Session {
             fitted: true,
             tiles: super::canvas::Tiles::default(),
             guides: super::guides::Guides::default(),
+            collapsed: std::collections::HashSet::new(),
             outline: None,
             saved: None,
         }

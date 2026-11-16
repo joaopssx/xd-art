@@ -36,6 +36,16 @@ pub enum Op {
     /// Put the first layer where the second one is: inside it when it is a group,
     /// right above it otherwise.
     Drop(LayerId, LayerId),
+    /// Open or close a group in the panel.
+    Collapse(LayerId),
+    /// Copy the active layer right above it.
+    Duplicate,
+    /// Remove the active layer.
+    Remove,
+    /// Merge the active layer into the one below.
+    MergeDown,
+    /// One layer with what is seen.
+    Flatten,
 }
 
 /// Where a new layer goes: in the active layer's parent, right above it.
@@ -113,6 +123,37 @@ pub fn apply(doc: &mut Session, op: Op) -> Result<bool, String> {
             s.set_layer(id, None, None, None, Some(b)).map_err(err)?;
             Ok(true)
         }
+        Op::Collapse(id) => {
+            if !doc.collapsed.remove(&id) {
+                doc.collapsed.insert(id);
+            }
+            Ok(false)
+        }
+        Op::Duplicate => {
+            let l = doc.layer.ok_or("no layer")?;
+            doc.layer = Some(doc.sprite.duplicate_layer(l).map_err(err)?);
+            Ok(true)
+        }
+        Op::Remove => {
+            let l = doc.layer.ok_or("no layer")?;
+            if doc.sprite.image_layers().len() < 2 {
+                return Err("the last layer stays".into());
+            }
+            doc.sprite.remove_layer(l).map_err(err)?;
+            doc.layer = None;
+            Ok(true)
+        }
+        Op::MergeDown => {
+            let l = doc.layer.ok_or("no layer")?;
+            let merged = xd_art_paint::compose::merge_down(&mut doc.sprite, l).map_err(err)?;
+            doc.layer = Some(merged);
+            Ok(true)
+        }
+        Op::Flatten => {
+            doc.layer = Some(xd_art_paint::compose::flatten(&mut doc.sprite).map_err(err)?);
+            doc.collapsed.clear();
+            Ok(true)
+        }
         Op::Drop(id, onto) => {
             if id == onto {
                 return Ok(false);
@@ -156,6 +197,8 @@ pub struct Row {
     pub locked: bool,
     /// It is the layer drawn on.
     pub active: bool,
+    /// A group shown open.
+    pub open: bool,
 }
 
 /// The lines of the panel, top to bottom.
@@ -164,6 +207,7 @@ pub fn rows(doc: &Session) -> Vec<Row> {
     let s = &doc.sprite;
     s.tree()
         .into_iter()
+        .filter(|&(id, _)| !doc.collapsed.iter().any(|&g| g != id && s.is_inside(id, g)))
         .filter_map(|(id, depth)| {
             let l = s.layer(id)?;
             Some(Row {
@@ -174,6 +218,7 @@ pub fn rows(doc: &Session) -> Vec<Row> {
                 visible: l.visible,
                 locked: l.locked,
                 active: doc.layer == Some(id),
+                open: !doc.collapsed.contains(&id),
             })
         })
         .collect()
@@ -200,6 +245,17 @@ impl Render for LayerDrag {
             .text_color(t.text)
             .child(self.name.clone())
     }
+}
+
+/// The operations menu: labels and what they do.
+#[must_use]
+pub fn menu_items() -> [(&'static str, Op); 4] {
+    [
+        (mark("duplicate layer"), Op::Duplicate),
+        (mark("remove layer"), Op::Remove),
+        (mark("merge down"), Op::MergeDown),
+        (mark("flatten"), Op::Flatten),
+    ]
 }
 
 /// Opacity steps of the minus and plus buttons, about 5%.
@@ -379,6 +435,27 @@ impl Studio {
                     .child(div().w(px(12.0 * r.depth as f32)))
                     .when(r.group, |d| {
                         d.child(
+                            div()
+                                .id(("layer-open", i))
+                                .on_mouse_down(
+                                    MouseButton::Left,
+                                    cx.listener(move |s, _, _, cx| {
+                                        cx.stop_propagation();
+                                        s.layer_op(Op::Collapse(id), cx);
+                                    }),
+                                )
+                                .child(
+                                    svg()
+                                        .path(icon(if r.open {
+                                            "chevron-down"
+                                        } else {
+                                            "chevron-right"
+                                        }))
+                                        .size(px(12.0))
+                                        .text_color(t.muted),
+                                ),
+                        )
+                        .child(
                             svg()
                                 .path(icon("folder"))
                                 .size(px(12.0))
@@ -388,6 +465,33 @@ impl Studio {
                     .child(name)
             })
             .collect();
+        let menu = self.layer_menu.then(|| {
+            div()
+                .flex()
+                .flex_col()
+                .p_1()
+                .border_t_1()
+                .border_color(t.border)
+                .children(
+                    menu_items()
+                        .into_iter()
+                        .enumerate()
+                        .map(|(i, (label, op))| {
+                            div()
+                                .id(("layer-menu-item", i))
+                                .px_2()
+                                .py(px(2.0))
+                                .rounded(px(3.0))
+                                .text_color(t.muted)
+                                .hover(|d| d.bg(t.elevated).text_color(t.text))
+                                .on_click(cx.listener(move |s, _, _, cx| {
+                                    s.layer_menu = false;
+                                    s.layer_op(op.clone(), cx);
+                                }))
+                                .child(tr(label).to_owned())
+                        }),
+                )
+        });
         let tool = |id: &'static str, name: &str, tip: &'static str, op: Op| {
             icon_button(id, name, false, t)
                 .tooltip(Tooltip::text(tr(tip), None, t))
@@ -414,8 +518,25 @@ impl Studio {
                     .border_t_1()
                     .border_color(t.border)
                     .child(tool("layer-add", "plus", mark("new layer"), Op::AddLayer))
-                    .child(tool("group-add", "folder", mark("new group"), Op::AddGroup)),
+                    .child(tool("group-add", "folder", mark("new group"), Op::AddGroup))
+                    .child(div().flex_1())
+                    .child(
+                        div()
+                            .id("layer-menu")
+                            .px_2()
+                            .flex()
+                            .items_center()
+                            .rounded(px(4.0))
+                            .text_color(t.muted)
+                            .hover(|d| d.bg(t.elevated).text_color(t.text))
+                            .on_click(cx.listener(|s, _, _, cx| {
+                                s.layer_menu = !s.layer_menu;
+                                cx.notify();
+                            }))
+                            .child("..."),
+                    ),
             )
+            .children(menu)
             .into_any_element()
     }
 }
@@ -501,6 +622,40 @@ mod tests {
             (layer.name.as_str(), layer.opacity, layer.blend),
             ("ink", 128, Blend::Multiply)
         );
+    }
+
+    #[test]
+    fn collapsed_groups_hide_what_is_inside() {
+        let mut d = doc();
+        let a = d.layer.unwrap();
+        apply(&mut d, Op::AddGroup).unwrap();
+        let g = rows(&d).into_iter().find(|r| r.group).unwrap().id;
+        apply(&mut d, Op::Drop(a, g)).unwrap();
+        assert_eq!(rows(&d).len(), 2);
+        apply(&mut d, Op::Collapse(g)).unwrap();
+        let r = rows(&d);
+        assert_eq!(r.len(), 1);
+        assert!(!r[0].open);
+        apply(&mut d, Op::Collapse(g)).unwrap();
+        assert_eq!(rows(&d).len(), 2);
+    }
+
+    #[test]
+    fn menu_operations() {
+        let mut d = doc();
+        assert!(apply(&mut d, Op::Remove).is_err(), "the last layer stays");
+        apply(&mut d, Op::Duplicate).unwrap();
+        assert_eq!(d.sprite.image_layers().len(), 2);
+        apply(&mut d, Op::MergeDown).unwrap();
+        assert_eq!(d.sprite.image_layers().len(), 1);
+        apply(&mut d, Op::Duplicate).unwrap();
+        apply(&mut d, Op::Remove).unwrap();
+        d.refresh();
+        assert_eq!(d.sprite.image_layers().len(), 1);
+        assert!(d.layer.is_some());
+        apply(&mut d, Op::AddLayer).unwrap();
+        apply(&mut d, Op::Flatten).unwrap();
+        assert_eq!(d.sprite.image_layers().len(), 1);
     }
 
     #[test]
