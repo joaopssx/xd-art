@@ -220,6 +220,7 @@ pub(crate) static TABLE: &[(&str, &str)] = &[
         "convert needs an input file",
         "convert precisa de um arquivo de entrada",
     ),
+    ("converted", "convertido"),
     ("converted image", "imagem convertida"),
     ("converting...", "convertendo..."),
     ("copies", "cópias"),
@@ -477,6 +478,7 @@ pub(crate) static TABLE: &[(&str, &str)] = &[
         "not a sprite or image Studio can open",
         "não é um sprite nem uma imagem que o Studio abra",
     ),
+    ("nothing is selected", "nada selecionado"),
     ("nothing to copy", "nada para copiar"),
     (
         "nothing to make a brush from",
@@ -731,6 +733,7 @@ pub(crate) static TABLE: &[(&str, &str)] = &[
         "the retouches belong to another output size: clear them to paint here",
         "os retoques são de outro tamanho de saída: limpe-os para pintar aqui",
     ),
+    ("the selection", "a seleção"),
     ("theme", "tema"),
     ("theme: {0}", "tema: {0}"),
     (
@@ -745,6 +748,7 @@ pub(crate) static TABLE: &[(&str, &str)] = &[
         "this build has no lospec support (feature online-palettes)",
         "esta versão foi compilada sem suporte ao lospec (feature online-palettes)",
     ),
+    ("this cel", "este cel"),
     ("threads for conversions", "threads para conversões"),
     ("through pixel centers", "pelo centro dos pixels"),
     (

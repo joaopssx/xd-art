@@ -298,13 +298,7 @@ impl Studio {
     fn gen_request(&self, cx: &gpui::App) -> Option<(Arc<Image>, Settings, (u32, u32))> {
         let d = self.gen_dlg.as_ref()?;
         let src = d.source.clone()?;
-        let names = palettes();
-        let s = settings(
-            d.from,
-            d.convert.as_ref(),
-            names.get(d.palette).copied().unwrap_or("pico-8"),
-            DitherMode::ALL[d.dither % DitherMode::ALL.len()],
-        );
+        let s = self.gen_settings()?;
         let w = d.width.read(cx).value() as u32;
         let h = if d.keep_shape {
             height_for((src.width(), src.height()), w)
@@ -312,6 +306,100 @@ impl Studio {
             d.height.read(cx).value() as u32
         };
         Some((src, s, (w, h)))
+    }
+
+    /// The settings the dialog stands at now.
+    fn gen_settings(&self) -> Option<Settings> {
+        let d = self.gen_dlg.as_ref()?;
+        let names = palettes();
+        Some(settings(
+            d.from,
+            d.convert.as_ref(),
+            names.get(d.palette).copied().unwrap_or("pico-8"),
+            DitherMode::ALL[d.dither % DitherMode::ALL.len()],
+        ))
+    }
+
+    /// Converts the shown cel of the active layer in place, at its own size, in the
+    /// background; with `selection`, only the selected pixels change.
+    fn run_on_cel(&mut self, selection: bool, cx: &mut Context<Self>) {
+        let Some(s) = self.gen_settings() else { return };
+        let Some(doc) = self.docs.get(self.active) else {
+            return;
+        };
+        let Some(layer) = doc.layer else { return };
+        let frame = doc.frame;
+        let src = match xd_art_gen::convert::cel_source(&doc.sprite, layer, frame) {
+            Ok(Some(src)) => src,
+            Ok(None) => {
+                self.notice = Some(tr("no cel here").to_owned().into());
+                cx.notify();
+                return;
+            }
+            Err(e) => {
+                self.notice = Some(tr(&e.to_string()).to_owned().into());
+                cx.notify();
+                return;
+            }
+        };
+        let only = if selection {
+            match doc.sprite.selection() {
+                Some(m) => Some(m.clone()),
+                None => {
+                    self.notice = Some(tr("nothing is selected").to_owned().into());
+                    cx.notify();
+                    return;
+                }
+            }
+        } else {
+            None
+        };
+        let cancel = Cancel::new();
+        let c = cancel.clone();
+        let task = cx.spawn(async move |this, cx| {
+            let size = (src.width(), src.height());
+            let out = cx
+                .background_executor()
+                .spawn(async move { xd_art_gen::convert::convert(&src, &s, size, &c) })
+                .await;
+            this.update(cx, |st, cx| {
+                st.cel_converted(layer, frame, out, only.as_ref(), cx)
+            })
+            .ok();
+        });
+        if let Some(d) = self.gen_dlg.as_mut() {
+            d.running = Some((cancel, task));
+        }
+        self.notice = Some(tr("converting...").to_owned().into());
+        cx.notify();
+    }
+
+    fn cel_converted(
+        &mut self,
+        layer: xd_art_doc::layer::LayerId,
+        frame: usize,
+        out: xd_art_gen::Result<Image>,
+        only: Option<&xd_art_doc::selection::Mask>,
+        cx: &mut Context<Self>,
+    ) {
+        if let Some(d) = self.gen_dlg.as_mut() {
+            d.running = None;
+        }
+        let result = out.and_then(|img| {
+            let doc = self
+                .docs
+                .get_mut(self.active)
+                .ok_or(xd_art_gen::Error::Invalid("document"))?;
+            let r = xd_art_gen::convert::apply_cel(&mut doc.sprite, layer, frame, &img, only)?;
+            doc.view.invalidate(r);
+            Ok(())
+        });
+        self.notice = Some(match result {
+            Ok(()) => tr("converted").to_owned().into(),
+            Err(xd_art_gen::Error::Cancelled) => tr("cancelled").to_owned().into(),
+            Err(e) => tr(&e.to_string()).to_owned().into(),
+        });
+        cx.notify();
     }
 
     /// Converts in the background; the result becomes a new sprite, or a new layer of
@@ -615,6 +703,14 @@ impl Studio {
                         })
                         .when(has_doc && !running, |el| {
                             el.child(
+                                button(("gen-cel", 0), tr("this cel").to_owned(), false)
+                                    .on_click(cx.listener(|s, _, _, cx| s.run_on_cel(false, cx))),
+                            )
+                            .child(
+                                button(("gen-sel", 0), tr("the selection").to_owned(), false)
+                                    .on_click(cx.listener(|s, _, _, cx| s.run_on_cel(true, cx))),
+                            )
+                            .child(
                                 button(("gen-layer", 0), tr("new layer").to_owned(), false)
                                     .on_click(cx.listener(|s, _, _, cx| s.run_generate(true, cx))),
                             )

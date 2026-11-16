@@ -13,6 +13,7 @@ use xd_art_core::settings::{Settings, Size};
 use xd_art_doc::color::ColorMode;
 use xd_art_doc::image::{Image, Rect};
 use xd_art_doc::layer::LayerId;
+use xd_art_doc::selection::Mask;
 use xd_art_doc::sprite::Sprite;
 
 use crate::generator::{Cancel, Generator, Param};
@@ -124,6 +125,69 @@ fn values_of(s: &Sprite, img: &Image) -> Vec<u32> {
         .collect()
 }
 
+/// The cel of `layer` at `frame` as RGBA, ready to convert away from the sprite (on
+/// another thread), or `None` without a cel.
+///
+/// # Errors
+///
+/// The cel's image could not be made RGBA.
+pub fn cel_source(s: &Sprite, layer: LayerId, frame: usize) -> Result<Option<Image>> {
+    let Some(img) = s.cel_image(layer, frame) else {
+        return Ok(None);
+    };
+    to_rgba(s, img).map(Some)
+}
+
+/// Writes `out`, the conversion of the cel's [`cel_source`], into the cel of `layer` at
+/// `frame` as one undo step (or as part of the step already open). With `only`, only
+/// the pixels inside that selection change. Returns the changed area in sprite pixels.
+///
+/// # Errors
+///
+/// No cel there, or `out` is not the cel's size.
+pub fn apply_cel(
+    s: &mut Sprite,
+    layer: LayerId,
+    frame: usize,
+    out: &Image,
+    only: Option<&Mask>,
+) -> Result<Rect> {
+    let cel = s.cel(layer, frame).copied().ok_or(Error::Invalid("cel"))?;
+    let img = s.image(cel.image).ok_or(Error::Invalid("cel"))?;
+    let (w, h) = (img.width(), img.height());
+    if (out.width(), out.height()) != (w, h) {
+        return Err(Error::Invalid("converted size"));
+    }
+    let values = values_of(s, out);
+    let area = Rect::new(0, 0, w, h);
+    // Inside a larger step (a whole layer), the step stays open for the caller.
+    let own = !s.history().is_open();
+    s.begin("convert");
+    if let Some(target) = s.edit(cel.image, area) {
+        let mut v = values.into_iter();
+        for y in 0..h {
+            for x in 0..w {
+                let value = v.next().unwrap_or_default();
+                let inside = only.is_none_or(|m| {
+                    let (sx, sy) = (
+                        i64::from(cel.x) + i64::from(x),
+                        i64::from(cel.y) + i64::from(y),
+                    );
+                    i32::try_from(sx)
+                        .is_ok_and(|sx| i32::try_from(sy).is_ok_and(|sy| m.contains(sx, sy)))
+                });
+                if inside {
+                    target.put(x, y, value);
+                }
+            }
+        }
+    }
+    if own {
+        s.commit();
+    }
+    Ok(Rect::new(cel.x, cel.y, w, h))
+}
+
 /// The cel of `layer` at `frame` converted in place, at its own size, as one undo
 /// step. Returns the changed area in sprite pixels, or `None` without a cel.
 ///
@@ -137,32 +201,11 @@ pub fn convert_cel(
     settings: &Settings,
     cancel: &Cancel,
 ) -> Result<Option<Rect>> {
-    let Some(cel) = s.cel(layer, frame).copied() else {
+    let Some(src) = cel_source(s, layer, frame)? else {
         return Ok(None);
     };
-    let Some(img) = s.image(cel.image) else {
-        return Ok(None);
-    };
-    let (w, h) = (img.width(), img.height());
-    let rgba = to_rgba(s, img)?;
-    let out = convert(&rgba, settings, (w, h), cancel)?;
-    let values = values_of(s, &out);
-    let area = Rect::new(0, 0, w, h);
-    // Inside a larger step (a whole layer), the step stays open for the caller.
-    let own = !s.history().is_open();
-    s.begin("convert");
-    if let Some(target) = s.edit(cel.image, area) {
-        let mut v = values.into_iter();
-        for y in 0..h {
-            for x in 0..w {
-                target.put(x, y, v.next().unwrap_or_default());
-            }
-        }
-    }
-    if own {
-        s.commit();
-    }
-    Ok(Some(Rect::new(cel.x, cel.y, w, h)))
+    let out = convert(&src, settings, (src.width(), src.height()), cancel)?;
+    apply_cel(s, layer, frame, &out, None).map(Some)
 }
 
 /// Every cel of `layer` converted in place, as one undo step.
@@ -254,6 +297,27 @@ mod tests {
         p.run(&to_engine(&c.source).unwrap(), 1, &s, &Cancel::new())
             .unwrap();
         assert_eq!(from_engine(p.output().unwrap()).unwrap(), img);
+    }
+
+    #[test]
+    fn a_selection_limits_what_changes() {
+        let mut s = Sprite::new(8, 8, ColorMode::Rgba).unwrap();
+        let l = s.image_layers()[0];
+        s.begin("draw");
+        let id = s.ensure_cel(l, 0, Rect::new(0, 0, 8, 8)).unwrap();
+        s.edit(id, Rect::new(0, 0, 8, 8))
+            .unwrap()
+            .blit(&gradient(8, 8), 0, 0);
+        s.commit();
+        let src = cel_source(&s, l, 0).unwrap().unwrap();
+        let mut out = src.clone();
+        out.fill(pack([1, 2, 3, 255]));
+        let m = Mask::rect(8, 8, Rect::new(2, 2, 3, 3));
+        apply_cel(&mut s, l, 0, &out, Some(&m)).unwrap();
+        let img = s.cel_image(l, 0).unwrap();
+        assert_eq!(img.get(3, 3), Some(pack([1, 2, 3, 255])));
+        assert_eq!(img.get(0, 0), src.get(0, 0), "outside the selection stays");
+        assert!(apply_cel(&mut s, l, 0, &gradient(4, 4), None).is_err());
     }
 
     #[test]
