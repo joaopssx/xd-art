@@ -7,6 +7,7 @@
 #![warn(clippy::pedantic)]
 
 pub mod convert;
+pub mod effects;
 pub mod error;
 pub mod external;
 pub mod frames;

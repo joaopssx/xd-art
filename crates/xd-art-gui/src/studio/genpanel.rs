@@ -238,6 +238,70 @@ impl Studio {
             .into_any_element()
     }
 
+    fn effect(&mut self, e: xd_art_gen::effects::Effect, cx: &mut Context<Self>) {
+        if let Some(doc) = self.docs.get_mut(self.active) {
+            let Some(layer) = doc.layer else { return };
+            let only = doc.sprite.selection().cloned();
+            match xd_art_gen::effects::on_cel(&mut doc.sprite, layer, doc.frame, e, only.as_ref()) {
+                Ok(Some(r)) => doc.view.invalidate(r),
+                Ok(None) => self.notice = Some(tr("no cel here").to_owned().into()),
+                Err(err) => self.notice = Some(tr(&err.to_string()).to_owned().into()),
+            }
+        }
+        cx.notify();
+    }
+
+    /// The effects part of the Generate panel: on the shown cel of the active layer,
+    /// or only the selection when there is one.
+    fn effects(&self, t: Palette, cx: &mut Context<Self>) -> AnyElement {
+        use xd_art_gen::effects::Effect;
+        let fg = [self.tools.fg[0], self.tools.fg[1], self.tools.fg[2]];
+        let items: [(&'static str, &'static str, Effect); 5] = [
+            ("fx-outline", mark("outline"), Effect::Outline(fg)),
+            ("fx-inline", mark("inline"), Effect::Inline(fg)),
+            ("fx-clean", mark("remove stray pixels"), Effect::Cleanup(1)),
+            ("fx-clean2", mark("remove more"), Effect::Cleanup(2)),
+            (
+                "fx-edge",
+                mark("smooth, keep edges"),
+                Effect::EdgePreserve(0.6),
+            ),
+        ];
+        div()
+            .flex()
+            .flex_col()
+            .gap_1()
+            .p_2()
+            .border_t_1()
+            .border_color(t.border)
+            .text_size(theme::size::small())
+            .child(div().text_color(t.text).child(tr("Effects").to_owned()))
+            .child(
+                div()
+                    .text_color(t.muted)
+                    .child(tr("on this cel, or the selection").to_owned()),
+            )
+            .child(
+                div()
+                    .flex()
+                    .flex_wrap()
+                    .gap_1()
+                    .children(items.into_iter().map(|(id, label, e)| {
+                        div()
+                            .id(id)
+                            .px_1()
+                            .rounded(px(3.0))
+                            .border_1()
+                            .border_color(t.border)
+                            .text_color(t.text)
+                            .hover(|d| d.bg(t.elevated))
+                            .on_click(cx.listener(move |s, _, _, cx| s.effect(e, cx)))
+                            .child(tr(label).to_owned())
+                    })),
+            )
+            .into_any_element()
+    }
+
     /// The Generate panel.
     pub(crate) fn generate_panel(&self, t: Palette, cx: &mut Context<Self>) -> AnyElement {
         if self.doc().is_none() {
@@ -249,6 +313,7 @@ impl Studio {
             .overflow_y_scroll()
             .child(self.palette_generator(t, cx))
             .child(self.procedural_generator(t, cx))
+            .child(self.effects(t, cx))
             .into_any_element()
     }
 }
