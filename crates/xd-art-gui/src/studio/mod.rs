@@ -39,6 +39,7 @@ pub mod optbar;
 pub mod panels;
 pub mod picker;
 pub mod prefs;
+pub mod procpanel;
 pub mod refs;
 pub mod selecting;
 pub mod session;
@@ -132,6 +133,7 @@ pub struct Studio {
     ref_pixels: Option<refs::Pixels>,
     palgen: genpanel::PalGen,
     palgen_colors: Vec<[u8; 3]>,
+    procgen: procpanel::ProcGen,
     /// Transitions off, as the app's setting says.
     pub(crate) reduced_motion: bool,
     snap: bool,
@@ -229,6 +231,7 @@ impl Studio {
             ref_pixels: None,
             palgen: genpanel::PalGen::default(),
             palgen_colors: Vec::new(),
+            procgen: procpanel::ProcGen::default(),
             reduced_motion: false,
             snap: true,
             pan: None,

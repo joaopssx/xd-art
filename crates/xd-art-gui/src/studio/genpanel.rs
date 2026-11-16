@@ -248,6 +248,7 @@ impl Studio {
             .size_full()
             .overflow_y_scroll()
             .child(self.palette_generator(t, cx))
+            .child(self.procedural_generator(t, cx))
             .into_any_element()
     }
 }
