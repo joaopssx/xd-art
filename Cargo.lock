@@ -7121,6 +7121,7 @@ dependencies = [
  "xd-art-core",
  "xd-art-doc",
  "xd-art-fmt",
+ "xd-art-gen",
  "xd-art-paint",
  "xd-art-text",
  "xd-art-ui",

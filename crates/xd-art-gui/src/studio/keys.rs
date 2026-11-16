@@ -76,6 +76,8 @@ actions!(
         FocusMode,
         /// Size, crop, turn and scale the canvas.
         CanvasOperations,
+        /// Pixel art from an image file.
+        GenerateFromImage,
     ]
 );
 
@@ -133,6 +135,7 @@ pub const SHORTCUTS: &[(&str, &str, &str)] = &[
         "cmd-alt-c",
         mark("canvas size, crop, turn and scale"),
     ),
+    ("ctrl-alt-g", "cmd-alt-g", mark("generate from image")),
 ];
 
 /// The action of [`SHORTCUTS`] entry `i`.
@@ -169,6 +172,7 @@ pub fn command(i: usize) -> Option<Box<dyn Action>> {
         28 => Box::new(StudioPreferences),
         29 => Box::new(FocusMode),
         30 => Box::new(CanvasOperations),
+        31 => Box::new(GenerateFromImage),
         _ => return None,
     })
 }

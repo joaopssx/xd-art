@@ -39,6 +39,7 @@ pub struct Shell {
     studio: Option<Entity<Studio>>,
     _prefs: Option<gpui::Subscription>,
     _app: Option<gpui::Subscription>,
+    _gen: Option<gpui::Subscription>,
 }
 
 impl Shell {
@@ -50,6 +51,7 @@ impl Shell {
             studio: None,
             _prefs: None,
             _app: None,
+            _gen: None,
         }
     }
 
@@ -91,6 +93,13 @@ impl Shell {
                         &studio,
                         |shell, _, e: &crate::studio::settings::AppChange, cx| {
                             shell.convert.update(cx, |root, cx| root.app_change(*e, cx));
+                        },
+                    ));
+                    self._gen = Some(cx.subscribe(
+                        &studio,
+                        |shell, studio, _: &crate::studio::gendlg::WantConvertSettings, cx| {
+                            let s = shell.convert.read(cx).settings.clone();
+                            studio.update(cx, |st, cx| st.take_convert_settings(s, cx));
                         },
                     ));
                     self.studio = Some(studio);

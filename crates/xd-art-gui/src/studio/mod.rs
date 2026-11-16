@@ -16,6 +16,7 @@ pub mod cursor;
 pub mod dock;
 pub mod field;
 pub mod focus;
+pub mod gendlg;
 pub mod guides;
 
 pub mod inks;
@@ -124,6 +125,7 @@ pub struct Studio {
     slice_sel: Option<usize>,
     pivot_arm: Option<usize>,
     canvas_dlg: Option<canvasdlg::CanvasDialog>,
+    gen_dlg: Option<gendlg::GenDialog>,
     /// Transitions off, as the app's setting says.
     pub(crate) reduced_motion: bool,
     snap: bool,
@@ -216,6 +218,7 @@ impl Studio {
             slice_sel: None,
             pivot_arm: None,
             canvas_dlg: None,
+            gen_dlg: None,
             reduced_motion: false,
             snap: true,
             pan: None,
@@ -1113,6 +1116,7 @@ impl Render for Studio {
             .on_action(
                 cx.listener(|s, _: &keys::CanvasOperations, _, cx| s.toggle_canvas_dialog(cx)),
             )
+            .on_action(cx.listener(|s, _: &keys::GenerateFromImage, _, cx| s.toggle_gen_dialog(cx)))
             .on_action(cx.listener(|s, _: &keys::SnapView, _, cx| {
                 s.snap = !s.snap;
                 s.notice = Some(
@@ -1264,6 +1268,7 @@ impl Render for Studio {
             .children(self.palette_view(t, cx).map(gpui::deferred))
             .children(self.settings_view(t, cx).map(gpui::deferred))
             .children(self.canvas_dialog_view(t, cx).map(gpui::deferred))
+            .children(self.gen_dialog_view(t, cx).map(gpui::deferred))
             .children(self.menu_view(t, cx).map(gpui::deferred))
     }
 }

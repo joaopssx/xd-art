@@ -63,6 +63,20 @@ pub fn convert(
     size: (u32, u32),
     cancel: &Cancel,
 ) -> Result<Image> {
+    convert_with_palette(src, settings, size, cancel).map(|(img, _)| img)
+}
+
+/// Like [`convert`], with the palette the engine used.
+///
+/// # Errors
+///
+/// See [`convert`].
+pub fn convert_with_palette(
+    src: &Image,
+    settings: &Settings,
+    size: (u32, u32),
+    cancel: &Cancel,
+) -> Result<(Image, Vec<[u8; 3]>)> {
     let mut s = settings.clone();
     s.sample.size = Size::Absolute {
         width: size.0,
@@ -74,7 +88,8 @@ pub fn convert(
     let out = p
         .output()
         .ok_or(Error::Invalid("conversion without output"))?;
-    from_engine(out)
+    let palette = p.palette().map(<[[u8; 3]]>::to_vec).unwrap_or_default();
+    Ok((from_engine(out)?, palette))
 }
 
 /// The engine with fixed settings and a source image, as a generator: the size asked
