@@ -30,6 +30,7 @@ pub mod selecting;
 pub mod session;
 pub mod shapes;
 pub mod status;
+pub mod steps;
 pub mod swatches;
 
 pub mod tabs;
