@@ -615,3 +615,16 @@ canvas. The number of threads comes from the preferences (0 for every core) and 
 in its own rayon pool. A test converts the same frames on one and on four threads and
 gets identical frames and palette, and checks that a frame converted alone with the
 shared palette equals its slot in the batch.
+
+## 2026-11-16: reference images (M13)
+
+References are not layers: a list of their own in the sprite (`xd_art_doc::reference`),
+left out of compositing and export, so they never change a pixel of the result. Each
+is linked (a path) or embedded (RGBA pixels kept behind an `Arc`, so undo steps share
+them instead of copying). They are saved in an optional `REFS` chunk that older readers
+skip. The canvas draws them inside each tile between the backdrop and the sprite, so
+they show through clear pixels only; the tile cache keys on the references (image
+identity, place, size, opacity) and rebuilds when they change. Linked files are read
+in the background the first time they are shown. Moving and scaling use buttons for
+now; dragging a reference on the canvas was left out to keep the tools' meaning simple.
+Seen on screen with an embedded reference in the sample document.

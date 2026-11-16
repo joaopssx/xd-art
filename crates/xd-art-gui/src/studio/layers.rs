@@ -365,6 +365,7 @@ impl Studio {
             return div().into_any_element();
         };
         let props = self.layer_properties(t, cx);
+        let references = self.references_view(t, cx);
         let lines: Vec<_> = rows(doc)
             .into_iter()
             .enumerate()
@@ -517,6 +518,7 @@ impl Studio {
                     .children(lines),
             )
             .children(props)
+            .child(references)
             .child(
                 div()
                     .flex()

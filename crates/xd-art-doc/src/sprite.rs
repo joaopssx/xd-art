@@ -40,6 +40,7 @@ pub(crate) struct Structure {
     pub tags: Vec<Tag>,
     pub slices: Vec<Slice>,
     pub meta: Vec<(String, String)>,
+    pub references: Vec<crate::reference::Reference>,
 }
 
 impl Structure {
@@ -162,6 +163,7 @@ impl Sprite {
                 tags: Vec::new(),
                 slices: Vec::new(),
                 meta: Vec::new(),
+                references: Vec::new(),
             },
             images: BTreeMap::new(),
             next_image: 0,

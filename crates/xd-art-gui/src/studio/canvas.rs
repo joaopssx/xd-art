@@ -126,14 +126,60 @@ pub struct Backdrop {
     pub tiled: bool,
 }
 
+/// A reference image as the canvas draws it: under the sprite, over the backdrop.
+#[derive(Clone, Debug)]
+pub struct RefDraw {
+    /// RGBA pixels.
+    pub image: Arc<Image>,
+    /// Top left corner in sprite pixels.
+    pub at: (i32, i32),
+    /// Sprite pixels per image pixel.
+    pub zoom: f32,
+    /// 0 to 255.
+    pub opacity: u8,
+}
+
+/// What tells two lists of references apart without comparing pixels.
+fn refs_key(refs: &[RefDraw]) -> Vec<(usize, (i32, i32), u32, u8)> {
+    refs.iter()
+        .map(|r| {
+            (
+                Arc::as_ptr(&r.image) as usize,
+                r.at,
+                r.zoom.to_bits(),
+                r.opacity,
+            )
+        })
+        .collect()
+}
+
+/// `under` with the references over it at sprite point `(sx, sy)`.
+fn under_refs(mut under: [u8; 3], refs: &[RefDraw], sx: f32, sy: f32) -> [u8; 3] {
+    for r in refs {
+        let ix = ((sx - r.at.0 as f32) / r.zoom).floor();
+        let iy = ((sy - r.at.1 as f32) / r.zoom).floor();
+        if ix < 0.0 || iy < 0.0 || ix >= r.image.width() as f32 || iy >= r.image.height() as f32 {
+            continue;
+        }
+        let p = color::unpack(r.image.at(ix as u32, iy as u32));
+        let a = u32::from(p[3]) * u32::from(r.opacity) / 255;
+        for i in 0..3 {
+            under[i] = ((u32::from(p[i]) * a + u32::from(under[i]) * (255 - a) + 127) / 255) as u8;
+        }
+    }
+    under
+}
+
 /// Writes tile `(tx, ty)` as BGRA. `scale` is device pixels per sprite pixel and
-/// `origin` where sprite pixel (0, 0) is, in device pixels.
+/// `origin` where sprite pixel (0, 0) is, in device pixels. References are drawn
+/// between the backdrop and the sprite.
 pub fn render_tile(
     img: &Image,
     tile: (i32, i32),
     origin: (f32, f32),
     scale: f32,
     bd: &Backdrop,
+    refs: &[RefDraw],
     out: &mut Vec<u8>,
 ) {
     let n = TILE as usize;
@@ -158,7 +204,12 @@ pub fn render_tile(
             let c = if sx < 0 || sy < 0 || sx >= w || sy >= h {
                 bd.outside
             } else {
-                let under = bd.checker[usize::from(((dx >> 3) + (dy >> 3)) & 1 == 1)];
+                let mut under = bd.checker[usize::from(((dx >> 3) + (dy >> 3)) & 1 == 1)];
+                if !refs.is_empty() {
+                    let fx = (dx as f32 + 0.5 - origin.0) / scale;
+                    let fy = (dy as f32 + 0.5 - origin.1) / scale;
+                    under = under_refs(under, refs, fx, fy);
+                }
                 let p = color::unpack(img.at(sx as u32, sy as u32));
                 let a = u32::from(p[3]);
                 let mix = |i: usize| {
@@ -180,6 +231,8 @@ pub struct Tiles {
     tiles: HashMap<(i32, i32), Arc<RenderImage>>,
     retired: Vec<Arc<RenderImage>>,
     key: Option<(Camera, (i32, i32), u32, Backdrop)>,
+    refs: Vec<RefDraw>,
+    refs_key: Vec<(usize, (i32, i32), u32, u8)>,
     buf: Vec<u8>,
     /// How long the last update took.
     pub last: Duration,
@@ -204,6 +257,11 @@ impl Tiles {
             (bounds.1 * scale).ceil() as i32,
         );
         let key = (cam, dev, scale.to_bits(), bd);
+        let rk = refs_key(&self.refs);
+        if rk != self.refs_key {
+            self.refs_key = rk;
+            self.key = None;
+        }
         let origin = (cam.origin.0 * scale, cam.origin.1 * scale);
         let z = cam.zoom * scale;
         let grid = ((dev.0 + TILE - 1) / TILE, (dev.1 + TILE - 1) / TILE);
@@ -228,7 +286,7 @@ impl Tiles {
             }
         }
         for t in todo {
-            render_tile(img, t, origin, z, &bd, &mut self.buf);
+            render_tile(img, t, origin, z, &bd, &self.refs, &mut self.buf);
             let n = TILE as u32;
             let Some(frame) = RgbaImage::from_raw(n, n, std::mem::take(&mut self.buf)) else {
                 continue;
@@ -239,6 +297,11 @@ impl Tiles {
             }
         }
         self.last = started.elapsed();
+    }
+
+    /// Sets the references drawn under the sprite; tiles are rebuilt when they changed.
+    pub fn set_refs(&mut self, refs: Vec<RefDraw>) {
+        self.refs = refs;
     }
 
     /// Every tile with its logical bounds inside a canvas at `at`, and the images to
@@ -353,7 +416,7 @@ mod tests {
         img.set(1, 1, pack([0, 0, 255, 128]));
         let mut buf = Vec::new();
         // 3 device pixels per sprite pixel, sprite starting at device (4, 4).
-        render_tile(&img, (0, 0), (4.0, 4.0), 3.0, &BD, &mut buf);
+        render_tile(&img, (0, 0), (4.0, 4.0), 3.0, &BD, &[], &mut buf);
         assert_eq!(pixel(&buf, 3, 3), [1, 2, 3], "outside");
         assert_eq!(pixel(&buf, 4, 4), [255, 0, 0]);
         assert_eq!(pixel(&buf, 6, 6), [255, 0, 0]);
@@ -374,7 +437,7 @@ mod tests {
         img.set(1, 0, pack([0, 255, 0, 255]));
         let mut buf = Vec::new();
         let bd = Backdrop { tiled: true, ..BD };
-        render_tile(&img, (0, 0), (10.0, 10.0), 1.0, &bd, &mut buf);
+        render_tile(&img, (0, 0), (10.0, 10.0), 1.0, &bd, &[], &mut buf);
         assert_eq!(
             pixel(&buf, 8, 3),
             [255, 0, 0],
@@ -426,6 +489,29 @@ mod tests {
             16,
             "a new zoom rebuilds everything"
         );
+    }
+
+    #[test]
+    fn references_show_under_clear_pixels_only() {
+        let img = Image::new(2, 1, ColorMode::Rgba).unwrap();
+        let mut img = img;
+        img.set(1, 0, pack([0, 0, 255, 255]));
+        let mut photo = Image::new(1, 1, ColorMode::Rgba).unwrap();
+        photo.set(0, 0, pack([255, 0, 0, 255]));
+        let refs = [RefDraw {
+            image: Arc::new(photo),
+            at: (0, 0),
+            zoom: 2.0,
+            opacity: 255,
+        }];
+        let mut buf = Vec::new();
+        render_tile(&img, (0, 0), (0.0, 0.0), 4.0, &BD, &refs, &mut buf);
+        // Sprite pixel 0 is clear: the red reference shows.
+        assert_eq!(pixel(&buf, 1, 1), [255, 0, 0]);
+        // Sprite pixel 1 is blue and covers the reference.
+        assert_eq!(pixel(&buf, 5, 1), [0, 0, 255]);
+        // Past the sprite, the outside color.
+        assert_eq!(pixel(&buf, 9, 1), BD.outside);
     }
 
     #[test]

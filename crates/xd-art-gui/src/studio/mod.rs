@@ -38,6 +38,7 @@ pub mod optbar;
 pub mod panels;
 pub mod picker;
 pub mod prefs;
+pub mod refs;
 pub mod selecting;
 pub mod session;
 pub mod settings;
@@ -126,6 +127,7 @@ pub struct Studio {
     pivot_arm: Option<usize>,
     canvas_dlg: Option<canvasdlg::CanvasDialog>,
     gen_dlg: Option<gendlg::GenDialog>,
+    ref_images: refs::Loaded,
     /// Transitions off, as the app's setting says.
     pub(crate) reduced_motion: bool,
     snap: bool,
@@ -219,6 +221,7 @@ impl Studio {
             pivot_arm: None,
             canvas_dlg: None,
             gen_dlg: None,
+            ref_images: refs::Loaded::new(),
             reduced_motion: false,
             snap: true,
             pan: None,
@@ -765,6 +768,7 @@ impl Studio {
         let backdrop = backdrop(t, self.background, self.tiled);
         let seen = self.canvas_bounds.clone();
         let brush = self.brush_outline();
+        let ref_draws = self.ref_draws(cx);
         let Some(doc) = self.docs.get_mut(self.active) else {
             return self.welcome(t, cx);
         };
@@ -774,6 +778,7 @@ impl Studio {
         }
         doc.view.set_onion(&doc.sprite, self.onion);
         let dirty = doc.view.update(&doc.sprite);
+        doc.tiles.set_refs(ref_draws);
         doc.tiles
             .update(doc.view.image(), doc.camera, area, scale, backdrop, &dirty);
         let (tiles, retired) = doc.tiles.drawable(scale);

@@ -25,6 +25,7 @@ use xd_art_doc::color::ColorMode;
 use xd_art_doc::image::{Image, Rect};
 use xd_art_doc::layer::{Blend, LayerId};
 use xd_art_doc::palette::Palette;
+use xd_art_doc::reference::{Reference, Source};
 use xd_art_doc::slice::Key;
 use xd_art_doc::sprite::{ImageId, Sprite};
 use xd_art_doc::tag::{Direction, Tag};
@@ -81,7 +82,67 @@ pub fn save(s: &Sprite) -> Vec<u8> {
         meta.put_str(v);
     }
     w.chunk(*b"META", &meta, true);
+    if !s.references().is_empty() {
+        w.chunk(*b"REFS", &references(s), true);
+    }
     w.finish()
+}
+
+fn references(s: &Sprite) -> Vec<u8> {
+    let mut d = Vec::new();
+    d.put_u32(s.references().len() as u32);
+    for r in s.references() {
+        d.put_str(&r.name);
+        match &r.source {
+            Source::Linked(path) => {
+                d.push(0);
+                d.put_str(path);
+            }
+            Source::Embedded(img) => {
+                d.push(1);
+                d.put_u32(img.width());
+                d.put_u32(img.height());
+                d.extend_from_slice(img.bytes());
+            }
+        }
+        d.put_i32(r.x);
+        d.put_i32(r.y);
+        d.put_u16(r.scale);
+        d.extend_from_slice(&[r.opacity, u8::from(r.visible), u8::from(r.locked)]);
+    }
+    d
+}
+
+fn read_references(s: &mut Sprite, f: &mut Fields, c: &Chunk, limits: &Limits) -> Result<()> {
+    for _ in 0..count(f, c, 18)? {
+        let name = f.str()?;
+        let source = match f.u8()? {
+            0 => Source::Linked(f.str()?),
+            1 => {
+                let (w, h) = (f.u32()?, f.u32()?);
+                if w > limits.side || h > limits.side {
+                    return Err(Error::TooLarge);
+                }
+                let len = (w as usize) * (h as usize) * 4;
+                let img = Image::from_bytes(w, h, ColorMode::Rgba, f.bytes(len)?.to_vec())?;
+                Source::Embedded(std::sync::Arc::new(img))
+            }
+            k => return Err(Error::Format(format!("reference kind {k}"))),
+        };
+        let (x, y, scale) = (f.i32()?, f.i32()?, f.u16()?);
+        let (opacity, visible, locked) = (f.u8()?, f.u8()? != 0, f.u8()? != 0);
+        s.add_reference(Reference {
+            name,
+            source,
+            x,
+            y,
+            scale,
+            opacity,
+            visible,
+            locked,
+        })?;
+    }
+    Ok(())
 }
 
 fn palette(s: &Sprite) -> Vec<u8> {
@@ -262,6 +323,7 @@ impl Reader {
                 b"CELS" => self.cels(s, &mut f, c)?,
                 b"TAGS" => read_tags(s, &mut f, c)?,
                 b"SLIC" => read_slices(s, &mut f, c)?,
+                b"REFS" => read_references(s, &mut f, c, limits)?,
                 b"META" => {
                     for _ in 0..count(&mut f, c, 4)? {
                         let (k, v) = (f.str()?, f.str()?);
@@ -587,6 +649,28 @@ pub(crate) mod tests {
             let back = load(&save(&s), &Limits::default()).unwrap();
             assert_eq!(snapshot(&back), snapshot(&s));
         }
+    }
+
+    #[test]
+    fn references_round_trip_linked_and_embedded() {
+        let mut s = busy();
+        let mut img = Image::new(3, 2, ColorMode::Rgba).unwrap();
+        img.fill(pack([9, 8, 7, 200]));
+        let mut a = Reference::new("photo", Source::Embedded(std::sync::Arc::new(img)));
+        a.x = -4;
+        a.scale = 250;
+        a.locked = true;
+        s.add_reference(a).unwrap();
+        s.add_reference(Reference::new(
+            "sketch",
+            Source::Linked("C:/refs/é.png".into()),
+        ))
+        .unwrap();
+        let back = load(&save(&s), &Limits::default()).unwrap();
+        assert_eq!(back.references(), s.references());
+        assert_eq!(snapshot(&back), snapshot(&s));
+        // A file without references has no REFS chunk at all.
+        assert!(!save(&busy()).windows(4).any(|w| w == b"REFS"));
     }
 
     #[test]
