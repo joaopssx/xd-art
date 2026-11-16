@@ -1,0 +1,153 @@
+//! A one-line text field for the few places that need typing: layer names, hex colors,
+//! tag and slice names. Only one is open at a time and it takes every key while open.
+
+use gpui::{AnyElement, Context, KeyDownEvent, div, prelude::*, px};
+use xd_art_doc::layer::LayerId;
+use xd_art_ui::theme::Palette;
+
+use super::Studio;
+
+/// What the text is for.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Target {
+    /// A layer's name.
+    LayerName(LayerId),
+}
+
+/// An open field.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct Field {
+    /// What it edits.
+    pub target: Target,
+    /// The text so far.
+    pub text: String,
+}
+
+/// What a key did.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Outcome {
+    /// Still typing.
+    Typing,
+    /// Enter: use the text.
+    Done,
+    /// Escape: forget it.
+    Cancel,
+}
+
+/// Longest text a field takes, in characters.
+const MAX: usize = 64;
+
+impl Field {
+    /// A field for `target` starting with `text`.
+    #[must_use]
+    pub fn new(target: Target, text: &str) -> Self {
+        Self {
+            target,
+            text: text.to_owned(),
+        }
+    }
+
+    /// Takes a key, by name as gpui reports it, and the text it types if any.
+    pub fn key(&mut self, key: &str, typed: Option<&str>) -> Outcome {
+        match key {
+            "enter" => Outcome::Done,
+            "escape" => Outcome::Cancel,
+            "backspace" => {
+                self.text.pop();
+                Outcome::Typing
+            }
+            _ => {
+                if let Some(t) = typed.filter(|t| t.chars().all(|c| !c.is_control()))
+                    && self.text.chars().count() + t.chars().count() <= MAX
+                {
+                    self.text.push_str(t);
+                }
+                Outcome::Typing
+            }
+        }
+    }
+}
+
+impl Studio {
+    /// Opens a field, closing any other without using it.
+    pub(crate) fn open_field(&mut self, target: Target, text: &str, cx: &mut Context<Self>) {
+        self.field = Some(Field::new(target, text));
+        cx.notify();
+    }
+
+    /// Hands a key to the open field; returns whether a field was open.
+    pub(crate) fn field_key(&mut self, e: &KeyDownEvent, cx: &mut Context<Self>) -> bool {
+        let Some(f) = self.field.as_mut() else {
+            return false;
+        };
+        match f.key(&e.keystroke.key, e.keystroke.key_char.as_deref()) {
+            Outcome::Typing => {}
+            Outcome::Cancel => self.field = None,
+            Outcome::Done => {
+                if let Some(f) = self.field.take() {
+                    self.use_field(f, cx);
+                }
+            }
+        }
+        cx.notify();
+        true
+    }
+
+    fn use_field(&mut self, f: Field, cx: &mut Context<Self>) {
+        match f.target {
+            Target::LayerName(id) => {
+                let name = f.text.trim();
+                if !name.is_empty() {
+                    self.layer_op(super::layers::Op::Rename(id, name.to_owned()), cx);
+                }
+            }
+        }
+    }
+
+    /// The field drawn in place of the text it edits, when it is open for `target`.
+    pub(crate) fn field_view(&self, target: Target, t: Palette) -> Option<AnyElement> {
+        let f = self.field.as_ref().filter(|f| f.target == target)?;
+        Some(
+            div()
+                .flex_1()
+                .px_1()
+                .h(px(18.0))
+                .flex()
+                .items_center()
+                .bg(t.base)
+                .border_1()
+                .border_color(t.accent)
+                .rounded(px(3.0))
+                .text_color(t.text)
+                .child(format!("{}|", f.text))
+                .into_any_element(),
+        )
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn typing_editing_and_ending() {
+        let mut f = Field::new(Target::LayerName(LayerId(1)), "ab");
+        assert_eq!(f.key("c", Some("c")), Outcome::Typing);
+        assert_eq!(f.key("backspace", None), Outcome::Typing);
+        assert_eq!(f.key("é", Some("é")), Outcome::Typing);
+        assert_eq!(f.text, "abé");
+        assert_eq!(f.key("tab", Some("\t")), Outcome::Typing);
+        assert_eq!(f.text, "abé");
+        assert_eq!(f.key("enter", None), Outcome::Done);
+        assert_eq!(f.key("escape", None), Outcome::Cancel);
+    }
+
+    #[test]
+    fn length_is_bounded() {
+        let mut f = Field::new(Target::LayerName(LayerId(1)), "");
+        for _ in 0..100 {
+            f.key("a", Some("a"));
+        }
+        assert_eq!(f.text.len(), MAX);
+    }
+}

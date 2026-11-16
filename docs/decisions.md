@@ -532,3 +532,13 @@ light and dark pixels alike. The outline is computed from the brush mask, so cus
 brushes show their real shape. The system pointer stays visible on top: hiding it
 would leave nothing to aim with when the brush is one pixel at a low zoom. The
 canvas redraws only when the pixel under the pointer changes.
+
+## 2026-11-15: layers panel (V6, M3)
+
+Every change in the panel is an operation applied to the session (`layers::apply`),
+so the panel's behavior is tested without a window. A dragged layer dropped on a group
+goes inside it, at the top; dropped on an image layer it goes right above it. Opacity
+moves in steps of 13 (about 5%) with minus and plus; a free value can wait for a
+slider that fits a narrow panel. Names are edited in a small one-line field that
+takes every key while open (Enter keeps, Escape drops); the same field will serve hex
+colors, tags and slices, so there is one text entry in Studio, not one per panel.

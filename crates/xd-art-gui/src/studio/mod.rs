@@ -9,6 +9,7 @@ pub mod clip;
 pub mod cursor;
 
 pub mod dock;
+pub mod field;
 pub mod guides;
 
 pub mod inks;
@@ -75,6 +76,8 @@ pub struct Studio {
     wheel: Option<wheel::Wheel>,
     last_pointer: gpui::Point<gpui::Pixels>,
     hover: Option<(i32, i32)>,
+    field: Option<field::Field>,
+    blend_menu: bool,
     snap: bool,
     pan: Option<gpui::Point<gpui::Pixels>>,
     space: bool,
@@ -131,6 +134,8 @@ impl Studio {
             wheel: None,
             last_pointer: gpui::Point::default(),
             hover: None,
+            field: None,
+            blend_menu: false,
             snap: true,
             pan: None,
             space: false,
@@ -962,6 +967,9 @@ impl Render for Studio {
                 }
             }))
             .on_key_down(cx.listener(|s, e: &gpui::KeyDownEvent, _, cx| {
+                if s.field_key(e, cx) {
+                    return;
+                }
                 let m = e.keystroke.modifiers;
                 if e.keystroke.key == "space" {
                     s.space = true;

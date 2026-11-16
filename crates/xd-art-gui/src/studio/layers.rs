@@ -1,19 +1,21 @@
-//! The layers panel: the layer tree top to bottom, with visibility and lock switches.
-//! Every change goes through [`apply`], which works on a session alone, so it is tested
-//! without a window.
+//! The layers panel: the layer tree top to bottom, with visibility and lock switches,
+//! the active layer's opacity and blend mode, renaming by double click and reordering
+//! by dragging. Every change goes through [`apply`], which works on a session alone, so
+//! it is tested without a window.
 
-use gpui::{AnyElement, Context, MouseButton, div, prelude::*, px, svg};
-use xd_art_doc::layer::LayerId;
+use gpui::{AnyElement, Context, MouseButton, Window, div, prelude::*, px, svg};
+use xd_art_doc::layer::{Blend, LayerId};
 use xd_art_text::{fill, mark, tr};
 use xd_art_ui::assets::icon;
 use xd_art_ui::theme::{self, Palette};
 use xd_art_ui::widgets::{Tooltip, icon_button};
 
 use super::Studio;
+use super::field::Target;
 use super::session::Session;
 
 /// A change made from the panel.
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+#[derive(Clone, Debug, PartialEq, Eq)]
 pub enum Op {
     /// Make a layer the one drawn on.
     Select(LayerId),
@@ -25,6 +27,15 @@ pub enum Op {
     AddLayer,
     /// A new group above the active layer.
     AddGroup,
+    /// A new name.
+    Rename(LayerId, String),
+    /// A new opacity.
+    Opacity(LayerId, u8),
+    /// A new blend mode.
+    Blend(LayerId, Blend),
+    /// Put the first layer where the second one is: inside it when it is a group,
+    /// right above it otherwise.
+    Drop(LayerId, LayerId),
 }
 
 /// Where a new layer goes: in the active layer's parent, right above it.
@@ -33,12 +44,21 @@ fn above_active(doc: &Session) -> (Option<LayerId>, usize) {
     let Some(l) = doc.layer.and_then(|id| s.layer(id)) else {
         return (None, s.children(None).len());
     };
-    let at = s
-        .children(l.parent)
+    (l.parent, above(doc, l.id))
+}
+
+/// The position right above `id` among its siblings.
+fn above(doc: &Session, id: LayerId) -> usize {
+    let s = &doc.sprite;
+    let parent = s.layer(id).and_then(|l| l.parent);
+    s.children(parent)
         .iter()
-        .position(|&c| c == l.id)
-        .map_or(0, |p| p + 1);
-    (l.parent, at)
+        .position(|&c| c == id)
+        .map_or(0, |p| p + 1)
+}
+
+fn err(e: impl std::fmt::Display) -> String {
+    e.to_string()
 }
 
 /// Applies `op` to `doc`. Returns whether the picture may have changed.
@@ -47,8 +67,8 @@ fn above_active(doc: &Session) -> (Option<LayerId>, usize) {
 ///
 /// The sprite refused the change; the message is short and in English.
 pub fn apply(doc: &mut Session, op: Op) -> Result<bool, String> {
+    let n = doc.sprite.tree().len() + 1;
     let s = &mut doc.sprite;
-    let n = s.tree().len() + 1;
     match op {
         Op::Select(id) => {
             if s.layer(id).is_some_and(|l| !l.is_group()) {
@@ -58,28 +78,62 @@ pub fn apply(doc: &mut Session, op: Op) -> Result<bool, String> {
         }
         Op::Visible(id) => {
             let v = s.layer(id).ok_or("no layer")?.visible;
-            s.set_layer(id, Some(!v), None, None, None)
-                .map_err(|e| e.to_string())?;
+            s.set_layer(id, Some(!v), None, None, None).map_err(err)?;
             Ok(true)
         }
         Op::Lock(id) => {
             let v = s.layer(id).ok_or("no layer")?.locked;
-            s.set_layer(id, None, Some(!v), None, None)
-                .map_err(|e| e.to_string())?;
+            s.set_layer(id, None, Some(!v), None, None).map_err(err)?;
             Ok(false)
         }
         Op::AddLayer | Op::AddGroup => {
+            let group = op == Op::AddGroup;
             let (parent, at) = above_active(doc);
             let s = &mut doc.sprite;
-            let made = if op == Op::AddLayer {
-                s.add_layer(&fill(tr("layer {0}"), &[&n]), parent, at)
-            } else {
+            let made = if group {
                 s.add_group(&fill(tr("group {0}"), &[&n]), parent, at)
+            } else {
+                s.add_layer(&fill(tr("layer {0}"), &[&n]), parent, at)
             }
-            .map_err(|e| e.to_string())?;
-            if op == Op::AddLayer {
+            .map_err(err)?;
+            if !group {
                 doc.layer = Some(made);
             }
+            Ok(true)
+        }
+        Op::Rename(id, name) => {
+            s.rename_layer(id, &name).map_err(err)?;
+            Ok(false)
+        }
+        Op::Opacity(id, v) => {
+            s.set_layer(id, None, None, Some(v), None).map_err(err)?;
+            Ok(true)
+        }
+        Op::Blend(id, b) => {
+            s.set_layer(id, None, None, None, Some(b)).map_err(err)?;
+            Ok(true)
+        }
+        Op::Drop(id, onto) => {
+            if id == onto {
+                return Ok(false);
+            }
+            let target = s.layer(onto).ok_or("no layer")?;
+            let (parent, at) = if target.is_group() {
+                (Some(onto), s.children(Some(onto)).len())
+            } else {
+                let parent = target.parent;
+                // Measured before the layer leaves its place, which shifts the ones
+                // above it down by one when both share a parent.
+                let mut at = above(doc, onto);
+                let s = &doc.sprite;
+                let same = s.layer(id).ok_or("no layer")?.parent == parent;
+                let from = s.children(parent).iter().position(|&c| c == id);
+                if same && from.is_some_and(|f| f < at) {
+                    at -= 1;
+                }
+                (parent, at)
+            };
+            doc.sprite.move_layer(id, parent, at).map_err(err)?;
             Ok(true)
         }
     }
@@ -125,6 +179,32 @@ pub fn rows(doc: &Session) -> Vec<Row> {
         .collect()
 }
 
+/// A layer being dragged in the panel.
+#[derive(Clone, Debug)]
+pub struct LayerDrag {
+    id: LayerId,
+    name: gpui::SharedString,
+}
+
+impl Render for LayerDrag {
+    fn render(&mut self, _: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
+        let t = crate::shell::colors(cx);
+        div()
+            .px_2()
+            .py_1()
+            .bg(t.elevated)
+            .border_1()
+            .border_color(t.accent)
+            .rounded(px(4.0))
+            .text_size(theme::size::small())
+            .text_color(t.text)
+            .child(self.name.clone())
+    }
+}
+
+/// Opacity steps of the minus and plus buttons, about 5%.
+const OPACITY_STEP: i32 = 13;
+
 impl Studio {
     /// Applies a layer change to the active document and shows any error.
     pub(crate) fn layer_op(&mut self, op: Op, cx: &mut Context<Self>) {
@@ -139,66 +219,179 @@ impl Studio {
         cx.notify();
     }
 
+    /// The active layer's opacity and blend mode.
+    fn layer_properties(&self, t: Palette, cx: &mut Context<Self>) -> Option<AnyElement> {
+        let doc = self.doc()?;
+        let l = doc.sprite.layer(doc.layer?)?;
+        let (id, opacity, blend) = (l.id, l.opacity, l.blend);
+        let step = |key: usize, by: i32| {
+            div()
+                .id(("opacity-step", key))
+                .w(px(18.0))
+                .flex()
+                .justify_center()
+                .rounded(px(3.0))
+                .text_color(t.muted)
+                .hover(|d| d.bg(t.elevated).text_color(t.text))
+                .on_click(cx.listener(move |s, _, _, cx| {
+                    let v = (i32::from(opacity) + by).clamp(0, 255) as u8;
+                    s.layer_op(Op::Opacity(id, v), cx);
+                }))
+                .child(if by < 0 { "-" } else { "+" })
+        };
+        let menu = self.blend_menu.then(|| {
+            div()
+                .flex()
+                .flex_wrap()
+                .gap_1()
+                .children(Blend::ALL.into_iter().enumerate().map(|(i, b)| {
+                    div()
+                        .id(("blend", i))
+                        .px_1()
+                        .rounded(px(3.0))
+                        .text_color(if b == blend { t.text } else { t.muted })
+                        .when(b == blend, |d| d.bg(t.elevated))
+                        .hover(|d| d.text_color(t.text))
+                        .on_click(cx.listener(move |s, _, _, cx| {
+                            s.blend_menu = false;
+                            s.layer_op(Op::Blend(id, b), cx);
+                        }))
+                        .child(tr(blend_name(b)).to_owned())
+                }))
+        });
+        Some(
+            div()
+                .flex()
+                .flex_col()
+                .gap_1()
+                .p_1()
+                .border_t_1()
+                .border_color(t.border)
+                .child(
+                    div()
+                        .flex()
+                        .items_center()
+                        .gap_1()
+                        .child(div().text_color(t.muted).child(tr("opacity").to_owned()))
+                        .child(step(0, -OPACITY_STEP))
+                        .child(
+                            div()
+                                .min_w(px(34.0))
+                                .flex()
+                                .justify_center()
+                                .font(theme::number_font())
+                                .child(format!("{}%", (u32::from(opacity) * 100 + 127) / 255)),
+                        )
+                        .child(step(1, OPACITY_STEP))
+                        .child(div().flex_1())
+                        .child(
+                            div()
+                                .id("blend-open")
+                                .px_1()
+                                .rounded(px(3.0))
+                                .text_color(t.text)
+                                .hover(|d| d.bg(t.elevated))
+                                .on_click(cx.listener(|s, _, _, cx| {
+                                    s.blend_menu = !s.blend_menu;
+                                    cx.notify();
+                                }))
+                                .child(tr(blend_name(blend)).to_owned()),
+                        ),
+                )
+                .children(menu)
+                .into_any_element(),
+        )
+    }
+
     /// The layers panel.
     pub(crate) fn layers_panel(&self, t: Palette, cx: &mut Context<Self>) -> AnyElement {
         let Some(doc) = self.doc() else {
             return div().into_any_element();
         };
-        let lines = rows(doc).into_iter().enumerate().map(|(i, r)| {
-            let id = r.id;
-            let switch = |key: usize, name: &str, on: bool, op: Op| {
-                icon_button(("layer-switch", i * 4 + key), name, false, t)
-                    .size(px(20.0))
-                    .when(!on, |d| d.opacity(0.5))
+        let props = self.layer_properties(t, cx);
+        let lines: Vec<_> = rows(doc)
+            .into_iter()
+            .enumerate()
+            .map(|(i, r)| {
+                let id = r.id;
+                let switch = |key: usize, name: &str, on: bool, op: Op| {
+                    icon_button(("layer-switch", i * 4 + key), name, false, t)
+                        .size(px(20.0))
+                        .when(!on, |d| d.opacity(0.5))
+                        .on_mouse_down(
+                            MouseButton::Left,
+                            cx.listener(move |s, _, _, cx| {
+                                cx.stop_propagation();
+                                s.layer_op(op.clone(), cx);
+                            }),
+                        )
+                };
+                let name = self
+                    .field_view(Target::LayerName(id), t)
+                    .unwrap_or_else(|| {
+                        let old = r.name.clone();
+                        div()
+                            .id(("layer-name", i))
+                            .flex_1()
+                            .overflow_hidden()
+                            .text_color(if r.active { t.text } else { t.muted })
+                            .on_click(cx.listener(move |s, e: &gpui::ClickEvent, _, cx| {
+                                if e.click_count() == 2 {
+                                    s.open_field(Target::LayerName(id), &old, cx);
+                                }
+                            }))
+                            .child(r.name.clone())
+                            .into_any_element()
+                    });
+                div()
+                    .id(("layer-row", i))
+                    .h(px(24.0))
+                    .flex()
+                    .items_center()
+                    .gap_1()
+                    .pr_2()
+                    .when(r.active, |d| d.bg(t.elevated))
+                    .hover(|d| d.bg(t.elevated))
                     .on_mouse_down(
                         MouseButton::Left,
-                        cx.listener(move |s, _, _, cx| {
-                            cx.stop_propagation();
-                            s.layer_op(op, cx);
-                        }),
+                        cx.listener(move |s, _, _, cx| s.layer_op(Op::Select(id), cx)),
                     )
-            };
-            div()
-                .id(("layer-row", i))
-                .h(px(24.0))
-                .flex()
-                .items_center()
-                .gap_1()
-                .pr_2()
-                .when(r.active, |d| d.bg(t.elevated))
-                .hover(|d| d.bg(t.elevated))
-                .on_mouse_down(
-                    MouseButton::Left,
-                    cx.listener(move |s, _, _, cx| s.layer_op(Op::Select(id), cx)),
-                )
-                .child(switch(
-                    0,
-                    if r.visible { "eye" } else { "eye-off" },
-                    r.visible,
-                    Op::Visible(id),
-                ))
-                .child(switch(1, "lock", r.locked, Op::Lock(id)))
-                .child(div().w(px(12.0 * r.depth as f32)))
-                .when(r.group, |d| {
-                    d.child(
-                        svg()
-                            .path(icon("folder"))
-                            .size(px(12.0))
-                            .text_color(t.muted),
+                    .on_drag(
+                        LayerDrag {
+                            id,
+                            name: r.name.clone().into(),
+                        },
+                        |d, _, _, cx| cx.new(|_| d.clone()),
                     )
-                })
-                .child(
-                    div()
-                        .flex_1()
-                        .overflow_hidden()
-                        .text_color(if r.active { t.text } else { t.muted })
-                        .child(r.name),
-                )
-        });
+                    .drag_over::<LayerDrag>(move |style, _, _, _| {
+                        style.border_t_2().border_color(t.accent)
+                    })
+                    .on_drop(cx.listener(move |s, d: &LayerDrag, _, cx| {
+                        s.layer_op(Op::Drop(d.id, id), cx);
+                    }))
+                    .child(switch(
+                        0,
+                        if r.visible { "eye" } else { "eye-off" },
+                        r.visible,
+                        Op::Visible(id),
+                    ))
+                    .child(switch(1, "lock", r.locked, Op::Lock(id)))
+                    .child(div().w(px(12.0 * r.depth as f32)))
+                    .when(r.group, |d| {
+                        d.child(
+                            svg()
+                                .path(icon("folder"))
+                                .size(px(12.0))
+                                .text_color(t.muted),
+                        )
+                    })
+                    .child(name)
+            })
+            .collect();
         let tool = |id: &'static str, name: &str, tip: &'static str, op: Op| {
             icon_button(id, name, false, t)
                 .tooltip(Tooltip::text(tr(tip), None, t))
-                .on_click(cx.listener(move |s, _, _, cx| s.layer_op(op, cx)))
+                .on_click(cx.listener(move |s, _, _, cx| s.layer_op(op.clone(), cx)))
         };
         div()
             .size_full()
@@ -212,6 +405,7 @@ impl Studio {
                     .overflow_y_scroll()
                     .children(lines),
             )
+            .children(props)
             .child(
                 div()
                     .flex()
@@ -226,6 +420,23 @@ impl Studio {
     }
 }
 
+/// The name of a blend mode as the panel shows it.
+fn blend_name(b: Blend) -> &'static str {
+    match b {
+        Blend::Normal => mark("normal"),
+        Blend::Multiply => mark("multiply"),
+        Blend::Screen => mark("screen"),
+        Blend::Overlay => mark("overlay"),
+        Blend::Darken => mark("darken"),
+        Blend::Lighten => mark("lighten"),
+        Blend::Addition => mark("addition"),
+        Blend::Subtract => mark("subtract"),
+        Blend::Difference => mark("difference"),
+        Blend::ColorDodge => mark("color dodge"),
+        Blend::ColorBurn => mark("color burn"),
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -233,6 +444,10 @@ mod tests {
 
     fn doc() -> Session {
         Session::blank(4, 4, ColorMode::Rgba, 1).unwrap()
+    }
+
+    fn order(d: &Session) -> Vec<LayerId> {
+        rows(d).iter().map(|r| r.id).collect()
     }
 
     #[test]
@@ -245,10 +460,9 @@ mod tests {
         apply(&mut d, Op::Select(first)).unwrap();
         apply(&mut d, Op::AddLayer).unwrap();
         let r = rows(&d);
-        let order: Vec<LayerId> = r.iter().map(|r| r.id).collect();
         // Top to bottom: second, the new one, first.
-        assert_eq!(order[0], second);
-        assert_eq!(order[2], first);
+        assert_eq!(order(&d)[0], second);
+        assert_eq!(order(&d)[2], first);
         assert!(r[1].active);
     }
 
@@ -273,5 +487,41 @@ mod tests {
         d.sprite.undo();
         d.sprite.undo();
         assert!(rows(&d)[0].visible && !rows(&d)[0].locked);
+    }
+
+    #[test]
+    fn properties_and_names_change() {
+        let mut d = doc();
+        let l = d.layer.unwrap();
+        apply(&mut d, Op::Rename(l, "ink".into())).unwrap();
+        apply(&mut d, Op::Opacity(l, 128)).unwrap();
+        apply(&mut d, Op::Blend(l, Blend::Multiply)).unwrap();
+        let layer = d.sprite.layer(l).unwrap();
+        assert_eq!(
+            (layer.name.as_str(), layer.opacity, layer.blend),
+            ("ink", 128, Blend::Multiply)
+        );
+    }
+
+    #[test]
+    fn dropping_moves_above_or_into_groups() {
+        let mut d = doc();
+        let a = d.layer.unwrap();
+        apply(&mut d, Op::AddLayer).unwrap();
+        let b = d.layer.unwrap();
+        apply(&mut d, Op::AddLayer).unwrap();
+        let c = d.layer.unwrap();
+        assert_eq!(order(&d), vec![c, b, a]);
+        // The bottom one dropped on the top one goes above it.
+        apply(&mut d, Op::Drop(a, c)).unwrap();
+        assert_eq!(order(&d), vec![a, c, b]);
+        // And back down onto the bottom one.
+        apply(&mut d, Op::Drop(a, b)).unwrap();
+        assert_eq!(order(&d), vec![c, a, b]);
+        apply(&mut d, Op::AddGroup).unwrap();
+        let g = rows(&d).into_iter().find(|r| r.group).unwrap().id;
+        apply(&mut d, Op::Drop(c, g)).unwrap();
+        assert_eq!(d.sprite.layer(c).unwrap().parent, Some(g));
+        assert!(apply(&mut d, Op::Drop(g, g)).is_ok());
     }
 }
