@@ -1,8 +1,12 @@
 //! The palette panel: one swatch per palette color, sized with minus and plus. A click
 //! takes the color as foreground, a right click as background, and hovering shows the
-//! hex value and how many pixels use it.
+//! hex value and how many pixels use it. Shift and click marks a ramp, the range the
+//! shading ink and gradients use. Swatches can be dragged to a new place, and the
+//! palette sorted by hue, lightness or use; indexed pixels keep their colors.
 
-use gpui::{AnyElement, Context, MouseButton, Rgba, div, prelude::*, px};
+use gpui::{AnyElement, Context, MouseButton, Rgba, Window, div, prelude::*, px};
+use xd_art_doc::color::{Rgba as Color, luma};
+use xd_art_doc::sprite::Sprite;
 use xd_art_text::{fill, mark, tr};
 use xd_art_ui::theme::{self, Palette};
 use xd_art_ui::widgets::Tooltip;
@@ -18,6 +22,120 @@ pub const SIZES: (f32, f32) = (12.0, 40.0);
 pub fn resize(size: f32, up: bool) -> f32 {
     let s = if up { size + 4.0 } else { size - 4.0 };
     s.clamp(SIZES.0, SIZES.1)
+}
+
+/// What the palette can be sorted by.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum SortBy {
+    /// Hue around the circle, grays first.
+    Hue,
+    /// Dark to light.
+    Lightness,
+    /// Most used first.
+    Use,
+}
+
+impl SortBy {
+    /// Every order, as the buttons show them.
+    pub const ALL: [Self; 3] = [Self::Hue, Self::Lightness, Self::Use];
+
+    fn name(self) -> &'static str {
+        match self {
+            Self::Hue => mark("hue"),
+            Self::Lightness => mark("lightness"),
+            Self::Use => mark("most used"),
+        }
+    }
+}
+
+/// The palette's indexes in their new order. Ties keep their order.
+#[must_use]
+pub fn order(colors: &[Color], usage: &[u64], by: SortBy) -> Vec<usize> {
+    let mut idx: Vec<usize> = (0..colors.len()).collect();
+    match by {
+        SortBy::Hue => idx.sort_by(|&a, &b| {
+            let key = |i: usize| {
+                let (h, s, v) = super::picker::to_hsv([colors[i][0], colors[i][1], colors[i][2]]);
+                // Grays have no hue; they go first, dark to light.
+                (s > 0.0, if s > 0.0 { h } else { 0.0 }, v)
+            };
+            key(a)
+                .partial_cmp(&key(b))
+                .unwrap_or(std::cmp::Ordering::Equal)
+        }),
+        SortBy::Lightness => {
+            idx.sort_by_key(|&i| luma([colors[i][0], colors[i][1], colors[i][2]]));
+        }
+        SortBy::Use => idx.sort_by_key(|&i| std::cmp::Reverse(usage.get(i).copied().unwrap_or(0))),
+    }
+    idx
+}
+
+/// Moves palette colors so that position `k` holds what was at `order[k]`, as one
+/// undo step.
+pub fn reorder(s: &mut Sprite, order: &[usize]) {
+    s.begin("sort palette");
+    let mut now: Vec<usize> = (0..order.len()).collect();
+    for (k, &want) in order.iter().enumerate() {
+        if let Some(p) = now.iter().position(|&o| o == want)
+            && p != k
+        {
+            s.palette_move(p, k);
+            let v = now.remove(p);
+            now.insert(k, v);
+        }
+    }
+    s.commit();
+}
+
+/// `n` colors from `a` to `b`, both ends included, as one undo step at the end of the
+/// palette. Returns the range they take.
+///
+/// # Errors
+///
+/// The palette has no room for them.
+pub fn make_ramp(s: &mut Sprite, a: Color, b: Color, n: usize) -> Result<(u8, u8), String> {
+    let n = n.max(2);
+    if s.palette().len() + n > 256 {
+        return Err("the palette is full".into());
+    }
+    s.begin("make ramp");
+    let start = s.palette().len();
+    for i in 0..n {
+        let f = i as f32 / (n - 1) as f32;
+        let mix = |x: u8, y: u8| (f32::from(x) + (f32::from(y) - f32::from(x)) * f).round() as u8;
+        let c = [
+            mix(a[0], b[0]),
+            mix(a[1], b[1]),
+            mix(a[2], b[2]),
+            mix(a[3], b[3]),
+        ];
+        if let Err(e) = s.palette_insert(start + i, c) {
+            s.rollback();
+            return Err(e.to_string());
+        }
+    }
+    s.commit();
+    Ok((start as u8, (start + n - 1) as u8))
+}
+
+/// A swatch being dragged.
+#[derive(Clone, Debug)]
+pub struct SwatchDrag {
+    from: usize,
+    color: Color,
+}
+
+impl Render for SwatchDrag {
+    fn render(&mut self, _: &mut Window, _: &mut Context<Self>) -> impl IntoElement {
+        let c = self.color;
+        div().size(px(16.0)).bg(Rgba {
+            r: f32::from(c[0]) / 255.0,
+            g: f32::from(c[1]) / 255.0,
+            b: f32::from(c[2]) / 255.0,
+            a: 1.0,
+        })
+    }
 }
 
 /// The line under the swatches: how many colors, and how many are used.
@@ -37,6 +155,7 @@ impl Studio {
         let usage = doc.usage();
         let size = self.swatch_size;
         let fg = self.tools.fg;
+        let ramp = self.tools.ramp;
         let swatches: Vec<_> = pal
             .colors()
             .enumerate()
@@ -59,14 +178,39 @@ impl Studio {
                         a: f32::from(c[3]) / 255.0,
                     })
                     .when(used == 0, |d| d.opacity(0.6))
+                    .when(
+                        ramp.is_some_and(|(a, b)| (usize::from(a)..=usize::from(b)).contains(&i)),
+                        |d| d.border_b_2().border_color(t.selection),
+                    )
                     .tooltip(Tooltip::text(tip, None, t))
                     .on_mouse_down(
                         MouseButton::Left,
-                        cx.listener(move |s, _, _, cx| {
-                            s.tools.fg = c;
+                        cx.listener(move |s, e: &gpui::MouseDownEvent, _, cx| {
+                            if e.modifiers.shift {
+                                let a = s.swatch_anchor.unwrap_or(i);
+                                let r = (a.min(i) as u8, a.max(i) as u8);
+                                s.tools.ramp = Some(r);
+                                s.tools.inks.ramp = r;
+                            } else {
+                                s.tools.fg = c;
+                                s.swatch_anchor = Some(i);
+                            }
                             cx.notify();
                         }),
                     )
+                    .on_drag(SwatchDrag { from: i, color: c }, |d, _, _, cx| {
+                        cx.new(|_| d.clone())
+                    })
+                    .drag_over::<SwatchDrag>(move |st, _, _, _| st.border_color(t.accent))
+                    .on_drop(cx.listener(move |s, d: &SwatchDrag, _, cx| {
+                        if let Some(doc) = s.docs.get_mut(s.active)
+                            && d.from != i
+                        {
+                            doc.sprite.palette_move(d.from, i);
+                            doc.refresh();
+                        }
+                        cx.notify();
+                    }))
                     .on_mouse_down(
                         MouseButton::Right,
                         cx.listener(move |s, _, _, cx| {
@@ -91,11 +235,69 @@ impl Studio {
                 }))
                 .child(if up { "+" } else { "-" })
         };
+        let sorts = SortBy::ALL.map(|by| {
+            div()
+                .id(("sort", by as usize))
+                .px_1()
+                .rounded(px(3.0))
+                .text_color(t.muted)
+                .hover(|d| d.bg(t.elevated).text_color(t.text))
+                .on_click(cx.listener(move |s, _, _, cx| {
+                    if let Some(doc) = s.docs.get_mut(s.active) {
+                        let colors: Vec<Color> = doc.sprite.palette().colors().collect();
+                        let o = order(&colors, &doc.usage(), by);
+                        reorder(&mut doc.sprite, &o);
+                        doc.refresh();
+                    }
+                    cx.notify();
+                }))
+                .child(tr(by.name()).to_owned())
+        });
+        let ramp_button = div()
+            .id("make-ramp")
+            .px_1()
+            .rounded(px(3.0))
+            .text_color(t.muted)
+            .hover(|d| d.bg(t.elevated).text_color(t.text))
+            .tooltip(Tooltip::text(
+                tr("six colors from foreground to background"),
+                None,
+                t,
+            ))
+            .on_click(cx.listener(|s, _, _, cx| {
+                let (fg, bg) = (s.tools.fg, s.tools.bg);
+                if let Some(doc) = s.docs.get_mut(s.active) {
+                    match make_ramp(&mut doc.sprite, fg, bg, 6) {
+                        Ok(r) => {
+                            s.tools.ramp = Some(r);
+                            s.tools.inks.ramp = r;
+                            doc.refresh();
+                        }
+                        Err(e) => s.notice = Some(tr(&e).to_owned().into()),
+                    }
+                }
+                cx.notify();
+            }))
+            .child(tr("ramp").to_owned());
         div()
             .size_full()
             .flex()
             .flex_col()
             .text_size(theme::size::small())
+            .child(
+                div()
+                    .flex()
+                    .flex_wrap()
+                    .items_center()
+                    .gap_1()
+                    .p_1()
+                    .border_b_1()
+                    .border_color(t.border)
+                    .child(div().text_color(t.muted).child(tr("sort").to_owned()))
+                    .children(sorts)
+                    .child(div().flex_1())
+                    .child(ramp_button),
+            )
             .child(
                 div()
                     .id("swatches")
@@ -130,6 +332,68 @@ mod tests {
         assert_eq!(resize(SIZES.1, true), SIZES.1);
         assert_eq!(resize(SIZES.0, false), SIZES.0);
         assert_eq!(resize(20.0, true), 24.0);
+    }
+
+    use xd_art_doc::color::ColorMode;
+    use xd_art_doc::image::Rect;
+    use xd_art_doc::palette::Palette as Pal;
+
+    fn indexed() -> Sprite {
+        let mut s = Sprite::new(3, 1, ColorMode::Indexed).unwrap();
+        s.set_palette(Pal::new([
+            [200, 200, 200, 255],
+            [0, 0, 255, 255],
+            [255, 0, 0, 255],
+            [0, 255, 0, 255],
+        ]))
+        .unwrap();
+        let l = s.image_layers()[0];
+        s.begin("dots");
+        let id = s.ensure_cel(l, 0, Rect::new(0, 0, 3, 1)).unwrap();
+        let img = s.edit(id, Rect::new(0, 0, 3, 1)).unwrap();
+        img.set(0, 0, 1);
+        img.set(1, 0, 2);
+        img.set(2, 0, 3);
+        s.commit();
+        s
+    }
+
+    fn seen(s: &Sprite) -> Vec<Color> {
+        let (_, _, c) = s.cels().next().unwrap();
+        let img = s.image(c.image).unwrap();
+        (0..3).map(|x| s.rgba(img.get(x, 0).unwrap())).collect()
+    }
+
+    #[test]
+    fn sorting_keeps_what_pixels_show() {
+        let mut s = indexed();
+        let before = seen(&s);
+        let colors: Vec<Color> = s.palette().colors().collect();
+        let o = order(&colors, &[], SortBy::Hue);
+        // Gray, then red (0), green (120), blue (240).
+        assert_eq!(o, vec![0, 2, 3, 1]);
+        reorder(&mut s, &o);
+        assert_eq!(s.palette().get(1), [255, 0, 0, 255]);
+        assert_eq!(seen(&s), before);
+        let steps = s.history().done().count();
+        s.undo();
+        assert_eq!(s.history().done().count(), steps - 1, "one undo step");
+        assert_eq!(s.palette().get(1), [0, 0, 255, 255]);
+        let o = order(&colors, &[0, 5, 9, 1], SortBy::Use);
+        assert_eq!(o, vec![2, 1, 3, 0]);
+        let o = order(&colors, &[], SortBy::Lightness);
+        assert_eq!(o[0], 1, "blue is darkest");
+    }
+
+    #[test]
+    fn ramps_fill_the_end_of_the_palette() {
+        let mut s = indexed();
+        let r = make_ramp(&mut s, [0, 0, 0, 255], [250, 100, 0, 255], 6).unwrap();
+        assert_eq!(r, (4, 9));
+        assert_eq!(s.palette().get(4), [0, 0, 0, 255]);
+        assert_eq!(s.palette().get(9), [250, 100, 0, 255]);
+        assert_eq!(s.palette().get(5), [50, 20, 0, 255]);
+        assert!(make_ramp(&mut s, [0; 4], [1; 4], 250).is_err());
     }
 
     #[test]
