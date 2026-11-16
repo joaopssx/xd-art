@@ -2,7 +2,9 @@
 //! takes the color as foreground, a right click as background, and hovering shows the
 //! hex value and how many pixels use it. Shift and click marks a ramp, the range the
 //! shading ink and gradients use. Swatches can be dragged to a new place, and the
-//! palette sorted by hue, lightness or use; indexed pixels keep their colors.
+//! palette sorted by hue, lightness or use; indexed pixels keep their colors. Palette
+//! files (GIMP, hex lists, JASC-PAL and PNG) can be imported, exported, or dropped on
+//! the panel; an indexed sprite's pixels take the closest new color.
 
 use gpui::{AnyElement, Context, MouseButton, Rgba, Window, div, prelude::*, px};
 use xd_art_doc::color::{Rgba as Color, luma};
@@ -119,6 +121,19 @@ pub fn make_ramp(s: &mut Sprite, a: Color, b: Color, n: usize) -> Result<(u8, u8
     Ok((start as u8, (start + n - 1) as u8))
 }
 
+/// Replaces the document's palette with the one in `path`.
+///
+/// # Errors
+///
+/// The file is not a palette, cannot be read, or the sprite refuses it.
+pub fn import(s: &mut Sprite, path: &std::path::Path) -> Result<usize, String> {
+    let p = xd_art_fmt::palette::load(path, &xd_art_fmt::container::Limits::default())
+        .map_err(|e| e.to_string())?;
+    let n = p.len();
+    s.set_palette(p).map_err(|e| e.to_string())?;
+    Ok(n)
+}
+
 /// A swatch being dragged.
 #[derive(Clone, Debug)]
 pub struct SwatchDrag {
@@ -146,6 +161,89 @@ pub fn summary(usage: &[u64]) -> String {
 }
 
 impl Studio {
+    /// Loads a palette file into the active document and says how it went.
+    pub(crate) fn palette_file(&mut self, path: &std::path::Path, cx: &mut Context<Self>) {
+        let Some(doc) = self.docs.get_mut(self.active) else {
+            return;
+        };
+        self.notice = Some(
+            match import(&mut doc.sprite, path) {
+                Ok(n) => {
+                    doc.refresh();
+                    fill(tr("palette of {0} colors from {1}"), &[&n, &path.display()])
+                }
+                Err(e) => fill(tr("could not open {0}: {1}"), &[&path.display(), &e]),
+            }
+            .into(),
+        );
+        cx.notify();
+    }
+
+    fn import_palette(&mut self, window: &mut Window, cx: &mut Context<Self>) {
+        let pick = cx.prompt_for_paths(gpui::PathPromptOptions {
+            files: true,
+            directories: false,
+            multiple: false,
+            prompt: None,
+        });
+        let handle = window.window_handle();
+        cx.spawn(async move |this, cx| {
+            let Ok(Ok(Some(paths))) = pick.await else {
+                return;
+            };
+            handle
+                .update(cx, |_, _, cx| {
+                    this.update(cx, |s, cx| {
+                        if let Some(p) = paths.first() {
+                            s.palette_file(p, cx);
+                        }
+                    })
+                    .ok();
+                })
+                .ok();
+        })
+        .detach();
+    }
+
+    fn export_palette(&mut self, window: &mut Window, cx: &mut Context<Self>) {
+        let Some(doc) = self.doc() else { return };
+        let pal = doc.sprite.palette().clone();
+        let dir = doc
+            .path
+            .as_ref()
+            .and_then(|p| p.parent())
+            .map_or_else(|| std::path::PathBuf::from("."), std::path::PathBuf::from);
+        let pick = cx.prompt_for_new_path(&dir, Some("palette.gpl"));
+        let handle = window.window_handle();
+        cx.spawn(async move |this, cx| {
+            let Ok(Ok(Some(mut path))) = pick.await else {
+                return;
+            };
+            if path.extension().is_none() {
+                path.set_extension("gpl");
+            }
+            let done = xd_art_fmt::palette::save(&pal, &path);
+            handle
+                .update(cx, |_, _, cx| {
+                    this.update(cx, |s, cx| {
+                        s.notice = Some(
+                            match done {
+                                Ok(()) => fill(tr("saved {0}"), &[&path.display()]),
+                                Err(e) => {
+                                    fill(tr("could not save {0}: {1}"), &[&path.display(), &e])
+                                }
+                            }
+                            .into(),
+                        );
+                        cx.notify();
+                    })
+                    .ok();
+                })
+                .ok();
+        })
+        .detach();
+    }
+
     /// The palette panel.
     pub(crate) fn palette_panel(&self, t: Palette, cx: &mut Context<Self>) -> AnyElement {
         let Some(doc) = self.doc() else {
@@ -279,11 +377,37 @@ impl Studio {
                 cx.notify();
             }))
             .child(tr("ramp").to_owned());
+        let file_button = |id: &'static str, label: &'static str, export: bool| {
+            div()
+                .id(id)
+                .px_1()
+                .rounded(px(3.0))
+                .text_color(t.muted)
+                .hover(|d| d.bg(t.elevated).text_color(t.text))
+                .on_click(cx.listener(move |s, _, window, cx| {
+                    if export {
+                        s.export_palette(window, cx);
+                    } else {
+                        s.import_palette(window, cx);
+                    }
+                }))
+                .child(tr(label).to_owned())
+        };
         div()
+            .id("palette-panel")
             .size_full()
             .flex()
             .flex_col()
             .text_size(theme::size::small())
+            .on_drop(cx.listener(|s, paths: &gpui::ExternalPaths, _, cx| {
+                cx.stop_propagation();
+                if let Some(p) = paths.paths().first() {
+                    s.palette_file(p, cx);
+                }
+            }))
+            .drag_over::<gpui::ExternalPaths>(move |st, _, _, _| {
+                st.border_2().border_color(t.accent)
+            })
             .child(
                 div()
                     .flex()
@@ -296,7 +420,9 @@ impl Studio {
                     .child(div().text_color(t.muted).child(tr("sort").to_owned()))
                     .children(sorts)
                     .child(div().flex_1())
-                    .child(ramp_button),
+                    .child(ramp_button)
+                    .child(file_button("palette-import", mark("import"), false))
+                    .child(file_button("palette-export", mark("export"), true)),
             )
             .child(
                 div()
@@ -394,6 +520,29 @@ mod tests {
         assert_eq!(s.palette().get(9), [250, 100, 0, 255]);
         assert_eq!(s.palette().get(5), [50, 20, 0, 255]);
         assert!(make_ramp(&mut s, [0; 4], [1; 4], 250).is_err());
+    }
+
+    #[test]
+    fn palette_files_round_trip_into_a_sprite() {
+        let dir = std::env::temp_dir().join(format!("xd-art-swatches-{}", std::process::id()));
+        std::fs::create_dir_all(&dir).unwrap();
+        let path = dir.join("p.gpl");
+        let mut s = indexed();
+        let before = seen(&s);
+        xd_art_fmt::palette::save(s.palette(), &path).unwrap();
+        let mut other = Sprite::new(3, 1, ColorMode::Indexed).unwrap();
+        assert_eq!(import(&mut other, &path).unwrap(), 4);
+        assert_eq!(other.palette().get(3), [0, 255, 0, 255]);
+        // Reversing the order through a file keeps what indexed pixels show.
+        let mut rev = s.palette().clone();
+        let colors: Vec<Color> = rev.colors().collect();
+        rev = Pal::new(colors.into_iter().rev());
+        xd_art_fmt::palette::save(&rev, &path).unwrap();
+        import(&mut s, &path).unwrap();
+        assert_eq!(seen(&s), before);
+        assert!(import(&mut s, &dir.join("missing.gpl")).is_err());
+        assert!(import(&mut s, &dir.join("p.txt")).is_err());
+        std::fs::remove_dir_all(&dir).unwrap();
     }
 
     #[test]

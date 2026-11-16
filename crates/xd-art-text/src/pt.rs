@@ -277,6 +277,7 @@ pub(crate) static TABLE: &[(&str, &str)] = &[
         "image only, full screen (escape leaves)",
         "só a imagem, tela cheia (esc sai)",
     ),
+    ("import", "importar"),
     ("indexed", "indexado"),
     (
         "indexed PNG, .gpl, .hex and JSON",
@@ -423,6 +424,10 @@ pub(crate) static TABLE: &[(&str, &str)] = &[
     ),
     ("palette", "paleta"),
     ("palette from lospec.com", "paleta do lospec.com"),
+    (
+        "palette of {0} colors from {1}",
+        "paleta de {0} cores de {1}",
+    ),
     ("palette {0} ({1} colors)", "paleta {0} ({1} cores)"),
     ("palette: {0}", "paleta: {0}"),
     ("palette: {0} colors", "paleta: {0} cores"),
@@ -459,6 +464,7 @@ pub(crate) static TABLE: &[(&str, &str)] = &[
     ("remove single dots", "remover pontos soltos"),
     ("replace", "substituir"),
     ("replace color", "substituir cor"),
+    ("replace palette", "trocar paleta"),
     (
         "retouches hidden: they were painted at {0} x {1}",
         "retoques ocultos: foram pintados em {0} x {1}",
