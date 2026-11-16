@@ -49,6 +49,23 @@ Cancelling leaves the cels as they were.
   the dark end the hue turns by up to `shift` degrees toward blue and saturation rises;
   toward the light end it turns toward yellow and saturation falls.
 
+## Procedural generators
+
+`procedural::registry()` holds these. Every one takes two colors, `color-a` and
+`color-b`, each as one number `0xRRGGBB`.
+
+| name | parameters | what it makes |
+|---|---|---|
+| `noise` | `cell`, `octaves`, `levels`, `tile` | value noise in flat levels; with `tile` 1 it wraps at both edges, so copies side by side have no seam |
+| `checker` | `cell` | squares |
+| `stripes` | `width`, `direction` (0 across, 1 down, 2 diagonal) | bands |
+| `bricks` | `width`, `height`, `mortar` | brick rows, every other one offset by half a brick |
+| `dots` | `spacing`, `radius` | a grid of round dots |
+| `dither-gradient` | `direction` (0 across, 1 down, 2 from the middle), `steps`, `matrix` (0 none, 1 to 3 Bayer 2, 4, 8) | bands between the two colors, dithered where they meet with the engine's ordered matrices |
+
+The same size, values and seed give the same image; only `noise` uses the seed. The
+patterns join without a seam when the size is a multiple of their period.
+
 ## Programs as generators
 
 `External` runs a program on your own machine as a generator. xd-art starts it as

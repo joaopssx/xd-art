@@ -13,5 +13,6 @@ pub mod frames;
 pub mod generator;
 pub mod live;
 pub mod palettes;
+pub mod procedural;
 
 pub use error::{Error, Result};
