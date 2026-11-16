@@ -26,11 +26,13 @@ pub enum Panel {
     Minimap,
     /// Generators and conversion.
     Generate,
+    /// Named rectangles with pivots.
+    Slices,
 }
 
 impl Panel {
     /// Every panel.
-    pub const ALL: [Self; 8] = [
+    pub const ALL: [Self; 9] = [
         Self::Layers,
         Self::Palette,
         Self::Color,
@@ -39,6 +41,7 @@ impl Panel {
         Self::Preview,
         Self::Minimap,
         Self::Generate,
+        Self::Slices,
     ];
 
     /// Tab title.
@@ -52,6 +55,7 @@ impl Panel {
             Self::Preview => mark("Preview"),
             Self::Minimap => mark("Map"),
             Self::Generate => mark("Generate"),
+            Self::Slices => mark("Slices"),
         }
     }
 
@@ -149,7 +153,7 @@ impl Default for Layout {
                 open: true,
                 stacks: vec![
                     Stack::of(&[Panel::Layers, Panel::History]),
-                    Stack::of(&[Panel::Minimap, Panel::Preview]),
+                    Stack::of(&[Panel::Minimap, Panel::Preview, Panel::Slices]),
                 ],
             },
             bottom: Dock {
@@ -162,6 +166,25 @@ impl Default for Layout {
 }
 
 impl Layout {
+    /// Panels that came after layouts were first saved. A saved layout without one
+    /// gets it in the last stack of the right dock, so it can be reached.
+    pub const ADDED: [Panel; 1] = [Panel::Slices];
+
+    /// Puts every panel of [`Layout::ADDED`] somewhere if the layout has none of it.
+    pub fn ensure_added(&mut self) {
+        for p in Self::ADDED {
+            let has = Side::ALL
+                .iter()
+                .any(|&s| self.dock(s).stacks.iter().any(|st| st.tabs.contains(&p)));
+            if !has {
+                match self.right.stacks.last_mut() {
+                    Some(st) => st.tabs.push(p),
+                    None => self.right.stacks.push(Stack::of(&[p])),
+                }
+            }
+        }
+    }
+
     /// A dock.
     pub fn dock(&self, side: Side) -> &Dock {
         match side {

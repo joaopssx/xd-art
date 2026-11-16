@@ -60,6 +60,7 @@ pub(crate) static TABLE: &[(&str, &str)] = &[
     ("Retouch", "Retoque"),
     ("Sampling", "Amostragem"),
     ("Shortcuts", "Atalhos"),
+    ("Slices", "Slices"),
     ("Studio", "Studio"),
     (
         "Studio is not ready yet. Convert works as before.",
@@ -133,6 +134,7 @@ pub(crate) static TABLE: &[(&str, &str)] = &[
     ),
     ("block texture", "textura de bloco"),
     ("blur", "desfoque"),
+    ("border", "borda"),
     ("box blur from", "desfoque em caixa a partir de"),
     ("brightness", "brilho"),
     ("brush", "pincel"),
@@ -310,6 +312,7 @@ pub(crate) static TABLE: &[(&str, &str)] = &[
     ("frames {0} to {1}", "quadros {0} a {1}"),
     ("from color", "da cor"),
     ("from the image", "da imagem"),
+    ("from the selection", "a partir da seleção"),
     ("gamma", "gama"),
     (
         "gif-palette: {0} is not shared or per-frame",
@@ -349,6 +352,7 @@ pub(crate) static TABLE: &[(&str, &str)] = &[
         "guardar as configurações atuais como variação",
     ),
     ("keep this layout as Mine", "guardar este layout como Meu"),
+    ("key here", "chave aqui"),
     ("language", "idioma"),
     (
         "language: English or Portuguese",
@@ -432,6 +436,7 @@ pub(crate) static TABLE: &[(&str, &str)] = &[
         "no preset named {0}, see `xd-art-cli list presets`",
         "não existe preset chamado {0}, veja `xd-art-cli list presets`",
     ),
+    ("no slice", "nenhum slice"),
     ("no sprite to paste into", "nenhum sprite onde colar"),
     ("no symmetry", "sem simetria"),
     ("no tag", "nenhuma tag"),
@@ -519,6 +524,7 @@ pub(crate) static TABLE: &[(&str, &str)] = &[
     ("picker", "conta-gotas"),
     ("ping-pong", "vai e volta"),
     ("pixel perfect", "pixel perfeito"),
+    ("place pivot", "pôr o pivô"),
     ("play", "tocar"),
     ("plum", "ameixa"),
     ("polygon", "polígono"),
@@ -618,6 +624,7 @@ pub(crate) static TABLE: &[(&str, &str)] = &[
     ("size: {0} x {1}", "tamanho: {0} x {1}"),
     ("sizes 32, 64, 128", "tamanhos 32, 64, 128"),
     ("skip", "pular"),
+    ("slice {0}", "slice {0}"),
     ("smaller brush", "pincel menor"),
     ("smudge", "borrar"),
     (

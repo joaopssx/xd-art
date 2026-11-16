@@ -211,6 +211,7 @@ impl Studio {
             Panel::Timeline => return self.timeline_panel(t, cx),
             Panel::Preview => return self.anim_preview(t, true, cx),
             Panel::Minimap => return self.minimap_panel(t, cx),
+            Panel::Slices => return self.slices_panel(t, cx),
             _ => {}
         }
         div()

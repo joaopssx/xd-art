@@ -37,6 +37,7 @@ pub mod selecting;
 pub mod session;
 pub mod settings;
 pub mod shapes;
+pub mod slices;
 pub mod status;
 pub mod steps;
 pub mod swatches;
@@ -116,6 +117,8 @@ pub struct Studio {
     settings_open: bool,
     menu: Option<menu::Menu>,
     reveal: Option<dock::Side>,
+    slice_sel: Option<usize>,
+    pivot_arm: Option<usize>,
     /// Transitions off, as the app's setting says.
     pub(crate) reduced_motion: bool,
     snap: bool,
@@ -203,6 +206,8 @@ impl Studio {
             settings_open: false,
             menu: None,
             reveal: None,
+            slice_sel: None,
+            pivot_arm: None,
             reduced_motion: false,
             snap: true,
             pan: None,
@@ -556,6 +561,9 @@ impl Studio {
         let Some(p) = self.pointer(e.position, button, e.modifiers) else {
             return;
         };
+        if self.place_pivot((p.at.0.floor() as i32, p.at.1.floor() as i32), cx) {
+            return;
+        }
         if self.tools.tool.uses_brush() || self.tools.tool == tool::Tool::Bucket {
             let c = match button {
                 input::Button::Primary => self.tools.fg,
@@ -796,6 +804,38 @@ impl Studio {
             .collect();
         // Symmetry guides: the axes across the whole canvas, in the accent color.
         let sym = self.tools.symmetry_for(doc);
+        let slice_lines: Vec<(gpui::Bounds<gpui::Pixels>, gpui::Rgba)> =
+            slices::shapes(doc, doc.frame)
+                .into_iter()
+                .flat_map(|(x, y, w, h, c, thick)| {
+                    let color = gpui::Rgba {
+                        r: f32::from(c[0]) / 255.0,
+                        g: f32::from(c[1]) / 255.0,
+                        b: f32::from(c[2]) / 255.0,
+                        a: if thick { 1.0 } else { 0.7 },
+                    };
+                    let (x0, y0) = (cam.origin.0 + x * cam.zoom, cam.origin.1 + y * cam.zoom);
+                    let (w, h) = (w * cam.zoom, h * cam.zoom);
+                    let line = if thick { 2.0 } else { 1.0 };
+                    let r = |x: f32, y: f32, w: f32, h: f32| {
+                        (
+                            gpui::Bounds::new(gpui::point(px(x), px(y)), gpui::size(px(w), px(h))),
+                            color,
+                        )
+                    };
+                    if w == 0.0 || h == 0.0 {
+                        // A pivot stroke.
+                        vec![r(x0, y0, w.max(1.0), h.max(1.0))]
+                    } else {
+                        vec![
+                            r(x0, y0, w, line),
+                            r(x0, y0 + h - line, w, line),
+                            r(x0, y0, line, h),
+                            r(x0 + w - line, y0, line, h),
+                        ]
+                    }
+                })
+                .collect();
         let guides: Vec<(f32, f32, f32, f32)> = {
             use xd_art_paint::symmetry::Mode;
             let gx = cam.origin.0 + sym.axis.0 as f32 / 2.0 * cam.zoom;
@@ -858,6 +898,12 @@ impl Studio {
                     window.paint_quad(gpui::fill(
                         gpui::Bounds::new(b.origin + at, gpui::size(px(8.0), px(8.0))),
                         accent,
+                    ));
+                }
+                for (r, c) in slice_lines {
+                    window.paint_quad(gpui::fill(
+                        gpui::Bounds::new(b.origin + r.origin, r.size),
+                        c,
                     ));
                 }
                 for (x, y, w, h) in guide_lines {

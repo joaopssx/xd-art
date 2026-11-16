@@ -18,6 +18,8 @@ pub enum Target {
     Duration,
     /// The name of tag `i`.
     TagName(usize),
+    /// The name of slice `i`.
+    SliceName(usize),
 }
 
 /// An open field.
@@ -106,6 +108,9 @@ impl Studio {
                 if !name.is_empty() {
                     self.layer_op(super::layers::Op::Rename(id, name.to_owned()), cx);
                 }
+            }
+            Target::SliceName(i) => {
+                self.slice_op(super::slices::SliceOp::Rename(i, f.text.clone()), cx);
             }
             Target::TagName(i) => {
                 self.tag_op(

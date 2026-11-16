@@ -169,7 +169,8 @@ impl Prefs {
             return None;
         }
         let preset = Preset::from_code(*b.get(1)?);
-        let (layout, n) = Layout::decode(b.get(2..)?)?;
+        let (mut layout, n) = Layout::decode(b.get(2..)?)?;
+        layout.ensure_added();
         let rest = b.get(2 + n..)?;
         let (own, used) = match rest.first()? {
             1 => {
@@ -314,6 +315,18 @@ mod tests {
         let b = p.encode();
         let cut = Prefs::decode(&b[..b.len() - super::super::settings::Settings::BYTES - 1]);
         assert_eq!(cut.settings, super::super::settings::Settings::default());
+    }
+
+    #[test]
+    fn older_layouts_get_new_panels() {
+        let mut l = Layout::default();
+        l.right.stacks[1].tabs.retain(|&p| p != Panel::Slices);
+        let p = Prefs {
+            layout: l,
+            ..Prefs::default()
+        };
+        let back = Prefs::decode(&p.encode());
+        assert!(back.layout.right.stacks[1].tabs.contains(&Panel::Slices));
     }
 
     #[test]
