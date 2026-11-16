@@ -5,6 +5,8 @@
 //! preset: u8 (0 draw, 1 animate, 2 generate, 3 the user's own)
 //! layout: the current dock layout (dock::Layout::encode)
 //! has own: u8, then the user's own layout if 1
+//! shortcuts (may be missing in older files): u8 count, then for each the action
+//!   index (u8), a length (u8) and that many bytes of keys
 //! ```
 //!
 //! Anything damaged or of another version gives the defaults, like the rest of the
@@ -106,6 +108,8 @@ pub struct Prefs {
     pub layout: Layout,
     /// The user's own layout, once saved.
     pub own: Option<Layout>,
+    /// Shortcuts the user changed.
+    pub keys: Vec<super::keys::Override>,
 }
 
 impl Prefs {
@@ -119,6 +123,18 @@ impl Prefs {
                 b.extend(l.encode());
             }
             None => b.push(0),
+        }
+        let keys: Vec<_> = self
+            .keys
+            .iter()
+            .filter(|(_, k)| k.len() < 256)
+            .take(255)
+            .collect();
+        b.push(keys.len() as u8);
+        for (i, k) in keys {
+            b.push(*i);
+            b.push(k.len() as u8);
+            b.extend(k.as_bytes());
         }
         b
     }
@@ -135,14 +151,20 @@ impl Prefs {
         let preset = Preset::from_code(*b.get(1)?);
         let (layout, n) = Layout::decode(b.get(2..)?)?;
         let rest = b.get(2 + n..)?;
-        let own = match rest.first()? {
-            1 => Some(Layout::decode(&rest[1..])?.0),
-            _ => None,
+        let (own, used) = match rest.first()? {
+            1 => {
+                let (l, n) = Layout::decode(&rest[1..])?;
+                (Some(l), 1 + n)
+            }
+            _ => (None, 1),
         };
+        // Older files end here.
+        let keys = rest.get(used..).map(read_keys).unwrap_or_default();
         Some(Self {
             preset,
             layout,
             own,
+            keys,
         })
     }
 
@@ -165,6 +187,26 @@ impl Prefs {
     }
 }
 
+fn read_keys(b: &[u8]) -> Vec<super::keys::Override> {
+    let mut out = Vec::new();
+    let Some((&n, mut b)) = b.split_first() else {
+        return out;
+    };
+    for _ in 0..n {
+        let (Some(&i), Some(&len)) = (b.first(), b.get(1)) else {
+            break;
+        };
+        let Some(bytes) = b.get(2..2 + usize::from(len)) else {
+            break;
+        };
+        if let Ok(k) = std::str::from_utf8(bytes) {
+            out.push((i, k.to_owned()));
+        }
+        b = &b[2 + usize::from(len)..];
+    }
+    out
+}
+
 /// Docks a preset leaves open, for tests and the menu.
 pub fn open_docks(l: &Layout) -> Vec<Side> {
     Side::ALL.into_iter().filter(|s| l.dock(*s).open).collect()
@@ -182,6 +224,21 @@ mod tests {
             Preset::Generate.layout().find(Panel::Generate).map(|f| f.0),
             Some(Side::Left)
         );
+    }
+
+    #[test]
+    fn shortcuts_are_kept_and_older_files_still_read() {
+        let p = Prefs {
+            keys: vec![(3, "ctrl-alt-q".into()), (5, String::new())],
+            ..Prefs::default()
+        };
+        let b = p.encode();
+        assert_eq!(Prefs::decode(&b).keys, p.keys);
+        // A file from before shortcuts ends right after the layouts.
+        let old = &b[..b.len() - (1 + 2 + 10 + 2)];
+        let back = Prefs::decode(old);
+        assert!(back.keys.is_empty());
+        assert_eq!(back.layout, p.layout);
     }
 
     #[test]

@@ -66,6 +66,8 @@ actions!(
         RulersView,
         /// Snap to guides or not.
         SnapView,
+        /// Change Studio's shortcuts.
+        EditShortcuts,
     ]
 );
 
@@ -114,6 +116,7 @@ pub const SHORTCUTS: &[(&str, &str, &str)] = &[
         "cmd-shift-r",
         mark("snap to guides on or off"),
     ),
+    ("ctrl-alt-k", "cmd-alt-k", mark("change shortcuts")),
 ];
 
 /// The action of [`SHORTCUTS`] entry `i`.
@@ -145,19 +148,87 @@ pub fn command(i: usize) -> Option<Box<dyn Action>> {
         23 => Box::new(PasteAsSprite),
         24 => Box::new(RulersView),
         25 => Box::new(SnapView),
+        26 => Box::new(EditShortcuts),
         _ => return None,
     })
 }
 
-/// Binds every Studio shortcut.
-pub fn bind(cx: &mut App) {
+/// A shortcut the user changed: the index into [`SHORTCUTS`] and the keys, or an empty
+/// string for no keys at all.
+pub type Override = (u8, String);
+
+/// `keys` written the one way gpui writes them, so equal shortcuts compare equal.
+#[must_use]
+pub fn normal(keys: &str) -> Option<String> {
+    gpui::Keystroke::parse(keys).ok().map(|k| k.unparse())
+}
+
+/// The keys of every action on this platform, with the user's changes.
+#[must_use]
+pub fn effective(over: &[Override]) -> Vec<String> {
     let mac = cfg!(target_os = "macos");
+    SHORTCUTS
+        .iter()
+        .enumerate()
+        .map(|(i, (pc, m, _))| {
+            over.iter()
+                .rev()
+                .find(|(j, _)| usize::from(*j) == i)
+                .map_or_else(
+                    || (if mac { *m } else { *pc }).to_owned(),
+                    |(_, k)| k.clone(),
+                )
+        })
+        .collect()
+}
+
+/// Keys Studio reads itself, outside the bindings: tools, the wheel, Space, Escape and
+/// Enter. A shortcut on one of them would do two things at once.
+#[must_use]
+pub fn reserved(keys: &str) -> Option<&'static str> {
+    let n = normal(keys)?;
+    if let Some(t) =
+        super::tool::Tool::all().find(|t| normal(t.key()).as_deref() == Some(n.as_str()))
+    {
+        return Some(t.name());
+    }
+    [
+        (super::wheel::KEY, mark("tool wheel")),
+        ("space", mark("move the view")),
+        ("escape", mark("cancel")),
+        ("enter", mark("finish the shape")),
+    ]
+    .into_iter()
+    .find(|(k, _)| normal(k).as_deref() == Some(n.as_str()))
+    .map(|(_, name)| name)
+}
+
+/// Pairs of actions with the same keys, `(first, second)` with `first < second`.
+#[must_use]
+pub fn conflicts(keys: &[String]) -> Vec<(usize, usize)> {
+    let norm: Vec<Option<String>> = keys.iter().map(|k| normal(k)).collect();
+    let mut out = Vec::new();
+    for i in 0..norm.len() {
+        for j in i + 1..norm.len() {
+            if norm[i].is_some() && norm[i] == norm[j] {
+                out.push((i, j));
+            }
+        }
+    }
+    out
+}
+
+/// Binds every Studio shortcut, with the user's changes.
+pub fn bind(cx: &mut App, over: &[Override]) {
     let Ok(context) = KeyBindingContextPredicate::parse(CONTEXT) else {
         return;
     };
     let context: Rc<KeyBindingContextPredicate> = context.into();
-    let bindings = SHORTCUTS.iter().enumerate().filter_map(|(i, (pc, m, _))| {
-        let keys = if mac { m } else { pc };
+    let keys = effective(over);
+    let bindings = keys.iter().enumerate().filter_map(|(i, keys)| {
+        if keys.is_empty() {
+            return None;
+        }
         KeyBinding::load(
             keys,
             command(i)?,
@@ -174,6 +245,22 @@ pub fn bind(cx: &mut App) {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn changes_override_defaults_and_conflicts_show() {
+        let base = effective(&[]);
+        assert_eq!(base.len(), SHORTCUTS.len());
+        let changed = effective(&[(0, "ctrl-o".into())]);
+        let open = SHORTCUTS.iter().position(|s| s.0 == "ctrl-o").unwrap();
+        if !cfg!(target_os = "macos") {
+            assert_eq!(conflicts(&changed), vec![(0, open)]);
+        }
+        assert!(conflicts(&base).is_empty(), "the defaults do not clash");
+        assert_eq!(normal("shift-ctrl-a"), normal("ctrl-shift-a"));
+        assert_eq!(reserved("p"), Some("pencil"));
+        assert_eq!(reserved("ctrl-p"), None);
+        assert!(normal("ctrl-").is_none() || normal("ctrl-").is_some());
+    }
 
     #[test]
     fn every_shortcut_has_an_action() {

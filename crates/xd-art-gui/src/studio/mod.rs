@@ -17,6 +17,7 @@ pub mod guides;
 pub mod inks;
 pub mod input;
 
+pub mod keyedit;
 pub mod keys;
 pub mod layers;
 pub mod minimap;
@@ -104,6 +105,8 @@ pub struct Studio {
     map_bounds: std::rc::Rc<std::cell::Cell<gpui::Bounds<gpui::Pixels>>>,
     map_shown: std::cell::RefCell<anim::Shown>,
     dpr: f32,
+    key_editor: bool,
+    capturing: Option<usize>,
     snap: bool,
     pan: Option<gpui::Point<gpui::Pixels>>,
     space: bool,
@@ -183,6 +186,8 @@ impl Studio {
             map_bounds: std::rc::Rc::default(),
             map_shown: std::cell::RefCell::default(),
             dpr: 1.0,
+            key_editor: false,
+            capturing: None,
             snap: true,
             pan: None,
             space: false,
@@ -997,6 +1002,7 @@ impl Render for Studio {
                 s.rulers = !s.rulers;
                 cx.notify();
             }))
+            .on_action(cx.listener(|s, _: &keys::EditShortcuts, _, cx| s.toggle_key_editor(cx)))
             .on_action(cx.listener(|s, _: &keys::SnapView, _, cx| {
                 s.snap = !s.snap;
                 s.notice = Some(
@@ -1023,6 +1029,10 @@ impl Render for Studio {
                 }
             }))
             .on_key_down(cx.listener(|s, e: &gpui::KeyDownEvent, _, cx| {
+                if s.capture_key(e, cx) {
+                    cx.stop_propagation();
+                    return;
+                }
                 if s.field_key(e, cx) {
                     return;
                 }
@@ -1124,5 +1134,6 @@ impl Render for Studio {
             .child(widgets::footer(t))
             .children(self.new_dialog_view(t, cx))
             .children(self.wheel_view(t, cx).map(gpui::deferred))
+            .children(self.key_editor_view(t, cx).map(gpui::deferred))
     }
 }
