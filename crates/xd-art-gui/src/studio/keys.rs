@@ -72,6 +72,8 @@ actions!(
         StudioCommands,
         /// Studio's preferences.
         StudioPreferences,
+        /// Only the canvas.
+        FocusMode,
     ]
 );
 
@@ -123,6 +125,7 @@ pub const SHORTCUTS: &[(&str, &str, &str)] = &[
     ("ctrl-alt-k", "cmd-alt-k", mark("change shortcuts")),
     ("ctrl-k", "cmd-k", mark("command palette")),
     ("ctrl-,", "cmd-,", mark("preferences")),
+    ("ctrl-shift-f", "cmd-shift-f", mark("focus mode on or off")),
 ];
 
 /// The action of [`SHORTCUTS`] entry `i`.
@@ -157,6 +160,7 @@ pub fn command(i: usize) -> Option<Box<dyn Action>> {
         26 => Box::new(EditShortcuts),
         27 => Box::new(StudioCommands),
         28 => Box::new(StudioPreferences),
+        29 => Box::new(FocusMode),
         _ => return None,
     })
 }

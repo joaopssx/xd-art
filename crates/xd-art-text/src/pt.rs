@@ -289,6 +289,7 @@ pub(crate) static TABLE: &[(&str, &str)] = &[
     ("fixed", "fixo"),
     ("fixed width", "largura fixa"),
     ("flatten", "achatar"),
+    ("focus mode on or off", "modo foco liga e desliga"),
     ("for an editor", "para um editor"),
     ("forward", "para frente"),
     ("frame duration", "duração do quadro"),

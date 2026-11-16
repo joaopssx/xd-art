@@ -13,6 +13,7 @@ pub mod cursor;
 
 pub mod dock;
 pub mod field;
+pub mod focus;
 pub mod guides;
 
 pub mod inks;
@@ -113,6 +114,7 @@ pub struct Studio {
     palette: Option<cmdpal::CommandPalette>,
     settings_open: bool,
     menu: Option<menu::Menu>,
+    reveal: Option<dock::Side>,
     /// Transitions off, as the app's setting says.
     pub(crate) reduced_motion: bool,
     snap: bool,
@@ -199,6 +201,7 @@ impl Studio {
             palette: None,
             settings_open: false,
             menu: None,
+            reveal: None,
             reduced_motion: false,
             snap: true,
             pan: None,
@@ -1048,6 +1051,7 @@ impl Render for Studio {
             .on_action(cx.listener(|s, _: &keys::EditShortcuts, _, cx| s.toggle_key_editor(cx)))
             .on_action(cx.listener(|s, _: &keys::StudioCommands, _, cx| s.toggle_palette(cx)))
             .on_action(cx.listener(|s, _: &keys::StudioPreferences, _, cx| s.toggle_settings(cx)))
+            .on_action(cx.listener(|s, _: &keys::FocusMode, _, cx| s.toggle_focus(cx)))
             .on_action(cx.listener(|s, _: &keys::SnapView, _, cx| {
                 s.snap = !s.snap;
                 s.notice = Some(
@@ -1100,6 +1104,14 @@ impl Render for Studio {
                         s.close_wheel(false, cx);
                         return;
                     }
+                    if s.menu.take().is_some() {
+                        cx.notify();
+                        return;
+                    }
+                    if s.focus_mode && !s.input.busy() {
+                        s.toggle_focus(cx);
+                        return;
+                    }
                     if let Some(d) = s.docs.get_mut(s.active) {
                         s.input.cancel(d);
                     }
@@ -1141,7 +1153,7 @@ impl Render for Studio {
             .font(theme::ui_font())
             .text_size(theme::size::body())
             .text_color(t.text)
-            .child(self.top_bar(t, cx))
+            .when(!self.focus_mode, |d| d.child(self.top_bar(t, cx)))
             .child(
                 div()
                     .flex_1()
@@ -1149,22 +1161,25 @@ impl Render for Studio {
                     .flex()
                     .flex_row()
                     .children(self.dock_view(dock::Side::Left, t, cx))
-                    .child(self.rail(t, cx))
+                    .when(!self.focus_mode, |d| d.child(self.rail(t, cx)))
                     .child(
                         div()
                             .flex_1()
                             .min_w(px(0.0))
                             .flex()
                             .flex_col()
+                            .when(!self.focus_mode, |d| {
+                                d.child(
+                                    div()
+                                        .relative()
+                                        .child(self.options_bar(t, window, cx))
+                                        .children(self.brush_picker(t, cx).map(gpui::deferred))
+                                        .children(self.ink_picker(t, cx).map(gpui::deferred)),
+                                )
+                            })
                             .child(
                                 div()
                                     .relative()
-                                    .child(self.options_bar(t, window, cx))
-                                    .children(self.brush_picker(t, cx).map(gpui::deferred))
-                                    .children(self.ink_picker(t, cx).map(gpui::deferred)),
-                            )
-                            .child(
-                                div()
                                     .flex_1()
                                     .min_h(px(0.0))
                                     .flex()
@@ -1173,7 +1188,8 @@ impl Render for Studio {
                                         let b = self.body(t, window, cx);
                                         self.with_rulers(b, t, cx)
                                     })
-                                    .children(self.split_view(t, window)),
+                                    .children(self.split_view(t, window))
+                                    .children(self.mini_rail(t, cx)),
                             )
                             .children(self.dock_view(dock::Side::Bottom, t, cx)),
                     )

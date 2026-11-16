@@ -34,6 +34,7 @@ impl Studio {
     ) {
         self.last_pointer = e.position;
         self.track_hover(cx);
+        self.track_reveal(e.position, window.viewport_size(), cx);
         if self.wheel_moved(e.position, cx) || self.pan_move(e, cx) || self.pointer_move(e, cx) {
             return;
         }
@@ -103,7 +104,8 @@ impl Studio {
         cx: &mut Context<Self>,
     ) -> Option<AnyElement> {
         let dock = self.prefs.layout.dock(side);
-        if !dock.open || dock.stacks.is_empty() || self.focus_mode {
+        let hidden = self.focus_mode && self.reveal != Some(side);
+        if !dock.open || dock.stacks.is_empty() || hidden {
             return None;
         }
         let total: f32 = dock.stacks.iter().map(|s| s.weight).sum();
