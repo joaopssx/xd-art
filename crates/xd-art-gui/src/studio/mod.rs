@@ -15,6 +15,7 @@ pub mod inks;
 pub mod input;
 
 pub mod keys;
+pub mod layers;
 pub mod moving;
 pub mod multi;
 

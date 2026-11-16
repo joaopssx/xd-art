@@ -194,7 +194,10 @@ impl Studio {
     }
 
     /// What a panel shows.
-    pub(crate) fn panel_body(&self, p: Panel, t: Palette, _: &mut Context<Self>) -> AnyElement {
+    pub(crate) fn panel_body(&self, p: Panel, t: Palette, cx: &mut Context<Self>) -> AnyElement {
+        if p == Panel::Layers {
+            return self.layers_panel(t, cx);
+        }
         div()
             .p_2()
             .text_size(theme::size::small())

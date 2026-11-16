@@ -260,6 +260,7 @@ pub(crate) static TABLE: &[(&str, &str)] = &[
     ("gradient", "degradê"),
     ("gray", "cinza"),
     ("grid", "grade"),
+    ("group {0}", "grupo {0}"),
     ("height", "altura"),
     ("hue", "matiz"),
     (
@@ -295,6 +296,7 @@ pub(crate) static TABLE: &[(&str, &str)] = &[
     ("language: {0}", "idioma: {0}"),
     ("larger brush", "pincel maior"),
     ("lasso", "laço"),
+    ("layer {0}", "camada {0}"),
     (
         "lighter error diffusion; crisper",
         "difusão de erro mais leve; mais nítido",
@@ -329,6 +331,8 @@ pub(crate) static TABLE: &[(&str, &str)] = &[
         "new brush from the selection or the layer",
         "pincel novo a partir da seleção ou da camada",
     ),
+    ("new group", "novo grupo"),
+    ("new layer", "nova camada"),
     ("new sprite", "sprite novo"),
     (
         "next theme: dark, darker, midnight, plum",
