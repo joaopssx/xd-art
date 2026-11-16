@@ -43,6 +43,9 @@ impl From<xd_art_doc::Error> for Error {
 
 impl From<xd_art_core::Error> for Error {
     fn from(e: xd_art_core::Error) -> Self {
-        Self::Engine(e)
+        match e {
+            xd_art_core::Error::Cancelled => Self::Cancelled,
+            e => Self::Engine(e),
+        }
     }
 }

@@ -24,6 +24,18 @@ pub trait Generator: Send + Sync {
 A `Registry` keeps generators by name. `Registry::run` fills in defaults, checks the
 values, runs the generator and checks the result's size and color mode.
 
+## The converter
+
+`convert::Converter` is the conversion engine of Convert as a generator: a source image
+and the same settings Convert uses (sampling, palette, dithering, post-processing), and
+the size asked for is the size of the pixel art. Nothing is converted in `xd-art-gen`
+itself; the pixels go through `xd_art_core`'s pipeline and come back as a Studio image.
+
+`convert_cel` converts one cel in place at its own size, and `convert_layer` every cel
+of a layer, each as one undo step. In an indexed or gray sprite each converted pixel
+takes the sprite's closest value (the nearest palette color in an indexed sprite).
+Cancelling leaves the cels as they were.
+
 ## Programs as generators
 
 `External` runs a program on your own machine as a generator. xd-art starts it as

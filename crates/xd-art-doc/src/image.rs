@@ -228,6 +228,20 @@ impl Image {
         self.data[o..o + n].copy_from_slice(&b[..n]);
     }
 
+    /// Sets the pixel at `(x, y)`, which must be inside; the counterpart of
+    /// [`Image::at`] for code that walks an image by unsigned coordinates.
+    ///
+    /// # Panics
+    ///
+    /// The pixel is outside the image.
+    pub fn put(&mut self, x: u32, y: u32, v: u32) {
+        assert!(x < self.width && y < self.height, "pixel outside the image");
+        let o = self.offset(x, y);
+        let b = v.to_le_bytes();
+        let n = self.mode.bytes();
+        self.data[o..o + n].copy_from_slice(&b[..n]);
+    }
+
     /// Sets every pixel to `v`.
     pub fn fill(&mut self, v: u32) {
         let b = v.to_le_bytes();

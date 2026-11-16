@@ -1,8 +1,5 @@
 //! The generator trait, cancellation, and the registry generators are found in.
 
-use std::sync::Arc;
-use std::sync::atomic::{AtomicBool, Ordering};
-
 use xd_art_doc::image::Image;
 
 use crate::{Error, Result};
@@ -33,35 +30,9 @@ impl Param {
     }
 }
 
-/// A flag a long run checks now and then, so it can be stopped from another thread.
-#[derive(Clone, Debug, Default)]
-pub struct Cancel(Arc<AtomicBool>);
-
-impl Cancel {
-    /// Asks the run to stop.
-    pub fn cancel(&self) {
-        self.0.store(true, Ordering::Relaxed);
-    }
-
-    /// Whether stopping was asked for.
-    #[must_use]
-    pub fn is_cancelled(&self) -> bool {
-        self.0.load(Ordering::Relaxed)
-    }
-
-    /// `Err(Cancelled)` once stopping was asked for.
-    ///
-    /// # Errors
-    ///
-    /// Stopping was asked for.
-    pub fn check(&self) -> Result<()> {
-        if self.is_cancelled() {
-            Err(Error::Cancelled)
-        } else {
-            Ok(())
-        }
-    }
-}
+/// The engine's cancellation flag, shared so a conversion and a generator stop the
+/// same way.
+pub use xd_art_core::cancel::Cancel;
 
 /// Something that makes an image from numbers.
 ///
@@ -189,7 +160,9 @@ impl Registry {
     ) -> Result<Image> {
         let g = self.get(name).ok_or(Error::Invalid("generator name"))?;
         let v = values(&g.params(), given)?;
-        cancel.check()?;
+        if cancel.is_cancelled() {
+            return Err(Error::Cancelled);
+        }
         let img = g.generate(size, &v, seed, cancel)?;
         if (img.width(), img.height()) != size || img.mode() != xd_art_doc::color::ColorMode::Rgba {
             return Err(Error::Invalid("generator result size or mode"));

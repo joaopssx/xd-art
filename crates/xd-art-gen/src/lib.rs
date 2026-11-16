@@ -6,6 +6,7 @@
 
 #![warn(clippy::pedantic)]
 
+pub mod convert;
 pub mod error;
 pub mod external;
 pub mod generator;
