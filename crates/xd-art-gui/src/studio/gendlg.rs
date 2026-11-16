@@ -5,11 +5,17 @@
 //! here (a built-in palette and a dithering method) or Convert's own settings as they
 //! are, with every option Convert has; only the size is always chosen here. The work
 //! runs in the background and can be cancelled.
+//!
+//! A preview follows every change, the way Convert's does (see `xd_art_gen::live`):
+//! one pipeline kept between runs, each change cancelling the run before it, and a
+//! result shown only if no newer change came in meanwhile.
 
+use std::cell::RefCell;
 use std::path::PathBuf;
 use std::sync::Arc;
 
-use gpui::{AnyElement, Context, Entity, Task, Window, div, prelude::*, px};
+use gpui::{AnyElement, Context, Entity, RenderImage, Task, Window, div, prelude::*, px};
+use image::Frame;
 use xd_art_core::settings::{DitherMode, PaletteSource, Settings};
 use xd_art_doc::color::ColorMode;
 use xd_art_doc::image::{Image, Rect};
@@ -17,12 +23,16 @@ use xd_art_doc::palette::Palette as DocPalette;
 use xd_art_doc::sprite::Sprite;
 use xd_art_gen::convert::{convert_with_palette, from_engine};
 use xd_art_gen::generator::Cancel;
+use xd_art_gen::live::{Live, Ticket};
 use xd_art_text::{fill, mark, tr};
-use xd_art_ui::slider::{Slider, SliderSpec};
+use xd_art_ui::slider::{Slider, SliderEvent, SliderSpec};
 use xd_art_ui::theme::{self, Palette};
 
 use super::Studio;
 use super::session::Session;
+
+/// Side of the preview box, in logical pixels.
+const PREVIEW: f32 = 180.0;
 
 /// Where the settings come from.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -101,6 +111,10 @@ pub struct GenDialog {
     pub convert: Option<Settings>,
     /// The run in progress and how to stop it.
     pub running: Option<(Cancel, Task<()>)>,
+    live: Live,
+    preview: Option<Arc<RenderImage>>,
+    retired: RefCell<Vec<Arc<RenderImage>>>,
+    _subs: Vec<gpui::Subscription>,
 }
 
 /// Convert's settings, asked of the shell when the dialog wants them.
@@ -136,17 +150,25 @@ impl Studio {
             return;
         }
         let pico = palettes().iter().position(|p| *p == "pico-8").unwrap_or(0);
+        let (width, height) = (side(mark("width"), 64, cx), side(mark("height"), 64, cx));
+        let subs = [&width, &height]
+            .map(|e| cx.subscribe(e, |s, _, _: &SliderEvent, cx| s.gen_changed(cx)))
+            .into();
         self.gen_dlg = Some(GenDialog {
             path: None,
             source: None,
-            width: side(mark("width"), 64, cx),
-            height: side(mark("height"), 64, cx),
+            width,
+            height,
             keep_shape: true,
             from: Source::Simple,
             palette: pico,
             dither: 0,
             convert: None,
             running: None,
+            live: Live::default(),
+            preview: None,
+            retired: RefCell::default(),
+            _subs: subs,
         });
         cx.emit(WantConvertSettings);
         cx.notify();
@@ -156,7 +178,7 @@ impl Studio {
     pub fn take_convert_settings(&mut self, s: Settings, cx: &mut Context<Self>) {
         if let Some(d) = self.gen_dlg.as_mut() {
             d.convert = Some(s);
-            cx.notify();
+            self.gen_changed(cx);
         }
     }
 
@@ -206,10 +228,67 @@ impl Studio {
                 }
                 d.source = Some(Arc::new(img));
                 d.path = Some(path);
+                self.gen_changed(cx);
             }
             Err(e) => {
                 self.notice =
                     Some(fill(tr("could not open {0}: {1}"), &[&path.display(), &e]).into());
+            }
+        }
+        cx.notify();
+    }
+
+    /// Starts a preview of the dialog's current choices.
+    pub(crate) fn gen_changed(&mut self, cx: &mut Context<Self>) {
+        let request = self.gen_request(cx);
+        let Some(d) = self.gen_dlg.as_mut() else {
+            return;
+        };
+        cx.notify();
+        let Some((src, s, wh)) = request else { return };
+        let ticket = d.live.request();
+        let t = ticket.clone();
+        cx.spawn(async move |this, cx| {
+            let out = cx
+                .background_executor()
+                .spawn(async move { t.run(&src, &s, wh) })
+                .await;
+            this.update(cx, |st, cx| st.preview_ready(&ticket, out, cx))
+                .ok();
+        })
+        .detach();
+    }
+
+    fn preview_ready(
+        &mut self,
+        t: &Ticket,
+        out: xd_art_gen::Result<Image>,
+        cx: &mut Context<Self>,
+    ) {
+        let dpr = self.dpr;
+        let bd = super::backdrop(
+            crate::shell::colors(cx),
+            super::canvas::Background::Checker,
+            false,
+        );
+        let Some(d) = self.gen_dlg.as_mut() else {
+            return;
+        };
+        if !d.live.is_current(t) {
+            return;
+        }
+        if let Ok(img) = out {
+            let side = PREVIEW * dpr;
+            let k = (side / img.width() as f32).min(side / img.height() as f32);
+            let size = (
+                ((img.width() as f32 * k) as u32).max(1),
+                ((img.height() as f32 * k) as u32).max(1),
+            );
+            let fresh = Arc::new(RenderImage::new(vec![Frame::new(super::anim::sample(
+                &img, size, bd.checker,
+            ))]));
+            if let Some(old) = d.preview.replace(fresh) {
+                d.retired.borrow_mut().push(old);
             }
         }
         cx.notify();
@@ -396,6 +475,24 @@ impl Studio {
                                 .child(source_line),
                         ),
                 )
+                .child(
+                    div()
+                        .h(px(PREVIEW))
+                        .flex()
+                        .justify_center()
+                        .bg(t.canvas)
+                        .rounded(px(4.0))
+                        .children(d.preview.clone().map(|img| {
+                            div()
+                                .size(px(PREVIEW))
+                                .child(super::anim::picture(img, d.retired.take()))
+                        }))
+                        .when(d.preview.is_none(), |el| {
+                            el.items_center()
+                                .text_color(t.muted)
+                                .child(tr("preview").to_owned())
+                        }),
+                )
                 .child(d.width.clone())
                 .when(!d.keep_shape, |el| el.child(d.height.clone()))
                 .child(
@@ -419,7 +516,7 @@ impl Studio {
                                 if let Some(d) = s.gen_dlg.as_mut() {
                                     d.keep_shape = !d.keep_shape;
                                 }
-                                cx.notify();
+                                s.gen_changed(cx);
                             })),
                         ),
                 )
@@ -435,7 +532,7 @@ impl Studio {
                                     if let Some(d) = s.gen_dlg.as_mut() {
                                         d.from = Source::Simple;
                                     }
-                                    cx.notify();
+                                    s.gen_changed(cx);
                                 }),
                             ),
                         )
@@ -445,7 +542,7 @@ impl Studio {
                                     if let Some(d) = s.gen_dlg.as_mut() {
                                         d.from = Source::Convert;
                                     }
-                                    cx.notify();
+                                    s.gen_changed(cx);
                                 })),
                         ),
                 )
@@ -468,7 +565,7 @@ impl Studio {
                                         if let Some(d) = s.gen_dlg.as_mut() {
                                             d.palette = (d.palette + 1) % n;
                                         }
-                                        cx.notify();
+                                        s.gen_changed(cx);
                                     },
                                 )),
                             ),
@@ -491,7 +588,7 @@ impl Studio {
                                         if let Some(d) = s.gen_dlg.as_mut() {
                                             d.dither = (d.dither + 1) % DitherMode::ALL.len();
                                         }
-                                        cx.notify();
+                                        s.gen_changed(cx);
                                     },
                                 )),
                             ),

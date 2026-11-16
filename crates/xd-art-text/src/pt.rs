@@ -562,6 +562,7 @@ pub(crate) static TABLE: &[(&str, &str)] = &[
     ("post-processing", "acabamento"),
     ("preferences", "preferências"),
     ("press keys", "pressione as teclas"),
+    ("preview", "prévia"),
     ("preview, click for exact", "prévia, clique para o exato"),
     ("quit", "sair"),
     ("radial", "radial"),

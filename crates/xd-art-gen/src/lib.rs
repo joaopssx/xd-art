@@ -10,5 +10,6 @@ pub mod convert;
 pub mod error;
 pub mod external;
 pub mod generator;
+pub mod live;
 
 pub use error::{Error, Result};
