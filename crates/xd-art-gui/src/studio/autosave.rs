@@ -1,0 +1,290 @@
+//! Backups of changed documents, and getting them back after a crash.
+//!
+//! Every few minutes (see the preferences) each document with unsaved changes since
+//! its last backup is copied without its undo history, written as `.xda` in the
+//! background to a `backup` folder next to the config file, first under a temporary
+//! name and then renamed, so a crash mid-write never leaves half a backup. A text file
+//! beside it holds the document's title. The user's own file is never written.
+//!
+//! Saving or closing a document removes its backup. So any backup still there when
+//! Studio starts is work that was not saved: the welcome screen offers to open it (as
+//! an untitled document, so saving asks where) or to throw it away.
+
+use std::path::{Path, PathBuf};
+use std::time::{Duration, Instant};
+
+use gpui::{AnyElement, Context, div, prelude::*, px};
+use xd_art_doc::sprite::Sprite;
+use xd_art_fmt::container::Limits;
+use xd_art_fmt::xda;
+use xd_art_text::{fill, tr};
+use xd_art_ui::theme::{self, Palette};
+
+use super::Studio;
+
+/// The backup folder, next to the config file.
+#[must_use]
+pub fn dir() -> Option<PathBuf> {
+    crate::config::path().and_then(|p| p.parent().map(|d| d.join("backup")))
+}
+
+/// A backup found on disk.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct Found {
+    /// The `.xda` file.
+    pub file: PathBuf,
+    /// The document's title when it was backed up.
+    pub title: String,
+}
+
+/// Writes `sprite` as backup `id` in `dir`, titled `title`.
+///
+/// # Errors
+///
+/// The folder or the files could not be written.
+pub fn write(dir: &Path, id: u64, sprite: &Sprite, title: &str) -> std::io::Result<()> {
+    std::fs::create_dir_all(dir)?;
+    let file = dir.join(format!("{id}.xda"));
+    let tmp = dir.join(format!("{id}.xda.part"));
+    std::fs::write(&tmp, xda::save(sprite))?;
+    std::fs::rename(&tmp, &file)?;
+    std::fs::write(dir.join(format!("{id}.txt")), title)
+}
+
+/// Removes backup `id` from `dir`, if there is one.
+pub fn remove(dir: &Path, id: u64) {
+    std::fs::remove_file(dir.join(format!("{id}.xda"))).ok();
+    std::fs::remove_file(dir.join(format!("{id}.txt"))).ok();
+}
+
+/// The backups in `dir`. Unfinished writes are left out.
+#[must_use]
+pub fn list(dir: &Path) -> Vec<Found> {
+    let Ok(entries) = std::fs::read_dir(dir) else {
+        return Vec::new();
+    };
+    let mut out: Vec<Found> = entries
+        .filter_map(Result::ok)
+        .map(|e| e.path())
+        .filter(|p| p.extension().is_some_and(|e| e == "xda"))
+        .map(|file| {
+            let title = std::fs::read_to_string(file.with_extension("txt")).unwrap_or_default();
+            Found { file, title }
+        })
+        .collect();
+    out.sort_by(|a, b| a.file.cmp(&b.file));
+    out
+}
+
+/// Reads a backup.
+///
+/// # Errors
+///
+/// The file is missing or damaged.
+pub fn read(f: &Found) -> xd_art_fmt::Result<Sprite> {
+    xda::load_file(&f.file, &Limits::default())
+}
+
+/// A backup name for a new document: the time, so names from different runs differ.
+#[must_use]
+pub fn new_id(n: usize) -> u64 {
+    let now = std::time::SystemTime::now()
+        .duration_since(std::time::UNIX_EPOCH)
+        .map_or(0, |d| d.as_millis() as u64);
+    now * 1000 + (n as u64 % 1000)
+}
+
+impl Studio {
+    /// Starts the backup loop and reads what an earlier run left behind.
+    pub(crate) fn start_autosave(&mut self, cx: &mut Context<Self>) {
+        self.backups = dir().map(|d| list(&d)).unwrap_or_default();
+        self._autosave = Some(cx.spawn(async move |this, cx| {
+            loop {
+                cx.background_executor()
+                    .timer(Duration::from_secs(20))
+                    .await;
+                let jobs = this.update(cx, |s, _| s.due_backups());
+                let Ok(jobs) = jobs else { break };
+                if jobs.is_empty() {
+                    continue;
+                }
+                let Some(d) = dir() else { continue };
+                cx.background_executor()
+                    .spawn(async move {
+                        for (id, sprite, title) in jobs {
+                            write(&d, id, &sprite, &title).ok();
+                        }
+                    })
+                    .await;
+            }
+        }));
+    }
+
+    /// Copies of the documents whose backup is out of date, marked as backed up.
+    fn due_backups(&mut self) -> Vec<(u64, Sprite, String)> {
+        let s = self.prefs.settings;
+        let every = Duration::from_secs(u64::from(s.autosave_minutes) * 60);
+        if !s.autosave {
+            return Vec::new();
+        }
+        let now = Instant::now();
+        let mut out = Vec::new();
+        for (n, d) in self.docs.iter_mut().enumerate() {
+            let v = d.sprite.history().version();
+            let due = d.dirty()
+                && d.backup.version != Some(v)
+                && d.backup.at.is_none_or(|t| now.duration_since(t) >= every);
+            if due {
+                let id = *d.backup.id.get_or_insert_with(|| new_id(n));
+                d.backup.version = Some(v);
+                d.backup.at = Some(now);
+                out.push((id, d.sprite.snapshot(), d.title()));
+            }
+        }
+        out
+    }
+
+    /// Forgets the backup of a document that was saved or closed.
+    pub(crate) fn drop_backup(&mut self, index: usize) {
+        if let (Some(d), Some(dir)) = (self.docs.get_mut(index), dir())
+            && let Some(id) = d.backup.id.take()
+        {
+            remove(&dir, id);
+            d.backup.version = None;
+        }
+    }
+
+    fn recover(&mut self, i: usize, cx: &mut Context<Self>) {
+        let Some(f) = self.backups.get(i).cloned() else {
+            return;
+        };
+        match read(&f) {
+            Ok(sprite) => {
+                self.untitled += 1;
+                let mut doc = super::session::Session::new(sprite, self.untitled);
+                // Changed, so closing it asks; saving asks where.
+                doc.recovered = Some(f.title.clone());
+                self.add(doc, cx);
+                std::fs::remove_file(&f.file).ok();
+                std::fs::remove_file(f.file.with_extension("txt")).ok();
+                self.backups.remove(i);
+            }
+            Err(e) => {
+                self.notice =
+                    Some(fill(tr("could not open {0}: {1}"), &[&f.file.display(), &e]).into());
+            }
+        }
+        cx.notify();
+    }
+
+    fn discard(&mut self, i: usize, cx: &mut Context<Self>) {
+        if let Some(f) = self.backups.get(i) {
+            std::fs::remove_file(&f.file).ok();
+            std::fs::remove_file(f.file.with_extension("txt")).ok();
+            self.backups.remove(i);
+        }
+        cx.notify();
+    }
+
+    /// The recovered work on the welcome screen.
+    pub(crate) fn recovery_view(&self, t: Palette, cx: &mut Context<Self>) -> Option<AnyElement> {
+        if self.backups.is_empty() {
+            return None;
+        }
+        let rows = self.backups.iter().enumerate().map(|(i, f)| {
+            let button = |id: (&'static str, usize), text: &'static str| {
+                div()
+                    .id(id)
+                    .px_2()
+                    .rounded(px(3.0))
+                    .border_1()
+                    .border_color(t.border)
+                    .text_color(t.text)
+                    .hover(|d| d.bg(t.elevated))
+                    .child(tr(text).to_owned())
+            };
+            div()
+                .flex()
+                .items_center()
+                .gap_2()
+                .child(
+                    div()
+                        .flex_1()
+                        .text_color(t.text)
+                        .child(if f.title.is_empty() {
+                            tr("untitled").to_owned()
+                        } else {
+                            f.title.clone()
+                        }),
+                )
+                .child(
+                    button(("recover", i), "open")
+                        .on_click(cx.listener(move |s, _, _, cx| s.recover(i, cx))),
+                )
+                .child(
+                    button(("discard", i), "discard")
+                        .on_click(cx.listener(move |s, _, _, cx| s.discard(i, cx))),
+                )
+        });
+        Some(
+            div()
+                .min_w(px(360.0))
+                .flex()
+                .flex_col()
+                .gap_1()
+                .p_2()
+                .rounded(px(5.0))
+                .border_1()
+                .border_color(t.accent)
+                .text_size(theme::size::small())
+                .child(
+                    div()
+                        .text_size(theme::size::title())
+                        .text_color(t.text)
+                        .child(tr("Unsaved work from last time").to_owned()),
+                )
+                .children(rows)
+                .into_any_element(),
+        )
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use xd_art_doc::color::ColorMode;
+    use xd_art_doc::image::Rect;
+
+    #[test]
+    fn a_crash_leaves_backups_that_come_back() {
+        let dir = std::env::temp_dir().join(format!("xd-art-backup-{}", std::process::id()));
+        std::fs::remove_dir_all(&dir).ok();
+        // A session with a drawing and unsaved changes...
+        let mut s = Sprite::new(8, 8, ColorMode::Rgba).unwrap();
+        let l = s.image_layers()[0];
+        s.begin("pencil");
+        let id = s.ensure_cel(l, 0, Rect::new(0, 0, 8, 8)).unwrap();
+        s.edit(id, Rect::new(3, 3, 1, 1))
+            .unwrap()
+            .set(3, 3, 0xff12_3456);
+        s.commit();
+        write(&dir, 7, &s.snapshot(), "walk.xda").unwrap();
+        // ...and a write cut short by the crash.
+        std::fs::write(dir.join("8.xda.part"), b"half").unwrap();
+        // The process ends here without cleaning up. The next start finds:
+        let found = list(&dir);
+        assert_eq!(found.len(), 1, "the unfinished write is not offered");
+        assert_eq!(found[0].title, "walk.xda");
+        let back = read(&found[0]).unwrap();
+        let (_, _, cel) = back.cels().next().unwrap();
+        assert_eq!(back.image(cel.image).unwrap().get(3, 3), Some(0xff12_3456));
+        remove(&dir, 7);
+        assert!(list(&dir).is_empty());
+        std::fs::remove_dir_all(&dir).ok();
+    }
+
+    #[test]
+    fn ids_differ_between_documents() {
+        assert_ne!(new_id(1), new_id(2));
+    }
+}

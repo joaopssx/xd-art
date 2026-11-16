@@ -87,6 +87,29 @@ pub struct Sprite {
 }
 
 impl Sprite {
+    /// A copy of the drawing without its undo history and without images only the
+    /// history uses: what a backup needs, at the cost of copying the pixels in use.
+    #[must_use]
+    pub fn snapshot(&self) -> Self {
+        let used: std::collections::HashSet<ImageId> =
+            self.s.cels.values().map(|c| c.image).collect();
+        Self {
+            s: self.s.clone(),
+            images: self
+                .images
+                .iter()
+                .filter(|(id, _)| used.contains(id))
+                .map(|(id, img)| (*id, img.clone()))
+                .collect(),
+            next_image: self.next_image,
+            next_layer: self.next_layer,
+            history: self.history.emptied(),
+            selection: self.selection.clone(),
+            saved: self.saved.clone(),
+            limit: self.limit,
+        }
+    }
+
     /// An empty sprite with one image layer. Sides must be between 1 and [`MAX_SIDE`].
     ///
     /// # Errors

@@ -43,6 +43,10 @@ pub struct Session {
     pub frame_anchor: Option<usize>,
     /// How far the timeline is scrolled sideways, in pixels.
     pub timeline_x: f32,
+    /// The backup kept for this document, see `autosave`.
+    pub backup: Backup,
+    /// The title of the document this was recovered from, after a crash.
+    pub recovered: Option<String>,
     /// Groups shown closed in the layers panel.
     pub collapsed: std::collections::HashSet<xd_art_doc::layer::LayerId>,
     /// The selection the outline was made for, and the outline.
@@ -69,6 +73,8 @@ impl Session {
             tiles: super::canvas::Tiles::default(),
             guides: super::guides::Guides::default(),
             collapsed: std::collections::HashSet::new(),
+            backup: Backup::default(),
+            recovered: None,
             frames: None,
             frame_anchor: None,
             timeline_x: 0.0,
@@ -99,7 +105,7 @@ impl Session {
     pub fn dirty(&self) -> bool {
         match self.saved {
             Some(n) => n != self.done() || self.sprite.history().is_open(),
-            None => self.done() > 0,
+            None => self.done() > 0 || self.recovered.is_some(),
         }
     }
 
@@ -110,7 +116,10 @@ impl Session {
                 || p.display().to_string(),
                 |n| n.to_string_lossy().into_owned(),
             ),
-            None => format!("untitled {}", self.untitled),
+            None => match &self.recovered {
+                Some(t) => xd_art_text::fill(xd_art_text::tr("{0}, recovered"), &[t]),
+                None => format!("untitled {}", self.untitled),
+            },
         }
     }
 
@@ -187,6 +196,17 @@ pub fn usage(s: &Sprite) -> Vec<u64> {
         }
     }
     out
+}
+
+/// Where a document's backup stands.
+#[derive(Clone, Copy, Debug, Default)]
+pub struct Backup {
+    /// The backup's name, once there is one.
+    pub id: Option<u64>,
+    /// The history version backed up last.
+    pub version: Option<u64>,
+    /// When.
+    pub at: Option<std::time::Instant>,
 }
 
 /// Reads an `.xda` file. Runs off the interface thread.

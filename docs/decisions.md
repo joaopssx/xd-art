@@ -558,3 +558,17 @@ tooltips show the keys as the user set them, read from the same table that binds
 `scale_sprite` checked the factor only while scaling each image, so a sprite with no
 cels accepted Scale2x or EPX by 3 and simply grew. Found by the canvas dialog's test.
 The factor is now checked before anything changes, and a test covers the empty sprite.
+
+## 2026-11-15: autosave and recovery (F8, Q8)
+
+Backups go to a `backup` folder next to the config file, never next to the user's
+file. Each is written as `.xda` from a copy of the sprite without its undo history
+(`Sprite::snapshot`, so a backup does not copy hundreds of megabytes of undo data),
+in the background, first as `.part` and then renamed, so a crash during the write
+leaves no half file. There is no lock file to tell a crash from a normal quit: saving
+or closing a document removes its backup, so whatever is left at the next start is
+unsaved work either way, and the welcome screen offers it. A recovered document opens
+untitled and changed, so closing it asks and saving asks where. The loop checks every
+20 seconds and writes a document again only after the minutes set in the preferences
+and only if its history moved. Tested by writing a backup and an unfinished `.part`,
+then reading the folder as the next start would; a real crash was not caused.

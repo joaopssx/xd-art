@@ -74,6 +74,7 @@ impl Studio {
 
     /// The welcome screen.
     pub(crate) fn welcome(&self, t: Palette, cx: &mut Context<Self>) -> AnyElement {
+        let recovery = self.recovery_view(t, cx);
         let card = |id: (&'static str, usize)| {
             div()
                 .id(id)
@@ -141,6 +142,7 @@ impl Studio {
             .gap_4()
             .bg(t.canvas)
             .overflow_y_scroll()
+            .children(recovery)
             .child(
                 div()
                     .text_size(theme::size::title())

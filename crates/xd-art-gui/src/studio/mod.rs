@@ -4,6 +4,7 @@
 //! `xd-art-fmt`, and shows the result. Each open document is a [`session::Session`].
 
 pub mod anim;
+pub mod autosave;
 pub mod brushes;
 pub mod canvas;
 pub mod canvasdlg;
@@ -136,6 +137,8 @@ pub struct Studio {
     custom_brushes: Vec<xd_art_paint::brush::Mask>,
     clip: Option<clip::Clip>,
     _ants: gpui::Task<()>,
+    backups: Vec<autosave::Found>,
+    _autosave: Option<gpui::Task<()>>,
 }
 
 impl Studio {
@@ -160,7 +163,7 @@ impl Studio {
                 }
             }
         });
-        Self {
+        let mut studio = Self {
             focus: cx.focus_handle(),
             docs: Vec::new(),
             active: 0,
@@ -225,7 +228,11 @@ impl Studio {
             custom_brushes: Vec::new(),
             clip: None,
             _ants: ants,
-        }
+            backups: Vec::new(),
+            _autosave: None,
+        };
+        studio.start_autosave(cx);
+        studio
     }
 
     /// Tells the shell to keep the preferences in the config file.
@@ -360,6 +367,7 @@ impl Studio {
             Err(e) => fill(tr("could not save {0}: {1}"), &[&path.display(), e]).into(),
         });
         if saved.is_ok() {
+            self.drop_backup(self.active);
             self.remember_path(path, cx);
         }
         cx.notify();
@@ -390,6 +398,7 @@ impl Studio {
 
     fn remove(&mut self, index: usize, cx: &mut Context<Self>) {
         if index < self.docs.len() {
+            self.drop_backup(index);
             self.docs.remove(index);
             self.active = self.active.min(self.docs.len().saturating_sub(1));
             cx.notify();

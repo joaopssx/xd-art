@@ -117,6 +117,15 @@ impl Default for History {
 }
 
 impl History {
+    /// An empty history with the same limits.
+    pub(crate) fn emptied(&self) -> Self {
+        Self {
+            steps: self.steps,
+            max_bytes: self.max_bytes,
+            ..Self::default()
+        }
+    }
+
     /// Bytes the steps take, an estimate that counts pixel data exactly.
     #[must_use]
     pub fn bytes(&self) -> usize {
@@ -506,6 +515,23 @@ mod tests {
         assert_eq!(snapshot(&s), start);
         assert_eq!(s.redo().as_deref(), Some("pencil"));
         assert_eq!(snapshot(&s), end);
+    }
+
+    #[test]
+    fn snapshots_keep_the_drawing_and_drop_the_history() {
+        let mut s = Sprite::new(4, 4, ColorMode::Rgba).unwrap();
+        let l = s.image_layers()[0];
+        s.begin("pencil");
+        let id = s.ensure_cel(l, 0, Rect::new(0, 0, 4, 4)).unwrap();
+        s.edit(id, Rect::new(1, 1, 1, 1))
+            .unwrap()
+            .set(1, 1, 0xff00_00ff);
+        s.commit();
+        s.add_frame(1);
+        let c = s.snapshot();
+        assert_eq!(snapshot(&c), snapshot(&s));
+        assert_eq!(c.history().done().count(), 0);
+        assert!(c.images.len() <= s.images.len());
     }
 
     #[test]

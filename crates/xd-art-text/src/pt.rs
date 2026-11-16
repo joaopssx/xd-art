@@ -71,6 +71,10 @@ pub(crate) static TABLE: &[(&str, &str)] = &[
     ),
     ("Timeline", "Linha do tempo"),
     (
+        "Unsaved work from last time",
+        "Trabalho não salvo da última vez",
+    ),
+    (
         "a duration from 1 to 65535 ms",
         "uma duração de 1 a 65535 ms",
     ),
@@ -245,6 +249,7 @@ pub(crate) static TABLE: &[(&str, &str)] = &[
     ("default", "padrão"),
     ("density", "densidade"),
     ("difference", "diferença"),
+    ("discard", "descartar"),
     ("distance", "distância"),
     ("distance: {0}", "distância: {0}"),
     ("dither", "dithering"),
@@ -790,6 +795,7 @@ pub(crate) static TABLE: &[(&str, &str)] = &[
     ("unlink", "desligar"),
     ("unlink cel", "desligar cel"),
     ("unlock", "destravar"),
+    ("untitled", "sem título"),
     ("use", "usar"),
     ("use as background", "usar como fundo"),
     (
@@ -857,6 +863,7 @@ pub(crate) static TABLE: &[(&str, &str)] = &[
     ("{0} s of {1} s", "{0} s de {1} s"),
     ("{0} wide", "{0} de largura"),
     ("{0}%", "{0}%"),
+    ("{0}, recovered", "{0}, recuperado"),
     ("{0}: {1}", "{0}: {1}"),
     (
         "{0}: {1} is not a valid number",
