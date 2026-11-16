@@ -7117,6 +7117,7 @@ version = "0.1.0"
 dependencies = [
  "gpui",
  "image",
+ "proptest",
  "xd-art-core",
  "xd-art-doc",
  "xd-art-fmt",

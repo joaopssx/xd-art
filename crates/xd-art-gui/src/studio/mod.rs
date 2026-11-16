@@ -20,6 +20,8 @@ pub mod guides;
 
 pub mod inks;
 pub mod input;
+#[cfg(test)]
+mod interaction_tests;
 
 pub mod keyedit;
 pub mod keys;

@@ -572,3 +572,22 @@ untitled and changed, so closing it asks and saving asks where. The loop checks 
 20 seconds and writes a document again only after the minutes set in the preferences
 and only if its history moved. Tested by writing a backup and an unfinished `.part`,
 then reading the folder as the next start would; a real crash was not caused.
+
+## 2026-11-15: interaction tests (Q1, Q2)
+
+`studio/interaction_tests.rs` drives the input layer with pointer gestures and runs
+the operations of the layers, timeline, cel, tag and canvas panels without a window.
+Each drawing gesture must be exactly one undo step that undo reverses to the byte
+(the document's file bytes without history, and every frame's picture); Escape in the
+middle of a stroke must leave nothing; a property test runs random sequences of up to
+23 such actions and checks that undoing everything gives the start back and redoing
+everything gives the end. The picker reads the composited view, which the app brings
+up to date before each frame; the test does the same before picking.
+
+Not covered by these tests, and seen on screen only where noted in `.progress`-backed
+checks during development: that gpui delivers presses, drags, drops and keys to the
+right element; drag and drop of layers, frames, cels, swatches and dock edges (posted
+input does not start gpui drags); the shortcut editor's key capture; the preview
+window; focus mode's edge reveal; context menu placement. Seen rendering on screen with
+a sample document: color panel, layers tree, palette panel, timeline with tags, linked
+cels, frame, cel, play and onion rows, minimap, status bar, welcome screen.
