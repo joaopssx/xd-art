@@ -5,6 +5,7 @@
 
 pub mod brushes;
 pub mod canvas;
+pub mod cels;
 pub mod clip;
 pub mod cursor;
 
@@ -90,6 +91,7 @@ pub struct Studio {
     swatch_size: f32,
     swatch_anchor: Option<usize>,
     timeline_bounds: std::rc::Rc<std::cell::Cell<gpui::Bounds<gpui::Pixels>>>,
+    cel_clip: Option<cels::Copied>,
     snap: bool,
     pan: Option<gpui::Point<gpui::Pixels>>,
     space: bool,
@@ -159,6 +161,7 @@ impl Studio {
             swatch_size: 20.0,
             swatch_anchor: None,
             timeline_bounds: std::rc::Rc::default(),
+            cel_clip: None,
             snap: true,
             pan: None,
             space: false,

@@ -15,6 +15,7 @@ use xd_art_ui::theme::{self, Palette};
 use xd_art_ui::widgets::Tooltip;
 
 use super::Studio;
+use super::cels::{CelDrag, CelOp};
 use super::field::Target;
 use super::layers::rows;
 use super::session::Session;
@@ -231,6 +232,7 @@ impl Studio {
             return div().into_any_element();
         };
         let buttons = self.frame_buttons(t, cx);
+        let cel_buttons = self.cel_buttons(t, cx);
         let bounds: Rc<Cell<Bounds<Pixels>>> = self.timeline_bounds.clone();
         let width = f32::from(bounds.get().size.width) - NAMES;
         let n = doc.sprite.frame_count();
@@ -343,6 +345,15 @@ impl Studio {
                                 s.go_to_frame(f, e.modifiers.shift, cx);
                             }),
                         )
+                        .when(m != Mark::Empty, |d| {
+                            d.on_drag(CelDrag(id, f), |d, _, _, cx| cx.new(|_| d.clone()))
+                        })
+                        .when(!group, |d| {
+                            d.drag_over::<CelDrag>(move |st, _, _, _| st.bg(t.selection))
+                                .on_drop(cx.listener(move |s, d: &CelDrag, _, cx| {
+                                    s.cel_op(CelOp::Move((d.0, d.1), (id, f)), cx);
+                                }))
+                        })
                         .children(dot)
                 }))
         });
@@ -381,6 +392,7 @@ impl Studio {
             }))
             .child(place)
             .child(buttons)
+            .child(cel_buttons)
             .child(
                 div()
                     .h(px(14.0))
