@@ -17,6 +17,8 @@ pub enum Error {
     Cancelled,
     /// The document refused the result.
     Doc(xd_art_doc::Error),
+    /// An outside program could not be run or reported a failure.
+    Program(String),
 }
 
 impl fmt::Display for Error {
@@ -26,6 +28,7 @@ impl fmt::Display for Error {
             Self::Invalid(what) => write!(f, "invalid {what}"),
             Self::Cancelled => f.write_str("cancelled"),
             Self::Doc(e) => e.fmt(f),
+            Self::Program(m) => write!(f, "generator program: {m}"),
         }
     }
 }

@@ -7,5 +7,7 @@
 #![warn(clippy::pedantic)]
 
 pub mod error;
+pub mod external;
+pub mod generator;
 
 pub use error::{Error, Result};

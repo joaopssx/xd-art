@@ -1,0 +1,52 @@
+# Generators
+
+A generator makes an image from a few numbers. Studio uses generators for the
+conversion engine (an image in, pixel art out), for palettes and for procedural
+patterns. They all live in `xd-art-gen` and share one small trait.
+
+## The trait
+
+```rust
+pub trait Generator: Send + Sync {
+    fn name(&self) -> &str;
+    fn params(&self) -> Vec<Param>;
+    fn generate(&self, size: (u32, u32), values: &[f64], seed: u64, cancel: &Cancel)
+        -> Result<Image>;
+}
+```
+
+- `params` lists the numbers it takes, each with a range and a default.
+- `generate` gets one value per parameter, in that order, already checked against the
+  ranges, and returns an RGBA image of exactly the size asked for.
+- The same size, values and seed give the same image.
+- Long work calls `cancel.check()` now and then, so it can be stopped.
+
+A `Registry` keeps generators by name. `Registry::run` fills in defaults, checks the
+values, runs the generator and checks the result's size and color mode.
+
+## Programs as generators
+
+`External` runs a program on your own machine as a generator. xd-art starts it as
+
+```text
+program [its own arguments] --width W --height H --seed S --NAME VALUE ...
+```
+
+with one `--NAME VALUE` pair per parameter. The program writes exactly `W * H * 4`
+bytes to standard output: the pixels row by row, top to bottom, each as red, green,
+blue and alpha, and exits with 0. If it exits with anything else, what it wrote to
+standard error is shown. Cancelling stops the program.
+
+xd-art sends nothing over the network and keeps no keys or passwords for these
+programs. A program that needs them reads its own configuration.
+
+`examples/generators/stripes.rs` is a complete example that only uses the standard
+library:
+
+```text
+cargo build -p xd-art-gen --example stripes
+target/debug/examples/stripes --width 8 --height 2 --seed 1 --band 2 > out.rgba
+```
+
+It prints 64 bytes for that size. `crates/xd-art-gen/tests/external.rs` runs it through
+`External` and checks the pixels.

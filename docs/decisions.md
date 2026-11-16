@@ -591,3 +591,15 @@ input does not start gpui drags); the shortcut editor's key capture; the preview
 window; focus mode's edge reveal; context menu placement. Seen rendering on screen with
 a sample document: color panel, layers tree, palette panel, timeline with tags, linked
 cels, frame, cel, play and onion rows, minimap, status bar, welcome screen.
+
+## 2026-11-15: the generator trait and programs as generators (G5, G9)
+
+Generators take numbers only (each with a range and a default), a size and a seed,
+and return an RGBA image. Numbers cover every generator planned (noise, patterns,
+gradients, the converter's sliders); choices such as a palette are numbers too
+(an index). Keeping the trait this small is what lets a program outside xd-art be a
+generator: the arguments are `--width`, `--height`, `--seed` and one `--NAME VALUE`
+per parameter, and the answer is raw RGBA on standard output. Raw bytes were chosen
+over PNG so a program in any language can answer without an image library, and the
+exact length doubles as a check. No network or remote service is part of this, and
+no key is ever stored by xd-art; the example program reads no files at all.

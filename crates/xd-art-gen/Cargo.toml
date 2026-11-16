@@ -13,5 +13,9 @@ publish = false
 xd-art-doc = { path = "../xd-art-doc", default-features = false }
 xd-art-core = { path = "../xd-art-core", default-features = false }
 
+[[example]]
+name = "stripes"
+path = "../../examples/generators/stripes.rs"
+
 [lints]
 workspace = true
