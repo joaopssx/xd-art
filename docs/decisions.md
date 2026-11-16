@@ -542,3 +542,13 @@ moves in steps of 13 (about 5%) with minus and plus; a free value can wait for a
 slider that fits a narrow panel. Names are edited in a small one-line field that
 takes every key while open (Enter keeps, Escape drops); the same field will serve hex
 colors, tags and slices, so there is one text entry in Studio, not one per panel.
+
+## 2026-11-15: context menus and right clicks (V20)
+
+A right click opens a short menu on a layer, a frame number, a cel, a tag and a
+palette color, and on the canvas when the tool in hand selects or moves. With a
+drawing tool a right click on the canvas keeps drawing with the background color:
+taking that away would cost more than a menu gives, and everything in the canvas menu
+(copy, cut, paste, select) has a shortcut. A right click on a palette color used to
+take it as background; that is now the first line of its menu. Menu lines and
+tooltips show the keys as the user set them, read from the same table that binds them.

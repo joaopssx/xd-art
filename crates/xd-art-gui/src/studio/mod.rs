@@ -21,6 +21,7 @@ pub mod input;
 pub mod keyedit;
 pub mod keys;
 pub mod layers;
+pub mod menu;
 pub mod minimap;
 pub mod moving;
 pub mod multi;
@@ -111,6 +112,7 @@ pub struct Studio {
     capturing: Option<usize>,
     palette: Option<cmdpal::CommandPalette>,
     settings_open: bool,
+    menu: Option<menu::Menu>,
     /// Transitions off, as the app's setting says.
     pub(crate) reduced_motion: bool,
     snap: bool,
@@ -196,6 +198,7 @@ impl Studio {
             capturing: None,
             palette: None,
             settings_open: false,
+            menu: None,
             reduced_motion: false,
             snap: true,
             pan: None,
@@ -621,17 +624,29 @@ impl Studio {
             .child(shell::mode_switch(Mode::Studio, t))
             .child(
                 icon_button("studio-new", "new", false, t)
-                    .tooltip(Tooltip::text(tr("new sprite"), Some("Ctrl+N"), t))
+                    .tooltip(Tooltip::text(
+                        tr("new sprite"),
+                        self.keys_of("new sprite").as_deref(),
+                        t,
+                    ))
                     .on_click(cx.listener(|s, _, _, cx| s.open_new_dialog(cx))),
             )
             .child(
                 icon_button("studio-open", "open", false, t)
-                    .tooltip(Tooltip::text(tr("open"), Some("Ctrl+O"), t))
+                    .tooltip(Tooltip::text(
+                        tr("open"),
+                        self.keys_of("open a sprite or image").as_deref(),
+                        t,
+                    ))
                     .on_click(cx.listener(|s, _, window, cx| s.prompt_open(window, cx))),
             )
             .child(
                 icon_button("studio-save", "save", false, t)
-                    .tooltip(Tooltip::text(tr("save"), Some("Ctrl+S"), t))
+                    .tooltip(Tooltip::text(
+                        tr("save"),
+                        self.keys_of("save").as_deref(),
+                        t,
+                    ))
                     .on_click(cx.listener(|s, _, window, cx| s.save(false, window, cx))),
             )
             .child(div().flex().flex_1().gap_1().ml_2().children(tabs))
@@ -895,7 +910,21 @@ impl Studio {
             .on_mouse_down(
                 gpui::MouseButton::Right,
                 cx.listener(|s, e: &gpui::MouseDownEvent, _, cx| {
-                    s.press(e, input::Button::Secondary, cx)
+                    use tool::Tool;
+                    let t = s.tools.tool;
+                    let selecting = matches!(
+                        t,
+                        Tool::SelectRect
+                            | Tool::SelectEllipse
+                            | Tool::Lasso
+                            | Tool::Wand
+                            | Tool::Move
+                    );
+                    if selecting && !s.input.busy() {
+                        s.open_menu(e.position, menu::for_canvas(), cx);
+                    } else {
+                        s.press(e, input::Button::Secondary, cx);
+                    }
                 }),
             )
             .child(canvas::element(tiles, retired, seen, overlay))
@@ -1157,5 +1186,6 @@ impl Render for Studio {
             .children(self.key_editor_view(t, cx).map(gpui::deferred))
             .children(self.palette_view(t, cx).map(gpui::deferred))
             .children(self.settings_view(t, cx).map(gpui::deferred))
+            .children(self.menu_view(t, cx).map(gpui::deferred))
     }
 }

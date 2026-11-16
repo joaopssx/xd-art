@@ -412,6 +412,13 @@ impl Studio {
                         MouseButton::Left,
                         cx.listener(move |s, _, _, cx| s.layer_op(Op::Select(id), cx)),
                     )
+                    .on_mouse_down(
+                        MouseButton::Right,
+                        cx.listener(move |s, e: &gpui::MouseDownEvent, _, cx| {
+                            s.layer_op(Op::Select(id), cx);
+                            s.open_menu(e.position, super::menu::for_layer(id), cx);
+                        }),
+                    )
                     .on_drag(
                         LayerDrag {
                             id,

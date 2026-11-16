@@ -272,6 +272,13 @@ impl Studio {
                             cx.notify();
                         }),
                     )
+                    .on_mouse_down(
+                        MouseButton::Right,
+                        cx.listener(move |s, e: &gpui::MouseDownEvent, _, cx| {
+                            s.tag_sel = Some(i);
+                            s.open_menu(e.position, super::menu::for_tag(i), cx);
+                        }),
+                    )
                     .left(px((from - cols.start) as f32 * CELL))
                     .w(px((to - from + 1) as f32 * CELL))
                     .h_full()
@@ -299,6 +306,19 @@ impl Studio {
                     MouseButton::Left,
                     cx.listener(move |s, e: &gpui::MouseDownEvent, _, cx| {
                         s.go_to_frame(f, e.modifiers.shift, cx);
+                    }),
+                )
+                .on_mouse_down(
+                    MouseButton::Right,
+                    cx.listener(move |s, e: &gpui::MouseDownEvent, _, cx| {
+                        let inside = s
+                            .doc()
+                            .and_then(|d| d.frames)
+                            .is_some_and(|(a, b)| (a..=b).contains(&f));
+                        if !inside {
+                            s.go_to_frame(f, false, cx);
+                        }
+                        s.open_menu(e.position, super::menu::for_frame(), cx);
                     }),
                 )
                 .on_drag(FrameDrag(f), |d, _, _, cx| cx.new(|_| d.clone()))
@@ -356,6 +376,22 @@ impl Studio {
                                 s.go_to_frame(f, e.modifiers.shift, cx);
                             }),
                         )
+                        .when(!group, |d| {
+                            d.on_mouse_down(
+                                MouseButton::Right,
+                                cx.listener(move |s, e: &gpui::MouseDownEvent, _, cx| {
+                                    s.layer_op(super::layers::Op::Select(id), cx);
+                                    let inside = s
+                                        .doc()
+                                        .and_then(|d| d.frames)
+                                        .is_some_and(|(a, b)| (a..=b).contains(&f));
+                                    if !inside {
+                                        s.go_to_frame(f, false, cx);
+                                    }
+                                    s.open_menu(e.position, super::menu::for_cel(), cx);
+                                }),
+                            )
+                        })
                         .when(m != Mark::Empty, |d| {
                             d.on_drag(CelDrag(id, f), |d, _, _, cx| cx.new(|_| d.clone()))
                         })

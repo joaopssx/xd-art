@@ -1,5 +1,6 @@
 //! The palette panel: one swatch per palette color, sized with minus and plus. A click
-//! takes the color as foreground, a right click as background, and hovering shows the
+//! takes the color as foreground, a right click opens its menu (background, duplicate,
+//! remove), and hovering shows the
 //! hex value and how many pixels use it. Shift and click marks a ramp, the range the
 //! shading ink and gradients use. Swatches can be dragged to a new place, and the
 //! palette sorted by hue, lightness or use; indexed pixels keep their colors. Palette
@@ -311,9 +312,8 @@ impl Studio {
                     }))
                     .on_mouse_down(
                         MouseButton::Right,
-                        cx.listener(move |s, _, _, cx| {
-                            s.tools.bg = c;
-                            cx.notify();
+                        cx.listener(move |s, e: &gpui::MouseDownEvent, _, cx| {
+                            s.open_menu(e.position, super::menu::for_color(i, c), cx);
                         }),
                     )
             })

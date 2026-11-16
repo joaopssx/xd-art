@@ -248,6 +248,7 @@ pub(crate) static TABLE: &[(&str, &str)] = &[
     ("draw", "desenhar"),
     ("drop an image here", "solte uma imagem aqui"),
     ("duplicate", "duplicar"),
+    ("duplicate color", "duplicar cor"),
     ("duplicate frame", "duplicar quadro"),
     ("duplicate layer", "duplicar camada"),
     (
@@ -406,6 +407,8 @@ pub(crate) static TABLE: &[(&str, &str)] = &[
     ("new slice", "novo slice"),
     ("new sprite", "sprite novo"),
     ("new tag", "nova tag"),
+    ("next color", "próxima cor"),
+    ("next direction", "próxima direção"),
     (
         "next theme: dark, darker, midnight, plum",
         "próximo tema: escuro, mais escuro, meia-noite, ameixa",
@@ -533,6 +536,7 @@ pub(crate) static TABLE: &[(&str, &str)] = &[
     ("remove single dots", "remover pontos soltos"),
     ("remove slice", "remover slice"),
     ("remove tag", "remover tag"),
+    ("rename", "renomear"),
     ("rename color", "renomear cor"),
     ("rename layer", "renomear camada"),
     ("rename slice", "renomear slice"),
@@ -752,6 +756,7 @@ pub(crate) static TABLE: &[(&str, &str)] = &[
     ("unlink cel", "desligar cel"),
     ("unlock", "destravar"),
     ("use", "usar"),
+    ("use as background", "usar como fundo"),
     (
         "use either -o or --next-to-input, not both",
         "use -o ou --next-to-input, não os dois",
