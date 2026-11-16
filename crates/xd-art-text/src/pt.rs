@@ -71,6 +71,7 @@ pub(crate) static TABLE: &[(&str, &str)] = &[
         "também dá para soltar o arquivo na janela",
     ),
     ("amount", "intensidade"),
+    ("analogous", "análoga"),
     (
         "area average that keeps edges hard",
         "média da área que mantém as bordas duras",
@@ -162,6 +163,7 @@ pub(crate) static TABLE: &[(&str, &str)] = &[
     ("colors", "cores"),
     ("column", "coluna"),
     ("command palette", "paleta de comandos"),
+    ("complement", "complementar"),
     ("connected only", "só o que está ligado"),
     ("contrast", "contraste"),
     ("convert needs -o <output>", "convert precisa de -o <saída>"),
@@ -268,6 +270,7 @@ pub(crate) static TABLE: &[(&str, &str)] = &[
     ("gray", "cinza"),
     ("grid", "grade"),
     ("group {0}", "grupo {0}"),
+    ("harmony", "harmonia"),
     ("height", "altura"),
     ("hue", "matiz"),
     (
@@ -591,6 +594,7 @@ pub(crate) static TABLE: &[(&str, &str)] = &[
     ("transitions on", "transições ligadas"),
     ("transparency", "transparência"),
     ("transparent", "transparente"),
+    ("triad", "tríade"),
     (
         "type a name or link, enter",
         "digite um nome ou link e tecle enter",

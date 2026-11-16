@@ -83,6 +83,7 @@ pub struct Studio {
     picker: picker::Edit,
     picker_places: picker::Places,
     edit_bg: bool,
+    recent: Vec<[u8; 4]>,
     snap: bool,
     pan: Option<gpui::Point<gpui::Pixels>>,
     space: bool,
@@ -148,6 +149,7 @@ impl Studio {
             },
             picker_places: picker::Places::default(),
             edit_bg: false,
+            recent: Vec::new(),
             snap: true,
             pan: None,
             space: false,
@@ -490,6 +492,13 @@ impl Studio {
         let Some(p) = self.pointer(e.position, button, e.modifiers) else {
             return;
         };
+        if self.tools.tool.uses_brush() || self.tools.tool == tool::Tool::Bucket {
+            let c = match button {
+                input::Button::Primary => self.tools.fg,
+                input::Button::Secondary => self.tools.bg,
+            };
+            picker::remember(&mut self.recent, c);
+        }
         self.feed(|i, d, t| i.down(d, t, p), cx);
     }
 

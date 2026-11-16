@@ -12,6 +12,7 @@ use gpui::{
 };
 use xd_art_text::{mark, tr};
 use xd_art_ui::theme::{self, Palette};
+use xd_art_ui::widgets::Tooltip;
 
 use super::Studio;
 use super::field::Target;
@@ -81,6 +82,31 @@ pub fn parse_hex(text: &str) -> Option<[u8; 3]> {
 #[must_use]
 pub fn hex(c: [u8; 3]) -> String {
     format!("#{:02x}{:02x}{:02x}", c[0], c[1], c[2])
+}
+
+/// Colors that go with one of hue `hsv`: the complement, the two neighbours 30
+/// degrees away, and the two thirds of the circle away, with its saturation and value.
+#[must_use]
+pub fn harmonies(hsv: Hsv) -> [(&'static str, [u8; 3]); 5] {
+    let (h, s, v) = hsv;
+    let at = |d: f32| to_rgb(((h + d).rem_euclid(360.0), s, v));
+    [
+        (mark("complement"), at(180.0)),
+        (mark("analogous"), at(-30.0)),
+        (mark("analogous"), at(30.0)),
+        (mark("triad"), at(120.0)),
+        (mark("triad"), at(240.0)),
+    ]
+}
+
+/// How many recent colors are kept.
+pub const RECENT: usize = 12;
+
+/// Puts `c` first in `list`, without repeats and at most [`RECENT`] long.
+pub fn remember(list: &mut Vec<[u8; 4]>, c: [u8; 4]) {
+    list.retain(|&o| o != c);
+    list.insert(0, c);
+    list.truncate(RECENT);
 }
 
 /// One bar of the panel.
@@ -390,6 +416,47 @@ impl Studio {
                 .child(hex(e.rgb))
                 .into_any_element()
         });
+        let chip = |id: (&'static str, usize), c: [u8; 3], tip: &'static str| {
+            div()
+                .id(id)
+                .size(px(16.0))
+                .rounded(px(2.0))
+                .border_1()
+                .border_color(t.border)
+                .bg(rgba(c))
+                .tooltip(Tooltip::text(format!("{} {}", tr(tip), hex(c)), None, t))
+                .on_click(cx.listener(move |s, _, _, cx| {
+                    s.set_edited(
+                        Edit {
+                            rgb: c,
+                            hsv: to_hsv(c),
+                        },
+                        cx,
+                    );
+                }))
+        };
+        let row = |label: &'static str| {
+            div().flex().items_center().gap_1().child(
+                div()
+                    .w(px(64.0))
+                    .text_color(t.muted)
+                    .child(tr(label).to_owned()),
+            )
+        };
+        let harmony = row(mark("harmony")).children(
+            harmonies(e.hsv)
+                .into_iter()
+                .enumerate()
+                .map(|(i, (tip, c))| chip(("harmony", i), c, tip)),
+        );
+        let recent = (!self.recent.is_empty()).then(|| {
+            row(mark("recent")).flex_wrap().children(
+                self.recent
+                    .iter()
+                    .enumerate()
+                    .map(|(i, c)| chip(("recent", i), [c[0], c[1], c[2]], mark("recent"))),
+            )
+        });
         div()
             .size_full()
             .p_2()
@@ -421,6 +488,8 @@ impl Studio {
                     )
                     .child(hex_field),
             )
+            .child(harmony)
+            .children(recent)
             .into_any_element()
     }
 }
@@ -445,6 +514,33 @@ mod tests {
         }
         assert_eq!(to_hsv([0, 255, 0]).0, 120.0);
         assert_eq!(to_hsv([128, 128, 128]).1, 0.0);
+    }
+
+    #[test]
+    fn harmonies_turn_the_hue() {
+        let h = harmonies(to_hsv([255, 0, 0]));
+        assert_eq!(h[0].1, [0, 255, 255]);
+        assert_eq!(h[3].1, [0, 255, 0]);
+        assert_eq!(h[4].1, [0, 0, 255]);
+        // Grays have no hue to turn.
+        assert!(
+            harmonies(to_hsv([90, 90, 90]))
+                .iter()
+                .all(|(_, c)| *c == [90, 90, 90])
+        );
+    }
+
+    #[test]
+    fn recent_colors_move_to_the_front() {
+        let mut l = Vec::new();
+        for i in 0..20u8 {
+            remember(&mut l, [i, 0, 0, 255]);
+        }
+        assert_eq!(l.len(), RECENT);
+        assert_eq!(l[0], [19, 0, 0, 255]);
+        remember(&mut l, [15, 0, 0, 255]);
+        assert_eq!(l[0], [15, 0, 0, 255]);
+        assert_eq!(l.len(), RECENT);
     }
 
     #[test]
