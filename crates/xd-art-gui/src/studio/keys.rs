@@ -74,6 +74,8 @@ actions!(
         StudioPreferences,
         /// Only the canvas.
         FocusMode,
+        /// Size, crop, turn and scale the canvas.
+        CanvasOperations,
     ]
 );
 
@@ -126,6 +128,11 @@ pub const SHORTCUTS: &[(&str, &str, &str)] = &[
     ("ctrl-k", "cmd-k", mark("command palette")),
     ("ctrl-,", "cmd-,", mark("preferences")),
     ("ctrl-shift-f", "cmd-shift-f", mark("focus mode on or off")),
+    (
+        "ctrl-alt-c",
+        "cmd-alt-c",
+        mark("canvas size, crop, turn and scale"),
+    ),
 ];
 
 /// The action of [`SHORTCUTS`] entry `i`.
@@ -161,6 +168,7 @@ pub fn command(i: usize) -> Option<Box<dyn Action>> {
         27 => Box::new(StudioCommands),
         28 => Box::new(StudioPreferences),
         29 => Box::new(FocusMode),
+        30 => Box::new(CanvasOperations),
         _ => return None,
     })
 }

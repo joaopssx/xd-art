@@ -226,8 +226,18 @@ impl Floating {
 ///
 /// # Errors
 ///
-/// See [`by`], or the new size is above the sprite's limit.
+/// See [`by`], or the new size is above the sprite's limit. The factor is checked
+/// first, so a sprite without cels refuses the same factors as one with them.
 pub fn scale_sprite(s: &mut Sprite, factor: u32, method: Method) -> Result<()> {
+    let fits = match method {
+        Method::Nearest => factor > 0,
+        Method::Scale2x | Method::Epx => matches!(factor, 2 | 4 | 8),
+    };
+    if !fits {
+        return Err(Error::Doc(xd_art_doc::Error::Invalid(
+            "scale factor for scale2x or epx",
+        )));
+    }
     let (w, h) = s.size();
     let f = factor as i32;
     let image = |img: &Image| {
@@ -331,5 +341,15 @@ mod tests {
         assert_eq!(text(&s, l), ["..22..", "..22..", "......", "......"]);
         s.undo();
         assert_eq!(s.size(), (3, 2));
+    }
+
+    #[test]
+    fn empty_sprites_refuse_the_same_factors() {
+        let mut s = Sprite::new(4, 4, ColorMode::Rgba).unwrap();
+        assert!(scale_sprite(&mut s, 3, Method::Scale2x).is_err());
+        assert!(scale_sprite(&mut s, 0, Method::Nearest).is_err());
+        assert_eq!(s.size(), (4, 4));
+        scale_sprite(&mut s, 3, Method::Nearest).unwrap();
+        assert_eq!(s.size(), (12, 12));
     }
 }

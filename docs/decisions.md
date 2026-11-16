@@ -552,3 +552,9 @@ taking that away would cost more than a menu gives, and everything in the canvas
 (copy, cut, paste, select) has a shortcut. A right click on a palette color used to
 take it as background; that is now the first line of its menu. Menu lines and
 tooltips show the keys as the user set them, read from the same table that binds them.
+
+## 2026-11-15: scaling a sprite without cels (M14)
+
+`scale_sprite` checked the factor only while scaling each image, so a sprite with no
+cels accepted Scale2x or EPX by 3 and simply grew. Found by the canvas dialog's test.
+The factor is now checked before anything changes, and a test covers the empty sprite.
