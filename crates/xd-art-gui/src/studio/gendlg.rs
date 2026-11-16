@@ -839,7 +839,7 @@ async fn while_running<T>(
 }
 
 /// Puts `img` on a new layer above the active one, at the sprite's corner.
-fn add_layer(doc: &mut Session, img: &Image) -> xd_art_doc::Result<()> {
+pub(crate) fn add_layer(doc: &mut Session, img: &Image) -> xd_art_doc::Result<()> {
     let s = &mut doc.sprite;
     s.begin("generate layer");
     let parent = doc.layer.and_then(|l| s.layer(l)).and_then(|l| l.parent);

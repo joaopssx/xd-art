@@ -128,6 +128,7 @@ pub struct Studio {
     canvas_dlg: Option<canvasdlg::CanvasDialog>,
     gen_dlg: Option<gendlg::GenDialog>,
     ref_images: refs::Loaded,
+    ref_pixels: Option<refs::Pixels>,
     /// Transitions off, as the app's setting says.
     pub(crate) reduced_motion: bool,
     snap: bool,
@@ -222,6 +223,7 @@ impl Studio {
             canvas_dlg: None,
             gen_dlg: None,
             ref_images: refs::Loaded::new(),
+            ref_pixels: None,
             reduced_motion: false,
             snap: true,
             pan: None,

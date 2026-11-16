@@ -85,7 +85,8 @@ pub(crate) static TABLE: &[(&str, &str)] = &[
         "accent color from the image on or off",
         "cor de destaque da imagem, liga ou desliga",
     ),
-    ("add", "adicionar"),
+    ("add", "somar"),
+    ("add a reference", "adicionar referência"),
     ("add color", "adicionar cor"),
     ("add reference", "adicionar referência"),
     ("addition", "adição"),
@@ -118,6 +119,8 @@ pub(crate) static TABLE: &[(&str, &str)] = &[
     ("background", "fundo"),
     ("background between dots", "fundo entre os pontos"),
     ("backward", "para trás"),
+    ("bake", "assar"),
+    ("baked into a new layer", "assada numa camada nova"),
     ("balanced", "equilibrado"),
     ("bands", "faixas"),
     (
@@ -578,6 +581,7 @@ pub(crate) static TABLE: &[(&str, &str)] = &[
     ("picker", "conta-gotas"),
     ("ping-pong", "vai e volta"),
     ("pixel perfect", "pixel perfeito"),
+    ("pixels", "pixels"),
     ("place pivot", "pôr o pivô"),
     ("play", "tocar"),
     ("plum", "ameixa"),
@@ -587,6 +591,10 @@ pub(crate) static TABLE: &[(&str, &str)] = &[
     ("press keys", "pressione as teclas"),
     ("preview", "prévia"),
     ("preview, click for exact", "prévia, clique para o exato"),
+    (
+        "put the pixel art on a new layer",
+        "pôr a pixel art numa camada nova",
+    ),
     ("quit", "sair"),
     ("radial", "radial"),
     ("radius", "raio"),
@@ -653,6 +661,10 @@ pub(crate) static TABLE: &[(&str, &str)] = &[
     ("sheet", "folha"),
     ("shortcuts", "atalhos"),
     ("shorter", "mais curto"),
+    (
+        "show it converted to pixel art",
+        "mostrar convertida em pixel art",
+    ),
     (
         "show or hide the information panel",
         "mostrar ou esconder o painel de informações",
@@ -736,6 +748,10 @@ pub(crate) static TABLE: &[(&str, &str)] = &[
     (
         "the animation, skipped frames left out",
         "a animação, sem os quadros pulados",
+    ),
+    (
+        "the conversion is not ready yet",
+        "a conversão ainda não terminou",
     ),
     (
         "the copied cels are gone",
