@@ -195,6 +195,57 @@ pub fn read(file: &[u8], limits: &Limits) -> Result<(u16, Vec<Chunk>)> {
     }
 }
 
+/// Like [`read`], but decompresses only the chunks whose kind is in `wanted` and only
+/// checks the CRC of those; the rest are stepped over. For a quick look at a file
+/// (size, frame count, thumbnail) without decoding its pixels.
+///
+/// # Errors
+///
+/// See [`read`].
+pub fn scan(file: &[u8], wanted: &[[u8; 4]], limits: &Limits) -> Result<Vec<Chunk>> {
+    if file.len() < 12 || file[..8] != MAGIC {
+        return Err(Error::Format("not an xda file".into()));
+    }
+    let version = u16::from_le_bytes([file[8], file[9]]);
+    if version > VERSION {
+        return Err(Error::Version(version));
+    }
+    let mut at = 12;
+    let mut out = Vec::new();
+    loop {
+        let head = file
+            .get(at..at + 9)
+            .ok_or_else(|| Error::Format("file ends inside a chunk".into()))?;
+        let kind: [u8; 4] = [head[0], head[1], head[2], head[3]];
+        let flags = head[4];
+        let len = u32::from_le_bytes([head[5], head[6], head[7], head[8]]) as usize;
+        at += 9;
+        if &kind == b"END " {
+            return Ok(out);
+        }
+        let stored = file
+            .get(at..at.saturating_add(len))
+            .ok_or_else(|| Error::Format(format!("chunk {} is cut off", name(kind))))?;
+        let crc = file
+            .get(at + len..at + len + 4)
+            .ok_or_else(|| Error::Format("file ends inside a chunk".into()))?;
+        at += len + 4;
+        if !wanted.contains(&kind) {
+            continue;
+        }
+        if u32::from_le_bytes([crc[0], crc[1], crc[2], crc[3]]) != crc32(stored) {
+            return Err(Error::Format(format!("chunk {} is damaged", name(kind))));
+        }
+        let data = if flags & COMPRESSED != 0 {
+            miniz_oxide::inflate::decompress_to_vec_zlib_with_limit(stored, limits.bytes)
+                .map_err(|_| Error::Format(format!("chunk {} does not decompress", name(kind))))?
+        } else {
+            stored.to_vec()
+        };
+        out.push(Chunk { kind, data });
+    }
+}
+
 /// A chunk kind as text for messages.
 #[must_use]
 pub fn name(kind: [u8; 4]) -> String {

@@ -28,7 +28,7 @@ This is a real file, an 8x8 indexed sprite with two frames and one tag, as print
 `cargo run -p xd-art-fmt --example anatomy`:
 
 ```text
-323 bytes
+374 bytes
 header: 89 58 44 41 0d 0a 1a 0a 01 00 00 00
   12  INFO  raw   9 bytes
   34  PALT  raw   25 bytes
@@ -40,7 +40,8 @@ header: 89 58 44 41 0d 0a 1a 0a 01 00 00 00
  231  TAGS  raw   32 bytes
  276  SLIC  raw   4 bytes
  293  META  raw   4 bytes
- 310  END   raw   0 bytes
+ 310  THMB  zlib  38 bytes
+ 361  END   raw   0 bytes
 ```
 
 The writer compresses a chunk only when that makes it smaller, which is why the small
@@ -48,9 +49,11 @@ chunks above are stored raw.
 
 ## Chunks
 
-`INFO` comes first and is required. The others can appear in any order except that a
-layer's parent comes before it and the images come before `CELS`; the writer always uses
-the order above.
+`INFO` is required. The others can appear in any order, except that a layer's parent
+comes before it: the reader handles frames and the palette first, then layers and
+images, then cels, then the rest, whatever their order in the file. The writer always
+uses the order above. Only `INFO`, `PALT`, `FRAM`, `LAYR`, `IMAG` and `CELS` are needed;
+files from earlier builds without the later chunks open the same.
 
 | chunk | payload |
 |---|---|
@@ -63,6 +66,7 @@ the order above.
 | `TAGS` | count `u32`, then per tag: name, first frame `u32`, last frame `u32`, color (3 bytes), direction (string: `forward`, `reverse`, `ping-pong`) |
 | `SLIC` | count `u32`, then per slice: name, color (3 bytes), key count `u32`, and per key: frame `u32`, bounds (x `i32`, y `i32`, w `u32`, h `u32`), has center `u8` and the center rectangle if 1, has pivot `u8` and the pivot (x `i32`, y `i32`) if 1 |
 | `META` | count `u32`, then key and value strings |
+| `THMB` | frame 0 shrunk to at most 64 pixels on a side (nearest, never enlarged): width `u32`, height `u32`, RGBA bytes. Only for previews; loading ignores it |
 | `REFS` | only when the sprite has reference images. Count `u32`, then per reference: name, kind `u8` (0 linked: a path string; 1 embedded: width `u32`, height `u32` and the RGBA bytes), x `i32`, y `i32`, scale in percent `u16`, opacity `u8`, visible `u8`, locked `u8`. Readers that do not know `REFS` skip it; the picture is the same without it |
 
 Layers are listed so that each layer's parent comes first and the children of a group
@@ -136,3 +140,9 @@ in the sprite: it is only different from zero for packed sheets, where each fram
 trimmed to what is drawn in it. Every pixel value is already multiplied by `scale`.
 Slices have a list of `keys`, each with its frame, bounds, and `center` and `pivot` when
 they are set.
+
+## Looking without loading
+
+`xda::summary` reads the size, color mode, frame and layer counts and the thumbnail of a
+file, stepping over the pixel chunks without decompressing them or checking their CRC.
+It is what the recent files list uses.

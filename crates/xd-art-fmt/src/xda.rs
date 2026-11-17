@@ -85,12 +85,98 @@ pub fn save(s: &Sprite) -> Vec<u8> {
     if !s.references().is_empty() {
         w.chunk(*b"REFS", &references(s), true);
     }
+    w.chunk(*b"THMB", &thumbnail(s), true);
     // Chunks a newer version wrote go back as they came, so opening and saving a file
     // here does not lose what that version stored.
     for (kind, data) in s.kept() {
         w.chunk(*kind, data, true);
     }
     w.finish()
+}
+
+/// Largest side of the thumbnail stored in every file.
+pub const THUMB: u32 = 64;
+
+/// Frame 0 shrunk to fit [`THUMB`] (nearest, never enlarged), as RGBA.
+fn thumbnail(s: &Sprite) -> Vec<u8> {
+    let img = xd_art_paint::compose::frame_image(s, 0);
+    let (w, h) = (img.width(), img.height());
+    let k = w.max(h).div_ceil(THUMB).max(1);
+    let (tw, th) = (w.div_ceil(k), h.div_ceil(k));
+    let mut d = Vec::with_capacity(8 + (tw * th * 4) as usize);
+    d.put_u32(tw);
+    d.put_u32(th);
+    for y in 0..th {
+        for x in 0..tw {
+            d.extend_from_slice(&xd_art_doc::color::unpack(img.at(x * k, y * k)));
+        }
+    }
+    d
+}
+
+/// What a file holds, read without decoding its pixels.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct Summary {
+    /// Sprite width and height.
+    pub size: (u32, u32),
+    /// Color mode.
+    pub mode: ColorMode,
+    /// Number of frames.
+    pub frames: usize,
+    /// Number of layers and groups.
+    pub layers: usize,
+    /// Frame 0, at most [`THUMB`] on a side, as width, height and RGBA bytes. Files
+    /// from before thumbnails were stored have none.
+    pub thumbnail: Option<(u32, u32, Vec<u8>)>,
+}
+
+/// Reads the size, mode, frame and layer counts and thumbnail of an `.xda` file,
+/// skipping over the pixels.
+///
+/// # Errors
+///
+/// Not an `.xda` file, a newer version, or a damaged INFO, FRAM, LAYR or THMB chunk.
+pub fn summary(file: &[u8], limits: &Limits) -> Result<Summary> {
+    let chunks = container::scan(file, &[*b"INFO", *b"FRAM", *b"LAYR", *b"THMB"], limits)?;
+    let info = chunks
+        .iter()
+        .find(|c| &c.kind == b"INFO")
+        .ok_or_else(|| Error::Format("no INFO chunk".into()))?;
+    let mut f = Fields::new(info);
+    let size = (f.u32()?, f.u32()?);
+    let mode = mode_of(f.u8()?)?;
+    let frames = match chunks.iter().find(|c| &c.kind == b"FRAM") {
+        Some(c) => Fields::new(c).u32()? as usize,
+        None => 1,
+    };
+    let layers = chunks.iter().filter(|c| &c.kind == b"LAYR").count();
+    let thumbnail = match chunks.iter().find(|c| &c.kind == b"THMB") {
+        Some(c) => {
+            let mut f = Fields::new(c);
+            let (w, h) = (f.u32()?, f.u32()?);
+            if w > THUMB || h > THUMB {
+                return Err(Error::Format("thumbnail too large".into()));
+            }
+            Some((w, h, f.bytes((w * h * 4) as usize)?.to_vec()))
+        }
+        None => None,
+    };
+    Ok(Summary {
+        size,
+        mode,
+        frames,
+        layers,
+        thumbnail,
+    })
+}
+
+/// [`summary`] of a file on disk.
+///
+/// # Errors
+///
+/// See [`summary`]; also when the file cannot be read.
+pub fn summary_file(path: &std::path::Path, limits: &Limits) -> Result<Summary> {
+    summary(&std::fs::read(path)?, limits)
 }
 
 fn references(s: &Sprite) -> Vec<u8> {
@@ -318,6 +404,17 @@ struct Reader {
 
 impl Reader {
     fn read(&mut self, s: &mut Sprite, chunks: &[Chunk], limits: &Limits) -> Result<()> {
+        // Chunks that point at others are read after them, whatever order the file has
+        // them in: frames before tags, layers and images before cels. The sort is
+        // stable, so unknown chunks keep their order.
+        let rank = |k: &[u8; 4]| match k {
+            b"INFO" | b"PALT" | b"FRAM" => 0,
+            b"LAYR" | b"IMAG" => 1,
+            b"CELS" => 2,
+            _ => 3,
+        };
+        let mut chunks: Vec<&Chunk> = chunks.iter().collect();
+        chunks.sort_by_key(|c| rank(&c.kind));
         for c in chunks {
             let mut f = Fields::new(c);
             match &c.kind {
@@ -335,7 +432,8 @@ impl Reader {
                         s.set_meta(&k, &v);
                     }
                 }
-                b"INFO" => {}
+                // INFO was read first; the thumbnail is only for previews.
+                b"INFO" | b"THMB" => {}
                 // From a newer writer: kept to be written back unchanged.
                 _ => s.keep(c.kind, c.data.clone()),
             }
@@ -675,6 +773,68 @@ pub(crate) mod tests {
         assert_eq!(snapshot(&back), snapshot(&s));
         // A file without references has no REFS chunk at all.
         assert!(!save(&busy()).windows(4).any(|w| w == b"REFS"));
+    }
+
+    #[test]
+    fn summary_reads_without_the_pixels() {
+        let s = busy();
+        let bytes = save(&s);
+        let sum = summary(&bytes, &Limits::default()).unwrap();
+        assert_eq!(sum.size, s.size());
+        assert_eq!(sum.frames, s.frame_count());
+        assert_eq!(sum.mode, s.mode());
+        let (w, h, px) = sum.thumbnail.unwrap();
+        assert_eq!((w, h), s.size(), "small sprites are not enlarged");
+        assert_eq!(px.len(), (w * h * 4) as usize);
+        let big = Sprite::new(300, 100, ColorMode::Rgba).unwrap();
+        let (w, h, _) = summary(&save(&big), &Limits::default())
+            .unwrap()
+            .thumbnail
+            .unwrap();
+        assert!(w <= THUMB && h <= THUMB && w > h);
+        for n in 0..bytes.len() {
+            let _ = summary(&bytes[..n], &Limits::default());
+        }
+    }
+
+    /// Files from earlier builds had no META, SLIC, TAGS, REFS or THMB chunk, or had
+    /// them in another order. They must still open the same.
+    #[test]
+    fn older_layouts_still_open() {
+        let s = busy();
+        let full = container::read(&save(&s), &Limits::default()).unwrap().1;
+        let keep = |kinds: &[&[u8; 4]], reorder: bool| {
+            let mut w = Writer::default();
+            let mut picked: Vec<&Chunk> =
+                full.iter().filter(|c| kinds.contains(&&c.kind)).collect();
+            if reorder {
+                // TAGS and SLIC before the layers, as an earlier writer might put them.
+                picked.sort_by_key(|c| !matches!(&c.kind, b"INFO" | b"TAGS" | b"SLIC"));
+            }
+            for c in picked {
+                w.chunk(c.kind, &c.data, true);
+            }
+            w.finish()
+        };
+        let base: [&[u8; 4]; 6] = [b"INFO", b"PALT", b"FRAM", b"LAYR", b"IMAG", b"CELS"];
+        let old = load(&keep(&base, false), &Limits::default()).unwrap();
+        assert_eq!(old.frame_count(), s.frame_count());
+        for f in 0..s.frame_count() {
+            assert_eq!(
+                xd_art_paint::compose::frame_image(&old, f).bytes(),
+                xd_art_paint::compose::frame_image(&s, f).bytes()
+            );
+        }
+        assert!(
+            summary(&keep(&base, false), &Limits::default())
+                .unwrap()
+                .thumbnail
+                .is_none()
+        );
+        let mut all = base.to_vec();
+        all.extend([b"TAGS", b"SLIC", b"META"]);
+        let reordered = load(&keep(&all, true), &Limits::default()).unwrap();
+        assert_eq!(snapshot(&reordered), snapshot(&s));
     }
 
     #[test]
