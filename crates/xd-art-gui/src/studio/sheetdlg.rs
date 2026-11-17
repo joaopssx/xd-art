@@ -5,7 +5,7 @@ use std::path::PathBuf;
 use std::sync::Arc;
 
 use gpui::{AnyElement, Context, RenderImage, Window, div, prelude::*, px};
-use xd_art_fmt::sheet::{self, Layout, Sheet, Stats};
+use xd_art_fmt::sheet::{self, JsonStyle, Layout, Sheet, Stats};
 use xd_art_text::{fill, mark, tr};
 use xd_art_ui::theme::{self, Palette};
 
@@ -341,6 +341,16 @@ impl Studio {
                     s.change_sheet(|sh| sh.merge = !sh.merge, cx);
                 })),
             );
+        let styles = JsonStyle::ALL.into_iter().enumerate().map(|(i, j)| {
+            button(("sheet-json", i), j.name(), d.sheet.json == j)
+                .on_click(cx.listener(move |s, _, _, cx| s.change_sheet(|sh| sh.json = j, cx)))
+        });
+        let styles = div()
+            .flex()
+            .items_center()
+            .gap_1()
+            .child(div().text_color(t.muted).child(tr("json").to_owned()))
+            .children(styles);
         let stats = match &d.stats {
             Ok(s) => div().text_color(t.muted).child(describe(s)),
             Err(e) => div().text_color(t.danger).child(e.clone()),
@@ -386,6 +396,7 @@ impl Studio {
                 .child(div().flex().flex_wrap().gap_1().children(layouts))
                 .child(div().flex().flex_wrap().gap_3().children(numbers))
                 .child(toggles)
+                .child(styles)
                 .child(preview)
                 .child(stats)
                 .child(

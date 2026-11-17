@@ -452,6 +452,7 @@ pub(crate) static TABLE: &[(&str, &str)] = &[
     ("installed {0} {1}", "{0} {1} instalada"),
     ("intersect", "interseção"),
     ("invert the selection", "inverter a seleção"),
+    ("json", "json"),
     ("k-means", "k-means"),
     ("keep", "guardar"),
     ("keep alpha", "manter o alfa"),

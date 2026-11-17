@@ -150,7 +150,9 @@ cover, in percent.
 "export a sprite sheet" (Ctrl+Alt+E, Cmd+Alt+E on macOS) opens the Sprite sheet dialog
 for the open document. Pick a layout; set frames per row (grid only), spacing, margin,
 padding, extrusion ("extrude edges", up to 16) and scale with the - and + buttons; switch "turn frames to fit" (packed only) and
-"store repeated frames once" and "power of two sides". With rows, the - and + buttons
+"store repeated frames once" and "power of two sides"; pick the JSON style (array,
+hash, atlas); the style names are the same in every language because they are what the
+settings line stores. With rows, the - and + buttons
 set the number of rows instead of frames per row. The dialog opens with the settings the
 document was last exported with; saving a sheet keeps them in the document (so it
 counts as a change to save). The preview and the line under it (size, frames, frames
