@@ -4,7 +4,10 @@
 //! before allocating, so damaged files are errors, never panics.
 
 pub mod bmp;
+pub mod ico;
+pub mod kind;
 pub mod pcx;
+pub mod qoi;
 pub mod tga;
 
 use xd_art_doc::color::{self, ColorMode};
@@ -60,6 +63,36 @@ impl Raster {
             };
         }
         Self::of_rgba(&compose::frame_image(s, f))
+    }
+
+    /// A document image as a raster: indexed images keep `palette`, gray ones become
+    /// RGBA.
+    ///
+    /// # Errors
+    ///
+    /// Never for a valid image; the `Result` is for the readers that call it.
+    pub fn from_image(img: &Image, palette: &Palette) -> Result<Self> {
+        let (width, height) = (img.width(), img.height());
+        let pixels = match img.mode() {
+            ColorMode::Indexed => Pixels::Indexed {
+                palette: palette.colors().collect(),
+                index: img.bytes().to_vec(),
+            },
+            ColorMode::Gray => Pixels::Rgba(
+                img.pixels()
+                    .map(|v| {
+                        let (g, a) = color::ungray(v);
+                        [g, g, g, a]
+                    })
+                    .collect(),
+            ),
+            ColorMode::Rgba => Pixels::Rgba(img.pixels().map(color::unpack).collect()),
+        };
+        Ok(Self {
+            width,
+            height,
+            pixels,
+        })
     }
 
     /// An RGBA image as a raster.

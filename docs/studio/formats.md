@@ -37,3 +37,38 @@ planes of 8 bits.
 
 Writes indexed images as 256 color files and everything else as 24 bit. PCX readers
 mostly ignore a fourth plane, so alpha is not written.
+
+## ICO
+
+Reads the largest image of an icon or cursor file (the deepest one when several have the
+same size), stored either as PNG or as a bitmap followed by a 1 bit transparency mask.
+32 bit bitmap icons keep their alpha byte. Writes one image stored as PNG, which every
+Windows since Vista reads. Icons are at most 256 pixels on a side; larger images are
+refused with a message instead of being cut.
+
+## QOI
+
+Reads and writes QOI from its 1.0 specification. Files are written with three channels
+when every pixel is opaque and four otherwise. Indexed images are written as RGBA.
+
+## Telling formats apart
+
+Studio decides the format from the first bytes of the file, not from its name. A file
+named `.png` that holds a bitmap opens as a bitmap, and the message says the name is
+wrong. TGA is the exception: it has no signature, so it is recognized by its extension,
+or by a header that makes sense when nothing else matched.
+
+Each format also says what it can hold: transparency, a palette, several frames. When
+saving to a format that cannot hold something the sprite has, Studio lists what would be
+lost first (frames beyond the first, transparent pixels, separate layers).
+
+| format | transparency | palette | frames |
+|---|---|---|---|
+| xda | yes | yes | yes |
+| png | yes | yes | no |
+| gif | yes | yes | yes |
+| bmp | yes (32 bit) | yes | no |
+| tga | yes | yes | no |
+| pcx | no | yes | no |
+| ico | yes | no | no |
+| qoi | yes | no | no |

@@ -125,23 +125,7 @@ pub fn decode(bytes: &[u8], limits: &Limits) -> Result<Decoded> {
 ///
 /// See [`decode`].
 pub fn sprite(bytes: &[u8], limits: &Limits) -> Result<Sprite> {
-    let d = decode(bytes, limits)?;
-    let mut s = Sprite::bare(
-        d.image.width(),
-        d.image.height(),
-        d.image.mode(),
-        limits.side,
-    )?;
-    s.begin("open");
-    let result = (|| {
-        s.set_palette(d.palette)?;
-        let l = s.add_layer("Layer 1", None, 0)?;
-        s.put_cel(l, 0, d.image, (0, 0), 255)?;
-        Ok(())
-    })();
-    s.commit();
-    s.clear_history();
-    result.map(|()| s)
+    crate::formats::kind::sprite_from(decode(bytes, limits)?, limits)
 }
 
 /// Adds a PNG as a new layer on top of `s`, in `frame`, at the top left corner,
