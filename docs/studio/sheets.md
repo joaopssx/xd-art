@@ -158,3 +158,31 @@ document was last exported with; saving a sheet keeps them in the document (so i
 counts as a change to save). The preview and the line under it (size, frames, frames
 stored, area covered) follow every change and every edit to the document. "Save sheet"
 asks for the PNG's name and writes the JSON next to it with the same name.
+
+## Exporting in parts
+
+A sheet can be split into several files (`crates/xd-art-fmt/src/split.rs`):
+
+- **by layer**: one file per image layer, with only that layer shown. Groups around it
+  are made visible, so a layer inside a group is drawn with the group's opacity and
+  blend mode, as it looks in the document even when the group is hidden there.
+  Layers are listed top first, as in the layers panel. "visible layers only" leaves out
+  layers hidden in the document, themselves or through a group.
+- **by tag**: one file per tag, with the tag's frames.
+- **by layer and tag**: every pair.
+
+"skip empty parts" leaves out a part with no pixel drawn in any of its frames.
+
+File names come from a template; the extension is added after it:
+
+| field | value |
+|---|---|
+| `{name}` | the document's name, without extension |
+| `{layer}` | the layer's name, empty when not split by layer |
+| `{tag}` | the tag's name, empty when not split by tag |
+| `{frame}` | the part's first frame, from 0 |
+| `{index}` | the part's number, from 0 |
+
+The default is `{name}`, `{name} {layer}`, `{name} {tag}` or `{name} {layer} {tag}`.
+Characters that cannot be in a file name (`/ \ : * ? " < > |`) become `_`, and a name
+that repeats gets ` 2`, ` 3` and so on, so no part overwrites another.

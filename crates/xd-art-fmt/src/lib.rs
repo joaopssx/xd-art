@@ -26,6 +26,7 @@ pub mod pack;
 pub mod palette;
 pub mod png;
 pub mod sheet;
+pub mod split;
 pub mod xda;
 
 pub use error::{Error, Result};
