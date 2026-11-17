@@ -56,6 +56,12 @@ pub struct Sheet {
     pub spacing: u32,
     /// Pixels around the whole sheet.
     pub margin: u32,
+    /// Transparent pixels around each frame, inside its own box.
+    pub padding: u32,
+    /// Pixels around each frame that repeat its edge, so filtering or rounding when a
+    /// game draws the frame does not pick up its neighbor. Between the frame and its
+    /// padding.
+    pub extrude: u32,
     /// Whole number scale, 0 or 1 for none.
     pub scale: u32,
     /// The frames to include, in order; empty for all of them.
@@ -85,6 +91,7 @@ pub struct Plan {
     placed: Vec<Placed>,
     images: Vec<Image>,
     size: (u32, u32),
+    extrude: u32,
     /// Its numbers.
     pub stats: Stats,
 }
@@ -166,7 +173,17 @@ pub fn plan(s: &Sprite, sheet: &Sheet) -> Result<Plan> {
             })
         })
         .collect();
-    let (placed, size) = arrange(&frames, &parts, &same, sheet);
+    // Each frame takes its box: the kept part, then extrusion, then padding.
+    let grow = sheet.padding.saturating_add(sheet.extrude).min(256);
+    let boxes: Vec<Rect> = parts
+        .iter()
+        .map(|r| Rect::new(r.x, r.y, r.w + 2 * grow, r.h + 2 * grow))
+        .collect();
+    let (mut placed, size) = arrange(&frames, &boxes, &same, sheet);
+    for (p, part) in placed.iter_mut().zip(&parts) {
+        p.part = *part;
+        p.at = (p.at.0 + grow, p.at.1 + grow);
+    }
     let k = sheet.scale.max(1);
     let stored = same.iter().filter(|x| x.is_none()).count();
     let covered: u64 = placed
@@ -185,6 +202,7 @@ pub fn plan(s: &Sprite, sheet: &Sheet) -> Result<Plan> {
         placed,
         images,
         size,
+        extrude: sheet.extrude.min(256),
     })
 }
 
@@ -202,10 +220,33 @@ impl Plan {
             }
             let part = img.crop(p.part)?;
             let part = if p.rotated { part.rotated(1) } else { part };
-            out.blit(&part, p.at.0 as i32, p.at.1 as i32);
+            let e = self.extrude;
+            if e > 0 {
+                out.blit(
+                    &extruded(&part, e)?,
+                    (p.at.0 - e) as i32,
+                    (p.at.1 - e) as i32,
+                );
+            } else {
+                out.blit(&part, p.at.0 as i32, p.at.1 as i32);
+            }
         }
         Ok(out)
     }
+}
+
+/// `img` with `e` more pixels on every side, each a copy of the nearest edge pixel.
+fn extruded(img: &Image, e: u32) -> Result<Image> {
+    let (w, h) = (img.width(), img.height());
+    let mut out = Image::new(w + 2 * e, h + 2 * e, img.mode())?;
+    for y in 0..h + 2 * e {
+        for x in 0..w + 2 * e {
+            let sx = x.saturating_sub(e).min(w - 1);
+            let sy = y.saturating_sub(e).min(h - 1);
+            out.put(x, y, img.at(sx, sy));
+        }
+    }
+    Ok(out)
 }
 
 /// Lays out frames of `s` per `sheet` and returns the PNG and its JSON. `image_name` is
@@ -663,6 +704,65 @@ mod tests {
         let (w, h) = sheet_size(&o);
         assert_eq!(w * h, 27);
         assert!(!o.json.contains("rotated") || o.json.contains("\"w\": 9, \"h\": 1"));
+    }
+
+    /// Two 4x3 frames in a row, spacing 1, margin 2, padding 1, extrusion 1, worked out
+    /// by hand: each box is 4 + 2 * 2 = 8 wide and 3 + 4 = 7 high.
+    #[test]
+    fn padding_and_extrusion_by_hand() {
+        let mut s = Sprite::new(4, 3, ColorMode::Rgba).unwrap();
+        s.add_frame(1);
+        let l = s.image_layers()[0];
+        for f in 0..2 {
+            s.begin("x");
+            let id = s.ensure_cel(l, f, Rect::new(0, 0, 4, 3)).unwrap();
+            let img = s.edit(id, Rect::new(0, 0, 4, 3)).unwrap();
+            img.fill(color::pack([10, 20, 30, 255]));
+            img.set(0, 0, color::pack([255, 0, 0, 255]));
+            s.commit();
+        }
+        let sheet = Sheet {
+            spacing: 1,
+            margin: 2,
+            padding: 1,
+            extrude: 1,
+            ..Sheet::default()
+        };
+        let p = plan(&s, &sheet).unwrap();
+        // 2 + 8 + 1 + 8 + 2 = 21 wide, 2 + 7 + 2 = 11 high.
+        assert_eq!(p.stats.size, (21, 11));
+        let img = p.image().unwrap();
+        let px = |x, y| color::unpack(img.at(x, y));
+        // Frame 0 starts at margin + padding + extrusion = 4.
+        assert_eq!(px(4, 4), [255, 0, 0, 255]);
+        // The extrusion copies the corner out to (3, 3), (3, 4) and (4, 3).
+        assert_eq!(px(3, 3), [255, 0, 0, 255]);
+        assert_eq!(px(3, 4), [255, 0, 0, 255]);
+        assert_eq!(px(8, 4), [10, 20, 30, 255], "right edge extruded");
+        // The padding around it stays clear.
+        assert_eq!(px(2, 4)[3], 0);
+        assert_eq!(px(9, 4)[3], 0);
+        // Frame 1: 2 + 8 + 1 + 2 = 13.
+        assert_eq!(px(13, 4), [255, 0, 0, 255]);
+        let o = export(&s, &sheet, "a.png").unwrap();
+        assert!(
+            o.json
+                .contains("\"frame\": 1, \"x\": 13, \"y\": 4, \"w\": 4, \"h\": 3"),
+            "{}",
+            o.json
+        );
+        // Packed layouts keep the boxes apart too.
+        let packed = plan(
+            &s,
+            &Sheet {
+                layout: Layout::MaxRects,
+                padding: 2,
+                ..Sheet::default()
+            },
+        )
+        .unwrap();
+        let (w, h) = packed.stats.size;
+        assert!(w * h >= 2 * 8 * 7, "{w}x{h}");
     }
 
     #[test]
