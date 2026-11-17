@@ -108,51 +108,57 @@ fn into_width(
             rotated: rot,
         };
         bottom = bottom.max(used.y + used.h - gap);
-        let mut next = Vec::with_capacity(free.len() + 4);
+        // Free rectangles the box misses stay as they are; they already hold none of
+        // each other. Only the pieces split off need checking, against everything.
+        let (mut untouched, mut pieces) = (Vec::with_capacity(free.len()), Vec::new());
         for f in free {
             if !f.overlaps(used) {
-                next.push(f);
+                untouched.push(f);
                 continue;
             }
             if used.x > f.x {
-                next.push(Free {
+                pieces.push(Free {
                     w: used.x - f.x,
                     ..f
                 });
             }
             if used.x + used.w < f.x + f.w {
-                next.push(Free {
+                pieces.push(Free {
                     x: used.x + used.w,
                     w: f.x + f.w - used.x - used.w,
                     ..f
                 });
             }
             if used.y > f.y {
-                next.push(Free {
+                pieces.push(Free {
                     h: used.y - f.y,
                     ..f
                 });
             }
             if used.y + used.h < f.y + f.h {
-                next.push(Free {
+                pieces.push(Free {
                     y: used.y + used.h,
                     h: f.y + f.h - used.y - used.h,
                     ..f
                 });
             }
         }
-        // Drop free rectangles that another one holds; keep the first of equal ones.
-        let mut kept: Vec<Free> = Vec::with_capacity(next.len());
-        for (a, &fa) in next.iter().enumerate() {
-            let inside = next
-                .iter()
-                .enumerate()
-                .any(|(b, &fb)| a != b && fb.contains(fa) && (fb != fa || b < a));
+        // A piece inside an untouched rectangle or an earlier kept piece goes; an
+        // untouched rectangle inside a kept piece goes too.
+        let mut kept_pieces: Vec<Free> = Vec::with_capacity(pieces.len());
+        for (a, &p) in pieces.iter().enumerate() {
+            let inside = untouched.iter().any(|u| u.contains(p))
+                || pieces
+                    .iter()
+                    .enumerate()
+                    .any(|(b, &q)| a != b && q.contains(p) && (q != p || b < a));
             if !inside {
-                kept.push(fa);
+                kept_pieces.push(p);
             }
         }
-        free = kept;
+        untouched.retain(|u| !kept_pieces.iter().any(|p| p.contains(*u)));
+        untouched.extend(kept_pieces);
+        free = untouched;
     }
     Some((spots, bottom))
 }

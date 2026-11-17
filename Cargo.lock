@@ -7057,6 +7057,7 @@ dependencies = [
  "fast_image_resize",
  "xd-art-core",
  "xd-art-doc",
+ "xd-art-fmt",
  "xd-art-paint",
 ]
 

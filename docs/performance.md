@@ -385,3 +385,19 @@ the same on both sizes. A whole 1024x1024 frame is slow because every pixel of e
 layer goes through the floating point blend; it only happens on opening, switching
 frames and whole-canvas operations, and the tile cache planned for large canvases
 (P2) is where that gets addressed.
+
+## Sprite sheets: layout
+
+`cargo bench -p xd-art-bench --bench sheet`. 200 frames of 32x32, drawings from 8x8 to
+31x31, every other frame a repeat of the one before; packed layout, laid out without
+encoding the PNG (what the sheet dialog redoes when a setting changes).
+
+| | before | after |
+|---|---|---|
+| packed | 5.14 ms | 2.72 ms |
+| packed, repeated frames stored once | 2.29 ms | 1.73 ms |
+
+"Before" checked every free rectangle against every other after each frame was placed.
+Free rectangles the frame does not touch never hold one another, so now only the pieces
+split off are checked. The dialog also keeps the last layout and only lays the sheet out
+again when the document or a setting changed.

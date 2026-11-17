@@ -13,6 +13,7 @@ publish = false
 xd-art-core = { path = "../xd-art-core" }
 xd-art-doc = { path = "../xd-art-doc" }
 xd-art-paint = { path = "../xd-art-paint" }
+xd-art-fmt = { path = "../xd-art-fmt" }
 
 [dev-dependencies]
 criterion = { version = "0.8.2", default-features = false, features = ["cargo_bench_support"] }
@@ -41,3 +42,7 @@ harness = false
 
 [lints]
 workspace = true
+
+[[bench]]
+name = "sheet"
+harness = false
