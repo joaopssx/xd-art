@@ -32,6 +32,8 @@ pub enum Kind {
     Jpeg,
     /// WebP.
     Webp,
+    /// FLI or FLC animation.
+    Fli,
 }
 
 /// What a format can store.
@@ -50,7 +52,7 @@ pub struct Caps {
 
 impl Kind {
     /// Every format, in menu order.
-    pub const ALL: [Self; 10] = [
+    pub const ALL: [Self; 11] = [
         Self::Xda,
         Self::Png,
         Self::Gif,
@@ -61,6 +63,7 @@ impl Kind {
         Self::Qoi,
         Self::Jpeg,
         Self::Webp,
+        Self::Fli,
     ];
 
     /// Short name, as in menus.
@@ -77,6 +80,7 @@ impl Kind {
             Self::Qoi => "qoi",
             Self::Jpeg => "jpeg",
             Self::Webp => "webp",
+            Self::Fli => "fli",
         }
     }
 
@@ -94,6 +98,7 @@ impl Kind {
             Self::Qoi => &["qoi"],
             Self::Jpeg => &["jpg", "jpeg", "jpe"],
             Self::Webp => &["webp"],
+            Self::Fli => &["flc", "fli"],
         }
     }
 
@@ -119,6 +124,7 @@ impl Kind {
             Self::Xda | Self::Gif | Self::Webp => (true, self != Self::Webp, true),
             Self::Png | Self::Tga | Self::Bmp => (true, true, false),
             Self::Pcx => (false, true, false),
+            Self::Fli => (false, true, true),
             Self::Ico | Self::Qoi => (true, false, false),
             Self::Jpeg => (false, false, false),
         };
@@ -150,6 +156,8 @@ pub fn detect(bytes: &[u8], name: Option<&Path>) -> Option<Kind> {
         Some(Kind::Jpeg)
     } else if bytes.len() >= 12 && &bytes[..4] == b"RIFF" && &bytes[8..12] == b"WEBP" {
         Some(Kind::Webp)
+    } else if crate::fli::is_fli(bytes) {
+        Some(Kind::Fli)
     } else if ico::is_ico(bytes) {
         Some(Kind::Ico)
     } else if pcx::is_pcx(bytes) {
@@ -267,6 +275,7 @@ pub fn open(bytes: &[u8], path: &Path, limits: &Limits) -> Result<Sprite> {
     match kind {
         Kind::Xda => crate::xda::load(bytes, limits),
         Kind::Gif => crate::gif::read(bytes, limits),
+        Kind::Fli => crate::fli::read(bytes, limits),
         Kind::Png => crate::png::sprite(bytes, limits),
         k => sprite_from(read_raster(k, bytes, limits)?.into_decoded()?, limits),
     }
@@ -336,6 +345,16 @@ mod tests {
         assert_eq!(detect(b"\xff\xd8\xff\xe0", None), Some(Kind::Jpeg));
         assert_eq!(detect(b"RIFF\0\0\0\0WEBPVP8 ", None), Some(Kind::Webp));
         assert_eq!(detect(b"hello", Some(Path::new("a.txt"))), None);
+        let mut s = Sprite::new(4, 4, xd_art_doc::color::ColorMode::Rgba).unwrap();
+        s.add_frame(1);
+        let (fli, _) = crate::fli::write(&s, true).unwrap();
+        assert_eq!(detect(&fli, None), Some(Kind::Fli));
+        assert_eq!(
+            open(&fli, Path::new("a.flc"), &Limits::default())
+                .unwrap()
+                .frame_count(),
+            2
+        );
     }
 
     #[test]

@@ -138,10 +138,12 @@ impl Session {
     /// screen, all layers, or with `numbered` every frame as `name_000.ext`,
     /// `name_001.ext` and so on.
     ///
+    /// Returns notes about what the format rounded (FLI timing, for one).
+    ///
     /// # Errors
     ///
     /// An extension Studio does not write, or a file cannot be written.
-    pub fn save_copy(&mut self, path: &Path, numbered: bool) -> xd_art_fmt::Result<()> {
+    pub fn save_copy(&mut self, path: &Path, numbered: bool) -> xd_art_fmt::Result<Vec<String>> {
         use xd_art_fmt::formats::kind::{Kind, write_frame};
         self.sprite.commit();
         let Some(kind) = Kind::of_path(path).filter(|k| k.caps().supported) else {
@@ -151,7 +153,23 @@ impl Session {
             )));
         };
         let write = xd_art_fmt::file::write;
+        let mut notes = Vec::new();
         match kind {
+            Kind::Fli => {
+                let flc = !path
+                    .extension()
+                    .is_some_and(|e| e.eq_ignore_ascii_case("fli"));
+                let (bytes, n) = xd_art_fmt::fli::write(&self.sprite, flc)?;
+                write(path, &bytes)?;
+                notes = n
+                    .into_iter()
+                    .map(|(t, args)| {
+                        let args: Vec<&dyn std::fmt::Display> =
+                            args.iter().map(|a| a as &dyn std::fmt::Display).collect();
+                        xd_art_text::fill(xd_art_text::tr(t), &args)
+                    })
+                    .collect();
+            }
             Kind::Xda => write(path, &xda::save(&self.sprite))?,
             Kind::Gif => {
                 let g =
@@ -175,7 +193,7 @@ impl Session {
             }
             _ => write(path, &write_frame(kind, &self.sprite, self.frame)?)?,
         }
-        Ok(())
+        Ok(notes)
     }
 
     /// The selection outline as segments, worked out again only when the selection

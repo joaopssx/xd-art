@@ -363,6 +363,14 @@ pub(crate) static TABLE: &[(&str, &str)] = &[
     ("fixed", "fixo"),
     ("fixed width", "largura fixa"),
     ("flatten", "achatar"),
+    (
+        "fli counts time in 70ths of a second: {0} ms becomes {1} ms",
+        "fli conta o tempo em 70 avos de segundo: {0} ms vira {1} ms",
+    ),
+    (
+        "fli has one speed for all frames: every frame takes the first one's",
+        "fli tem uma só velocidade: todos os quadros ficam com a do primeiro",
+    ),
     ("flip left to right", "espelhar na horizontal"),
     ("flip top to bottom", "espelhar na vertical"),
     ("focus mode on or off", "modo foco liga e desliga"),
@@ -880,6 +888,10 @@ pub(crate) static TABLE: &[(&str, &str)] = &[
     ("transparency", "transparência"),
     ("transparent", "transparente"),
     ("transparent color", "cor transparente"),
+    (
+        "transparent pixels take the color of their palette entry",
+        "os pixels transparentes ficam com a cor da sua entrada na paleta",
+    ),
     ("triad", "tríade"),
     ("trim empty borders", "aparar bordas vazias"),
     ("turn", "girar"),

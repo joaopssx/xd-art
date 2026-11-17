@@ -502,8 +502,9 @@ fn frame(chunks: &[Vec<u8>], delay: u16) -> Vec<u8> {
     v
 }
 
-/// Notes on what could not be kept exactly, one sentence each.
-pub type Notes = Vec<String>;
+/// Notes on what could not be kept exactly: a sentence with `{0}`, `{1}` for the
+/// numbers that follow it, so it can be translated where it is shown.
+pub type Notes = Vec<(&'static str, Vec<u32>)>;
 
 /// Writes every frame of `s` as an FLC (`flc` true) or FLI animation, with one palette
 /// of at most 256 colors for the whole animation. Returns the bytes and notes about
@@ -532,7 +533,10 @@ pub fn write(s: &Sprite, flc: bool) -> Result<(Vec<u8>, Notes)> {
         convert(&all, &Palette::default(), ColorMode::Indexed)?
     };
     if palette.transparent().is_some() || s.mode() != ColorMode::Indexed {
-        notes.push("transparent pixels take the color of their palette entry".into());
+        notes.push((
+            "transparent pixels take the color of their palette entry",
+            vec![],
+        ));
     }
     let durations: Vec<u16> = s.frames().iter().map(|f| f.duration).collect();
     let mut colors = Vec::with_capacity(4 + 768);
@@ -557,14 +561,16 @@ pub fn write(s: &Sprite, flc: bool) -> Result<(Vec<u8>, Notes)> {
     } else {
         let jiffies = ((u32::from(durations[0]) * 70 + 500) / 1000).clamp(1, 65535);
         if durations.iter().any(|&d| d != durations[0]) {
-            notes
-                .push("fli has one speed for all frames: every frame takes the first one's".into());
+            notes.push((
+                "fli has one speed for all frames: every frame takes the first one's",
+                vec![],
+            ));
         }
         let back = ((jiffies * 1000 + 35) / 70) as u16;
         if back != durations[0] {
-            notes.push(format!(
-                "fli counts time in 70ths of a second: {} ms becomes {back} ms",
-                durations[0]
+            notes.push((
+                "fli counts time in 70ths of a second: {0} ms becomes {1} ms",
+                vec![u32::from(durations[0]), u32::from(back)],
             ));
         }
         jiffies
@@ -702,7 +708,7 @@ mod tests {
             back.frames().iter().all(|f| f.duration == 43),
             "40 ms is 3/70 s"
         );
-        assert!(notes.iter().any(|n| n.contains("one speed")));
+        assert!(notes.iter().any(|n| n.0.contains("one speed")));
     }
 
     #[test]

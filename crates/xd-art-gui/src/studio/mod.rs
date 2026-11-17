@@ -1026,6 +1026,15 @@ fn open_file(path: &std::path::Path) -> Result<xd_art_doc::sprite::Sprite, Strin
     if std::fs::metadata(path).map_err(|e| e.to_string())?.len() > limits.bytes as u64 {
         return Err(tr("the file is larger than the memory limit").to_owned());
     }
+    // Animations are decoded frame by frame straight from the file.
+    let mut head = [0u8; 128];
+    let mut file = std::fs::File::open(path).map_err(|e| e.to_string())?;
+    let n = std::io::Read::read(&mut file, &mut head).map_err(|e| e.to_string())?;
+    if xd_art_fmt::fli::is_fli(&head[..n]) {
+        let file = std::fs::File::open(path).map_err(|e| e.to_string())?;
+        return xd_art_fmt::fli::read_from(&mut std::io::BufReader::new(file), &limits)
+            .map_err(|e| e.to_string());
+    }
     let bytes = std::fs::read(path).map_err(|e| e.to_string())?;
     xd_art_fmt::formats::kind::open(&bytes, path, &limits).map_err(|e| e.to_string())
 }

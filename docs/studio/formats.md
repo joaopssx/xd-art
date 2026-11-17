@@ -111,3 +111,7 @@ differs between the two:
 - FLI stores one speed for every frame, in 70ths of a second. Durations that differ
   become the first frame's, and 40 ms becomes 43 ms (3/70 s). Studio says both when
   saving.
+
+Studio opens `.fli` and `.flc` files like any other animation, reading them frame by
+frame from disk. "Save a copy" writes FLC for a `.flc` name and FLI for a `.fli` one,
+and puts what was rounded in the status bar next to the file name.

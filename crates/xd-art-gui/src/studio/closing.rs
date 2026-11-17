@@ -228,7 +228,15 @@ impl Studio {
             return;
         };
         self.notice = Some(match doc.save_copy(path, numbered) {
-            Ok(()) => fill(tr("saved a copy as {0}"), &[&path.display()]).into(),
+            Ok(notes) if notes.is_empty() => {
+                fill(tr("saved a copy as {0}"), &[&path.display()]).into()
+            }
+            Ok(notes) => format!(
+                "{} ({})",
+                fill(tr("saved a copy as {0}"), &[&path.display()]),
+                notes.join("; ")
+            )
+            .into(),
             Err(e) => fill(tr("could not save {0}: {1}"), &[&path.display(), &e]).into(),
         });
         cx.notify();
