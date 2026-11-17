@@ -32,6 +32,10 @@ pub enum Number {
     Spacing,
     /// Pixels around the sheet.
     Margin,
+    /// Transparent pixels around each frame.
+    Padding,
+    /// Edge pixels repeated around each frame.
+    Extrude,
     /// Whole number scale.
     Scale,
 }
@@ -59,6 +63,8 @@ pub fn step(sheet: &mut Sheet, n: Number, by: i32) {
         }
         Number::Spacing => sheet.spacing = bump(sheet.spacing, 0, 64),
         Number::Margin => sheet.margin = bump(sheet.margin, 0, 64),
+        Number::Padding => sheet.padding = bump(sheet.padding, 0, 64),
+        Number::Extrude => sheet.extrude = bump(sheet.extrude, 0, 16),
         Number::Scale => sheet.scale = bump(sheet.scale.max(1), 1, 16),
     }
 }
@@ -73,6 +79,8 @@ pub fn value(sheet: &Sheet, n: Number) -> u32 {
         },
         Number::Spacing => sheet.spacing,
         Number::Margin => sheet.margin,
+        Number::Padding => sheet.padding,
+        Number::Extrude => sheet.extrude,
         Number::Scale => sheet.scale.max(1),
     }
 }
@@ -246,6 +254,8 @@ impl Studio {
             (Number::Columns, mark("per row")),
             (Number::Spacing, mark("spacing")),
             (Number::Margin, mark("margin")),
+            (Number::Padding, mark("padding")),
+            (Number::Extrude, mark("extrude edges")),
             (Number::Scale, mark("scale")),
         ]
         .into_iter()
@@ -365,6 +375,12 @@ mod tests {
         assert_eq!(s.layout, Layout::Grid(4));
         step(&mut s, Number::Spacing, -1);
         assert_eq!(s.spacing, 0);
+        for _ in 0..20 {
+            step(&mut s, Number::Extrude, 1);
+        }
+        assert_eq!(value(&s, Number::Extrude), 16);
+        step(&mut s, Number::Padding, 2);
+        assert_eq!(s.padding, 2);
         for _ in 0..40 {
             step(&mut s, Number::Scale, 1);
         }

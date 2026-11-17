@@ -377,6 +377,7 @@ pub(crate) static TABLE: &[(&str, &str)] = &[
         "export, recipes and palette import",
         "exportar, receitas e importar paleta",
     ),
+    ("extrude edges", "estender bordas"),
     ("favorite", "favorita"),
     ("fill", "balde"),
     ("filled", "preenchido"),
@@ -636,6 +637,7 @@ pub(crate) static TABLE: &[(&str, &str)] = &[
     ("outline (color 0)", "contorno (cor 0)"),
     ("overlay", "sobrepor"),
     ("packed", "compactada"),
+    ("padding", "preenchimento"),
     ("paint", "pintar"),
     ("painting {0}", "pintando {0}"),
     (

@@ -58,8 +58,8 @@ cover, in percent.
 ## In Studio
 
 "export a sprite sheet" (Ctrl+Alt+E, Cmd+Alt+E on macOS) opens the Sprite sheet dialog
-for the open document. Pick a layout; set frames per row (grid only), spacing, margin
-and scale with the - and + buttons; switch "turn frames to fit" (packed only) and
+for the open document. Pick a layout; set frames per row (grid only), spacing, margin,
+padding, extrusion ("extrude edges", up to 16) and scale with the - and + buttons; switch "turn frames to fit" (packed only) and
 "store repeated frames once". The preview and the line under it (size, frames, frames
 stored, area covered) follow every change and every edit to the document. "Save sheet"
 asks for the PNG's name and writes the JSON next to it with the same name.
