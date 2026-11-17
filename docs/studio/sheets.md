@@ -186,3 +186,9 @@ File names come from a template; the extension is added after it:
 The default is `{name}`, `{name} {layer}`, `{name} {tag}` or `{name} {layer} {tag}`.
 Characters that cannot be in a file name (`/ \ : * ? " < > |`) become `_`, and a name
 that repeats gets ` 2`, ` 3` and so on, so no part overwrites another.
+
+In the Sprite sheet dialog, pick "one sheet", "by layer", "by tag" or "by layer and
+tag". When splitting, the dialog shows the name template (click it to type another;
+Enter keeps it, Escape leaves it as it was) and the switches "visible layers only" and
+"skip empty parts". "Save sheet" then asks for a folder and writes one PNG and one JSON
+per part there, all with the layout and JSON settings above.

@@ -6,10 +6,12 @@ use std::sync::Arc;
 
 use gpui::{AnyElement, Context, RenderImage, Window, div, prelude::*, px};
 use xd_art_fmt::sheet::{self, JsonStyle, Layout, Sheet, Stats};
+use xd_art_fmt::split::{self, By, Options};
 use xd_art_text::{fill, mark, tr};
 use xd_art_ui::theme::{self, Palette};
 
 use super::Studio;
+use super::field::Target;
 
 /// Longest side of the preview, in logical pixels.
 const PREVIEW: f32 = 300.0;
@@ -46,6 +48,8 @@ pub enum Number {
 pub struct SheetDialog {
     /// The settings.
     pub sheet: Sheet,
+    /// How the sheet is split into files.
+    pub split: Options,
     /// The numbers of the last layout, or why it failed.
     pub stats: Result<Stats, String>,
     preview: Option<Arc<RenderImage>>,
@@ -116,6 +120,7 @@ impl Studio {
                             .map(|(_, v)| Sheet::from_text(v))
                     })
                     .unwrap_or_default(),
+                split: Options::default(),
                 stats: Err(String::new()),
                 preview: None,
                 retired: Vec::new(),
@@ -179,9 +184,37 @@ impl Studio {
             .map_or_else(|| PathBuf::from("."), PathBuf::from);
         let stem = doc.title();
         let stem = stem.trim_end_matches(".xda").to_owned();
-        let pick = cx.prompt_for_new_path(&dir, Some(&format!("{stem} sheet.png")));
         let (index, settings) = (self.active, d.sheet.clone());
         let handle = window.window_handle();
+        if d.split.by != By::Nothing {
+            // Several files: ask for the folder they go in.
+            let options = d.split.clone();
+            let pick = cx.prompt_for_paths(gpui::PathPromptOptions {
+                files: false,
+                directories: true,
+                multiple: false,
+                prompt: Some(tr("Save sheets here").into()),
+            });
+            cx.spawn(async move |this, cx| {
+                let Ok(Ok(Some(paths))) = pick.await else {
+                    return;
+                };
+                let Some(folder) = paths.into_iter().next() else {
+                    return;
+                };
+                handle
+                    .update(cx, |_, _, cx| {
+                        this.update(cx, |s, cx| {
+                            s.write_sheet_parts(index, &settings, &options, &folder, cx);
+                        })
+                        .ok();
+                    })
+                    .ok();
+            })
+            .detach();
+            return;
+        }
+        let pick = cx.prompt_for_new_path(&dir, Some(&format!("{stem} sheet.png")));
         cx.spawn(async move |this, cx| {
             let Ok(Ok(Some(mut path))) = pick.await else {
                 return;
@@ -234,6 +267,52 @@ impl Studio {
             Ok(()) => fill(tr("saved {0} and {1}"), &[&path.display(), &json.display()]).into(),
             Err(e) => fill(tr("could not save {0}: {1}"), &[&path.display(), &e]).into(),
         });
+        cx.notify();
+    }
+
+    /// Writes one sheet per part into `folder`, each with its JSON.
+    pub(crate) fn write_sheet_parts(
+        &mut self,
+        index: usize,
+        settings: &Sheet,
+        options: &Options,
+        folder: &std::path::Path,
+        cx: &mut Context<Self>,
+    ) {
+        let Some(doc) = self.docs.get(index) else {
+            return;
+        };
+        let parts = split::parts(&doc.sprite, &doc.title(), options);
+        let mut failed = None;
+        for p in &parts {
+            let png = folder.join(format!("{}.png", p.name));
+            let json = png.with_extension("json");
+            let one = Sheet {
+                frames: p.frames.clone(),
+                ..settings.clone()
+            };
+            let done = sheet::export(&p.sprite, &one, &format!("{}.png", p.name))
+                .map_err(|e| e.to_string())
+                .and_then(|o| {
+                    xd_art_fmt::file::write(&png, &o.png)
+                        .and_then(|()| xd_art_fmt::file::write(&json, o.json.as_bytes()))
+                        .map_err(|e| e.to_string())
+                });
+            if let Err(e) = done {
+                failed = Some(fill(tr("could not save {0}: {1}"), &[&png.display(), &e]));
+                break;
+            }
+        }
+        self.notice = Some(
+            failed
+                .unwrap_or_else(|| {
+                    fill(
+                        tr("saved {0} sheets in {1}"),
+                        &[&parts.len(), &folder.display()],
+                    )
+                })
+                .into(),
+        );
         cx.notify();
     }
 
@@ -351,6 +430,92 @@ impl Studio {
             .gap_1()
             .child(div().text_color(t.muted).child(tr("json").to_owned()))
             .children(styles);
+        let by_labels = [
+            mark("one sheet"),
+            mark("by layer"),
+            mark("by tag"),
+            mark("by layer and tag"),
+        ];
+        let splits = By::ALL
+            .into_iter()
+            .zip(by_labels)
+            .enumerate()
+            .map(|(i, (b, label))| {
+                button(("sheet-split", i), tr(label), d.split.by == b).on_click(cx.listener(
+                    move |s, _, _, cx| {
+                        if let Some(d) = s.sheet_dlg.as_mut() {
+                            d.split.by = b;
+                        }
+                        cx.notify();
+                    },
+                ))
+            });
+        let split_on = d.split.by != By::Nothing;
+        let template = if d.split.template.is_empty() {
+            d.split.by.default_template().to_owned()
+        } else {
+            d.split.template.clone()
+        };
+        let flag = |id: &'static str, label: &str, on: bool, f: fn(&mut Options)| {
+            button((id, 0), label, on).on_click(cx.listener(move |s, _, _, cx| {
+                if let Some(d) = s.sheet_dlg.as_mut() {
+                    f(&mut d.split);
+                }
+                cx.notify();
+            }))
+        };
+        let parts_row = div()
+            .flex()
+            .flex_col()
+            .gap_1()
+            .child(div().flex().flex_wrap().gap_1().children(splits))
+            .when(split_on, |el| {
+                el.child(
+                    div()
+                        .flex()
+                        .items_center()
+                        .gap_1()
+                        .child(div().text_color(t.muted).child(tr("names").to_owned()))
+                        .child(
+                            self.field_view(Target::SheetTemplate, t)
+                                .unwrap_or_else(|| {
+                                    button(("sheet-template", 0), &template, false)
+                                        .on_click(cx.listener(move |s, _, _, cx| {
+                                            let text = s
+                                                .sheet_dlg
+                                                .as_ref()
+                                                .map(|d| d.split.template.clone())
+                                                .unwrap_or_default();
+                                            s.open_field(Target::SheetTemplate, &text, cx);
+                                        }))
+                                        .into_any_element()
+                                }),
+                        ),
+                )
+                .child(
+                    div()
+                        .flex()
+                        .flex_wrap()
+                        .gap_1()
+                        .child(flag(
+                            "sheet-visible",
+                            tr("visible layers only"),
+                            d.split.visible_only,
+                            |o| o.visible_only = !o.visible_only,
+                        ))
+                        .child(flag(
+                            "sheet-empty",
+                            tr("skip empty parts"),
+                            d.split.skip_empty,
+                            |o| o.skip_empty = !o.skip_empty,
+                        )),
+                )
+                .child(
+                    div()
+                        .text_color(t.muted)
+                        .child(tr("fields: {name} {layer} {tag} {frame} {index}").to_owned()),
+                )
+            });
         let stats = match &d.stats {
             Ok(s) => div().text_color(t.muted).child(describe(s)),
             Err(e) => div().text_color(t.danger).child(e.clone()),
@@ -397,6 +562,7 @@ impl Studio {
                 .child(div().flex().flex_wrap().gap_3().children(numbers))
                 .child(toggles)
                 .child(styles)
+                .child(parts_row)
                 .child(preview)
                 .child(stats)
                 .child(
