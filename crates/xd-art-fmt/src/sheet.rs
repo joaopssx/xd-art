@@ -33,6 +33,10 @@ pub enum Layout {
     Vertical,
     /// Rows of this many frames.
     Grid(u32),
+    /// This many rows, as many columns as needed.
+    Rows(u32),
+    /// A grid with the number of columns that makes the sheet closest to square.
+    Square,
     /// Trimmed frames packed on shelves.
     Packed,
     /// Trimmed frames packed with maximal rectangles.
@@ -70,6 +74,99 @@ pub struct Sheet {
     pub rotate: bool,
     /// Frames with the same pixels are stored once.
     pub merge: bool,
+    /// The sheet's sides are rounded up to powers of two (the frames stay where they
+    /// are; the added room is transparent), for engines that want such textures.
+    pub power_of_two: bool,
+}
+
+impl Sheet {
+    /// The settings as one line of `key=value` pairs, for keeping in a document.
+    #[must_use]
+    pub fn to_text(&self) -> String {
+        let layout = match self.layout {
+            Layout::Horizontal => "row".to_owned(),
+            Layout::Vertical => "column".to_owned(),
+            Layout::Grid(c) => format!("grid:{c}"),
+            Layout::Rows(r) => format!("rows:{r}"),
+            Layout::Square => "square".to_owned(),
+            Layout::Packed => "shelves".to_owned(),
+            Layout::MaxRects => "packed".to_owned(),
+        };
+        format!(
+            "layout={layout};spacing={};margin={};padding={};extrude={};scale={};rotate={};merge={};pow2={}",
+            self.spacing,
+            self.margin,
+            self.padding,
+            self.extrude,
+            self.scale.max(1),
+            u8::from(self.rotate),
+            u8::from(self.merge),
+            u8::from(self.power_of_two),
+        )
+    }
+
+    /// Settings from [`Sheet::to_text`]. Unknown keys and bad values are skipped, so a
+    /// line from a newer version still gives what this one understands.
+    #[must_use]
+    pub fn from_text(text: &str) -> Self {
+        let mut s = Self::default();
+        for pair in text.split(';') {
+            let Some((k, v)) = pair.split_once('=') else {
+                continue;
+            };
+            let num = || v.parse::<u32>().ok().map(|n| n.min(256));
+            match k {
+                "layout" => {
+                    let (name, arg) = v.split_once(':').unwrap_or((v, ""));
+                    let arg = arg.parse::<u32>().unwrap_or(1).clamp(1, 256);
+                    s.layout = match name {
+                        "row" => Layout::Horizontal,
+                        "column" => Layout::Vertical,
+                        "grid" => Layout::Grid(arg),
+                        "rows" => Layout::Rows(arg),
+                        "square" => Layout::Square,
+                        "shelves" => Layout::Packed,
+                        "packed" => Layout::MaxRects,
+                        _ => s.layout,
+                    };
+                }
+                "spacing" => s.spacing = num().unwrap_or(s.spacing),
+                "margin" => s.margin = num().unwrap_or(s.margin),
+                "padding" => s.padding = num().unwrap_or(s.padding),
+                "extrude" => s.extrude = num().unwrap_or(s.extrude),
+                "scale" => s.scale = num().unwrap_or(s.scale).clamp(1, 16),
+                "rotate" => s.rotate = v == "1",
+                "merge" => s.merge = v == "1",
+                "pow2" => s.power_of_two = v == "1",
+                _ => {}
+            }
+        }
+        s
+    }
+}
+
+/// The metadata key a document keeps its last sheet settings under.
+pub const META_KEY: &str = "sheet";
+
+/// The smallest power of two at least `n` (1 for 0).
+#[must_use]
+pub fn pow2(n: u32) -> u32 {
+    n.max(1).next_power_of_two()
+}
+
+/// The number of columns, from 1 to `cells`, that makes a grid of `cells` boxes of
+/// `cell` pixels (spacing included) closest to square; the smaller area on a tie, then
+/// the wider sheet.
+#[must_use]
+pub fn square_columns(cells: u32, cell: (u32, u32)) -> u32 {
+    let (cw, ch) = (u64::from(cell.0.max(1)), u64::from(cell.1.max(1)));
+    (1..=cells.max(1))
+        .min_by_key(|&c| {
+            let rows = u64::from(cells.max(1).div_ceil(c));
+            let (w, h) = (u64::from(c) * cw, rows * ch);
+            (w.max(h), w * h, std::cmp::Reverse(c))
+        })
+        .unwrap_or(1)
 }
 
 /// Numbers about a sheet, before it is encoded.
@@ -180,6 +277,11 @@ pub fn plan(s: &Sprite, sheet: &Sheet) -> Result<Plan> {
         .map(|r| Rect::new(r.x, r.y, r.w + 2 * grow, r.h + 2 * grow))
         .collect();
     let (mut placed, size) = arrange(&frames, &boxes, &same, sheet);
+    let size = if sheet.power_of_two {
+        (pow2(size.0), pow2(size.1))
+    } else {
+        size
+    };
     for (p, part) in placed.iter_mut().zip(&parts) {
         p.part = *part;
         p.at = (p.at.0 + grow, p.at.1 + grow);
@@ -314,10 +416,14 @@ fn arrange(
     }
     let mut placed = Vec::with_capacity(frames.len());
     let n = frames.len() as u32;
+    let cells = same.iter().filter(|x| x.is_none()).count() as u32;
+    let first = parts.first().map_or((1, 1), |r| (r.w + sp, r.h + sp));
     let columns = match sheet.layout {
         Layout::Horizontal => n,
         Layout::Vertical => 1,
         Layout::Grid(c) => c.clamp(1, n.max(1)),
+        Layout::Rows(r) => cells.max(1).div_ceil(r.max(1)),
+        Layout::Square => square_columns(cells, first),
         Layout::MaxRects => unreachable!("handled above"),
         Layout::Packed => {
             // Shelves as wide as a square of the total area would be.
@@ -763,6 +869,164 @@ mod tests {
         .unwrap();
         let (w, h) = packed.stats.size;
         assert!(w * h >= 2 * 8 * 7, "{w}x{h}");
+    }
+
+    #[test]
+    fn square_grids_and_powers_of_two() {
+        assert_eq!(square_columns(16, (8, 8)), 4);
+        assert_eq!(square_columns(10, (8, 8)), 4, "4x3 beats 3x4 and 5x2");
+        assert_eq!(square_columns(4, (40, 10)), 1, "wide cells stack");
+        assert_eq!(square_columns(0, (8, 8)), 1);
+        assert_eq!(
+            (pow2(0), pow2(1), pow2(5), pow2(64), pow2(65)),
+            (1, 1, 8, 64, 128)
+        );
+        let p = plan(
+            &dots(),
+            &Sheet {
+                layout: Layout::Square,
+                power_of_two: true,
+                ..Sheet::default()
+            },
+        )
+        .unwrap();
+        // Two by two cells of 4x3 is 8x6, rounded up to 8x8.
+        assert_eq!(p.stats.size, (8, 8));
+        let rows = plan(
+            &dots(),
+            &Sheet {
+                layout: Layout::Rows(3),
+                ..Sheet::default()
+            },
+        )
+        .unwrap();
+        assert_eq!(
+            rows.stats.size,
+            (8, 6),
+            "four frames in at most three rows: 2x2"
+        );
+    }
+
+    #[test]
+    fn settings_survive_as_text() {
+        let s = Sheet {
+            layout: Layout::Rows(3),
+            spacing: 2,
+            margin: 1,
+            padding: 4,
+            extrude: 1,
+            scale: 3,
+            rotate: true,
+            merge: true,
+            power_of_two: true,
+            frames: Vec::new(),
+        };
+        assert_eq!(Sheet::from_text(&s.to_text()), s);
+        for l in [
+            Layout::Horizontal,
+            Layout::Vertical,
+            Layout::Grid(7),
+            Layout::Square,
+            Layout::Packed,
+            Layout::MaxRects,
+        ] {
+            let t = Sheet {
+                layout: l,
+                ..Sheet::default()
+            };
+            assert_eq!(Sheet::from_text(&t.to_text()).layout, l);
+        }
+        let odd = Sheet::from_text("layout=grid:x;spacing=-3;future=9;scale=99;junk");
+        assert_eq!(odd.layout, Layout::Grid(1));
+        assert_eq!((odd.spacing, odd.scale), (0, 16));
+    }
+
+    /// Many random sprites and settings: every frame is inside the sheet, stored frames
+    /// never overlap (their boxes included), and powers of two are powers of two.
+    #[test]
+    fn random_sheets_hold_together() {
+        let mut seed = 99u32;
+        let mut rnd = |n: u32| {
+            seed ^= seed << 13;
+            seed ^= seed >> 17;
+            seed ^= seed << 5;
+            seed % n.max(1)
+        };
+        let layouts = [
+            Layout::Horizontal,
+            Layout::Vertical,
+            Layout::Grid(3),
+            Layout::Rows(2),
+            Layout::Square,
+            Layout::Packed,
+            Layout::MaxRects,
+        ];
+        for round in 0..60 {
+            let (w, h) = (1 + rnd(12), 1 + rnd(12));
+            let mut s = Sprite::new(w, h, ColorMode::Rgba).unwrap();
+            let l = s.image_layers()[0];
+            let frames = 1 + rnd(9) as usize;
+            for f in 0..frames {
+                if f > 0 {
+                    s.add_frame(f);
+                }
+                let r = Rect::new(rnd(w) as i32, rnd(h) as i32, 1 + rnd(w), 1 + rnd(h))
+                    .intersect(Rect::new(0, 0, w, h));
+                if r.w == 0 || r.h == 0 || rnd(5) == 0 {
+                    continue;
+                }
+                s.begin("x");
+                let id = s.ensure_cel(l, f, r).unwrap();
+                let v = color::pack([(rnd(3) * 100) as u8, 1, 2, 255]);
+                s.edit(id, Rect::new(0, 0, r.w, r.h)).unwrap().fill(v);
+                s.commit();
+            }
+            let sheet = Sheet {
+                layout: layouts[round % layouts.len()],
+                spacing: rnd(3),
+                margin: rnd(3),
+                padding: rnd(3),
+                extrude: rnd(2),
+                rotate: rnd(2) == 1,
+                merge: rnd(2) == 1,
+                power_of_two: rnd(2) == 1,
+                ..Sheet::default()
+            };
+            let p = plan(&s, &sheet).unwrap();
+            let (sw, sh) = p.size;
+            if sheet.power_of_two {
+                assert!(sw.is_power_of_two() && sh.is_power_of_two(), "{sw}x{sh}");
+            }
+            let g = sheet.padding + sheet.extrude;
+            let boxes: Vec<(u32, u32, u32, u32)> = p
+                .placed
+                .iter()
+                .filter(|q| !q.merged)
+                .map(|q| {
+                    let (bw, bh) = if q.rotated {
+                        (q.part.h, q.part.w)
+                    } else {
+                        (q.part.w, q.part.h)
+                    };
+                    assert!(
+                        q.at.0 + bw + g <= sw && q.at.1 + bh + g <= sh,
+                        "{round}: {q:?} in {sw}x{sh}"
+                    );
+                    (q.at.0 - g, q.at.1 - g, bw + 2 * g, bh + 2 * g)
+                })
+                .collect();
+            for (i, a) in boxes.iter().enumerate() {
+                for b in &boxes[i + 1..] {
+                    let apart = a.0 + a.2 <= b.0
+                        || b.0 + b.2 <= a.0
+                        || a.1 + a.3 <= b.1
+                        || b.1 + b.3 <= a.1;
+                    assert!(apart, "{round}: {a:?} {b:?} with {sheet:?}");
+                }
+            }
+            assert_eq!(p.stats.frames, frames);
+            p.image().unwrap();
+        }
     }
 
     #[test]

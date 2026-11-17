@@ -11,6 +11,8 @@ frame is (its layout is in `format-xda.md`, "Sprite sheet JSON"). The code is in
 | row | whole frames, left to right | one frame high |
 | column | whole frames, top to bottom | one frame wide |
 | grid | whole frames, a set number per row | rows as needed |
+| rows | whole frames, a set number of rows | columns as needed |
+| square | whole frames, as many per row as makes the sheet closest to square | about square |
 | shelves | trimmed to what is drawn, tallest first, on rows | about square |
 | packed | trimmed, placed with maximal rectangles | about square, least waste |
 
@@ -48,6 +50,27 @@ frames in a row with spacing 1, margin 2, padding 1 and extrusion 1, each box is
 4 + 2 x 2 = 8 wide and 3 + 4 = 7 high, the sheet is 2 + 8 + 1 + 8 + 2 = 21 by
 2 + 7 + 2 = 11, and the frames are at x = 4 and x = 13, y = 4 (a test checks exactly
 these numbers).
+
+## Square grids and powers of two
+
+**square** tries every number of columns from 1 to the number of frames and keeps the
+one whose sheet has the shortest longer side, then the smaller area, then the wider
+sheet: 16 frames of 8x8 make a 4 by 4 grid, 10 make 4 by 3.
+
+**Power of two sides** rounds the sheet's width and height up to the next power of two
+(an 8x6 sheet becomes 8x8). The frames stay where they are; the added room is
+transparent.
+
+## Remembered settings
+
+The settings are kept in the document's metadata under `sheet`, as one line such as
+`layout=packed;spacing=1;margin=0;padding=0;extrude=0;scale=1;rotate=1;merge=1;pow2=0`,
+so they are saved in the `.xda` and come back the next time the sheet dialog opens.
+Unknown keys and bad values in that line are skipped.
+
+A test makes 60 random sprites with random settings in every layout and checks that
+every frame is inside its sheet, that no two stored boxes overlap and that
+power-of-two sheets really are.
 
 ## Numbers before saving
 
