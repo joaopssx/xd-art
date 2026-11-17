@@ -22,6 +22,7 @@ pub mod file;
 pub mod fli;
 pub mod formats;
 pub mod gif;
+pub mod pack;
 pub mod palette;
 pub mod png;
 pub mod sheet;

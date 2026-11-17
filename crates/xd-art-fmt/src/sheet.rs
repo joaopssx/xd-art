@@ -2,8 +2,12 @@
 //!
 //! Layouts are a row, a column, a grid with a set number of columns, or packed: each
 //! frame trimmed to what is drawn in it and placed on shelves, tallest first, in a
-//! roughly square sheet. A packed frame records how far it was trimmed (`offset`), so a
-//! game can put it back where it was in the sprite.
+//! roughly square sheet, or with the maximal rectangles method of [`crate::pack`],
+//! which wastes less and can turn frames a quarter. A trimmed frame records how far it
+//! was trimmed (`offset`), so a game can put it back where it was in the sprite.
+//!
+//! With `merge`, frames whose pixels are the same are stored once and every one of them
+//! points at that place.
 //!
 //! The JSON is written by hand here (a few fixed fields, no dependency); its layout is
 //! described in `docs/studio/format-xda.md` next to the `.xda` format.
@@ -31,6 +35,16 @@ pub enum Layout {
     Grid(u32),
     /// Trimmed frames packed on shelves.
     Packed,
+    /// Trimmed frames packed with maximal rectangles.
+    MaxRects,
+}
+
+impl Layout {
+    /// Whether frames are trimmed to what is drawn.
+    #[must_use]
+    pub fn trims(self) -> bool {
+        matches!(self, Self::Packed | Self::MaxRects)
+    }
 }
 
 /// Sheet settings.
@@ -46,6 +60,33 @@ pub struct Sheet {
     pub scale: u32,
     /// The frames to include, in order; empty for all of them.
     pub frames: Vec<usize>,
+    /// With [`Layout::MaxRects`], frames may be turned a quarter clockwise to fit.
+    pub rotate: bool,
+    /// Frames with the same pixels are stored once.
+    pub merge: bool,
+}
+
+/// Numbers about a sheet, before it is encoded.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct Stats {
+    /// Sheet size in pixels, scale included.
+    pub size: (u32, u32),
+    /// Frames in the sheet.
+    pub frames: usize,
+    /// Frames stored, after merging the same ones.
+    pub stored: usize,
+    /// Of the sheet's area, the part covered by stored frames, in percent.
+    pub used: u32,
+}
+
+/// A sheet laid out but not yet encoded: enough to draw a preview and the stats.
+#[derive(Clone, Debug)]
+pub struct Plan {
+    placed: Vec<Placed>,
+    images: Vec<Image>,
+    size: (u32, u32),
+    /// Its numbers.
+    pub stats: Stats,
 }
 
 /// A finished sheet.
@@ -64,6 +105,10 @@ struct Placed {
     at: (u32, u32),
     /// The part of the frame kept, in sprite pixels.
     part: Rect,
+    /// Stored turned a quarter clockwise.
+    rotated: bool,
+    /// Stored at the place of an earlier frame with the same pixels.
+    merged: bool,
 }
 
 fn json_str(out: &mut String, s: &str) {
@@ -81,13 +126,12 @@ fn json_str(out: &mut String, s: &str) {
     out.push('"');
 }
 
-/// Lays out frames of `s` per `sheet` and returns the PNG and its JSON. `image_name` is
-/// the PNG's file name as the JSON should refer to it.
+/// Lays out frames of `s` per `sheet` without encoding anything.
 ///
 /// # Errors
 ///
-/// A frame index past the end, or a sheet too large to make.
-pub fn export(s: &Sprite, sheet: &Sheet, image_name: &str) -> Result<Output> {
+/// A frame index past the end.
+pub fn plan(s: &Sprite, sheet: &Sheet) -> Result<Plan> {
     let frames: Vec<usize> = if sheet.frames.is_empty() {
         (0..s.frame_count()).collect()
     } else {
@@ -102,42 +146,138 @@ pub fn export(s: &Sprite, sheet: &Sheet, image_name: &str) -> Result<Output> {
     let parts: Vec<Rect> = images
         .iter()
         .map(|img| {
-            if sheet.layout == Layout::Packed {
+            if sheet.layout.trims() {
                 img.content(0).unwrap_or(Rect::new(0, 0, 1, 1))
             } else {
                 full
             }
         })
         .collect();
-    let (placed, size) = arrange(&frames, &parts, sheet);
-    let mut out = Image::new(size.0.max(1), size.1.max(1), ColorMode::Rgba)?;
-    for (p, img) in placed.iter().zip(&images) {
-        let part = img.crop(p.part)?;
-        out.blit(&part, p.at.0 as i32, p.at.1 as i32);
-    }
-    let factor = sheet.scale.max(1);
-    let png = png::encode(&out, factor)?;
-    Ok(Output {
-        png,
-        json: describe(
-            s,
-            &placed,
-            (size.0 * factor, size.1 * factor),
-            factor,
-            image_name,
-        ),
+    // The first frame with the same kept pixels as frame i, if merging.
+    let same: Vec<Option<usize>> = (0..frames.len())
+        .map(|i| {
+            if !sheet.merge {
+                return None;
+            }
+            (0..i).find(|&j| {
+                parts[j].w == parts[i].w
+                    && parts[j].h == parts[i].h
+                    && images[j].crop(parts[j]).ok() == images[i].crop(parts[i]).ok()
+            })
+        })
+        .collect();
+    let (placed, size) = arrange(&frames, &parts, &same, sheet);
+    let k = sheet.scale.max(1);
+    let stored = same.iter().filter(|x| x.is_none()).count();
+    let covered: u64 = placed
+        .iter()
+        .filter(|p| !p.merged)
+        .map(|p| u64::from(p.part.w) * u64::from(p.part.h))
+        .sum();
+    let area = u64::from(size.0.max(1)) * u64::from(size.1.max(1));
+    Ok(Plan {
+        stats: Stats {
+            size: (size.0 * k, size.1 * k),
+            frames: frames.len(),
+            stored,
+            used: (covered * 100 / area) as u32,
+        },
+        placed,
+        images,
+        size,
     })
 }
 
-/// Positions for every frame and the sheet size, before scaling.
-fn arrange(frames: &[usize], parts: &[Rect], sheet: &Sheet) -> (Vec<Placed>, (u32, u32)) {
+impl Plan {
+    /// The sheet image, before scaling.
+    ///
+    /// # Errors
+    ///
+    /// The sheet is too large to make.
+    pub fn image(&self) -> Result<Image> {
+        let mut out = Image::new(self.size.0.max(1), self.size.1.max(1), ColorMode::Rgba)?;
+        for (p, img) in self.placed.iter().zip(&self.images) {
+            if p.merged {
+                continue;
+            }
+            let part = img.crop(p.part)?;
+            let part = if p.rotated { part.rotated(1) } else { part };
+            out.blit(&part, p.at.0 as i32, p.at.1 as i32);
+        }
+        Ok(out)
+    }
+}
+
+/// Lays out frames of `s` per `sheet` and returns the PNG and its JSON. `image_name` is
+/// the PNG's file name as the JSON should refer to it.
+///
+/// # Errors
+///
+/// A frame index past the end, or a sheet too large to make.
+pub fn export(s: &Sprite, sheet: &Sheet, image_name: &str) -> Result<Output> {
+    let plan = plan(s, sheet)?;
+    let factor = sheet.scale.max(1);
+    let png = png::encode(&plan.image()?, factor)?;
+    Ok(Output {
+        png,
+        json: describe(s, &plan.placed, plan.stats.size, factor, image_name),
+    })
+}
+
+/// [`arrange`] for [`Layout::MaxRects`]: only stored frames take room; merged ones copy
+/// their twin's spot.
+fn arrange_maxrects(
+    frames: &[usize],
+    parts: &[Rect],
+    same: &[Option<usize>],
+    sheet: &Sheet,
+) -> (Vec<Placed>, (u32, u32)) {
     let (sp, m) = (sheet.spacing, sheet.margin);
+    // Only the frames that are stored take room; merged ones copy their spot.
+    let stored: Vec<usize> = (0..frames.len()).filter(|&i| same[i].is_none()).collect();
+    let boxes: Vec<(u32, u32)> = stored.iter().map(|&i| (parts[i].w, parts[i].h)).collect();
+    let (spots, size) = crate::pack::pack(&boxes, sp, sheet.rotate);
+    let mut at = vec![None; frames.len()];
+    for (&i, spot) in stored.iter().zip(spots) {
+        at[i] = Some(spot);
+    }
+    let placed = (0..frames.len())
+        .map(|i| {
+            let spot = at[same[i].unwrap_or(i)].unwrap_or(crate::pack::Spot {
+                x: 0,
+                y: 0,
+                rotated: false,
+            });
+            Placed {
+                frame: frames[i],
+                at: (m + spot.x, m + spot.y),
+                part: parts[i],
+                rotated: spot.rotated,
+                merged: same[i].is_some(),
+            }
+        })
+        .collect();
+    (placed, (size.0 + 2 * m, size.1 + 2 * m))
+}
+
+/// Positions for every frame and the sheet size, before scaling.
+fn arrange(
+    frames: &[usize],
+    parts: &[Rect],
+    same: &[Option<usize>],
+    sheet: &Sheet,
+) -> (Vec<Placed>, (u32, u32)) {
+    let (sp, m) = (sheet.spacing, sheet.margin);
+    if sheet.layout == Layout::MaxRects {
+        return arrange_maxrects(frames, parts, same, sheet);
+    }
     let mut placed = Vec::with_capacity(frames.len());
     let n = frames.len() as u32;
     let columns = match sheet.layout {
         Layout::Horizontal => n,
         Layout::Vertical => 1,
         Layout::Grid(c) => c.clamp(1, n.max(1)),
+        Layout::MaxRects => unreachable!("handled above"),
         Layout::Packed => {
             // Shelves as wide as a square of the total area would be.
             let area: u64 = parts
@@ -146,7 +286,7 @@ fn arrange(frames: &[usize], parts: &[Rect], sheet: &Sheet) -> (Vec<Placed>, (u3
                 .sum();
             let side = ((area as f64).sqrt().ceil() as u32)
                 .max(parts.iter().map(|r| r.w).max().unwrap_or(1));
-            let mut order: Vec<usize> = (0..frames.len()).collect();
+            let mut order: Vec<usize> = (0..frames.len()).filter(|&i| same[i].is_none()).collect();
             order.sort_by_key(|&i| std::cmp::Reverse(parts[i].h));
             let (mut x, mut y, mut shelf, mut right) = (m, m, 0, 0);
             let mut slots = vec![(0, 0); frames.len()];
@@ -165,8 +305,10 @@ fn arrange(frames: &[usize], parts: &[Rect], sheet: &Sheet) -> (Vec<Placed>, (u3
             for (i, &f) in frames.iter().enumerate() {
                 placed.push(Placed {
                     frame: f,
-                    at: slots[i],
+                    at: slots[same[i].unwrap_or(i)],
                     part: parts[i],
+                    rotated: false,
+                    merged: same[i].is_some(),
                 });
             }
             return (placed, (right + m, y + shelf + m));
@@ -176,14 +318,30 @@ fn arrange(frames: &[usize], parts: &[Rect], sheet: &Sheet) -> (Vec<Placed>, (u3
         parts.first().map_or(1, |r| r.w),
         parts.first().map_or(1, |r| r.h),
     );
+    // Grids keep one cell per stored frame, in order; merged frames point back.
+    let mut cell_of = vec![0u32; frames.len()];
+    let mut cells = 0u32;
+    for i in 0..frames.len() {
+        cell_of[i] = if let Some(j) = same[i] {
+            cell_of[j]
+        } else {
+            cells += 1;
+            cells - 1
+        };
+    }
     for (i, &f) in frames.iter().enumerate() {
-        let (col, row) = (i as u32 % columns, i as u32 / columns);
+        let c = cell_of[i];
+        let (col, row) = (c % columns, c / columns);
         placed.push(Placed {
             frame: f,
             at: (m + col * (cw + sp), m + row * (ch + sp)),
             part: parts[i],
+            rotated: false,
+            merged: same[i].is_some(),
         });
     }
+    let n = cells.max(u32::from(frames.is_empty()));
+    let columns = columns.min(n.max(1));
     let rows = n.div_ceil(columns.max(1));
     let width = 2 * m + columns * cw + columns.saturating_sub(1) * sp;
     let height = 2 * m + rows * ch + rows.saturating_sub(1) * sp;
@@ -206,15 +364,16 @@ fn describe(s: &Sprite, placed: &[Placed], size: (u32, u32), k: u32, image: &str
         let sep = if i == 0 { "" } else { "," };
         let _ = write!(
             j,
-            "{sep}\n    {{\"frame\": {}, \"x\": {}, \"y\": {}, \"w\": {}, \"h\": {}, \"offset\": {{\"x\": {}, \"y\": {}}}, \"duration\": {}}}",
+            "{sep}\n    {{\"frame\": {}, \"x\": {}, \"y\": {}, \"w\": {}, \"h\": {}, \"offset\": {{\"x\": {}, \"y\": {}}}, \"duration\": {}{}}}",
             p.frame,
             p.at.0 * k,
             p.at.1 * k,
-            p.part.w * k,
-            p.part.h * k,
+            if p.rotated { p.part.h } else { p.part.w } * k,
+            if p.rotated { p.part.w } else { p.part.h } * k,
             p.part.x * k as i32,
             p.part.y * k as i32,
-            s.frames()[p.frame].duration
+            s.frames()[p.frame].duration,
+            if p.rotated { ", \"rotated\": true" } else { "" }
         );
     }
     j.push_str("\n  ],\n  \"tags\": [");
@@ -434,6 +593,76 @@ mod tests {
             "{}",
             packed.json
         );
+    }
+
+    #[test]
+    fn maxrects_rotation_and_merging() {
+        let mut s = dots();
+        // Frame 4 is a copy of frame 0.
+        s.add_frame(4);
+        let l = s.image_layers()[0];
+        s.begin("x");
+        let id = s.ensure_cel(l, 4, Rect::new(0, 0, 1, 1)).unwrap();
+        s.edit(id, Rect::new(0, 0, 1, 1))
+            .unwrap()
+            .fill(color::pack([200, 50, 50, 255]));
+        s.commit();
+        let sheet = Sheet {
+            layout: Layout::MaxRects,
+            merge: true,
+            rotate: true,
+            ..Sheet::default()
+        };
+        let p = plan(&s, &sheet).unwrap();
+        // Trimmed, every dot is the same red pixel: stored once, five offsets.
+        assert_eq!((p.stats.frames, p.stats.stored), (5, 1));
+        assert!(p.stats.used > 0 && p.stats.used <= 100);
+        let o = export(&s, &sheet, "a.png").unwrap();
+        // Frames 0 and 4 point at the same place.
+        let spot = |f: usize| {
+            let key = format!("\"frame\": {f}, ");
+            let i = o.json.find(&key).unwrap();
+            o.json[i..].split("\"w\"").next().unwrap()[key.len()..].to_owned()
+        };
+        assert_eq!(spot(0), spot(4));
+        let grid = export(
+            &s,
+            &Sheet {
+                layout: Layout::Horizontal,
+                merge: true,
+                ..Sheet::default()
+            },
+            "a.png",
+        )
+        .unwrap();
+        assert_eq!(sheet_size(&grid), (16, 3), "four cells, not five");
+        // Turning: a tall thin drawing goes in sideways when that is smaller.
+        let mut tall = Sprite::new(1, 9, ColorMode::Rgba).unwrap();
+        for f in 0..3 {
+            if f > 0 {
+                tall.add_frame(f);
+            }
+            let l = tall.image_layers()[0];
+            tall.begin("x");
+            let id = tall.ensure_cel(l, f, Rect::new(0, 0, 1, 9)).unwrap();
+            tall.edit(id, Rect::new(0, 0, 1, 9))
+                .unwrap()
+                .fill(color::pack([f as u8 * 50, 9, 9, 255]));
+            tall.commit();
+        }
+        let o = export(
+            &tall,
+            &Sheet {
+                layout: Layout::MaxRects,
+                rotate: true,
+                ..Sheet::default()
+            },
+            "t.png",
+        )
+        .unwrap();
+        let (w, h) = sheet_size(&o);
+        assert_eq!(w * h, 27);
+        assert!(!o.json.contains("rotated") || o.json.contains("\"w\": 9, \"h\": 1"));
     }
 
     #[test]

@@ -137,7 +137,10 @@ The same sprite as above, two frames in a row with one pixel between them:
 
 `x`, `y`, `w`, `h` are where the frame is in the sheet. `offset` is where that part sits
 in the sprite: it is only different from zero for packed sheets, where each frame is
-trimmed to what is drawn in it. Every pixel value is already multiplied by `scale`.
+trimmed to what is drawn in it. A frame turned a quarter clockwise to fit has
+`"rotated": true`, and its `w` and `h` are its size on the sheet. Frames stored once
+because they repeat an earlier one have the same `x` and `y` as it (see `sheets.md`).
+Every pixel value is already multiplied by `scale`.
 Slices have a list of `keys`, each with its frame, bounds, and `center` and `pivot` when
 they are set.
 
