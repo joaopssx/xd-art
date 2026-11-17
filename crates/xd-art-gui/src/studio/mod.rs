@@ -43,6 +43,7 @@ pub mod prefs;
 pub mod procpanel;
 pub mod recipes;
 pub mod refs;
+pub mod scriptfmt;
 pub mod selecting;
 pub mod session;
 pub mod settings;
@@ -1041,6 +1042,11 @@ fn open_file(path: &std::path::Path) -> Result<xd_art_doc::sprite::Sprite, Strin
             .map_err(|e| e.to_string());
     }
     let bytes = std::fs::read(path).map_err(|e| e.to_string())?;
+    if xd_art_fmt::formats::kind::detect(&bytes, Some(path)).is_none()
+        && let Some(f) = scriptfmt::dir().and_then(|d| scriptfmt::find(&d, path, false))
+    {
+        return scriptfmt::open(&f, &bytes, &limits);
+    }
     xd_art_fmt::formats::kind::open(&bytes, path, &limits).map_err(|e| e.to_string())
 }
 
@@ -1065,6 +1071,12 @@ impl Render for Studio {
             )
             .on_action(cx.listener(|s, _: &keys::CopySpritePath, _, cx| s.copy_path(cx)))
             .on_action(cx.listener(|s, _: &keys::ShowSpriteFolder, _, cx| s.show_in_folder(cx)))
+            .on_action(cx.listener(|_, _: &keys::FormatScripts, _, cx| {
+                if let Some(d) = scriptfmt::dir() {
+                    std::fs::create_dir_all(&d).ok();
+                    cx.open_with_system(&d);
+                }
+            }))
             .on_action(cx.listener(|s, _: &StudioUndo, _, cx| s.undo(false, cx)))
             .on_action(cx.listener(|s, _: &StudioRedo, _, cx| s.undo(true, cx)))
             .on_action(cx.listener(|s, _: &FitView, _, cx| {

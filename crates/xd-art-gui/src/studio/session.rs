@@ -147,10 +147,16 @@ impl Session {
         use xd_art_fmt::formats::kind::{Kind, write_frame};
         self.sprite.commit();
         let Some(kind) = Kind::of_path(path).filter(|k| k.caps().supported) else {
-            return Err(xd_art_fmt::Error::Format(format!(
-                "cannot save a copy as {}",
-                path.display()
-            )));
+            // Not a format Studio knows: a format script may write it.
+            let script = super::scriptfmt::dir()
+                .and_then(|d| super::scriptfmt::find(&d, path, true))
+                .ok_or_else(|| {
+                    xd_art_fmt::Error::Format(format!("cannot save a copy as {}", path.display()))
+                })?;
+            let bytes = super::scriptfmt::write(&script, &self.sprite, self.frame)
+                .map_err(xd_art_fmt::Error::Format)?;
+            xd_art_fmt::file::write(path, &bytes)?;
+            return Ok(Vec::new());
         };
         let write = xd_art_fmt::file::write;
         let mut notes = Vec::new();

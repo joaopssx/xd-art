@@ -593,6 +593,10 @@ pub(crate) static TABLE: &[(&str, &str)] = &[
     ("open", "abrir"),
     ("open a sprite or image", "abrir um sprite ou uma imagem"),
     ("open an image", "abrir uma imagem"),
+    (
+        "open the folder of format scripts",
+        "abrir a pasta de scripts de formato",
+    ),
     ("opened", "aberta"),
     ("opening {0}", "abrindo {0}"),
     (

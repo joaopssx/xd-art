@@ -86,6 +86,8 @@ actions!(
         CopySpritePath,
         /// Show the document's file in the file manager.
         ShowSpriteFolder,
+        /// Open the folder of format scripts.
+        FormatScripts,
     ]
 );
 
@@ -148,6 +150,7 @@ pub const SHORTCUTS: &[(&str, &str, &str)] = &[
     ("ctrl-alt-s", "cmd-alt-s", mark("save a copy")),
     ("", "", mark("copy the file path")),
     ("", "", mark("show the file in its folder")),
+    ("", "", mark("open the folder of format scripts")),
 ];
 
 /// The action of [`SHORTCUTS`] entry `i`.
@@ -189,6 +192,7 @@ pub fn command(i: usize) -> Option<Box<dyn Action>> {
         33 => Box::new(SaveSpriteCopy),
         34 => Box::new(CopySpritePath),
         35 => Box::new(ShowSpriteFolder),
+        36 => Box::new(FormatScripts),
         _ => return None,
     })
 }

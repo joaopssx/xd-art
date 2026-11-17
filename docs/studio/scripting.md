@@ -31,3 +31,18 @@ Each read or write runs the script in a fresh Lua state and calls the function, 
 nothing leaks from one file to the next. Errors show the script's path and the line.
 
 The code is in `crates/xd-art-lua/src/formats.rs`.
+
+### Where Studio finds them
+
+Format scripts go in a `formats` folder next to the config file (`%APPDATA%\xd-art\formats`
+on Windows, `~/.config/xd-art/formats` on Linux). The command "open the folder of
+format scripts" in the command palette creates it and opens it.
+
+Studio only looks in the folder when a file is not in a format it knows: opening a file
+whose bytes match no built-in format, or saving a copy under an extension it does not
+write. Then it loads the scripts, picks the first one (by format name) that registers the
+extension and can read or write, and uses it. A script that fails to load is skipped.
+
+The system file dialogs Studio uses do not take a list of file types, so script formats
+do not appear in a list there; typing the extension is enough. The command line tool
+does not use format scripts yet.
