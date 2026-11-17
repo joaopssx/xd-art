@@ -72,8 +72,8 @@ four files with the same name:
 
 | file | what it is |
 |---|---|
-| `<name>.png` | indexed PNG (color type 3): Aseprite, GIMP and most editors open it with the palette in order. Transparent pixels use one extra palette slot (or slot 0 when the palette is full) |
-| `<name>.gpl` | the palette for GIMP, Inkscape, Krita, Aseprite |
+| `<name>.png` | indexed PNG (color type 3): GIMP and most pixel art editors open it with the palette in order. Transparent pixels use one extra palette slot (or slot 0 when the palette is full) |
+| `<name>.gpl` | the palette for GIMP, Inkscape, Krita and most pixel art editors |
 | `<name>.hex` | the palette as one `rrggbb` per line, the format Lospec and many tools take |
 | `<name>.json` | size, colors and the recipe that made the image, so it can be made again |
 

@@ -274,7 +274,7 @@ impl Sheet {
 }
 
 /// Encodes an indexed image as a palette PNG (color type 3), with a transparency chunk
-/// when some pixels are clear. Editors like Aseprite and GIMP open it with the palette
+/// when some pixels are clear. Pixel art editors and GIMP open it with the palette
 /// intact, which an RGBA PNG would lose.
 ///
 /// # Errors
