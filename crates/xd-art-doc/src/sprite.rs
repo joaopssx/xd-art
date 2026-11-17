@@ -85,6 +85,7 @@ pub struct Sprite {
     pub(crate) selection: Option<Mask>,
     pub(crate) saved: Vec<(String, Mask)>,
     limit: u32,
+    kept: Vec<([u8; 4], Vec<u8>)>,
 }
 
 impl Sprite {
@@ -108,6 +109,7 @@ impl Sprite {
             selection: self.selection.clone(),
             saved: self.saved.clone(),
             limit: self.limit,
+            kept: self.kept.clone(),
         }
     }
 
@@ -172,6 +174,7 @@ impl Sprite {
             selection: None,
             saved: Vec::new(),
             limit,
+            kept: Vec::new(),
         })
     }
 
@@ -197,6 +200,18 @@ impl Sprite {
     #[must_use]
     pub fn palette(&self) -> &Palette {
         &self.s.palette
+    }
+
+    /// Parts of the file this version does not understand (written by a newer one), kept
+    /// as they were so saving does not drop them. Not part of the undo history.
+    #[must_use]
+    pub fn kept(&self) -> &[([u8; 4], Vec<u8>)] {
+        &self.kept
+    }
+
+    /// Keeps a part of the file this version does not understand; see [`Sprite::kept`].
+    pub fn keep(&mut self, kind: [u8; 4], data: Vec<u8>) {
+        self.kept.push((kind, data));
     }
 
     /// Free form `(key, value)` pairs saved with the sprite.

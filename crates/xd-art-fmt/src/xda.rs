@@ -85,6 +85,11 @@ pub fn save(s: &Sprite) -> Vec<u8> {
     if !s.references().is_empty() {
         w.chunk(*b"REFS", &references(s), true);
     }
+    // Chunks a newer version wrote go back as they came, so opening and saving a file
+    // here does not lose what that version stored.
+    for (kind, data) in s.kept() {
+        w.chunk(*kind, data, true);
+    }
     w.finish()
 }
 
@@ -330,8 +335,9 @@ impl Reader {
                         s.set_meta(&k, &v);
                     }
                 }
-                // INFO was read first; anything else is from a newer writer.
-                _ => {}
+                b"INFO" => {}
+                // From a newer writer: kept to be written back unchanged.
+                _ => s.keep(c.kind, c.data.clone()),
             }
         }
         Ok(())
@@ -672,7 +678,7 @@ pub(crate) mod tests {
     }
 
     #[test]
-    fn unknown_chunks_are_skipped() {
+    fn unknown_chunks_survive_a_save() {
         let s = busy();
         let mut bytes = save(&s);
         // Put an extra chunk right before END.
@@ -682,10 +688,11 @@ pub(crate) mod tests {
         let extra = w.finish();
         let chunk = &extra[12..extra.len() - 13];
         bytes.splice(end..end, chunk.iter().copied());
-        assert_eq!(
-            snapshot(&load(&bytes, &Limits::default()).unwrap()),
-            snapshot(&s)
-        );
+        let back = load(&bytes, &Limits::default()).unwrap();
+        assert_eq!(snapshot(&back), snapshot(&s));
+        assert_eq!(back.kept(), &[(*b"NEW!", b"from the future".to_vec())]);
+        let again = load(&save(&back), &Limits::default()).unwrap();
+        assert_eq!(again.kept(), back.kept(), "saved back and read again");
     }
 
     #[test]

@@ -80,8 +80,10 @@ reads as `normal`.
 
 - The version in the header is 1. A file with a higher version is refused with an
   error that says so, instead of being read wrong.
-- A chunk kind the reader does not know is skipped. New optional data goes into new
-  chunks, so older versions of xd-art still open newer files of the same version.
+- A chunk kind the reader does not know is kept as it is and written back, after the
+  chunks this version writes, the next time the document is saved. New optional data
+  goes into new chunks, so an older xd-art opens a newer file of the same version and
+  saving it there does not lose what it could not read.
 - Changing the layout of an existing chunk means a new version number.
 
 ## Reading damaged or hostile files
