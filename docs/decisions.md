@@ -649,3 +649,12 @@ xd-art does not read or write the format.
 
 What to do instead: Pixly exports PNG strips and GIFs, and Studio imports both (a strip
 through "import a sheet by grid", a GIF directly as frames).
+
+## 2026-11-17: no reader for the legacy "she" sprite format
+
+An old sprite format known by the extension `.she` comes up in lists of what pixel art
+editors open. I found no public description of it: no specification, no registry
+entry, only the source code of the editors that read it, which the clean-room rule
+keeps out of reach. xd-art does not read it. Anything those editors can open they can
+also export as PNG (frames as a strip or a numbered sequence) or GIF, and Studio
+imports all of those.

@@ -31,8 +31,12 @@ command palette (Ctrl+K) and can be given one in the shortcut editor.
 
 ## Recent files
 
-The welcome screen lists recent documents. A recent file that no longer exists is taken
-off the list the first time it fails to open.
+The welcome screen lists recent documents right away, from the preferences in memory.
+For `.xda` files it then reads, in the background, only the small chunks that hold the
+size, frame and layer counts and a 64 pixel thumbnail of the first frame, and fills
+them in next to each name; the pixels are not decoded. Files saved before thumbnails
+existed show their size without a picture until they are saved again. A recent file
+that no longer exists is taken off the list the first time it fails to open.
 
 ## Saving
 

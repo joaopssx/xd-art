@@ -119,6 +119,9 @@ pub struct Studio {
     map_bounds: std::rc::Rc<std::cell::Cell<gpui::Bounds<gpui::Pixels>>>,
     map_shown: std::cell::RefCell<anim::Shown>,
     dpr: f32,
+    /// Size and thumbnail of recent files, read once the welcome screen shows.
+    recent_info: Option<welcome::RecentInfo>,
+    recent_retired: Vec<std::sync::Arc<gpui::RenderImage>>,
     key_editor: bool,
     capturing: Option<usize>,
     palette: Option<cmdpal::CommandPalette>,
@@ -219,6 +222,8 @@ impl Studio {
             map_bounds: std::rc::Rc::default(),
             map_shown: std::cell::RefCell::default(),
             dpr: 1.0,
+            recent_info: None,
+            recent_retired: Vec::new(),
             key_editor: false,
             capturing: None,
             palette: None,

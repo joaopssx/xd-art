@@ -1011,6 +1011,10 @@ pub(crate) static TABLE: &[(&str, &str)] = &[
     ("{0} px", "{0} px"),
     ("{0} s of {1} s", "{0} s de {1} s"),
     ("{0} wide", "{0} de largura"),
+    (
+        "{0} x {1}, {2} frames, {3} layers",
+        "{0} x {1}, {2} quadros, {3} camadas",
+    ),
     ("{0}%", "{0}%"),
     ("{0}, recovered", "{0}, recuperado"),
     ("{0}: {1}", "{0}: {1}"),

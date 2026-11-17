@@ -118,6 +118,7 @@ and puts what was rounded in the status bar next to the file name.
 
 ## Formats Studio does not read
 
-Pixly's `.anim` animations have no public description, so Studio does not read them;
-export a PNG strip or a GIF from Pixly and import that. The reasoning is in
+Pixly's `.anim` animations and the old `.she` sprite format have no public
+description, so Studio does not read them; export a PNG strip or a GIF from the program
+that made them and import that. The reasoning is in
 `docs/decisions.md`.

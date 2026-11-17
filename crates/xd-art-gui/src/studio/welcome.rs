@@ -1,17 +1,45 @@
 //! What the canvas shows with no document open: templates that make a sprite in one
 //! click, and the documents opened or saved last. The recent list comes from the
-//! preferences already in memory; nothing on disk is checked to draw it, so a file
-//! that went away only shows when it is clicked.
+//! preferences already in memory and is drawn at once; the size, frame count and
+//! thumbnail of each `.xda` file are read afterwards in the background (only the
+//! small chunks, see `xda::summary`) and fill in when ready.
 
+use std::collections::HashMap;
 use std::path::{Path, PathBuf};
+use std::sync::Arc;
 
-use gpui::{AnyElement, Context, div, prelude::*, px};
+use gpui::{AnyElement, Context, RenderImage, div, prelude::*, px};
 use xd_art_doc::color::ColorMode;
 use xd_art_text::{fill, mark, tr};
 use xd_art_ui::theme::{self, Palette};
 
 use super::Studio;
 use super::newdlg::{Background, Spec};
+
+/// Thumbnail side on the welcome screen, in logical pixels.
+const THUMB: f32 = 40.0;
+
+/// What is known about a recent file: a line of text and a thumbnail.
+pub type RecentInfo = HashMap<PathBuf, (String, Option<Arc<RenderImage>>)>;
+
+/// The text for a summary: size, frames and layers.
+#[must_use]
+pub fn describe(s: &xd_art_fmt::xda::Summary) -> String {
+    fill(
+        tr("{0} x {1}, {2} frames, {3} layers"),
+        &[&s.size.0, &s.size.1, &s.frames, &s.layers],
+    )
+}
+
+/// The thumbnail of a summary at `side` device pixels, over the dark checkerboard.
+fn picture_of(s: &xd_art_fmt::xda::Summary, side: u32) -> Option<Arc<RenderImage>> {
+    let (w, h, px) = s.thumbnail.as_ref()?;
+    let img = xd_art_doc::image::Image::from_bytes(*w, *h, ColorMode::Rgba, px.clone()).ok()?;
+    let k = (side as f32 / (*w).max(*h) as f32).max(0.01);
+    let size = (((*w as f32) * k) as u32, ((*h as f32) * k) as u32);
+    let rgba = super::anim::sample(&img, size, [[40, 42, 48], [52, 55, 62]]);
+    Some(Arc::new(RenderImage::new(vec![image::Frame::new(rgba)])))
+}
 
 /// How many recent documents are kept.
 pub const RECENT: usize = 10;
@@ -69,11 +97,54 @@ impl Studio {
     /// Keeps `path` in the recent list.
     pub(crate) fn remember_path(&mut self, path: &Path, cx: &mut Context<Self>) {
         remember(&mut self.prefs.recents, path);
+        // The old thumbnails leave the image atlas with the next frame.
+        if let Some(old) = self.recent_info.take() {
+            self.recent_retired
+                .extend(old.into_values().filter_map(|(_, img)| img));
+        }
         self.store(cx);
     }
 
+    /// Reads the summaries of the recent `.xda` files in the background, once.
+    fn load_recent_info(&mut self, cx: &mut Context<Self>) {
+        if self.recent_info.is_some() {
+            return;
+        }
+        self.recent_info = Some(RecentInfo::new());
+        let paths: Vec<PathBuf> = self
+            .prefs
+            .recents
+            .iter()
+            .filter(|p| p.extension().is_some_and(|e| e.eq_ignore_ascii_case("xda")))
+            .cloned()
+            .collect();
+        let side = (THUMB * self.dpr).round() as u32;
+        cx.spawn(async move |this, cx| {
+            let read = cx
+                .background_executor()
+                .spawn(async move {
+                    let limits = xd_art_fmt::container::Limits::default();
+                    paths
+                        .into_iter()
+                        .filter_map(|p| {
+                            let s = xd_art_fmt::xda::summary_file(&p, &limits).ok()?;
+                            Some((p, (describe(&s), picture_of(&s, side))))
+                        })
+                        .collect::<RecentInfo>()
+                })
+                .await;
+            this.update(cx, |s, cx| {
+                s.recent_info = Some(read);
+                cx.notify();
+            })
+            .ok();
+        })
+        .detach();
+    }
+
     /// The welcome screen.
-    pub(crate) fn welcome(&self, t: Palette, cx: &mut Context<Self>) -> AnyElement {
+    pub(crate) fn welcome(&mut self, t: Palette, cx: &mut Context<Self>) -> AnyElement {
+        self.load_recent_info(cx);
         let recovery = self.recovery_view(t, cx);
         let card = |id: (&'static str, usize)| {
             div()
@@ -104,12 +175,15 @@ impl Studio {
                             .child(format!("{} x {}, {}", spec.w, spec.h, tr(spec.mode.name()))),
                     )
             });
+        let info = self.recent_info.clone().unwrap_or_default();
+        let mut retired = std::mem::take(&mut self.recent_retired);
         let recents = self.prefs.recents.iter().enumerate().map(|(i, p)| {
             let path = p.clone();
             let name = p.file_name().map_or_else(
                 || p.display().to_string(),
                 |n| n.to_string_lossy().into_owned(),
             );
+            let (line, thumb) = info.get(p).cloned().unwrap_or_default();
             div()
                 .id(("recent-doc", i))
                 .px_2()
@@ -117,9 +191,28 @@ impl Studio {
                 .rounded(px(3.0))
                 .flex()
                 .gap_3()
+                .items_center()
                 .hover(|d| d.bg(t.elevated))
                 .on_click(cx.listener(move |s, _, _, cx| s.open_paths(vec![path.clone()], cx)))
+                .child(
+                    div()
+                        .size(px(THUMB))
+                        .flex_none()
+                        .rounded(px(3.0))
+                        .bg(t.panel)
+                        .when_some(thumb, |d, img| {
+                            d.child(super::anim::picture(img, std::mem::take(&mut retired)))
+                        }),
+                )
                 .child(div().text_color(t.text).child(name))
+                .when(!line.is_empty(), |d| {
+                    d.child(
+                        div()
+                            .text_size(theme::size::small())
+                            .text_color(t.muted)
+                            .child(line),
+                    )
+                })
                 .child(
                     div()
                         .text_size(theme::size::small())
@@ -185,6 +278,19 @@ impl Studio {
 
 #[cfg(test)]
 mod tests {
+
+    #[test]
+    fn recent_lines_say_size_frames_and_layers() {
+        let mut sp = xd_art_doc::sprite::Sprite::new(12, 7, ColorMode::Rgba).unwrap();
+        sp.add_frame(1);
+        let bytes = xd_art_fmt::xda::save(&sp);
+        let sum =
+            xd_art_fmt::xda::summary(&bytes, &xd_art_fmt::container::Limits::default()).unwrap();
+        let line = describe(&sum);
+        assert!(line.starts_with("12 x 7, 2 "), "{line}");
+        assert!(picture_of(&sum, 40).is_some());
+    }
+
     use super::*;
 
     #[test]
