@@ -217,3 +217,24 @@ Each document remembers its last export (settings, split and where it went).
 again without the dialog. When the document has changed since, the status bar says
 "sheet out of date" with that shortcut. The remembered target lasts while the document
 is open; the settings themselves are saved in the `.xda`.
+
+## Importing a sheet
+
+A PNG laid out as a grid becomes a sprite with one frame per cell
+(`crates/xd-art-fmt/src/grid.rs`). Cells are read left to right, top to bottom, with a
+cell size, the spacing between cells and the margin around them.
+
+- **Partial cells**: a cell cut off by the right or bottom edge is left out, or kept and
+  filled out to full size with transparency.
+- **Empty cells**: the empty cells at the end are always dropped; "skip empty cells"
+  drops every empty one, so a sheet with gaps gives only drawn frames.
+
+**Guessing the grid.** For a sheet whose drawings do not touch each other, the cell
+size, spacing and margin can be guessed. Each margin and spacing up to 8 and each cell
+size of at least 4 that fits is tried; a candidate counts when its cell edges cut
+through no drawing and its spacing is empty. Of those, the one with the most cells
+holding a drawing wins, then the fewest cells, then the least spacing and margin, then
+the smallest cell. A sheet drawn with spacing can come back as an unspaced grid whose
+cells take the gaps in (three 16 pixel cells 2 apart with a margin of 1 read as three
+18 pixel cells): the frames hold the same drawings at the same place, with a little
+more room. A single drawing has no grid to find.

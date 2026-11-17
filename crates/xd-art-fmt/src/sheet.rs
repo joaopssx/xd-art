@@ -14,7 +14,7 @@
 
 use std::fmt::Write;
 
-use xd_art_doc::color::{self, ColorMode};
+use xd_art_doc::color::ColorMode;
 use xd_art_doc::image::{Image, Rect};
 use xd_art_doc::sprite::Sprite;
 use xd_art_paint::compose;
@@ -744,56 +744,23 @@ pub fn import_grid(
     margin: u32,
     limits: &Limits,
 ) -> Result<Sprite> {
-    let (cw, ch) = cell;
-    if cw == 0 || ch == 0 {
-        return Err(Error::Format("cell size of zero".into()));
-    }
     let d = png::decode(bytes, limits)?;
     let rgba = xd_art_doc::sprite::convert(&[&d.image], &d.palette, ColorMode::Rgba)?
         .0
         .remove(0);
-    let fits = |len: u32, c: u32| (len.saturating_sub(2 * margin) + spacing) / (c + spacing);
-    let (cols, rows) = (fits(rgba.width(), cw), fits(rgba.height(), ch));
-    if cols == 0 || rows == 0 {
-        return Err(Error::Format("no whole cell in the sheet".into()));
-    }
-    let mut cells: Vec<Image> = Vec::new();
-    for r in 0..rows {
-        for c in 0..cols {
-            let at = Rect::new(
-                (margin + c * (cw + spacing)) as i32,
-                (margin + r * (ch + spacing)) as i32,
-                cw,
-                ch,
-            );
-            cells.push(rgba.crop(at)?);
-        }
-    }
-    while cells.len() > 1 && cells.last().is_some_and(|c| c.content(0).is_none()) {
-        cells.pop();
-    }
-    let mut s = Sprite::bare(cw, ch, ColorMode::Rgba, limits.side)?;
-    s.begin("open");
-    let result = (|| {
-        let l = s.add_layer("Layer 1", None, 0)?;
-        for (i, img) in cells.into_iter().enumerate() {
-            if i > 0 {
-                s.add_frame(i);
-            }
-            if img.content(color::pack([0; 4])).is_some() {
-                s.put_cel(l, i, img, (0, 0), 255)?;
-            }
-        }
-        Ok::<(), Error>(())
-    })();
-    s.commit();
-    s.clear_history();
-    result.map(|()| s)
+    let g = crate::grid::Grid {
+        cell,
+        spacing,
+        margin,
+        ..crate::grid::Grid::default()
+    };
+    crate::grid::import(&rgba, &g, limits)
 }
 
 #[cfg(test)]
 mod tests {
     use super::*;
+    use xd_art_doc::color;
     use xd_art_doc::slice::Key;
     use xd_art_doc::tag::{Direction, Tag};
 
