@@ -10,6 +10,8 @@
 //! Nothing here starts until a script is run; the GUI and the CLI only create a Lua
 //! state when asked to.
 
+pub mod formats;
+
 use std::path::{Path, PathBuf};
 use std::sync::Arc;
 use std::time::Instant;
