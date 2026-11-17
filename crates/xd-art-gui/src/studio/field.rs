@@ -20,6 +20,8 @@ pub enum Target {
     TagName(usize),
     /// The name of slice `i`.
     SliceName(usize),
+    /// The name a recipe is saved under.
+    RecipeName,
 }
 
 /// An open field.
@@ -109,6 +111,7 @@ impl Studio {
                     self.layer_op(super::layers::Op::Rename(id, name.to_owned()), cx);
                 }
             }
+            Target::RecipeName => self.save_recipe(&f.text, cx),
             Target::SliceName(i) => {
                 self.slice_op(super::slices::SliceOp::Rename(i, f.text.clone()), cx);
             }

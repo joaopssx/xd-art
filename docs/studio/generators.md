@@ -66,6 +66,26 @@ Cancelling leaves the cels as they were.
 The same size, values and seed give the same image; only `noise` uses the seed. The
 patterns join without a seam when the size is a multiple of their period.
 
+## Recipes
+
+A generation recipe is a Convert recipe (`docs/recipes.md`) with one more key for the
+patterns generator:
+
+```json
+{
+  "xd-art": 1,
+  "dither": { "mode": "bayer4x4" },
+  "generator": { "name": "noise", "seed": 7, "values": { "cell": 12, "levels": 3 } }
+}
+```
+
+Parameters left out take their defaults, and Convert ignores the `generator` key, so the
+same file works in both modes. The Generate panel saves the current generator and
+conversion settings under a name, in a `recipes` folder next to the config file, and
+lists that folder when the list is opened. The first nine recipes load with Alt+1 to
+Alt+9. A loaded recipe's conversion settings are used by the generate dialog, also when
+it is opened afterwards.
+
 ## Programs as generators
 
 `External` runs a program on your own machine as a generator. xd-art starts it as

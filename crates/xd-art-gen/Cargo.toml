@@ -12,7 +12,9 @@ publish = false
 [dependencies]
 xd-art-doc = { path = "../xd-art-doc", default-features = false }
 # The engine's animation conversion (shared palette, frames in parallel).
-xd-art-core = { path = "../xd-art-core", default-features = false, features = ["gif", "parallel"] }
+xd-art-core = { path = "../xd-art-core", default-features = false, features = ["gif", "parallel", "serde"] }
+# Recipes are the engine's JSON with a "generator" key added.
+serde_json = "1.0.145"
 # Only to run a conversion on a chosen number of threads.
 rayon = "1.12.0"
 

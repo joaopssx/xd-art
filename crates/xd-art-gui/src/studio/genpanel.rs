@@ -314,6 +314,7 @@ impl Studio {
             .child(self.palette_generator(t, cx))
             .child(self.procedural_generator(t, cx))
             .child(self.effects(t, cx))
+            .child(self.recipes_view(t, cx))
             .into_any_element()
     }
 }

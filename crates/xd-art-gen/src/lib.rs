@@ -15,5 +15,6 @@ pub mod generator;
 pub mod live;
 pub mod palettes;
 pub mod procedural;
+pub mod recipe;
 
 pub use error::{Error, Result};

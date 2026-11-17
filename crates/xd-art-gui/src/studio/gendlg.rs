@@ -160,17 +160,24 @@ impl Studio {
             width,
             height,
             keep_shape: true,
-            from: Source::Simple,
+            from: if self.recipe_settings.is_some() {
+                Source::Convert
+            } else {
+                Source::Simple
+            },
             palette: pico,
             dither: 0,
-            convert: None,
+            convert: self.recipe_settings.clone(),
             running: None,
             live: Live::default(),
             preview: None,
             retired: RefCell::default(),
             _subs: subs,
         });
-        cx.emit(WantConvertSettings);
+        // A loaded recipe stands for Convert's settings; asking the shell would replace it.
+        if self.recipe_settings.is_none() {
+            cx.emit(WantConvertSettings);
+        }
         cx.notify();
     }
 

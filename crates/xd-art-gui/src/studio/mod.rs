@@ -40,6 +40,7 @@ pub mod panels;
 pub mod picker;
 pub mod prefs;
 pub mod procpanel;
+pub mod recipes;
 pub mod refs;
 pub mod selecting;
 pub mod session;
@@ -134,6 +135,8 @@ pub struct Studio {
     palgen: genpanel::PalGen,
     palgen_colors: Vec<[u8; 3]>,
     procgen: procpanel::ProcGen,
+    recipes: Option<Vec<PathBuf>>,
+    recipe_settings: Option<xd_art_core::settings::Settings>,
     /// Transitions off, as the app's setting says.
     pub(crate) reduced_motion: bool,
     snap: bool,
@@ -232,6 +235,8 @@ impl Studio {
             palgen: genpanel::PalGen::default(),
             palgen_colors: Vec::new(),
             procgen: procpanel::ProcGen::default(),
+            recipes: None,
+            recipe_settings: None,
             reduced_motion: false,
             snap: true,
             pan: None,
@@ -1196,6 +1201,18 @@ impl Render for Studio {
                         s.input.cancel(d);
                     }
                     cx.notify();
+                    return;
+                }
+                if m.alt
+                    && !m.control
+                    && let Some(n) = e
+                        .keystroke
+                        .key
+                        .parse::<usize>()
+                        .ok()
+                        .filter(|n| (1..=9).contains(n))
+                {
+                    s.load_recipe_number(n, cx);
                     return;
                 }
                 if m.control || m.alt || m.platform {
