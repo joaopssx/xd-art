@@ -18,11 +18,37 @@
 //!
 //! Every call starts a fresh Lua state, runs the script, and calls the function: nothing
 //! is shared between files, and no Lua runs until a script format is actually used.
-//! Errors name the script and the line.
+//! Errors name the script and the line. A call that runs longer than [`TIME_LIMIT`]
+//! is stopped with an error, so a script stuck in a loop cannot hang the program.
 
 use std::path::{Path, PathBuf};
+use std::time::{Duration, Instant};
 
-use mlua::{Function, Lua, Table, Value};
+use mlua::{Function, HookTriggers, Lua, Table, Value, VmState};
+
+/// The longest a format script may run for one file.
+pub const TIME_LIMIT: Duration = Duration::from_secs(5);
+
+/// A Lua state that stops with an error once `limit` has passed.
+fn state(limit: Duration) -> Lua {
+    let lua = Lua::new();
+    let start = Instant::now();
+    lua.set_hook(
+        HookTriggers::new().every_nth_instruction(10_000),
+        move |_, _| {
+            if start.elapsed() > limit {
+                Err(mlua::Error::runtime(format!(
+                    "stopped after {} seconds",
+                    limit.as_secs()
+                )))
+            } else {
+                Ok(VmState::Continue)
+            }
+        },
+    )
+    .ok();
+    lua
+}
 
 /// An image as format scripts see it.
 #[derive(Clone, Debug, PartialEq, Eq)]
@@ -119,7 +145,7 @@ fn describe(t: &Table, script: &Path) -> Result<Format, String> {
 /// The script cannot be read, fails, or registers a format without a name or
 /// extensions. The message names the script and the line.
 pub fn load(script: &Path) -> Result<Vec<Format>, String> {
-    let lua = Lua::new();
+    let lua = state(TIME_LIMIT);
     registrations(&lua, script)?
         .iter()
         .map(|t| describe(t, script))
@@ -173,7 +199,7 @@ fn function(lua: &Lua, format: &Format, which: &str) -> Result<Function, String>
 /// The script fails, has no `read`, or returns something that is not an image of the
 /// size it says.
 pub fn read(format: &Format, bytes: &[u8]) -> Result<Image, String> {
-    let lua = Lua::new();
+    let lua = state(TIME_LIMIT);
     let f = function(&lua, format, "read")?;
     let arg = lua.create_string(bytes).map_err(|e| e.to_string())?;
     let t: Table = f.call(arg).map_err(|e| e.to_string())?;
@@ -211,7 +237,7 @@ fn bad(format: &Format, why: &str) -> String {
 ///
 /// The script fails, has no `write`, or does not return a string.
 pub fn write(format: &Format, img: &Image) -> Result<Vec<u8>, String> {
-    let lua = Lua::new();
+    let lua = state(TIME_LIMIT);
     let f = function(&lua, format, "write")?;
     let t = lua.create_table().map_err(|e| e.to_string())?;
     t.set("width", img.width).map_err(|e| e.to_string())?;
@@ -384,5 +410,23 @@ xd.format {
         let text = String::from_utf8(write(&f, &img).unwrap()).unwrap();
         assert!(text.contains("#define SPRITE_WIDTH 2"));
         assert!(text.contains("0xFFFF0000, 0x00010203,"), "{text}");
+    }
+
+    #[test]
+    fn a_stuck_script_is_stopped() {
+        let p = script(
+            "loop.lua",
+            "xd.format { name = 'l', extensions = {'l'}, read = function() while true do end end }",
+        );
+        let f = load(&p).unwrap();
+        let lua = state(Duration::from_millis(50));
+        let t = Instant::now();
+        let e = function(&lua, &f[0], "read")
+            .unwrap()
+            .call::<Value>(())
+            .unwrap_err()
+            .to_string();
+        assert!(e.contains("stopped after"), "{e}");
+        assert!(t.elapsed() < Duration::from_secs(2));
     }
 }

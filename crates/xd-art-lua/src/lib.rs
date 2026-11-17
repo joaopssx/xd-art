@@ -10,6 +10,7 @@
 //! Nothing here starts until a script is run; the GUI and the CLI only create a Lua
 //! state when asked to.
 
+pub mod extensions;
 pub mod formats;
 
 use std::path::{Path, PathBuf};

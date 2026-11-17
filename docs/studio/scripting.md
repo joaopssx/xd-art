@@ -29,6 +29,8 @@ xd.format {
 
 Each read or write runs the script in a fresh Lua state and calls the function, so
 nothing leaks from one file to the next. Errors show the script's path and the line.
+A script that runs for more than 5 seconds on one file is stopped with an error.
+Opening runs off the interface thread, so a slow script does not freeze the window.
 
 The code is in `crates/xd-art-lua/src/formats.rs`.
 
@@ -57,3 +59,32 @@ does not use format scripts yet.
   `0xAARRGGBB` values, for compiling a sprite into a program.
 
 Copy one into the formats folder to use it.
+
+## Extensions
+
+An extension is a folder with an `extension.json` manifest and the files it lists:
+
+```json
+{
+  "name": "retro-formats",
+  "version": "1.0.0",
+  "description": "PPM and C header files",
+  "author": "someone",
+  "formats": ["ppm.lua", "c-array.lua"],
+  "palettes": ["night.gpl"]
+}
+```
+
+- `name` and `version` are required. The name may only have lower case letters, digits
+  and dashes; it is also the folder the extension is installed into.
+- `formats` lists format scripts (see above) and `palettes` lists palette files. Every
+  entry is a path inside the extension's folder: absolute paths and `..` are refused,
+  and every file must exist.
+- Installing copies the manifest and the listed files, nothing else, into
+  `extensions/<name>/` next to the config file, replacing an older install of the same
+  name. The copy is made in a separate folder first, so a failed install leaves the old
+  one as it was.
+- An installed extension can be turned off without removing it; it stays off when it
+  is installed again.
+
+Reading the manifests runs no Lua. The code is in `crates/xd-art-lua/src/extensions.rs`.
