@@ -198,3 +198,11 @@ hero body, ..."), worked out from the names alone so it keeps up while the setti
 change; with "skip empty parts" the export can write fewer. The split choices are kept
 in the document's metadata under `sheet-split`, next to `sheet`, the template last so it
 may hold any character.
+
+## Running an export
+
+`split::run` takes the settings, the split and the target (the PNG's path for one
+sheet, a folder for parts) and writes every part, PNG then JSON, each file whole or not
+at all (written to a temporary file and renamed). It reports how many parts are done out
+of how many, and checks a stop flag before each part; parts already written when it is
+stopped stay on disk.

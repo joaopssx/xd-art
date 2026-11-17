@@ -289,6 +289,86 @@ impl Options {
     }
 }
 
+/// An export to repeat: the sheet settings, how to split, and where it goes (the PNG's
+/// path for one sheet, the folder for parts).
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct Export {
+    /// Layout and JSON settings.
+    pub sheet: crate::sheet::Sheet,
+    /// How to split.
+    pub split: Options,
+    /// The PNG for one sheet, or the folder parts go into.
+    pub target: std::path::PathBuf,
+}
+
+/// How far an export is, shared with whoever shows it, and a way to stop it.
+#[derive(Debug, Default)]
+pub struct Progress {
+    /// Parts written.
+    pub done: std::sync::atomic::AtomicUsize,
+    /// Parts in all, known once the parts are made.
+    pub total: std::sync::atomic::AtomicUsize,
+    /// Set to stop before the next part.
+    pub cancel: std::sync::atomic::AtomicBool,
+}
+
+/// Runs `e` on `s` (named `doc`), writing each PNG and JSON whole or not at all.
+/// Returns the PNG paths written. Checks `p.cancel` before each part; parts already
+/// written stay.
+///
+/// # Errors
+///
+/// Cancelled, or a part could not be made or written.
+pub fn run(
+    s: &Sprite,
+    doc: &str,
+    e: &Export,
+    p: &Progress,
+) -> Result<Vec<std::path::PathBuf>, String> {
+    use std::sync::atomic::Ordering;
+    let one = e.split.by == By::Nothing;
+    let parts = if one {
+        vec![Part {
+            name: e
+                .target
+                .file_stem()
+                .map_or_else(|| "sheet".to_owned(), |n| n.to_string_lossy().into_owned()),
+            sprite: s.snapshot(),
+            frames: e.sheet.frames.clone(),
+        }]
+    } else {
+        parts(s, doc, &e.split)
+    };
+    p.total.store(parts.len(), Ordering::Relaxed);
+    let mut written = Vec::with_capacity(parts.len());
+    for part in &parts {
+        if p.cancel.load(Ordering::Relaxed) {
+            return Err("cancelled".into());
+        }
+        let png = if one {
+            e.target.with_extension("png")
+        } else {
+            e.target.join(format!("{}.png", part.name))
+        };
+        let name = png
+            .file_name()
+            .map(|n| n.to_string_lossy().into_owned())
+            .unwrap_or_default();
+        let settings = crate::sheet::Sheet {
+            frames: part.frames.clone(),
+            ..e.sheet.clone()
+        };
+        let out =
+            crate::sheet::export(&part.sprite, &settings, &name).map_err(|err| err.to_string())?;
+        crate::file::write(&png, &out.png)
+            .and_then(|()| crate::file::write(&png.with_extension("json"), out.json.as_bytes()))
+            .map_err(|err| format!("{}: {err}", png.display()))?;
+        written.push(png);
+        p.done.fetch_add(1, Ordering::Relaxed);
+    }
+    Ok(written)
+}
+
 /// The metadata key a document keeps its split options under.
 pub const META_KEY: &str = "sheet-split";
 
@@ -429,6 +509,50 @@ mod tests {
         };
         assert_eq!(Options::from_text(&odd.to_text()), odd);
         assert_eq!(Options::from_text("by=?;junk"), Options::default());
+    }
+
+    #[test]
+    fn exports_run_report_and_stop() {
+        use std::sync::atomic::Ordering;
+        let (s, _) = figure();
+        let dir = std::env::temp_dir().join(format!("xd-art-split-{}", std::process::id()));
+        std::fs::remove_dir_all(&dir).ok();
+        std::fs::create_dir_all(&dir).unwrap();
+        let e = Export {
+            sheet: crate::sheet::Sheet::default(),
+            split: Options {
+                by: By::Layers,
+                ..Options::default()
+            },
+            target: dir.clone(),
+        };
+        let p = Progress::default();
+        let files = run(&s, "hero", &e, &p).unwrap();
+        assert_eq!(files.len(), 3);
+        assert_eq!(p.done.load(Ordering::Relaxed), 3);
+        assert_eq!(p.total.load(Ordering::Relaxed), 3);
+        assert!(dir.join("hero hat.json").is_file());
+        // One sheet goes to the target path itself.
+        let single = Export {
+            split: Options::default(),
+            target: dir.join("all.png"),
+            ..e.clone()
+        };
+        assert_eq!(
+            run(&s, "hero", &single, &Progress::default()).unwrap(),
+            [dir.join("all.png")]
+        );
+        // Stopped before the first part: nothing more is written.
+        let stop = Progress::default();
+        stop.cancel.store(true, Ordering::Relaxed);
+        let other = Export {
+            target: dir.join("sub"),
+            ..e
+        };
+        std::fs::create_dir_all(&other.target).unwrap();
+        assert_eq!(run(&s, "hero", &other, &stop).unwrap_err(), "cancelled");
+        assert_eq!(std::fs::read_dir(&other.target).unwrap().count(), 0);
+        std::fs::remove_dir_all(&dir).ok();
     }
 
     #[test]
