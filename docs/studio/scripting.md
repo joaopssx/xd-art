@@ -88,3 +88,16 @@ An extension is a folder with an `extension.json` manifest and the files it list
   is installed again.
 
 Reading the manifests runs no Lua. The code is in `crates/xd-art-lua/src/extensions.rs`.
+
+### Managing them in Studio
+
+"manage extensions" in the command palette opens the Extensions dialog. It reads the
+extensions folder when it opens and lists each extension with its version, description
+and how many formats and palettes it brings. From there:
+
+- "install from a file" asks for an extension's `extension.json` and installs it;
+- "turn off" and "turn on" switch one without removing it;
+- "remove" asks first, then deletes its folder.
+
+A folder with a broken manifest is listed in red with the reason. The format scripts of
+enabled extensions are used like the ones in the formats folder, after them.

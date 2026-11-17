@@ -1,6 +1,6 @@
-//! Formats from Lua scripts in the `formats` folder next to the config file. The folder
-//! is only read when a file's format is not one Studio knows, so Lua never starts for
-//! ordinary files.
+//! Formats from Lua scripts: the `formats` folder next to the config file and the
+//! format scripts of enabled extensions. They are only read when a file's format is not
+//! one Studio knows, so Lua never starts for ordinary files.
 
 use std::path::{Path, PathBuf};
 
@@ -15,12 +15,23 @@ pub fn dir() -> Option<PathBuf> {
     crate::config::path().and_then(|p| p.parent().map(|d| d.join("formats")))
 }
 
-/// The script format for `path`'s extension, if a script in `dir` registers one that
-/// can `read` (or write, with `write`).
+/// Every script format: the formats folder first, then extensions by name.
 #[must_use]
-pub fn find(dir: &Path, path: &Path, write: bool) -> Option<Format> {
-    formats::load_dir(dir)
-        .0
+pub fn all() -> Vec<Format> {
+    let mut v = dir().map(|d| formats::load_dir(&d).0).unwrap_or_default();
+    if let Some(root) = super::extdlg::root() {
+        for script in xd_art_lua::extensions::format_scripts(&root) {
+            v.extend(formats::load(&script).unwrap_or_default());
+        }
+    }
+    v
+}
+
+/// The first of `among` that handles `path`'s extension and can read it (or write it,
+/// with `write`).
+#[must_use]
+pub fn find(among: Vec<Format>, path: &Path, write: bool) -> Option<Format> {
+    among
         .into_iter()
         .find(|f| f.matches(path) && if write { f.writes } else { f.reads })
 }
@@ -81,12 +92,13 @@ mod tests {
              write = function(img) return img.pixels end }",
         )
         .unwrap();
-        let f = find(&d, Path::new("x.RGBA"), false).unwrap();
+        let here = || formats::load_dir(&d).0;
+        let f = find(here(), Path::new("x.RGBA"), false).unwrap();
         let s = open(&f, &[9, 8, 7, 255], &Limits::default()).unwrap();
         assert_eq!(s.size(), (1, 1));
-        let w = find(&d, Path::new("y.rgba"), true).unwrap();
+        let w = find(here(), Path::new("y.rgba"), true).unwrap();
         assert_eq!(write(&w, &s, 0).unwrap(), vec![9, 8, 7, 255]);
-        assert!(find(&d, Path::new("z.png"), false).is_none());
+        assert!(find(here(), Path::new("z.png"), false).is_none());
         std::fs::remove_dir_all(&d).ok();
     }
 }

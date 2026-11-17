@@ -88,6 +88,8 @@ actions!(
         ShowSpriteFolder,
         /// Open the folder of format scripts.
         FormatScripts,
+        /// Show installed extensions.
+        ManageExtensions,
     ]
 );
 
@@ -151,6 +153,7 @@ pub const SHORTCUTS: &[(&str, &str, &str)] = &[
     ("", "", mark("copy the file path")),
     ("", "", mark("show the file in its folder")),
     ("", "", mark("open the folder of format scripts")),
+    ("", "", mark("manage extensions")),
 ];
 
 /// The action of [`SHORTCUTS`] entry `i`.
@@ -193,6 +196,7 @@ pub fn command(i: usize) -> Option<Box<dyn Action>> {
         34 => Box::new(CopySpritePath),
         35 => Box::new(ShowSpriteFolder),
         36 => Box::new(FormatScripts),
+        37 => Box::new(ManageExtensions),
         _ => return None,
     })
 }

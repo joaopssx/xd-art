@@ -148,9 +148,8 @@ impl Session {
         self.sprite.commit();
         let Some(kind) = Kind::of_path(path).filter(|k| k.caps().supported) else {
             // Not a format Studio knows: a format script may write it.
-            let script = super::scriptfmt::dir()
-                .and_then(|d| super::scriptfmt::find(&d, path, true))
-                .ok_or_else(|| {
+            let script =
+                super::scriptfmt::find(super::scriptfmt::all(), path, true).ok_or_else(|| {
                     xd_art_fmt::Error::Format(format!("cannot save a copy as {}", path.display()))
                 })?;
             let bytes = super::scriptfmt::write(&script, &self.sprite, self.frame)

@@ -37,6 +37,7 @@ pub mod multi;
 pub mod newdlg;
 pub mod optbar;
 
+pub mod extdlg;
 pub mod panels;
 pub mod picker;
 pub mod prefs;
@@ -132,6 +133,7 @@ pub struct Studio {
     slice_sel: Option<usize>,
     pivot_arm: Option<usize>,
     canvas_dlg: Option<canvasdlg::CanvasDialog>,
+    ext_dlg: Option<extdlg::ExtDialog>,
     gen_dlg: Option<gendlg::GenDialog>,
     ref_images: refs::Loaded,
     ref_pixels: Option<refs::Pixels>,
@@ -234,6 +236,7 @@ impl Studio {
             slice_sel: None,
             pivot_arm: None,
             canvas_dlg: None,
+            ext_dlg: None,
             gen_dlg: None,
             ref_images: refs::Loaded::new(),
             ref_pixels: None,
@@ -1043,7 +1046,7 @@ fn open_file(path: &std::path::Path) -> Result<xd_art_doc::sprite::Sprite, Strin
     }
     let bytes = std::fs::read(path).map_err(|e| e.to_string())?;
     if xd_art_fmt::formats::kind::detect(&bytes, Some(path)).is_none()
-        && let Some(f) = scriptfmt::dir().and_then(|d| scriptfmt::find(&d, path, false))
+        && let Some(f) = scriptfmt::find(scriptfmt::all(), path, false)
     {
         return scriptfmt::open(&f, &bytes, &limits);
     }
@@ -1071,6 +1074,7 @@ impl Render for Studio {
             )
             .on_action(cx.listener(|s, _: &keys::CopySpritePath, _, cx| s.copy_path(cx)))
             .on_action(cx.listener(|s, _: &keys::ShowSpriteFolder, _, cx| s.show_in_folder(cx)))
+            .on_action(cx.listener(|s, _: &keys::ManageExtensions, _, cx| s.toggle_extensions(cx)))
             .on_action(cx.listener(|_, _: &keys::FormatScripts, _, cx| {
                 if let Some(d) = scriptfmt::dir() {
                     std::fs::create_dir_all(&d).ok();
@@ -1310,6 +1314,7 @@ impl Render for Studio {
             .children(self.palette_view(t, cx).map(gpui::deferred))
             .children(self.settings_view(t, cx).map(gpui::deferred))
             .children(self.canvas_dialog_view(t, cx).map(gpui::deferred))
+            .children(self.extensions_view(t, cx).map(gpui::deferred))
             .children(self.gen_dialog_view(t, cx).map(gpui::deferred))
             .children(self.menu_view(t, cx).map(gpui::deferred))
     }
