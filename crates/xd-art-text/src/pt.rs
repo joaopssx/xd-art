@@ -1025,6 +1025,7 @@ pub(crate) static TABLE: &[(&str, &str)] = &[
         "{0} ({1} cores) do lospec.com",
     ),
     ("{0} MiB", "{0} MiB"),
+    ("{0} and {1} more", "{0} e mais {1}"),
     ("{0} colors", "{0} cores"),
     ("{0} colors, {1} used", "{0} cores, {1} em uso"),
     (
@@ -1041,6 +1042,7 @@ pub(crate) static TABLE: &[(&str, &str)] = &[
         "{0} já existe, use --force para substituir",
     ),
     ("{0} files in {1}", "{0} arquivos em {1}"),
+    ("{0} files: {1}", "{0} arquivos: {1}"),
     (
         "{0} for any size, {1} to open a file",
         "{0} para qualquer tamanho, {1} para abrir um arquivo",

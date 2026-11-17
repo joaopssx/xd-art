@@ -120,7 +120,16 @@ impl Studio {
                             .map(|(_, v)| Sheet::from_text(v))
                     })
                     .unwrap_or_default(),
-                split: Options::default(),
+                split: self
+                    .doc()
+                    .and_then(|d| {
+                        d.sprite
+                            .meta()
+                            .iter()
+                            .find(|(k, _)| k == split::META_KEY)
+                            .map(|(_, v)| Options::from_text(v))
+                    })
+                    .unwrap_or_default(),
                 stats: Err(String::new()),
                 preview: None,
                 retired: Vec::new(),
@@ -279,9 +288,22 @@ impl Studio {
         folder: &std::path::Path,
         cx: &mut Context<Self>,
     ) {
-        let Some(doc) = self.docs.get(index) else {
+        let Some(doc) = self.docs.get_mut(index) else {
             return;
         };
+        for (key, text) in [
+            (sheet::META_KEY, settings.to_text()),
+            (split::META_KEY, options.to_text()),
+        ] {
+            if doc
+                .sprite
+                .meta()
+                .iter()
+                .all(|(k, v)| k != key || *v != text)
+            {
+                doc.sprite.set_meta(key, &text);
+            }
+        }
         let parts = split::parts(&doc.sprite, &doc.title(), options);
         let mut failed = None;
         for p in &parts {
@@ -451,6 +473,22 @@ impl Studio {
                 ))
             });
         let split_on = d.split.by != By::Nothing;
+        // What will be written, from the names alone: cheap enough for every frame.
+        let names_line = self
+            .doc()
+            .filter(|_| split_on)
+            .map(|doc| {
+                let names = split::names(&doc.sprite, &doc.title(), &d.split);
+                let shown: Vec<&str> = names.iter().take(4).map(String::as_str).collect();
+                let more = names.len().saturating_sub(shown.len());
+                let list = if more > 0 {
+                    fill(tr("{0} and {1} more"), &[&shown.join(", "), &more])
+                } else {
+                    shown.join(", ")
+                };
+                fill(tr("{0} files: {1}"), &[&names.len(), &list])
+            })
+            .unwrap_or_default();
         let template = if d.split.template.is_empty() {
             d.split.by.default_template().to_owned()
         } else {
@@ -515,6 +553,7 @@ impl Studio {
                         .text_color(t.muted)
                         .child(tr("fields: {name} {layer} {tag} {frame} {index}").to_owned()),
                 )
+                .child(div().text_color(t.muted).child(names_line))
             });
         let stats = match &d.stats {
             Ok(s) => div().text_color(t.muted).child(describe(s)),

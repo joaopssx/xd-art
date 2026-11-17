@@ -135,16 +135,27 @@ fn empty(s: &Sprite, frames: &[usize]) -> bool {
         .all(|&f| compose::frame_image(s, f).content(0).is_none())
 }
 
-/// The parts `s` splits into. `doc` is the document's name, for `{name}`.
-#[must_use]
-pub fn parts(s: &Sprite, doc: &str, o: &Options) -> Vec<Part> {
-    let template = if o.template.trim().is_empty() {
-        o.by.default_template()
-    } else {
-        o.template.as_str()
-    };
-    let doc = doc.rsplit_once('.').map_or(doc, |(a, _)| a);
-    let layers: Vec<Option<(LayerId, String)>> = if o.by.layers() {
+/// Names in use, case blind, and the next free variant of a name.
+#[derive(Default)]
+struct Names(Vec<String>);
+
+impl Names {
+    fn claim(&mut self, base: &str) -> String {
+        let mut name = base.to_owned();
+        let mut n = 2;
+        while self.0.iter().any(|t| t.eq_ignore_ascii_case(&name)) {
+            name = format!("{base} {n}");
+            n += 1;
+        }
+        self.0.push(name.clone());
+        name
+    }
+}
+
+/// The layers and tags a split goes through, in order.
+#[allow(clippy::type_complexity, reason = "a private pair of lists")]
+fn axes(s: &Sprite, o: &Options) -> (Vec<Option<(LayerId, String)>>, Vec<(String, Vec<usize>)>) {
+    let layers = if o.by.layers() {
         // Top of the layers panel first, the way people read it.
         s.image_layers()
             .into_iter()
@@ -155,8 +166,7 @@ pub fn parts(s: &Sprite, doc: &str, o: &Options) -> Vec<Part> {
     } else {
         vec![None]
     };
-    let all: Vec<usize> = (0..s.frame_count()).collect();
-    let tags: Vec<(String, Vec<usize>)> = if o.by.tags() {
+    let tags = if o.by.tags() {
         s.tags()
             .iter()
             .map(|t| {
@@ -167,10 +177,53 @@ pub fn parts(s: &Sprite, doc: &str, o: &Options) -> Vec<Part> {
             })
             .collect()
     } else {
-        vec![(String::new(), all)]
+        vec![(String::new(), (0..s.frame_count()).collect())]
     };
+    (layers, tags)
+}
+
+fn base_name(o: &Options, doc: &str, layer: &str, tag: &str, first: usize, index: usize) -> String {
+    let template = if o.template.trim().is_empty() {
+        o.by.default_template()
+    } else {
+        o.template.as_str()
+    };
+    let doc = doc.rsplit_once('.').map_or(doc, |(a, _)| a);
+    safe_name(&fill_template(
+        template,
+        &[
+            ("name", doc),
+            ("layer", layer),
+            ("tag", tag),
+            ("frame", &first.to_string()),
+            ("index", &index.to_string()),
+        ],
+    ))
+}
+
+/// The file names a split gives, without building the parts: quick enough to show
+/// while the settings change. Empty parts are not looked for, so with
+/// [`Options::skip_empty`] the export may write fewer.
+#[must_use]
+pub fn names(s: &Sprite, doc: &str, o: &Options) -> Vec<String> {
+    let (layers, tags) = axes(s, o);
+    let mut taken = Names::default();
+    let mut out = Vec::new();
+    for layer in &layers {
+        let layer = layer.as_ref().map_or("", |(_, n)| n.as_str());
+        for (tag, frames) in tags.iter().filter(|(_, f)| !f.is_empty()) {
+            out.push(taken.claim(&base_name(o, doc, layer, tag, frames[0], out.len())));
+        }
+    }
+    out
+}
+
+/// The parts `s` splits into. `doc` is the document's name, for `{name}`.
+#[must_use]
+pub fn parts(s: &Sprite, doc: &str, o: &Options) -> Vec<Part> {
+    let (layers, tags) = axes(s, o);
     let mut out: Vec<Part> = Vec::new();
-    let mut taken: Vec<String> = Vec::new();
+    let mut taken = Names::default();
     for layer in &layers {
         let sprite = match layer {
             Some((id, _)) => only(s, *id),
@@ -181,25 +234,7 @@ pub fn parts(s: &Sprite, doc: &str, o: &Options) -> Vec<Part> {
             if frames.is_empty() || (o.skip_empty && empty(&sprite, frames)) {
                 continue;
             }
-            let index = out.len().to_string();
-            let first = frames[0].to_string();
-            let base = safe_name(&fill_template(
-                template,
-                &[
-                    ("name", doc),
-                    ("layer", layer_name),
-                    ("tag", tag),
-                    ("frame", &first),
-                    ("index", &index),
-                ],
-            ));
-            let mut name = base.clone();
-            let mut n = 2;
-            while taken.iter().any(|t| t.eq_ignore_ascii_case(&name)) {
-                name = format!("{base} {n}");
-                n += 1;
-            }
-            taken.push(name.clone());
+            let name = taken.claim(&base_name(o, doc, layer_name, tag, frames[0], out.len()));
             out.push(Part {
                 name,
                 sprite: sprite.clone(),
@@ -209,6 +244,53 @@ pub fn parts(s: &Sprite, doc: &str, o: &Options) -> Vec<Part> {
     }
     out
 }
+
+impl Options {
+    /// The options as one line, for keeping in a document. The template comes last and
+    /// takes the rest of the line, so it may hold any character.
+    #[must_use]
+    pub fn to_text(&self) -> String {
+        let by = match self.by {
+            By::Nothing => "none",
+            By::Layers => "layers",
+            By::Tags => "tags",
+            By::Both => "both",
+        };
+        format!(
+            "by={by};visible={};empty={};template={}",
+            u8::from(self.visible_only),
+            u8::from(self.skip_empty),
+            self.template
+        )
+    }
+
+    /// Options from [`Options::to_text`]; anything not understood is skipped.
+    #[must_use]
+    pub fn from_text(text: &str) -> Self {
+        let mut o = Self::default();
+        let (head, template) = text.split_once("template=").unwrap_or((text, ""));
+        o.template = template.chars().take(64).collect();
+        for pair in head.split(';') {
+            match pair.split_once('=') {
+                Some(("by", v)) => {
+                    o.by = match v {
+                        "layers" => By::Layers,
+                        "tags" => By::Tags,
+                        "both" => By::Both,
+                        _ => By::Nothing,
+                    };
+                }
+                Some(("visible", v)) => o.visible_only = v == "1",
+                Some(("empty", v)) => o.skip_empty = v == "1",
+                _ => {}
+            }
+        }
+        o
+    }
+}
+
+/// The metadata key a document keeps its split options under.
+pub const META_KEY: &str = "sheet-split";
 
 #[cfg(test)]
 mod tests {
@@ -324,6 +406,29 @@ mod tests {
         );
         let names: Vec<&str> = same.iter().map(|p| p.name.as_str()).collect();
         assert_eq!(names, ["x", "x 2", "x 3"]);
+    }
+
+    #[test]
+    fn names_match_parts_and_options_survive() {
+        let (s, _) = figure();
+        for by in By::ALL {
+            let o = Options {
+                by,
+                template: "{layer}-{tag}".into(),
+                ..Options::default()
+            };
+            let made: Vec<String> = parts(&s, "hero", &o).into_iter().map(|p| p.name).collect();
+            assert_eq!(names(&s, "hero", &o), made, "{by:?}");
+            assert_eq!(Options::from_text(&o.to_text()), o);
+        }
+        let odd = Options {
+            by: By::Both,
+            template: "a;b=c template=x".into(),
+            visible_only: true,
+            skip_empty: true,
+        };
+        assert_eq!(Options::from_text(&odd.to_text()), odd);
+        assert_eq!(Options::from_text("by=?;junk"), Options::default());
     }
 
     #[test]

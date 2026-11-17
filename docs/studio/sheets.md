@@ -192,3 +192,9 @@ tag". When splitting, the dialog shows the name template (click it to type anoth
 Enter keeps it, Escape leaves it as it was) and the switches "visible layers only" and
 "skip empty parts". "Save sheet" then asks for a folder and writes one PNG and one JSON
 per part there, all with the layout and JSON settings above.
+
+Under the switches the dialog lists the files a split will write ("5 files: hero hat,
+hero body, ..."), worked out from the names alone so it keeps up while the settings
+change; with "skip empty parts" the export can write fewer. The split choices are kept
+in the document's metadata under `sheet-split`, next to `sheet`, the template last so it
+may hold any character.
