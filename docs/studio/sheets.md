@@ -83,6 +83,9 @@ cover, in percent.
 "export a sprite sheet" (Ctrl+Alt+E, Cmd+Alt+E on macOS) opens the Sprite sheet dialog
 for the open document. Pick a layout; set frames per row (grid only), spacing, margin,
 padding, extrusion ("extrude edges", up to 16) and scale with the - and + buttons; switch "turn frames to fit" (packed only) and
-"store repeated frames once". The preview and the line under it (size, frames, frames
+"store repeated frames once" and "power of two sides". With rows, the - and + buttons
+set the number of rows instead of frames per row. The dialog opens with the settings the
+document was last exported with; saving a sheet keeps them in the document (so it
+counts as a change to save). The preview and the line under it (size, frames, frames
 stored, area covered) follow every change and every edit to the document. "Save sheet"
 asks for the PNG's name and writes the JSON next to it with the same name.

@@ -15,10 +15,12 @@ use super::Studio;
 const PREVIEW: f32 = 300.0;
 
 /// The layouts in the order the dialog lists them, with their labels.
-pub const LAYOUTS: [(Layout, &str); 5] = [
+pub const LAYOUTS: [(Layout, &str); 7] = [
     (Layout::Horizontal, mark("row")),
     (Layout::Vertical, mark("column")),
     (Layout::Grid(4), mark("grid")),
+    (Layout::Rows(2), mark("rows")),
+    (Layout::Square, mark("square")),
     (Layout::Packed, mark("shelves")),
     (Layout::MaxRects, mark("packed")),
 ];
@@ -26,7 +28,7 @@ pub const LAYOUTS: [(Layout, &str); 5] = [
 /// A number the dialog steps with buttons.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Number {
-    /// Frames per row in a grid.
+    /// Frames per row in a grid, or rows in a rows layout.
     Columns,
     /// Pixels between frames.
     Spacing,
@@ -56,11 +58,11 @@ pub struct SheetDialog {
 pub fn step(sheet: &mut Sheet, n: Number, by: i32) {
     let bump = |v: u32, lo: u32, hi: u32| v.saturating_add_signed(by).clamp(lo, hi);
     match n {
-        Number::Columns => {
-            if let Layout::Grid(c) = sheet.layout {
-                sheet.layout = Layout::Grid(bump(c, 1, 256));
-            }
-        }
+        Number::Columns => match sheet.layout {
+            Layout::Grid(c) => sheet.layout = Layout::Grid(bump(c, 1, 256)),
+            Layout::Rows(c) => sheet.layout = Layout::Rows(bump(c, 1, 256)),
+            _ => {}
+        },
         Number::Spacing => sheet.spacing = bump(sheet.spacing, 0, 64),
         Number::Margin => sheet.margin = bump(sheet.margin, 0, 64),
         Number::Padding => sheet.padding = bump(sheet.padding, 0, 64),
@@ -74,7 +76,7 @@ pub fn step(sheet: &mut Sheet, n: Number, by: i32) {
 pub fn value(sheet: &Sheet, n: Number) -> u32 {
     match n {
         Number::Columns => match sheet.layout {
-            Layout::Grid(c) => c,
+            Layout::Grid(c) | Layout::Rows(c) => c,
             _ => 0,
         },
         Number::Spacing => sheet.spacing,
@@ -102,8 +104,18 @@ impl Studio {
                 self.recent_retired.extend(d.preview);
                 None
             }
+            // The settings this document was last exported with, if any.
             None if self.doc().is_some() => Some(SheetDialog {
-                sheet: Sheet::default(),
+                sheet: self
+                    .doc()
+                    .and_then(|d| {
+                        d.sprite
+                            .meta()
+                            .iter()
+                            .find(|(k, _)| k == sheet::META_KEY)
+                            .map(|(_, v)| Sheet::from_text(v))
+                    })
+                    .unwrap_or_default(),
                 stats: Err(String::new()),
                 preview: None,
                 retired: Vec::new(),
@@ -193,9 +205,19 @@ impl Studio {
         path: &std::path::Path,
         cx: &mut Context<Self>,
     ) {
-        let Some(doc) = self.docs.get(index) else {
+        let Some(doc) = self.docs.get_mut(index) else {
             return;
         };
+        // Keep the settings with the document, saved in its .xda next time.
+        let text = settings.to_text();
+        if doc
+            .sprite
+            .meta()
+            .iter()
+            .all(|(k, v)| k != sheet::META_KEY || *v != text)
+        {
+            doc.sprite.set_meta(sheet::META_KEY, &text);
+        }
         let name = path
             .file_name()
             .map(|n| n.to_string_lossy().into_owned())
@@ -250,8 +272,13 @@ impl Studio {
                 );
             }))
         });
+        let count_label = if matches!(d.sheet.layout, Layout::Rows(_)) {
+            mark("rows")
+        } else {
+            mark("per row")
+        };
         let numbers = [
-            (Number::Columns, mark("per row")),
+            (Number::Columns, count_label),
             (Number::Spacing, mark("spacing")),
             (Number::Margin, mark("margin")),
             (Number::Padding, mark("padding")),
@@ -260,7 +287,9 @@ impl Studio {
         ]
         .into_iter()
         .enumerate()
-        .filter(|(_, (n, _))| *n != Number::Columns || matches!(d.sheet.layout, Layout::Grid(_)))
+        .filter(|(_, (n, _))| {
+            *n != Number::Columns || matches!(d.sheet.layout, Layout::Grid(_) | Layout::Rows(_))
+        })
         .map(|(i, (n, label))| {
             div()
                 .flex()
@@ -278,6 +307,7 @@ impl Studio {
         let packed = d.sheet.layout == Layout::MaxRects;
         let toggles = div()
             .flex()
+            .flex_wrap()
             .gap_1()
             .when(packed, |el| {
                 el.child(
@@ -291,6 +321,16 @@ impl Studio {
                     })),
                 )
             })
+            .child(
+                button(
+                    ("sheet-pow2", 0),
+                    tr("power of two sides"),
+                    d.sheet.power_of_two,
+                )
+                .on_click(cx.listener(|s, _, _, cx| {
+                    s.change_sheet(|sh| sh.power_of_two = !sh.power_of_two, cx);
+                })),
+            )
             .child(
                 button(
                     ("sheet-merge", 0),
@@ -385,6 +425,12 @@ mod tests {
             step(&mut s, Number::Scale, 1);
         }
         assert_eq!(value(&s, Number::Scale), 16);
+        let mut rows = Sheet {
+            layout: Layout::Rows(2),
+            ..Sheet::default()
+        };
+        step(&mut rows, Number::Columns, 1);
+        assert_eq!(rows.layout, Layout::Rows(3));
         let mut row = Sheet::default();
         step(&mut row, Number::Columns, 1);
         assert_eq!(row.layout, Layout::Horizontal, "only grids have columns");
