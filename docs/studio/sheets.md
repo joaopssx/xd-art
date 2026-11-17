@@ -238,3 +238,11 @@ the smallest cell. A sheet drawn with spacing can come back as an unspaced grid 
 cells take the gaps in (three 16 pixel cells 2 apart with a margin of 1 read as three
 18 pixel cells): the frames hold the same drawings at the same place, with a little
 more room. A single drawing has no grid to find.
+
+In Studio, "import a sheet by grid" (in the command palette) asks for a PNG, reads it and
+guesses its grid in the background, then opens the Import a sheet dialog. The sheet is
+shown with every cell outlined: whole cells in the accent color, cells cut by the edge
+in grey. Cell width and height, spacing and margin have - and + buttons; "guess the
+grid" takes the guess again (it is lit while the grid is the untouched guess); "keep
+cells cut by the edge" and "skip empty cells" are the switches above. The line under
+the picture counts the cells. "Import" makes a new document with one frame per cell.

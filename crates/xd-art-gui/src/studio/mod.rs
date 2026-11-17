@@ -38,6 +38,7 @@ pub mod newdlg;
 pub mod optbar;
 
 pub mod extdlg;
+pub mod griddlg;
 pub mod panels;
 pub mod picker;
 pub mod prefs;
@@ -136,6 +137,7 @@ pub struct Studio {
     canvas_dlg: Option<canvasdlg::CanvasDialog>,
     ext_dlg: Option<extdlg::ExtDialog>,
     sheet_dlg: Option<sheetdlg::SheetDialog>,
+    grid_dlg: Option<griddlg::GridDialog>,
     /// The sheet export running in the background, if any.
     exporting: Option<std::sync::Arc<xd_art_fmt::split::Progress>>,
     gen_dlg: Option<gendlg::GenDialog>,
@@ -242,6 +244,7 @@ impl Studio {
             canvas_dlg: None,
             ext_dlg: None,
             sheet_dlg: None,
+            grid_dlg: None,
             exporting: None,
             gen_dlg: None,
             ref_images: refs::Loaded::new(),
@@ -1083,6 +1086,7 @@ impl Render for Studio {
             .on_action(cx.listener(|s, _: &keys::ManageExtensions, _, cx| s.toggle_extensions(cx)))
             .on_action(cx.listener(|s, _: &keys::ExportSheet, _, cx| s.toggle_sheet_dialog(cx)))
             .on_action(cx.listener(|s, _: &keys::ExportAgain, _, cx| s.export_again(cx)))
+            .on_action(cx.listener(|s, _: &keys::ImportSheet, _, cx| s.pick_sheet(cx)))
             .on_action(cx.listener(|_, _: &keys::FormatScripts, _, cx| {
                 if let Some(d) = scriptfmt::dir() {
                     std::fs::create_dir_all(&d).ok();
@@ -1324,6 +1328,7 @@ impl Render for Studio {
             .children(self.canvas_dialog_view(t, cx).map(gpui::deferred))
             .children(self.extensions_view(t, cx).map(gpui::deferred))
             .children(self.sheet_dialog_view(t, cx).map(gpui::deferred))
+            .children(self.grid_dialog_view(t, cx).map(gpui::deferred))
             .children(self.gen_dialog_view(t, cx).map(gpui::deferred))
             .children(self.menu_view(t, cx).map(gpui::deferred))
     }

@@ -94,6 +94,8 @@ actions!(
         ExportSheet,
         /// Run the last sheet export again.
         ExportAgain,
+        /// Make a sprite from a sheet image cut along a grid.
+        ImportSheet,
     ]
 );
 
@@ -164,6 +166,7 @@ pub const SHORTCUTS: &[(&str, &str, &str)] = &[
         "cmd-alt-shift-e",
         mark("export the sprite sheet again"),
     ),
+    ("", "", mark("import a sheet by grid")),
 ];
 
 /// The action of [`SHORTCUTS`] entry `i`.
@@ -209,6 +212,7 @@ pub fn command(i: usize) -> Option<Box<dyn Action>> {
         37 => Box::new(ManageExtensions),
         38 => Box::new(ExportSheet),
         39 => Box::new(ExportAgain),
+        40 => Box::new(ImportSheet),
         _ => return None,
     })
 }

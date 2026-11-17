@@ -39,6 +39,8 @@ pub(crate) static TABLE: &[(&str, &str)] = &[
     ("Generate", "Gerar"),
     ("Generate from image", "Gerar a partir de imagem"),
     ("History", "Histórico"),
+    ("Import", "Importar"),
+    ("Import a sheet", "Importar uma folha"),
     ("Ink", "Tinta"),
     ("Input", "Entrada"),
     ("Install", "Instalar"),
@@ -211,6 +213,8 @@ pub(crate) static TABLE: &[(&str, &str)] = &[
     ),
     ("cel opacity", "opacidade do cel"),
     ("cell", "célula"),
+    ("cell height", "altura da célula"),
+    ("cell width", "largura da célula"),
     ("cels", "cels"),
     ("center", "centro"),
     ("change", "mudar"),
@@ -443,6 +447,7 @@ pub(crate) static TABLE: &[(&str, &str)] = &[
     ("gray", "cinza"),
     ("grid", "grade"),
     ("group {0}", "grupo {0}"),
+    ("guess the grid", "adivinhar a grade"),
     ("half turn", "meia volta"),
     ("harmony", "harmonia"),
     ("harmony: {0}", "harmonia: {0}"),
@@ -454,6 +459,7 @@ pub(crate) static TABLE: &[(&str, &str)] = &[
         "só a imagem, tela cheia (esc sai)",
     ),
     ("import", "importar"),
+    ("import a sheet by grid", "importar uma folha por grade"),
     ("indexed", "indexado"),
     (
         "indexed PNG, .gpl, .hex and JSON",
@@ -474,6 +480,10 @@ pub(crate) static TABLE: &[(&str, &str)] = &[
     ("k-means", "k-means"),
     ("keep", "guardar"),
     ("keep alpha", "manter o alfa"),
+    (
+        "keep cells cut by the edge",
+        "manter células cortadas pela borda",
+    ),
     ("keep current settings", "guardar as configurações atuais"),
     (
         "keep current settings as a variation",
@@ -572,6 +582,10 @@ pub(crate) static TABLE: &[(&str, &str)] = &[
     ("no cel here", "nenhum cel aqui"),
     ("no cels copied", "nenhum cel copiado"),
     ("no dither", "sem dither"),
+    (
+        "no grid found: the drawings touch or there is only one",
+        "nenhuma grade encontrada: os desenhos se tocam ou só há um",
+    ),
     ("no image", "sem imagem"),
     ("no image yet", "nenhuma imagem ainda"),
     ("no keys", "sem teclas"),
@@ -824,6 +838,7 @@ pub(crate) static TABLE: &[(&str, &str)] = &[
     ("size: {0} x {1}", "tamanho: {0} x {1}"),
     ("sizes 32, 64, 128", "tamanhos 32, 64, 128"),
     ("skip", "pular"),
+    ("skip empty cells", "pular células vazias"),
     ("skip empty parts", "pular partes vazias"),
     ("slice {0}", "slice {0}"),
     ("smaller brush", "pincel menor"),
@@ -1044,6 +1059,7 @@ pub(crate) static TABLE: &[(&str, &str)] = &[
     ),
     ("{0} MiB", "{0} MiB"),
     ("{0} and {1} more", "{0} e mais {1}"),
+    ("{0} cells of {1} x {2}", "{0} células de {1} x {2}"),
     ("{0} colors", "{0} cores"),
     ("{0} colors, {1} used", "{0} cores, {1} em uso"),
     (
@@ -1067,6 +1083,7 @@ pub(crate) static TABLE: &[(&str, &str)] = &[
     ),
     ("{0} formats, {1} palettes", "{0} formatos, {1} paletas"),
     ("{0} frames", "{0} quadros"),
+    ("{0} frames from {1}", "{0} quadros de {1}"),
     (
         "{0} frames in {1}, with {2} and {3}",
         "{0} quadros em {1}, com {2} e {3}",
@@ -1103,6 +1120,7 @@ pub(crate) static TABLE: &[(&str, &str)] = &[
     ),
     ("{0}%", "{0}%"),
     ("{0}, recovered", "{0}, recuperado"),
+    ("{0}, {1} x {2} pixels", "{0}, {1} x {2} pixels"),
     ("{0}: {1}", "{0}: {1}"),
     (
         "{0}: {1} is not a valid number",
