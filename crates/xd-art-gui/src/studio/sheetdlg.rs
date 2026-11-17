@@ -6,7 +6,7 @@ use std::sync::Arc;
 
 use gpui::{AnyElement, Context, RenderImage, Window, div, prelude::*, px};
 use xd_art_fmt::sheet::{self, JsonStyle, Layout, Sheet, Stats};
-use xd_art_fmt::split::{self, By, Options};
+use xd_art_fmt::split::{self, By, Export, Options};
 use xd_art_text::{fill, mark, tr};
 use xd_art_ui::theme::{self, Palette};
 
@@ -214,7 +214,12 @@ impl Studio {
                 handle
                     .update(cx, |_, _, cx| {
                         this.update(cx, |s, cx| {
-                            s.write_sheet_parts(index, &settings, &options, &folder, cx);
+                            let e = Export {
+                                sheet: settings,
+                                split: options,
+                                target: folder,
+                            };
+                            s.start_export(index, e, cx);
                         })
                         .ok();
                     })
@@ -231,69 +236,36 @@ impl Studio {
             path.set_extension("png");
             handle
                 .update(cx, |_, _, cx| {
-                    this.update(cx, |s, cx| s.write_sheet(index, &settings, &path, cx))
-                        .ok();
+                    this.update(cx, |s, cx| {
+                        let e = Export {
+                            sheet: settings,
+                            split: Options::default(),
+                            target: path,
+                        };
+                        s.start_export(index, e, cx);
+                    })
+                    .ok();
                 })
                 .ok();
         })
         .detach();
     }
 
-    /// Writes the sheet PNG at `path` and its JSON next to it.
-    pub(crate) fn write_sheet(
-        &mut self,
-        index: usize,
-        settings: &Sheet,
-        path: &std::path::Path,
-        cx: &mut Context<Self>,
-    ) {
-        let Some(doc) = self.docs.get_mut(index) else {
+    /// Starts `e` on document `index` in the background; the status bar shows how far
+    /// it is and can stop it. The settings are kept in the document's metadata and the
+    /// export is remembered for "export again".
+    pub(crate) fn start_export(&mut self, index: usize, e: Export, cx: &mut Context<Self>) {
+        if self.exporting.is_some() {
+            self.notice = Some(tr("an export is already running").into());
+            cx.notify();
             return;
-        };
-        // Keep the settings with the document, saved in its .xda next time.
-        let text = settings.to_text();
-        if doc
-            .sprite
-            .meta()
-            .iter()
-            .all(|(k, v)| k != sheet::META_KEY || *v != text)
-        {
-            doc.sprite.set_meta(sheet::META_KEY, &text);
         }
-        let name = path
-            .file_name()
-            .map(|n| n.to_string_lossy().into_owned())
-            .unwrap_or_default();
-        let json = path.with_extension("json");
-        let done = sheet::export(&doc.sprite, settings, &name)
-            .map_err(|e| e.to_string())
-            .and_then(|o| {
-                xd_art_fmt::file::write(path, &o.png)
-                    .and_then(|()| xd_art_fmt::file::write(&json, o.json.as_bytes()))
-                    .map_err(|e| e.to_string())
-            });
-        self.notice = Some(match done {
-            Ok(()) => fill(tr("saved {0} and {1}"), &[&path.display(), &json.display()]).into(),
-            Err(e) => fill(tr("could not save {0}: {1}"), &[&path.display(), &e]).into(),
-        });
-        cx.notify();
-    }
-
-    /// Writes one sheet per part into `folder`, each with its JSON.
-    pub(crate) fn write_sheet_parts(
-        &mut self,
-        index: usize,
-        settings: &Sheet,
-        options: &Options,
-        folder: &std::path::Path,
-        cx: &mut Context<Self>,
-    ) {
         let Some(doc) = self.docs.get_mut(index) else {
             return;
         };
         for (key, text) in [
-            (sheet::META_KEY, settings.to_text()),
-            (split::META_KEY, options.to_text()),
+            (sheet::META_KEY, e.sheet.to_text()),
+            (split::META_KEY, e.split.to_text()),
         ] {
             if doc
                 .sprite
@@ -304,38 +276,60 @@ impl Studio {
                 doc.sprite.set_meta(key, &text);
             }
         }
-        let parts = split::parts(&doc.sprite, &doc.title(), options);
-        let mut failed = None;
-        for p in &parts {
-            let png = folder.join(format!("{}.png", p.name));
-            let json = png.with_extension("json");
-            let one = Sheet {
-                frames: p.frames.clone(),
-                ..settings.clone()
-            };
-            let done = sheet::export(&p.sprite, &one, &format!("{}.png", p.name))
-                .map_err(|e| e.to_string())
-                .and_then(|o| {
-                    xd_art_fmt::file::write(&png, &o.png)
-                        .and_then(|()| xd_art_fmt::file::write(&json, o.json.as_bytes()))
-                        .map_err(|e| e.to_string())
-                });
-            if let Err(e) = done {
-                failed = Some(fill(tr("could not save {0}: {1}"), &[&png.display(), &e]));
-                break;
+        // The version after the settings were kept, so the export is not out of date
+        // right away.
+        doc.last_export = Some((e.clone(), doc.sprite.history().version()));
+        let sprite = doc.sprite.snapshot();
+        let title = doc.title();
+        let progress = Arc::new(split::Progress::default());
+        self.exporting = Some(progress.clone());
+        cx.spawn(async move |this, cx| {
+            let target = e.target.clone();
+            let result = cx
+                .background_executor()
+                .spawn(async move { split::run(&sprite, &title, &e, &progress) })
+                .await;
+            this.update(cx, |s, cx| {
+                s.exporting = None;
+                s.notice = Some(
+                    match result {
+                        Ok(files) if files.len() == 1 => {
+                            fill(tr("saved {0}"), &[&files[0].display()])
+                        }
+                        Ok(files) => fill(
+                            tr("saved {0} sheets in {1}"),
+                            &[&files.len(), &target.display()],
+                        ),
+                        Err(e) if e == "cancelled" => tr("export stopped").to_owned(),
+                        Err(e) => fill(tr("could not save {0}: {1}"), &[&target.display(), &e]),
+                    }
+                    .into(),
+                );
+                cx.notify();
+            })
+            .ok();
+        })
+        .detach();
+        cx.notify();
+    }
+
+    /// Runs the active document's last export again, without the dialog.
+    pub(crate) fn export_again(&mut self, cx: &mut Context<Self>) {
+        let index = self.active;
+        match self.docs.get(index).and_then(|d| d.last_export.clone()) {
+            Some((e, _)) => self.start_export(index, e, cx),
+            None => {
+                self.notice = Some(tr("nothing exported yet: open the sheet dialog first").into());
+                cx.notify();
             }
         }
-        self.notice = Some(
-            failed
-                .unwrap_or_else(|| {
-                    fill(
-                        tr("saved {0} sheets in {1}"),
-                        &[&parts.len(), &folder.display()],
-                    )
-                })
-                .into(),
-        );
-        cx.notify();
+    }
+
+    /// Stops the running export before its next part.
+    pub(crate) fn stop_export(&mut self) {
+        if let Some(p) = &self.exporting {
+            p.cancel.store(true, std::sync::atomic::Ordering::Relaxed);
+        }
     }
 
     /// The dialog.

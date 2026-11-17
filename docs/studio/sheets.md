@@ -206,3 +206,14 @@ sheet, a folder for parts) and writes every part, PNG then JSON, each file whole
 at all (written to a temporary file and renamed). It reports how many parts are done out
 of how many, and checks a stop flag before each part; parts already written when it is
 stopped stay on disk.
+
+In Studio, "Save sheet" starts the export in the background: the dialog and the canvas
+stay usable, and the status bar shows "exporting 2 of 5" with a "stop" button, which
+stops before the next part. The export works on a copy of the document taken when it
+started, so drawing meanwhile does not end up half in the files.
+
+Each document remembers its last export (settings, split and where it went).
+"export the sprite sheet again" (Ctrl+Alt+Shift+E, Cmd+Alt+Shift+E on macOS) runs it
+again without the dialog. When the document has changed since, the status bar says
+"sheet out of date" with that shortcut. The remembered target lasts while the document
+is open; the settings themselves are saved in the `.xda`.

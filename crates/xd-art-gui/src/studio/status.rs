@@ -1,7 +1,7 @@
 //! The status bar: the last notice on the left, and on the right where the pointer is,
 //! the color under it, the selection size, the zoom, the frame and the layer.
 
-use gpui::{AnyElement, Rgba, div, prelude::*, px};
+use gpui::{AnyElement, Context, Rgba, div, prelude::*, px};
 use xd_art_doc::color::unpack;
 use xd_art_text::{fill, tr};
 use xd_art_ui::theme::{self, Palette};
@@ -74,7 +74,7 @@ impl Info {
 
 impl Studio {
     /// The status bar, above the footer.
-    pub(crate) fn status_bar(&self, t: Palette) -> AnyElement {
+    pub(crate) fn status_bar(&self, t: Palette, cx: &mut Context<Self>) -> AnyElement {
         let notice = self.notice.clone().unwrap_or_else(|| tr("Studio").into());
         let info = self.doc().map(|d| Info::of(d, self.hover));
         let swatch = info.as_ref().and_then(|i| i.color).map(|c| {
@@ -89,6 +89,50 @@ impl Studio {
                     a: f32::from(c[3]) / 255.0,
                 })
         });
+        // A running export, with a way to stop it.
+        let exporting = self.exporting.as_ref().map(|p| {
+            use std::sync::atomic::Ordering;
+            let (done, total) = (
+                p.done.load(Ordering::Relaxed),
+                p.total.load(Ordering::Relaxed),
+            );
+            div()
+                .flex_none()
+                .flex()
+                .gap_1()
+                .child(fill(tr("exporting {0} of {1}"), &[&done, &total.max(1)]))
+                .child(
+                    div()
+                        .id("export-stop")
+                        .px_1()
+                        .rounded(px(3.0))
+                        .border_1()
+                        .border_color(t.border)
+                        .hover(|d| d.text_color(t.text))
+                        .child(tr("stop").to_owned())
+                        .on_click(cx.listener(|s, _, _, cx| {
+                            s.stop_export();
+                            cx.notify();
+                        })),
+                )
+        });
+        // The document changed since its last sheet export.
+        let stale = self
+            .doc()
+            .and_then(|d| {
+                d.last_export
+                    .as_ref()
+                    .map(|(_, v)| *v != d.sprite.history().version())
+            })
+            .filter(|&s| s && self.exporting.is_none())
+            .map(|_| {
+                div().flex_none().text_color(t.accent).child(fill(
+                    tr("sheet out of date: {0} exports it again"),
+                    &[&self
+                        .keys_of("export the sprite sheet again")
+                        .unwrap_or_default()],
+                ))
+            });
         div()
             .h(px(22.0))
             .flex_none()
@@ -102,6 +146,8 @@ impl Studio {
             .text_size(theme::size::small())
             .text_color(t.muted)
             .child(div().flex_1().overflow_hidden().child(notice))
+            .children(exporting)
+            .children(stale)
             .children(swatch)
             .children(
                 info.iter()

@@ -130,6 +130,10 @@ pub(crate) static TABLE: &[(&str, &str)] = &[
         "também dá para soltar o arquivo na janela",
     ),
     ("amount", "intensidade"),
+    (
+        "an export is already running",
+        "uma exportação já está em andamento",
+    ),
     ("analogous", "análogas"),
     ("animations", "animações"),
     ("another", "outra"),
@@ -377,10 +381,16 @@ pub(crate) static TABLE: &[(&str, &str)] = &[
     ("escape closes", "esc fecha"),
     ("export", "exportar"),
     ("export a sprite sheet", "exportar uma folha de sprites"),
+    ("export stopped", "exportação interrompida"),
+    (
+        "export the sprite sheet again",
+        "exportar a folha de sprites de novo",
+    ),
     (
         "export, recipes and palette import",
         "exportar, receitas e importar paleta",
     ),
+    ("exporting {0} of {1}", "exportando {0} de {1}"),
     ("extrude edges", "estender bordas"),
     ("favorite", "favorita"),
     (
@@ -587,6 +597,10 @@ pub(crate) static TABLE: &[(&str, &str)] = &[
         "not a sprite or image Studio can open",
         "não é um sprite nem uma imagem que o Studio abra",
     ),
+    (
+        "nothing exported yet: open the sheet dialog first",
+        "nada exportado ainda: abra a janela de folhas primeiro",
+    ),
     ("nothing is selected", "nada selecionado"),
     ("nothing to copy", "nada para copiar"),
     (
@@ -767,6 +781,10 @@ pub(crate) static TABLE: &[(&str, &str)] = &[
     ("shape", "formato"),
     ("sharpen", "nitidez"),
     ("sheet", "folha"),
+    (
+        "sheet out of date: {0} exports it again",
+        "folha desatualizada: {0} exporta de novo",
+    ),
     ("shelves", "prateleiras"),
     ("shortcuts", "atalhos"),
     ("shorter", "mais curto"),

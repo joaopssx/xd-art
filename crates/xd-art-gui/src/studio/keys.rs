@@ -92,6 +92,8 @@ actions!(
         ManageExtensions,
         /// Open the sprite sheet dialog.
         ExportSheet,
+        /// Run the last sheet export again.
+        ExportAgain,
     ]
 );
 
@@ -157,6 +159,11 @@ pub const SHORTCUTS: &[(&str, &str, &str)] = &[
     ("", "", mark("open the folder of format scripts")),
     ("", "", mark("manage extensions")),
     ("ctrl-alt-e", "cmd-alt-e", mark("export a sprite sheet")),
+    (
+        "ctrl-alt-shift-e",
+        "cmd-alt-shift-e",
+        mark("export the sprite sheet again"),
+    ),
 ];
 
 /// The action of [`SHORTCUTS`] entry `i`.
@@ -201,6 +208,7 @@ pub fn command(i: usize) -> Option<Box<dyn Action>> {
         36 => Box::new(FormatScripts),
         37 => Box::new(ManageExtensions),
         38 => Box::new(ExportSheet),
+        39 => Box::new(ExportAgain),
         _ => return None,
     })
 }

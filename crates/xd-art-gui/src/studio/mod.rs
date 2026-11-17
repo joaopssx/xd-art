@@ -136,6 +136,8 @@ pub struct Studio {
     canvas_dlg: Option<canvasdlg::CanvasDialog>,
     ext_dlg: Option<extdlg::ExtDialog>,
     sheet_dlg: Option<sheetdlg::SheetDialog>,
+    /// The sheet export running in the background, if any.
+    exporting: Option<std::sync::Arc<xd_art_fmt::split::Progress>>,
     gen_dlg: Option<gendlg::GenDialog>,
     ref_images: refs::Loaded,
     ref_pixels: Option<refs::Pixels>,
@@ -240,6 +242,7 @@ impl Studio {
             canvas_dlg: None,
             ext_dlg: None,
             sheet_dlg: None,
+            exporting: None,
             gen_dlg: None,
             ref_images: refs::Loaded::new(),
             ref_pixels: None,
@@ -1079,6 +1082,7 @@ impl Render for Studio {
             .on_action(cx.listener(|s, _: &keys::ShowSpriteFolder, _, cx| s.show_in_folder(cx)))
             .on_action(cx.listener(|s, _: &keys::ManageExtensions, _, cx| s.toggle_extensions(cx)))
             .on_action(cx.listener(|s, _: &keys::ExportSheet, _, cx| s.toggle_sheet_dialog(cx)))
+            .on_action(cx.listener(|s, _: &keys::ExportAgain, _, cx| s.export_again(cx)))
             .on_action(cx.listener(|_, _: &keys::FormatScripts, _, cx| {
                 if let Some(d) = scriptfmt::dir() {
                     std::fs::create_dir_all(&d).ok();
@@ -1310,7 +1314,7 @@ impl Render for Studio {
                     )
                     .children(self.dock_view(dock::Side::Right, t, cx)),
             )
-            .child(self.status_bar(t))
+            .child(self.status_bar(t, cx))
             .child(widgets::footer(t))
             .children(self.new_dialog_view(t, cx))
             .children(self.wheel_view(t, cx).map(gpui::deferred))

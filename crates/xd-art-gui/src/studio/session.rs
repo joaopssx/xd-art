@@ -47,6 +47,9 @@ pub struct Session {
     pub backup: Backup,
     /// The title of the document this was recovered from, after a crash.
     pub recovered: Option<String>,
+    /// The last sheet export of this document and the history version it was made at,
+    /// for "export again" and the out of date mark.
+    pub last_export: Option<(xd_art_fmt::split::Export, u64)>,
     /// Groups shown closed in the layers panel.
     pub collapsed: std::collections::HashSet<xd_art_doc::layer::LayerId>,
     /// The selection the outline was made for, and the outline.
@@ -73,6 +76,7 @@ impl Session {
             tiles: super::canvas::Tiles::default(),
             guides: super::guides::Guides::default(),
             collapsed: std::collections::HashSet::new(),
+            last_export: None,
             backup: Backup::default(),
             recovered: None,
             frames: None,
