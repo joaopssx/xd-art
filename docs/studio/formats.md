@@ -115,3 +115,9 @@ differs between the two:
 Studio opens `.fli` and `.flc` files like any other animation, reading them frame by
 frame from disk. "Save a copy" writes FLC for a `.flc` name and FLI for a `.fli` one,
 and puts what was rounded in the status bar next to the file name.
+
+## Formats Studio does not read
+
+Pixly's `.anim` animations have no public description, so Studio does not read them;
+export a PNG strip or a GIF from Pixly and import that. The reasoning is in
+`docs/decisions.md`.

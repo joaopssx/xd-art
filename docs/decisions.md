@@ -637,3 +637,15 @@ saves. JPEG and WebP are not: their decoders are large and full of edge cases. B
 the `image` crate, the same 0.25 version the engine already depends on, with default
 features off and only `jpeg` or `webp` turned on, behind features of the same names in
 `xd-art-fmt`. The app enables both; the CLI and the engine do not pull them in.
+
+## 2026-11-17: no reader for Pixly's `.anim` files
+
+Pixly (a mobile pixel art app) saves animations as `.anim`. I looked for a description
+of that format and found none: no documentation from Pixly, no entry in the file format
+registries, only a forum thread asking where an import of it had gone. The one place
+the format is spelled out is another editor's source code, which the clean-room rule
+(`docs/clean-room.md`) rules out. Without a public description whose license allows it,
+xd-art does not read or write the format.
+
+What to do instead: Pixly exports PNG strips and GIFs, and Studio imports both (a strip
+through "import a sheet by grid", a GIF directly as frames).
