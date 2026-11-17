@@ -5,6 +5,7 @@ use criterion::{Criterion, criterion_group, criterion_main};
 use xd_art_doc::color::ColorMode;
 use xd_art_doc::image::Rect;
 use xd_art_doc::sprite::Sprite;
+use xd_art_fmt::grid::detect;
 use xd_art_fmt::sheet::{Layout, Sheet, plan};
 
 fn sprite() -> Sprite {
@@ -51,6 +52,26 @@ fn bench(c: &mut Criterion) {
         g.bench_function(name, |b| b.iter(|| plan(&s, &sheet).unwrap()));
     }
     g.finish();
+    // Guessing the grid of a 1024x1024 sheet: 64x64 cells of 16, a 10x10 drawing in each.
+    let mut img = xd_art_doc::image::Image::new(1024, 1024, ColorMode::Rgba).unwrap();
+    for cy in 0..64 {
+        for cx in 0..64 {
+            for y in 0..10 {
+                for x in 0..10 {
+                    img.put(cx * 16 + 3 + x, cy * 16 + 3 + y, 0xff00_80ff);
+                }
+            }
+        }
+    }
+    c.bench_function("guess the grid of a 1024x1024 sheet", |b| {
+        b.iter(|| detect(&img).unwrap());
+    });
+    // The slow case: one drawing over the whole sheet, nothing to find.
+    let mut full = xd_art_doc::image::Image::new(1024, 1024, ColorMode::Rgba).unwrap();
+    full.fill(0xff00_80ff);
+    c.bench_function("guess the grid of a 1024x1024 drawing", |b| {
+        b.iter(|| assert!(detect(&full).is_none()));
+    });
 }
 
 criterion_group!(benches, bench);

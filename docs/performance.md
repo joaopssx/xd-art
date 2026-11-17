@@ -401,3 +401,18 @@ encoding the PNG (what the sheet dialog redoes when a setting changes).
 Free rectangles the frame does not touch never hold one another, so now only the pieces
 split off are checked. The dialog also keeps the last layout and only lays the sheet out
 again when the document or a setting changed.
+
+## Sprite sheets: guessing a grid
+
+Same bench file, `-- guess`. The guess runs once, when a sheet is opened for import, on
+a background thread.
+
+| sheet | time |
+|---|---|
+| 1024x1024, 64x64 cells of 16 with a 10x10 drawing in each | 1.54 ms |
+| 1024x1024, one drawing over all of it (no grid) | 23.6 µs |
+
+Which columns and rows hold any drawing is worked out once; a candidate grid is
+dropped at the first cell edge that cuts a drawing, so a sheet without a grid is quick
+to reject. The grid case costs more because many cell sizes (16, 32, 64...) pass and
+each is checked over every edge.
