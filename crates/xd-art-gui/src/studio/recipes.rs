@@ -99,8 +99,9 @@ impl Studio {
     pub(crate) fn save_recipe(&mut self, name: &str, cx: &mut Context<Self>) {
         let Some(d) = dir() else { return };
         let path = d.join(file_name(name));
-        let done = std::fs::create_dir_all(&d)
-            .and_then(|()| std::fs::write(&path, to_json(&self.current_recipe())));
+        let done = std::fs::create_dir_all(&d).and_then(|()| {
+            xd_art_fmt::file::write(&path, to_json(&self.current_recipe()).as_bytes())
+        });
         self.notice = Some(match done {
             Ok(()) => fill(tr("saved {0}"), &[&path.display()]).into(),
             Err(e) => fill(tr("could not save {0}: {1}"), &[&path.display(), &e]).into(),

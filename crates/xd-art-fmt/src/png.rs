@@ -302,7 +302,7 @@ pub fn sequence(s: &Sprite, dir: &Path, stem: &str, factor: u32) -> Result<Vec<P
     (0..n)
         .map(|f| {
             let path = dir.join(numbered(stem, f, n));
-            std::fs::write(&path, frame(s, f, factor)?)?;
+            crate::file::write(&path, &frame(s, f, factor)?)?;
             Ok(path)
         })
         .collect()

@@ -147,7 +147,7 @@ pub fn load(path: &Path, limits: &Limits) -> Result<Palette> {
 pub fn save(p: &Palette, path: &Path) -> Result<()> {
     let format = Format::of(path, true)
         .ok_or_else(|| Error::Format(format!("not a palette file: {}", path.display())))?;
-    std::fs::write(path, write(p, format)?)?;
+    crate::file::write(path, &write(p, format)?)?;
     Ok(())
 }
 

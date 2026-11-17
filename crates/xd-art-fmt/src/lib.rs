@@ -18,6 +18,7 @@
 
 pub mod container;
 pub mod error;
+pub mod file;
 pub mod gif;
 pub mod palette;
 pub mod png;

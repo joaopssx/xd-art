@@ -493,9 +493,7 @@ fn read_slices(s: &mut Sprite, f: &mut Fields, c: &Chunk) -> Result<()> {
 ///
 /// The file cannot be written.
 pub fn save_file(s: &Sprite, path: &std::path::Path) -> Result<()> {
-    let tmp = path.with_extension("xda.part");
-    std::fs::write(&tmp, save(s))?;
-    std::fs::rename(&tmp, path)?;
+    crate::file::write(path, &save(s))?;
     Ok(())
 }
 
