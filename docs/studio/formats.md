@@ -89,3 +89,25 @@ lost first (frames beyond the first, transparent pixels, separate layers).
 something the format cannot hold, Studio lists it first and asks. When the sprite has
 several frames and the format holds one, the choice is the frame on screen or every
 frame as numbered files (`name_000.bmp`, `name_001.bmp`, ...).
+
+## FLI and FLC
+
+The animation formats of Autodesk Animator, read and written from their public
+description. A file is a header and a list of frames; each frame holds chunks that set
+palette entries or change pixels compared to the frame before. Reading goes frame by
+frame from the file, so a long animation is not loaded whole before decoding.
+
+Writing tries every kind of pixel chunk for each frame (whole frame, run length, and the
+delta against the previous frame) and keeps the smallest. A frame identical to the one
+before is stored with no pixel chunk at all. FLC files end with a "ring" frame that
+turns the last frame back into the first, which players use to loop.
+
+Both are 256 color formats without transparency: RGBA sprites get one palette for the
+whole animation, and transparent pixels take the color of their palette entry. Timing
+differs between the two:
+
+- FLC stores milliseconds. The header gets the most common frame duration, and each
+  frame header carries the frame's own duration, a field older players ignore.
+- FLI stores one speed for every frame, in 70ths of a second. Durations that differ
+  become the first frame's, and 40 ms becomes 43 ms (3/70 s). Studio says both when
+  saving.

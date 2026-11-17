@@ -19,6 +19,7 @@
 pub mod container;
 pub mod error;
 pub mod file;
+pub mod fli;
 pub mod formats;
 pub mod gif;
 pub mod palette;
