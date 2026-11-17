@@ -115,6 +115,7 @@ crash while saving leaves the previous file intact.
 ## Sprite sheet JSON
 
 A sprite sheet export (`xd-art-fmt/src/sheet.rs`) writes a PNG and this JSON next to it.
+This is the default "array" style; `sheets.md` shows the "hash" and "atlas" styles.
 The same sprite as above, two frames in a row with one pixel between them:
 
 ```json

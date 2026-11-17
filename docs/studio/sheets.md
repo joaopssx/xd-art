@@ -61,10 +61,77 @@ sheet: 16 frames of 8x8 make a 4 by 4 grid, 10 make 4 by 3.
 (an 8x6 sheet becomes 8x8). The frames stay where they are; the added room is
 transparent.
 
+## JSON styles
+
+Every style lists frames in frame order and tags in timeline order, so the same sprite
+and settings always give the same file. The samples below are the real output for a
+2x2 sprite with two frames (a 2x1 bar, then a 1x2 bar of 150 ms), a ping-pong tag
+`blink`, packed, saved as `blink.png`; a test checks that this page still matches the
+code exactly.
+
+**array**: `frames` is a list.
+
+```json
+{
+  "image": "blink.png",
+  "size": {"w": 2, "h": 3},
+  "sprite": {"w": 2, "h": 2},
+  "scale": 1,
+  "frames": [
+    {"frame": 0, "x": 0, "y": 0, "w": 2, "h": 1, "offset": {"x": 0, "y": 0}, "duration": 100},
+    {"frame": 1, "x": 0, "y": 1, "w": 1, "h": 2, "offset": {"x": 1, "y": 0}, "duration": 150}
+  ],
+  "tags": [
+    {"name": "blink", "from": 0, "to": 1, "direction": "ping-pong"}
+  ],
+  "slices": [
+  ]
+}
+```
+
+**hash**: `frames` is an object keyed `"<image name> <frame>"`, for engines that look
+frames up by name.
+
+```json
+{
+  "image": "blink.png",
+  "size": {"w": 2, "h": 3},
+  "sprite": {"w": 2, "h": 2},
+  "scale": 1,
+  "frames": {
+    "blink 0": {"frame": 0, "x": 0, "y": 0, "w": 2, "h": 1, "offset": {"x": 0, "y": 0}, "duration": 100},
+    "blink 1": {"frame": 1, "x": 0, "y": 1, "w": 1, "h": 2, "offset": {"x": 1, "y": 0}, "duration": 150}
+  },
+  "tags": [
+    {"name": "blink", "from": 0, "to": 1, "direction": "ping-pong"}
+  ],
+  "slices": [
+  ]
+}
+```
+
+**atlas**: `regions` with each frame's `source` rectangle (where its part sits in the
+sprite and the sprite's size), then `animations`: the whole timeline (with an empty
+name) and every tag, each as lists of frame numbers and durations.
+
+```json
+{
+  "atlas": {"image": "blink.png", "w": 2, "h": 3, "scale": 1},
+  "regions": [
+    {"name": "blink 0", "x": 0, "y": 0, "w": 2, "h": 1, "rotated": false, "source": {"x": 0, "y": 0, "w": 2, "h": 2}},
+    {"name": "blink 1", "x": 0, "y": 1, "w": 1, "h": 2, "rotated": false, "source": {"x": 1, "y": 0, "w": 2, "h": 2}}
+  ],
+  "animations": [
+    {"name": "", "direction": "forward", "frames": [0, 1], "durations": [100, 150]},
+    {"name": "blink", "direction": "ping-pong", "frames": [0, 1], "durations": [100, 150]}
+  ]
+}
+```
+
 ## Remembered settings
 
 The settings are kept in the document's metadata under `sheet`, as one line such as
-`layout=packed;spacing=1;margin=0;padding=0;extrude=0;scale=1;rotate=1;merge=1;pow2=0`,
+`layout=packed;spacing=1;margin=0;padding=0;extrude=0;scale=1;rotate=1;merge=1;pow2=0;json=hash`,
 so they are saved in the `.xda` and come back the next time the sheet dialog opens.
 Unknown keys and bad values in that line are skipped.
 

@@ -51,9 +51,40 @@ impl Layout {
     }
 }
 
+/// How the JSON lists the frames. Every style lists frames in frame order and tags in
+/// timeline order, so the same sprite always gives the same file.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Hash)]
+pub enum JsonStyle {
+    /// `frames` is a list.
+    #[default]
+    Array,
+    /// `frames` is an object keyed by a name per frame (`"<name> <index>"`), for
+    /// engines that look frames up by name.
+    Hash,
+    /// Regions with their source rectangle, and animations as lists of frame numbers.
+    Atlas,
+}
+
+impl JsonStyle {
+    /// Every style, in the order the sheet dialog lists them.
+    pub const ALL: [Self; 3] = [Self::Array, Self::Hash, Self::Atlas];
+
+    /// The name used in settings and the dialog.
+    #[must_use]
+    pub fn name(self) -> &'static str {
+        match self {
+            Self::Array => "array",
+            Self::Hash => "hash",
+            Self::Atlas => "atlas",
+        }
+    }
+}
+
 /// Sheet settings.
 #[derive(Clone, Debug, Default, PartialEq, Eq)]
 pub struct Sheet {
+    /// How the JSON lists frames.
+    pub json: JsonStyle,
     /// The arrangement.
     pub layout: Layout,
     /// Pixels between frames.
@@ -93,7 +124,7 @@ impl Sheet {
             Layout::MaxRects => "packed".to_owned(),
         };
         format!(
-            "layout={layout};spacing={};margin={};padding={};extrude={};scale={};rotate={};merge={};pow2={}",
+            "layout={layout};spacing={};margin={};padding={};extrude={};scale={};rotate={};merge={};pow2={};json={}",
             self.spacing,
             self.margin,
             self.padding,
@@ -102,6 +133,7 @@ impl Sheet {
             u8::from(self.rotate),
             u8::from(self.merge),
             u8::from(self.power_of_two),
+            self.json.name(),
         )
     }
 
@@ -138,6 +170,11 @@ impl Sheet {
                 "rotate" => s.rotate = v == "1",
                 "merge" => s.merge = v == "1",
                 "pow2" => s.power_of_two = v == "1",
+                "json" => {
+                    if let Some(j) = JsonStyle::ALL.into_iter().find(|j| j.name() == v) {
+                        s.json = j;
+                    }
+                }
                 _ => {}
             }
         }
@@ -363,7 +400,17 @@ pub fn export(s: &Sprite, sheet: &Sheet, image_name: &str) -> Result<Output> {
     let png = png::encode(&plan.image()?, factor)?;
     Ok(Output {
         png,
-        json: describe(s, &plan.placed, plan.stats.size, factor, image_name),
+        json: match sheet.json {
+            JsonStyle::Array | JsonStyle::Hash => describe(
+                s,
+                &plan.placed,
+                plan.stats.size,
+                factor,
+                image_name,
+                sheet.json == JsonStyle::Hash,
+            ),
+            JsonStyle::Atlas => atlas(s, &plan.placed, plan.stats.size, factor, image_name),
+        },
     })
 }
 
@@ -495,35 +542,133 @@ fn arrange(
     (placed, (width, height))
 }
 
-fn describe(s: &Sprite, placed: &[Placed], size: (u32, u32), k: u32, image: &str) -> String {
+/// The name of frame `f` in hash and atlas JSON: the image's name without its
+/// extension, a space, and the frame number.
+fn frame_name(image: &str, f: usize) -> String {
+    let stem = image.rsplit_once('.').map_or(image, |(a, _)| a);
+    format!("{stem} {f}")
+}
+
+/// A frame's place on the sheet, size and offset, already scaled.
+fn rect_fields(p: &Placed, k: u32) -> String {
+    format!(
+        "\"x\": {}, \"y\": {}, \"w\": {}, \"h\": {}",
+        p.at.0 * k,
+        p.at.1 * k,
+        if p.rotated { p.part.h } else { p.part.w } * k,
+        if p.rotated { p.part.w } else { p.part.h } * k,
+    )
+}
+
+/// The atlas style: regions and animations.
+fn atlas(s: &Sprite, placed: &[Placed], size: (u32, u32), k: u32, image: &str) -> String {
+    let mut j = String::from("{\n  \"atlas\": {\"image\": ");
+    json_str(&mut j, image);
+    let _ = write!(
+        j,
+        ", \"w\": {}, \"h\": {}, \"scale\": {k}}},\n  \"regions\": [",
+        size.0, size.1
+    );
+    let (w, h) = s.size();
+    for (i, p) in placed.iter().enumerate() {
+        j.push_str(if i == 0 {
+            "\n    {\"name\": "
+        } else {
+            ",\n    {\"name\": "
+        });
+        json_str(&mut j, &frame_name(image, p.frame));
+        let _ = write!(
+            j,
+            ", {}, \"rotated\": {}, \"source\": {{\"x\": {}, \"y\": {}, \"w\": {}, \"h\": {}}}}}",
+            rect_fields(p, k),
+            p.rotated,
+            p.part.x * k as i32,
+            p.part.y * k as i32,
+            w * k,
+            h * k
+        );
+    }
+    j.push_str("\n  ],\n  \"animations\": [");
+    // The whole timeline first, then each tag.
+    let all = (
+        String::new(),
+        0,
+        s.frame_count().saturating_sub(1),
+        "forward",
+    );
+    let tags = s
+        .tags()
+        .iter()
+        .map(|t| (t.name.clone(), t.from, t.to, t.direction.name()));
+    for (i, (name, from, to, dir)) in std::iter::once(all).chain(tags).enumerate() {
+        let frames: Vec<&Placed> = placed
+            .iter()
+            .filter(|p| (from..=to).contains(&p.frame))
+            .collect();
+        j.push_str(if i == 0 {
+            "\n    {\"name\": "
+        } else {
+            ",\n    {\"name\": "
+        });
+        json_str(&mut j, &name);
+        let list = |f: &dyn Fn(&Placed) -> String| {
+            frames.iter().map(|p| f(p)).collect::<Vec<_>>().join(", ")
+        };
+        let _ = write!(
+            j,
+            ", \"direction\": \"{dir}\", \"frames\": [{}], \"durations\": [{}]}}",
+            list(&|p| p.frame.to_string()),
+            list(&|p| s.frames()[p.frame].duration.to_string()),
+        );
+    }
+    j.push_str("\n  ]\n}\n");
+    j
+}
+
+fn describe(
+    s: &Sprite,
+    placed: &[Placed],
+    size: (u32, u32),
+    k: u32,
+    image: &str,
+    hash: bool,
+) -> String {
     let mut j = String::from("{\n  \"image\": ");
     json_str(&mut j, image);
     let (w, h) = s.size();
     let _ = write!(
         j,
-        ",\n  \"size\": {{\"w\": {}, \"h\": {}}},\n  \"sprite\": {{\"w\": {}, \"h\": {}}},\n  \"scale\": {k},\n  \"frames\": [",
+        ",\n  \"size\": {{\"w\": {}, \"h\": {}}},\n  \"sprite\": {{\"w\": {}, \"h\": {}}},\n  \"scale\": {k},\n  \"frames\": {}",
         size.0,
         size.1,
         w * k,
-        h * k
+        h * k,
+        if hash { "{" } else { "[" }
     );
     for (i, p) in placed.iter().enumerate() {
         let sep = if i == 0 { "" } else { "," };
+        j.push_str(sep);
+        j.push_str("\n    ");
+        if hash {
+            json_str(&mut j, &frame_name(image, p.frame));
+            j.push_str(": ");
+        }
         let _ = write!(
             j,
-            "{sep}\n    {{\"frame\": {}, \"x\": {}, \"y\": {}, \"w\": {}, \"h\": {}, \"offset\": {{\"x\": {}, \"y\": {}}}, \"duration\": {}{}}}",
+            "{{\"frame\": {}, {}, \"offset\": {{\"x\": {}, \"y\": {}}}, \"duration\": {}{}}}",
             p.frame,
-            p.at.0 * k,
-            p.at.1 * k,
-            if p.rotated { p.part.h } else { p.part.w } * k,
-            if p.rotated { p.part.w } else { p.part.h } * k,
+            rect_fields(p, k),
             p.part.x * k as i32,
             p.part.y * k as i32,
             s.frames()[p.frame].duration,
             if p.rotated { ", \"rotated\": true" } else { "" }
         );
     }
-    j.push_str("\n  ],\n  \"tags\": [");
+    j.push_str(if hash {
+        "\n  },\n  \"tags\": ["
+    } else {
+        "\n  ],\n  \"tags\": ["
+    });
     for (i, t) in s.tags().iter().enumerate() {
         j.push_str(if i == 0 {
             "\n    {\"name\": "
@@ -920,6 +1065,7 @@ mod tests {
             merge: true,
             power_of_two: true,
             frames: Vec::new(),
+            json: JsonStyle::Hash,
         };
         assert_eq!(Sheet::from_text(&s.to_text()), s);
         for l in [
@@ -1027,6 +1173,140 @@ mod tests {
             assert_eq!(p.stats.frames, frames);
             p.image().unwrap();
         }
+    }
+
+    /// The sprite the samples in `docs/studio/sheets.md` come from: two 2x2 frames, the
+    /// second a turned copy, and a tag.
+    fn sample() -> Sprite {
+        let mut s = Sprite::new(2, 2, ColorMode::Rgba).unwrap();
+        s.add_frame(1);
+        let l = s.image_layers()[0];
+        for (f, r) in [(0, Rect::new(0, 0, 2, 1)), (1, Rect::new(1, 0, 1, 2))] {
+            s.begin("x");
+            let id = s.ensure_cel(l, f, r).unwrap();
+            s.edit(id, Rect::new(0, 0, r.w, r.h))
+                .unwrap()
+                .fill(color::pack([255, 255, 255, 255]));
+            s.commit();
+        }
+        s.set_duration(1..=1, 150).unwrap();
+        s.add_tag(Tag {
+            name: "blink".into(),
+            from: 0,
+            to: 1,
+            color: [0; 3],
+            direction: Direction::PingPong,
+        })
+        .unwrap();
+        s
+    }
+
+    /// Every sample in the docs is exactly what the code writes.
+    #[test]
+    fn docs_samples_are_real() {
+        let docs = include_str!("../../../docs/studio/sheets.md").replace("\r\n", "\n");
+        for style in JsonStyle::ALL {
+            let o = export(
+                &sample(),
+                &Sheet {
+                    layout: Layout::MaxRects,
+                    json: style,
+                    ..Sheet::default()
+                },
+                "blink.png",
+            )
+            .unwrap();
+            assert!(
+                docs.contains(&o.json),
+                "docs/studio/sheets.md lacks the {} sample:\n{}",
+                style.name(),
+                o.json
+            );
+            assert_eq!(o.json.matches('{').count(), o.json.matches('}').count());
+            assert_eq!(o.json.matches('[').count(), o.json.matches(']').count());
+        }
+    }
+
+    #[test]
+    fn json_styles_keep_frame_order() {
+        let s = dots();
+        for style in JsonStyle::ALL {
+            let o = export(
+                &s,
+                &Sheet {
+                    layout: Layout::MaxRects,
+                    json: style,
+                    ..Sheet::default()
+                },
+                "dots.png",
+            )
+            .unwrap();
+            let at: Vec<usize> = (0..4)
+                .map(|f| {
+                    o.json
+                        .find(&format!("\"frame\": {f}"))
+                        .or_else(|| o.json.find(&format!("\"dots {f}\"")))
+                        .unwrap()
+                })
+                .collect();
+            assert!(
+                at.windows(2).all(|w| w[0] < w[1]),
+                "{}: {at:?}",
+                style.name()
+            );
+            let again = export(
+                &s,
+                &Sheet {
+                    layout: Layout::MaxRects,
+                    json: style,
+                    ..Sheet::default()
+                },
+                "dots.png",
+            )
+            .unwrap();
+            assert_eq!(o.json, again.json, "same input, same file");
+        }
+        let hash = export(
+            &s,
+            &Sheet {
+                json: JsonStyle::Hash,
+                ..Sheet::default()
+            },
+            "dots.png",
+        )
+        .unwrap();
+        assert!(
+            hash.json.contains("\"dots 3\": {\"frame\": 3, "),
+            "{}",
+            hash.json
+        );
+        let atlas = export(
+            &s,
+            &Sheet {
+                json: JsonStyle::Atlas,
+                ..Sheet::default()
+            },
+            "dots.png",
+        )
+        .unwrap();
+        assert!(
+            atlas.json.contains(
+                "{\"name\": \"run \\\"fast\\\"\", \"direction\": \"reverse\", \"frames\": [1, 2, 3]"
+            ),
+            "{}",
+            atlas.json
+        );
+        assert_eq!(
+            Sheet::from_text(
+                &Sheet {
+                    json: JsonStyle::Atlas,
+                    ..Sheet::default()
+                }
+                .to_text()
+            )
+            .json,
+            JsonStyle::Atlas
+        );
     }
 
     #[test]
