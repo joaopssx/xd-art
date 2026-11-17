@@ -628,3 +628,12 @@ identity, place, size, opacity) and rebuilds when they change. Linked files are 
 in the background the first time they are shown. Moving and scaling use buttons for
 now; dragging a reference on the canvas was left out to keep the tools' meaning simple.
 Seen on screen with an embedded reference in the sample document.
+
+## 2026-11-17: hand written simple formats, JPEG and WebP through `image`
+
+BMP, TGA, PCX, ICO and QOI are written by hand in `xd-art-fmt/src/formats/` from their
+public descriptions: each is a few hundred lines and a crate would bring more than it
+saves. JPEG and WebP are not: their decoders are large and full of edge cases. Both use
+the `image` crate, the same 0.25 version the engine already depends on, with default
+features off and only `jpeg` or `webp` turned on, behind features of the same names in
+`xd-art-fmt`. The app enables both; the CLI and the engine do not pull them in.

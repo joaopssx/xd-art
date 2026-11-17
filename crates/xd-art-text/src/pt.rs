@@ -32,6 +32,7 @@ pub(crate) static TABLE: &[(&str, &str)] = &[
     ("Draw", "Desenhar"),
     ("EPX", "EPX"),
     ("Effects", "Efeitos"),
+    ("Every frame, numbered", "Todos os quadros, numerados"),
     ("Export", "Exportar"),
     ("GIF", "GIF"),
     ("Generate", "Gerar"),
@@ -67,6 +68,7 @@ pub(crate) static TABLE: &[(&str, &str)] = &[
     ("Retouch", "Retoque"),
     ("Sampling", "Amostragem"),
     ("Save", "Salvar"),
+    ("Save anyway", "Salvar mesmo assim"),
     ("Save it before closing?", "Salvar antes de fechar?"),
     ("Scale2x", "Scale2x"),
     ("Shortcuts", "Atalhos"),
@@ -76,6 +78,11 @@ pub(crate) static TABLE: &[(&str, &str)] = &[
         "Studio is not ready yet. Convert works as before.",
         "O Studio ainda não está pronto. O Convert funciona como antes.",
     ),
+    (
+        "The copy cannot hold everything:",
+        "A cópia não guarda tudo:",
+    ),
+    ("This frame", "Este quadro"),
     ("Timeline", "Linha do tempo"),
     (
         "Unsaved work from last time",
@@ -435,6 +442,7 @@ pub(crate) static TABLE: &[(&str, &str)] = &[
     ("lasso", "laço"),
     ("layer properties", "propriedades da camada"),
     ("layer {0}", "camada {0}"),
+    ("layers are flattened", "as camadas são achatadas"),
     ("levels", "níveis"),
     ("lighten", "clarear"),
     (
@@ -520,6 +528,10 @@ pub(crate) static TABLE: &[(&str, &str)] = &[
     ("no sprite to paste into", "nenhum sprite onde colar"),
     ("no symmetry", "sem simetria"),
     ("no tag", "nenhuma tag"),
+    (
+        "no transparency: clear pixels need a solid background",
+        "sem transparência: os pixels transparentes precisam de um fundo sólido",
+    ),
     ("noise", "ruído"),
     ("none", "nenhuma"),
     ("normal", "normal"),
@@ -563,6 +575,10 @@ pub(crate) static TABLE: &[(&str, &str)] = &[
     (
         "only PNG images can be pasted",
         "só imagens PNG podem ser coladas",
+    ),
+    (
+        "only one frame fits: the others need numbered files or a sheet",
+        "só cabe um quadro: os outros precisam de arquivos numerados ou de uma folha",
     ),
     ("only the selection outline", "só o contorno da seleção"),
     ("opacity", "opacidade"),
@@ -802,6 +818,10 @@ pub(crate) static TABLE: &[(&str, &str)] = &[
         "o documento ainda não tem arquivo",
     ),
     (
+        "the file is larger than the memory limit",
+        "o arquivo passa do limite de memória",
+    ),
+    (
         "the first marked frame has no cel",
         "o primeiro quadro marcado não tem cel",
     ),
@@ -823,6 +843,10 @@ pub(crate) static TABLE: &[(&str, &str)] = &[
     (
         "these settings as a small JSON file",
         "estas configurações num pequeno arquivo JSON",
+    ),
+    (
+        "this build cannot write the format",
+        "esta versão não grava esse formato",
     ),
     (
         "this build has no lospec import (feature online-palettes)",

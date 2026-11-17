@@ -141,8 +141,9 @@ impl Studio {
         }
     }
 
-    /// Asks where to save a copy of the document on screen and writes it there.
-    pub(crate) fn save_copy(&mut self, cx: &mut Context<Self>) {
+    /// Asks where to save a copy of the document on screen and writes it there, in the
+    /// format of the extension chosen.
+    pub(crate) fn save_copy(&mut self, window: &mut Window, cx: &mut Context<Self>) {
         let Some(doc) = self.doc() else { return };
         let dir = doc
             .path
@@ -153,6 +154,7 @@ impl Studio {
         let stem = stem.trim_end_matches(".xda");
         let pick = cx.prompt_for_new_path(&dir, Some(&format!("{stem} copy.xda")));
         let index = self.active;
+        let handle = window.window_handle();
         cx.spawn(async move |this, cx| {
             let Ok(Ok(Some(mut path))) = pick.await else {
                 return;
@@ -160,19 +162,76 @@ impl Studio {
             if path.extension().is_none() {
                 path.set_extension("xda");
             }
-            this.update(cx, |s, cx| {
-                let Some(doc) = s.docs.get_mut(index) else {
-                    return;
-                };
-                s.notice = Some(match doc.save_copy(&path) {
-                    Ok(()) => fill(tr("saved a copy as {0}"), &[&path.display()]).into(),
-                    Err(e) => fill(tr("could not save {0}: {1}"), &[&path.display(), &e]).into(),
-                });
-                cx.notify();
+            handle
+                .update(cx, |_, window, cx| {
+                    this.update(cx, |s, cx| s.write_copy(index, path, window, cx))
+                        .ok();
+                })
+                .ok();
+        })
+        .detach();
+    }
+
+    /// Writes the copy, asking first when the format cannot hold everything: one frame
+    /// only, no transparency, layers flattened.
+    fn write_copy(
+        &mut self,
+        index: usize,
+        path: PathBuf,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) {
+        use xd_art_fmt::formats::kind::{Kind, losses};
+        let Some(doc) = self.docs.get(index) else {
+            return;
+        };
+        let kind = Kind::of_path(&path);
+        let lost = kind.map(|k| losses(k, &doc.sprite)).unwrap_or_default();
+        if lost.is_empty() {
+            self.finish_copy(index, &path, false, cx);
+            return;
+        }
+        let frames = kind.is_some_and(|k| !k.caps().frames) && doc.sprite.frame_count() > 1;
+        let detail = lost.iter().map(|l| tr(l)).collect::<Vec<_>>().join("\n");
+        let buttons: &[&str] = if frames {
+            &[tr("This frame"), tr("Every frame, numbered"), tr("Cancel")]
+        } else {
+            &[tr("Save anyway"), tr("Cancel")]
+        };
+        let answer = window.prompt(
+            PromptLevel::Info,
+            tr("The copy cannot hold everything:"),
+            Some(&detail),
+            buttons,
+            cx,
+        );
+        cx.spawn(async move |this, cx| {
+            let choice = answer.await;
+            this.update(cx, |s, cx| match (choice, frames) {
+                (Ok(0), _) => s.finish_copy(index, &path, false, cx),
+                (Ok(1), true) => s.finish_copy(index, &path, true, cx),
+                _ => {}
             })
             .ok();
         })
         .detach();
+    }
+
+    fn finish_copy(
+        &mut self,
+        index: usize,
+        path: &std::path::Path,
+        numbered: bool,
+        cx: &mut Context<Self>,
+    ) {
+        let Some(doc) = self.docs.get_mut(index) else {
+            return;
+        };
+        self.notice = Some(match doc.save_copy(path, numbered) {
+            Ok(()) => fill(tr("saved a copy as {0}"), &[&path.display()]).into(),
+            Err(e) => fill(tr("could not save {0}: {1}"), &[&path.display(), &e]).into(),
+        });
+        cx.notify();
     }
 
     /// Puts the file path of the document on screen on the clipboard.

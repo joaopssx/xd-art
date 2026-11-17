@@ -134,30 +134,47 @@ impl Session {
 
     /// Writes a copy of the sprite to `path` without changing which file the session is
     /// saved in or whether it has unsaved changes. The format follows the extension:
-    /// `.xda`, `.png` (the frame on screen, all layers) or `.gif` (every frame).
+    /// `.xda` and `.gif` keep every frame; the single image formats get the frame on
+    /// screen, all layers, or with `numbered` every frame as `name_000.ext`,
+    /// `name_001.ext` and so on.
     ///
     /// # Errors
     ///
-    /// An extension Studio does not write, or the file cannot be written.
-    pub fn save_copy(&mut self, path: &Path) -> xd_art_fmt::Result<()> {
+    /// An extension Studio does not write, or a file cannot be written.
+    pub fn save_copy(&mut self, path: &Path, numbered: bool) -> xd_art_fmt::Result<()> {
+        use xd_art_fmt::formats::kind::{Kind, write_frame};
         self.sprite.commit();
-        let ext = path
-            .extension()
-            .map(|e| e.to_string_lossy().to_ascii_lowercase())
-            .unwrap_or_default();
-        let bytes = match ext.as_str() {
-            "xda" => xda::save(&self.sprite),
-            "png" => xd_art_fmt::png::frame(&self.sprite, self.frame, 1)?,
-            "gif" => {
-                xd_art_fmt::gif::write_all(&self.sprite, xd_art_fmt::gif::Palettes::Global, 1)?
-            }
-            _ => {
-                return Err(xd_art_fmt::Error::Format(format!(
-                    "cannot save a copy as .{ext}"
-                )));
-            }
+        let Some(kind) = Kind::of_path(path).filter(|k| k.caps().supported) else {
+            return Err(xd_art_fmt::Error::Format(format!(
+                "cannot save a copy as {}",
+                path.display()
+            )));
         };
-        xd_art_fmt::file::write(path, &bytes)?;
+        let write = xd_art_fmt::file::write;
+        match kind {
+            Kind::Xda => write(path, &xda::save(&self.sprite))?,
+            Kind::Gif => {
+                let g =
+                    xd_art_fmt::gif::write_all(&self.sprite, xd_art_fmt::gif::Palettes::Global, 1)?;
+                write(path, &g)?;
+            }
+            _ if numbered => {
+                let n = self.sprite.frame_count();
+                let stem = path
+                    .file_stem()
+                    .map_or_else(String::new, |s| s.to_string_lossy().into_owned());
+                let ext = kind.extensions()[0];
+                for f in 0..n {
+                    let name = xd_art_fmt::png::numbered(&stem, f, n);
+                    let name = format!("{}.{ext}", name.trim_end_matches(".png"));
+                    write(
+                        &path.with_file_name(name),
+                        &write_frame(kind, &self.sprite, f)?,
+                    )?;
+                }
+            }
+            _ => write(path, &write_frame(kind, &self.sprite, self.frame)?)?,
+        }
         Ok(())
     }
 
@@ -321,14 +338,18 @@ mod tests {
         let main = dir.join("main.xda");
         s.save_to(&main).unwrap();
         s.sprite.add_frame(1);
-        for name in ["c.xda", "c.png", "c.gif"] {
-            s.save_copy(&dir.join(name)).unwrap();
+        for name in [
+            "c.xda", "c.png", "c.gif", "c.bmp", "c.tga", "c.qoi", "c.pcx", "c.ico",
+        ] {
+            s.save_copy(&dir.join(name), false).unwrap();
             assert!(dir.join(name).is_file(), "{name}");
         }
+        s.save_copy(&dir.join("n.bmp"), true).unwrap();
+        assert!(dir.join("n_000.bmp").is_file() && dir.join("n_001.bmp").is_file());
         assert!(s.dirty(), "a copy is not a save");
         assert_eq!(s.path.as_deref(), Some(main.as_path()));
         assert_eq!(load(&dir.join("c.xda")).unwrap().frame_count(), 2);
-        assert!(s.save_copy(&dir.join("c.bmp")).is_err());
+        assert!(s.save_copy(&dir.join("c.txt"), false).is_err());
         // Saving as moves the session to the new file.
         let other = dir.join("other.xda");
         s.save_to(&other).unwrap();

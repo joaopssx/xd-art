@@ -1019,22 +1019,15 @@ pub(crate) fn backdrop(t: Palette, bg: canvas::Background, tiled: bool) -> canva
     }
 }
 
-/// Reads a file as a sprite: `.xda`, or an image (PNG, GIF) as a new sprite.
+/// Reads a file as a sprite: `.xda`, or any image Studio reads as a new sprite. The
+/// format comes from the bytes, so a misnamed file still opens.
 fn open_file(path: &std::path::Path) -> Result<xd_art_doc::sprite::Sprite, String> {
-    use xd_art_fmt::container::Limits;
-    let ext = path
-        .extension()
-        .and_then(|e| e.to_str())
-        .unwrap_or("")
-        .to_ascii_lowercase();
-    let limits = Limits::default();
-    let read = || std::fs::read(path).map_err(|e| e.to_string());
-    match ext.as_str() {
-        "xda" => session::load(path).map_err(|e| e.to_string()),
-        "png" => xd_art_fmt::png::sprite(&read()?, &limits).map_err(|e| e.to_string()),
-        "gif" => xd_art_fmt::gif::read(&read()?, &limits).map_err(|e| e.to_string()),
-        _ => Err(tr("not a sprite or image Studio can open").to_owned()),
+    let limits = xd_art_fmt::container::Limits::default();
+    if std::fs::metadata(path).map_err(|e| e.to_string())?.len() > limits.bytes as u64 {
+        return Err(tr("the file is larger than the memory limit").to_owned());
     }
+    let bytes = std::fs::read(path).map_err(|e| e.to_string())?;
+    xd_art_fmt::formats::kind::open(&bytes, path, &limits).map_err(|e| e.to_string())
 }
 
 impl Render for Studio {
@@ -1053,7 +1046,9 @@ impl Render for Studio {
                 s.close_all(window, cx);
             }))
             .on_action(cx.listener(|s, _: &crate::actions::Quit, window, cx| s.quit(window, cx)))
-            .on_action(cx.listener(|s, _: &keys::SaveSpriteCopy, _, cx| s.save_copy(cx)))
+            .on_action(
+                cx.listener(|s, _: &keys::SaveSpriteCopy, window, cx| s.save_copy(window, cx)),
+            )
             .on_action(cx.listener(|s, _: &keys::CopySpritePath, _, cx| s.copy_path(cx)))
             .on_action(cx.listener(|s, _: &keys::ShowSpriteFolder, _, cx| s.show_in_folder(cx)))
             .on_action(cx.listener(|s, _: &StudioUndo, _, cx| s.undo(false, cx)))

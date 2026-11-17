@@ -51,6 +51,14 @@ refused with a message instead of being cut.
 Reads and writes QOI from its 1.0 specification. Files are written with three channels
 when every pixel is opaque and four otherwise. Indexed images are written as RGBA.
 
+## JPEG and WebP
+
+Both come through the `image` crate and sit behind features of `xd-art-fmt` (`jpeg`,
+`webp`), so tools that only need the simple formats do not carry their decoders. The
+app turns both on. JPEG has no transparency: Studio composites the image over white
+when writing one, at quality 90. WebP is written lossless, which keeps every pixel of
+pixel art; the first frame of an animated WebP is what opens.
+
 ## Telling formats apart
 
 Studio decides the format from the first bytes of the file, not from its name. A file
@@ -72,3 +80,12 @@ lost first (frames beyond the first, transparent pixels, separate layers).
 | pcx | no | yes | no |
 | ico | yes | no | no |
 | qoi | yes | no | no |
+| jpeg | no | no | no |
+| webp | yes | no | yes (read: first frame only) |
+
+## Saving a copy in another format
+
+"Save a copy" (Ctrl+Alt+S) picks the format from the extension typed. If the sprite has
+something the format cannot hold, Studio lists it first and asks. When the sprite has
+several frames and the format holds one, the choice is the frame on screen or every
+frame as numbered files (`name_000.bmp`, `name_001.bmp`, ...).

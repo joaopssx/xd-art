@@ -7,6 +7,8 @@ pub mod bmp;
 pub mod ico;
 pub mod kind;
 pub mod pcx;
+#[cfg(any(feature = "jpeg", feature = "webp"))]
+pub mod photo;
 pub mod qoi;
 pub mod tga;
 

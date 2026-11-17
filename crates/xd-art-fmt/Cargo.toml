@@ -20,6 +20,14 @@ xd-art-core = { path = "../xd-art-core", default-features = false }
 # PNG with indexed color and palettes; the same version the engine uses.
 png = "0.18.1"
 gif = { version = "0.14.2", default-features = false, features = ["std"] }
+# JPEG and WebP only; the same version the engine already uses, without its defaults.
+image = { version = "0.25.10", default-features = false, optional = true }
+
+[features]
+# Read and write JPEG (through image and zune-jpeg).
+jpeg = ["dep:image", "image/jpeg"]
+# Read and write WebP (through image and image-webp); written lossless.
+webp = ["dep:image", "image/webp"]
 
 [dev-dependencies]
 proptest = { version = "1.12.0", default-features = false, features = ["std"] }

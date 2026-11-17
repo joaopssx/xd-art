@@ -126,7 +126,8 @@ impl Kind {
             alpha,
             indexed,
             frames,
-            supported: !matches!(self, Self::Jpeg | Self::Webp),
+            supported: (cfg!(feature = "jpeg") || self != Self::Jpeg)
+                && (cfg!(feature = "webp") || self != Self::Webp),
         }
     }
 }
@@ -193,6 +194,10 @@ pub fn read_raster(kind: Kind, bytes: &[u8], limits: &Limits) -> Result<Raster> 
             let d = crate::png::decode(bytes, limits)?;
             Raster::from_image(&d.image, &d.palette)
         }
+        #[cfg(feature = "jpeg")]
+        Kind::Jpeg => super::photo::read_jpeg(bytes, limits),
+        #[cfg(feature = "webp")]
+        Kind::Webp => super::photo::read_webp(bytes, limits),
         k => Err(unsupported(k)),
     }
 }
@@ -209,8 +214,33 @@ pub fn write_raster(kind: Kind, img: &Raster) -> Result<Vec<u8>> {
         Kind::Pcx => Ok(pcx::write(img)),
         Kind::Qoi => Ok(qoi::write(img)),
         Kind::Ico => ico::write(img),
+        Kind::Png => crate::png::encode(&raster_image(img)?, 1),
+        #[cfg(feature = "jpeg")]
+        Kind::Jpeg => super::photo::write_jpeg(img, 90, [255; 3]),
+        #[cfg(feature = "webp")]
+        Kind::Webp => super::photo::write_webp(img),
         k => Err(unsupported(k)),
     }
+}
+
+/// An RGBA document image of a raster.
+fn raster_image(img: &Raster) -> Result<xd_art_doc::image::Image> {
+    let mut out =
+        xd_art_doc::image::Image::new(img.width, img.height, xd_art_doc::color::ColorMode::Rgba)?;
+    for (i, p) in img.rgba().into_iter().enumerate() {
+        let i = i as u32;
+        out.put(i % img.width, i / img.width, xd_art_doc::color::pack(p));
+    }
+    Ok(out)
+}
+
+/// Writes frame `f` of `s` in a single image format.
+///
+/// # Errors
+///
+/// See [`write_raster`].
+pub fn write_frame(kind: Kind, s: &Sprite, f: usize) -> Result<Vec<u8>> {
+    write_raster(kind, &Raster::of_frame(s, f))
 }
 
 fn unsupported(k: Kind) -> Error {

@@ -7095,6 +7095,7 @@ name = "xd-art-fmt"
 version = "0.1.0"
 dependencies = [
  "gif",
+ "image",
  "miniz_oxide 0.9.1",
  "png 0.18.1",
  "proptest",

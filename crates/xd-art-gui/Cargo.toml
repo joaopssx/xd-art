@@ -34,6 +34,11 @@ image = { version = "0.25.10", default-features = false }
 proptest = { version = "1.12.0", default-features = false, features = ["std"] }
 
 [features]
+default = ["jpeg", "webp"]
+# JPEG and WebP in Studio's open and save. On by default in the app; the engine and the
+# format crate leave them off.
+jpeg = ["xd-art-fmt/jpeg"]
+webp = ["xd-art-fmt/webp"]
 # Import palettes from lospec.com in the export panel. Off by default.
 online-palettes = ["xd-art-core/online-palettes"]
 
