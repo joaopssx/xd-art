@@ -49,6 +49,7 @@ pub mod selecting;
 pub mod session;
 pub mod settings;
 pub mod shapes;
+pub mod sheetdlg;
 pub mod slices;
 pub mod status;
 pub mod steps;
@@ -134,6 +135,7 @@ pub struct Studio {
     pivot_arm: Option<usize>,
     canvas_dlg: Option<canvasdlg::CanvasDialog>,
     ext_dlg: Option<extdlg::ExtDialog>,
+    sheet_dlg: Option<sheetdlg::SheetDialog>,
     gen_dlg: Option<gendlg::GenDialog>,
     ref_images: refs::Loaded,
     ref_pixels: Option<refs::Pixels>,
@@ -237,6 +239,7 @@ impl Studio {
             pivot_arm: None,
             canvas_dlg: None,
             ext_dlg: None,
+            sheet_dlg: None,
             gen_dlg: None,
             ref_images: refs::Loaded::new(),
             ref_pixels: None,
@@ -1075,6 +1078,7 @@ impl Render for Studio {
             .on_action(cx.listener(|s, _: &keys::CopySpritePath, _, cx| s.copy_path(cx)))
             .on_action(cx.listener(|s, _: &keys::ShowSpriteFolder, _, cx| s.show_in_folder(cx)))
             .on_action(cx.listener(|s, _: &keys::ManageExtensions, _, cx| s.toggle_extensions(cx)))
+            .on_action(cx.listener(|s, _: &keys::ExportSheet, _, cx| s.toggle_sheet_dialog(cx)))
             .on_action(cx.listener(|_, _: &keys::FormatScripts, _, cx| {
                 if let Some(d) = scriptfmt::dir() {
                     std::fs::create_dir_all(&d).ok();
@@ -1315,6 +1319,7 @@ impl Render for Studio {
             .children(self.settings_view(t, cx).map(gpui::deferred))
             .children(self.canvas_dialog_view(t, cx).map(gpui::deferred))
             .children(self.extensions_view(t, cx).map(gpui::deferred))
+            .children(self.sheet_dialog_view(t, cx).map(gpui::deferred))
             .children(self.gen_dialog_view(t, cx).map(gpui::deferred))
             .children(self.menu_view(t, cx).map(gpui::deferred))
     }

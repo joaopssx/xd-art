@@ -82,9 +82,11 @@ pub(crate) static TABLE: &[(&str, &str)] = &[
     ("Save", "Salvar"),
     ("Save anyway", "Salvar mesmo assim"),
     ("Save it before closing?", "Salvar antes de fechar?"),
+    ("Save sheet", "Salvar folha"),
     ("Scale2x", "Scale2x"),
     ("Shortcuts", "Atalhos"),
     ("Slices", "Slices"),
+    ("Sprite sheet", "Folha de sprites"),
     ("Studio", "Studio"),
     (
         "Studio is not ready yet. Convert works as before.",
@@ -370,6 +372,7 @@ pub(crate) static TABLE: &[(&str, &str)] = &[
     ),
     ("escape closes", "esc fecha"),
     ("export", "exportar"),
+    ("export a sprite sheet", "exportar uma folha de sprites"),
     (
         "export, recipes and palette import",
         "exportar, receitas e importar paleta",
@@ -497,6 +500,7 @@ pub(crate) static TABLE: &[(&str, &str)] = &[
     ("make", "fazer"),
     ("make ramp", "criar rampa"),
     ("manage extensions", "gerenciar extensões"),
+    ("margin", "margem"),
     ("mark favorite", "marcar como favorita"),
     ("mask cleared", "máscara limpa"),
     ("matrix", "matriz"),
@@ -631,6 +635,7 @@ pub(crate) static TABLE: &[(&str, &str)] = &[
     ("outline", "contorno"),
     ("outline (color 0)", "contorno (cor 0)"),
     ("overlay", "sobrepor"),
+    ("packed", "compactada"),
     ("paint", "pintar"),
     ("painting {0}", "pintando {0}"),
     (
@@ -655,6 +660,7 @@ pub(crate) static TABLE: &[(&str, &str)] = &[
     ("pattern", "padrão"),
     ("pause", "pausar"),
     ("pencil", "lápis"),
+    ("per row", "por linha"),
     (
         "pick a palette color first",
         "escolha primeiro uma cor da paleta",
@@ -723,6 +729,7 @@ pub(crate) static TABLE: &[(&str, &str)] = &[
     ("save with image", "salvar junto da imagem"),
     ("saved a copy as {0}", "cópia salva como {0}"),
     ("saved {0}", "salvo em {0}"),
+    ("saved {0} and {1}", "{0} e {1} salvos"),
     (
         "saved {0} file(s) next to the image",
         "{0} arquivo(s) salvo(s) ao lado da imagem",
@@ -744,6 +751,7 @@ pub(crate) static TABLE: &[(&str, &str)] = &[
     ("shape", "formato"),
     ("sharpen", "nitidez"),
     ("sheet", "folha"),
+    ("shelves", "prateleiras"),
     ("shortcuts", "atalhos"),
     ("shorter", "mais curto"),
     (
@@ -823,6 +831,10 @@ pub(crate) static TABLE: &[(&str, &str)] = &[
     ),
     ("steps", "passos"),
     ("stop", "parar"),
+    (
+        "store repeated frames once",
+        "guardar quadros repetidos uma vez",
+    ),
     ("stray pixels", "pixels soltos"),
     ("strength", "força"),
     ("stripes", "listras"),
@@ -923,6 +935,7 @@ pub(crate) static TABLE: &[(&str, &str)] = &[
     ("triad", "tríade"),
     ("trim empty borders", "aparar bordas vazias"),
     ("turn", "girar"),
+    ("turn frames to fit", "girar quadros para caber"),
     ("turn left", "girar à esquerda"),
     ("turn off", "desligar"),
     ("turn on", "ligar"),
@@ -1042,6 +1055,10 @@ pub(crate) static TABLE: &[(&str, &str)] = &[
     ("{0} px", "{0} px"),
     ("{0} s of {1} s", "{0} s de {1} s"),
     ("{0} wide", "{0} de largura"),
+    (
+        "{0} x {1} pixels, {2} frames, {3} stored, {4}% covered",
+        "{0} x {1} pixels, {2} quadros, {3} guardados, {4}% coberto",
+    ),
     (
         "{0} x {1}, {2} frames, {3} layers",
         "{0} x {1}, {2} quadros, {3} camadas",

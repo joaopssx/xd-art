@@ -1,0 +1,383 @@
+//! The sprite sheet dialog: pick a layout and the numbers, see the sheet and what it
+//! costs as the settings change, then save the PNG and its JSON.
+
+use std::path::PathBuf;
+use std::sync::Arc;
+
+use gpui::{AnyElement, Context, RenderImage, Window, div, prelude::*, px};
+use xd_art_fmt::sheet::{self, Layout, Sheet, Stats};
+use xd_art_text::{fill, mark, tr};
+use xd_art_ui::theme::{self, Palette};
+
+use super::Studio;
+
+/// Longest side of the preview, in logical pixels.
+const PREVIEW: f32 = 300.0;
+
+/// The layouts in the order the dialog lists them, with their labels.
+pub const LAYOUTS: [(Layout, &str); 5] = [
+    (Layout::Horizontal, mark("row")),
+    (Layout::Vertical, mark("column")),
+    (Layout::Grid(4), mark("grid")),
+    (Layout::Packed, mark("shelves")),
+    (Layout::MaxRects, mark("packed")),
+];
+
+/// A number the dialog steps with buttons.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Number {
+    /// Frames per row in a grid.
+    Columns,
+    /// Pixels between frames.
+    Spacing,
+    /// Pixels around the sheet.
+    Margin,
+    /// Whole number scale.
+    Scale,
+}
+
+/// The dialog's state.
+pub struct SheetDialog {
+    /// The settings.
+    pub sheet: Sheet,
+    /// The numbers of the last layout, or why it failed.
+    pub stats: Result<Stats, String>,
+    preview: Option<Arc<RenderImage>>,
+    retired: Vec<Arc<RenderImage>>,
+    /// What the preview was made from: document, history version, settings.
+    key: Option<(usize, u64, Sheet)>,
+}
+
+/// Steps `n` of `sheet` by `by`, within sensible bounds.
+pub fn step(sheet: &mut Sheet, n: Number, by: i32) {
+    let bump = |v: u32, lo: u32, hi: u32| v.saturating_add_signed(by).clamp(lo, hi);
+    match n {
+        Number::Columns => {
+            if let Layout::Grid(c) = sheet.layout {
+                sheet.layout = Layout::Grid(bump(c, 1, 256));
+            }
+        }
+        Number::Spacing => sheet.spacing = bump(sheet.spacing, 0, 64),
+        Number::Margin => sheet.margin = bump(sheet.margin, 0, 64),
+        Number::Scale => sheet.scale = bump(sheet.scale.max(1), 1, 16),
+    }
+}
+
+/// The value shown for `n`.
+#[must_use]
+pub fn value(sheet: &Sheet, n: Number) -> u32 {
+    match n {
+        Number::Columns => match sheet.layout {
+            Layout::Grid(c) => c,
+            _ => 0,
+        },
+        Number::Spacing => sheet.spacing,
+        Number::Margin => sheet.margin,
+        Number::Scale => sheet.scale.max(1),
+    }
+}
+
+/// The stats as one line.
+#[must_use]
+pub fn describe(s: &Stats) -> String {
+    fill(
+        tr("{0} x {1} pixels, {2} frames, {3} stored, {4}% covered"),
+        &[&s.size.0, &s.size.1, &s.frames, &s.stored, &s.used],
+    )
+}
+
+impl Studio {
+    /// Opens or closes the dialog.
+    pub(crate) fn toggle_sheet_dialog(&mut self, cx: &mut Context<Self>) {
+        self.sheet_dlg = match self.sheet_dlg.take() {
+            Some(d) => {
+                self.recent_retired.extend(d.preview);
+                None
+            }
+            None if self.doc().is_some() => Some(SheetDialog {
+                sheet: Sheet::default(),
+                stats: Err(String::new()),
+                preview: None,
+                retired: Vec::new(),
+                key: None,
+            }),
+            None => None,
+        };
+        cx.notify();
+    }
+
+    fn change_sheet(&mut self, f: impl FnOnce(&mut Sheet), cx: &mut Context<Self>) {
+        if let Some(d) = self.sheet_dlg.as_mut() {
+            f(&mut d.sheet);
+        }
+        cx.notify();
+    }
+
+    /// Lays the sheet out again when the document or the settings changed.
+    fn refresh_sheet(&mut self) {
+        let (index, dpr) = (self.active, self.dpr);
+        let Some(doc) = self.docs.get(index) else {
+            return;
+        };
+        let Some(d) = self.sheet_dlg.as_mut() else {
+            return;
+        };
+        let key = (index, doc.sprite.history().version(), d.sheet.clone());
+        if d.key.as_ref() == Some(&key) {
+            return;
+        }
+        d.key = Some(key);
+        let made = sheet::plan(&doc.sprite, &d.sheet)
+            .and_then(|p| Ok((p.stats, p.image()?)))
+            .map_err(|e| e.to_string());
+        match made {
+            Ok((stats, img)) => {
+                let side = (PREVIEW * dpr) as u32;
+                let k = (side as f32 / img.width().max(img.height()) as f32).min(8.0 * dpr);
+                let size = (
+                    ((img.width() as f32 * k) as u32).max(1),
+                    ((img.height() as f32 * k) as u32).max(1),
+                );
+                let rgba = super::anim::sample(&img, size, [[40, 42, 48], [52, 55, 62]]);
+                let fresh = Arc::new(RenderImage::new(vec![image::Frame::new(rgba)]));
+                d.retired.extend(d.preview.replace(fresh));
+                d.stats = Ok(stats);
+            }
+            Err(e) => d.stats = Err(e),
+        }
+    }
+
+    fn save_sheet(&mut self, window: &mut Window, cx: &mut Context<Self>) {
+        let Some(doc) = self.doc() else { return };
+        let Some(d) = self.sheet_dlg.as_ref() else {
+            return;
+        };
+        let dir = doc
+            .path
+            .as_ref()
+            .and_then(|p| p.parent())
+            .map_or_else(|| PathBuf::from("."), PathBuf::from);
+        let stem = doc.title();
+        let stem = stem.trim_end_matches(".xda").to_owned();
+        let pick = cx.prompt_for_new_path(&dir, Some(&format!("{stem} sheet.png")));
+        let (index, settings) = (self.active, d.sheet.clone());
+        let handle = window.window_handle();
+        cx.spawn(async move |this, cx| {
+            let Ok(Ok(Some(mut path))) = pick.await else {
+                return;
+            };
+            path.set_extension("png");
+            handle
+                .update(cx, |_, _, cx| {
+                    this.update(cx, |s, cx| s.write_sheet(index, &settings, &path, cx))
+                        .ok();
+                })
+                .ok();
+        })
+        .detach();
+    }
+
+    /// Writes the sheet PNG at `path` and its JSON next to it.
+    pub(crate) fn write_sheet(
+        &mut self,
+        index: usize,
+        settings: &Sheet,
+        path: &std::path::Path,
+        cx: &mut Context<Self>,
+    ) {
+        let Some(doc) = self.docs.get(index) else {
+            return;
+        };
+        let name = path
+            .file_name()
+            .map(|n| n.to_string_lossy().into_owned())
+            .unwrap_or_default();
+        let json = path.with_extension("json");
+        let done = sheet::export(&doc.sprite, settings, &name)
+            .map_err(|e| e.to_string())
+            .and_then(|o| {
+                xd_art_fmt::file::write(path, &o.png)
+                    .and_then(|()| xd_art_fmt::file::write(&json, o.json.as_bytes()))
+                    .map_err(|e| e.to_string())
+            });
+        self.notice = Some(match done {
+            Ok(()) => fill(tr("saved {0} and {1}"), &[&path.display(), &json.display()]).into(),
+            Err(e) => fill(tr("could not save {0}: {1}"), &[&path.display(), &e]).into(),
+        });
+        cx.notify();
+    }
+
+    /// The dialog.
+    pub(crate) fn sheet_dialog_view(
+        &mut self,
+        t: Palette,
+        cx: &mut Context<Self>,
+    ) -> Option<AnyElement> {
+        self.refresh_sheet();
+        let d = self.sheet_dlg.as_mut()?;
+        let retired = std::mem::take(&mut d.retired);
+        let d = self.sheet_dlg.as_ref()?;
+        let button = |id: (&'static str, usize), text: &str, on: bool| {
+            div()
+                .id(id)
+                .px_2()
+                .py(px(2.0))
+                .rounded(px(3.0))
+                .border_1()
+                .border_color(if on { t.accent } else { t.border })
+                .text_color(if on { t.text } else { t.muted })
+                .hover(|d| d.bg(t.elevated).text_color(t.text))
+                .child(text.to_owned())
+        };
+        let layouts = LAYOUTS.iter().enumerate().map(|(i, &(l, label))| {
+            let on = std::mem::discriminant(&l) == std::mem::discriminant(&d.sheet.layout);
+            button(("sheet-layout", i), tr(label), on).on_click(cx.listener(move |s, _, _, cx| {
+                s.change_sheet(
+                    |sh| {
+                        if std::mem::discriminant(&sh.layout) != std::mem::discriminant(&l) {
+                            sh.layout = l;
+                        }
+                    },
+                    cx,
+                );
+            }))
+        });
+        let numbers = [
+            (Number::Columns, mark("per row")),
+            (Number::Spacing, mark("spacing")),
+            (Number::Margin, mark("margin")),
+            (Number::Scale, mark("scale")),
+        ]
+        .into_iter()
+        .enumerate()
+        .filter(|(_, (n, _))| *n != Number::Columns || matches!(d.sheet.layout, Layout::Grid(_)))
+        .map(|(i, (n, label))| {
+            div()
+                .flex()
+                .items_center()
+                .gap_1()
+                .child(div().text_color(t.muted).child(tr(label).to_owned()))
+                .child(button(("sheet-less", i), "-", false).on_click(
+                    cx.listener(move |s, _, _, cx| s.change_sheet(|sh| step(sh, n, -1), cx)),
+                ))
+                .child(div().min_w(px(20.0)).child(value(&d.sheet, n).to_string()))
+                .child(button(("sheet-more", i), "+", false).on_click(
+                    cx.listener(move |s, _, _, cx| s.change_sheet(|sh| step(sh, n, 1), cx)),
+                ))
+        });
+        let packed = d.sheet.layout == Layout::MaxRects;
+        let toggles = div()
+            .flex()
+            .gap_1()
+            .when(packed, |el| {
+                el.child(
+                    button(
+                        ("sheet-rotate", 0),
+                        tr("turn frames to fit"),
+                        d.sheet.rotate,
+                    )
+                    .on_click(cx.listener(|s, _, _, cx| {
+                        s.change_sheet(|sh| sh.rotate = !sh.rotate, cx);
+                    })),
+                )
+            })
+            .child(
+                button(
+                    ("sheet-merge", 0),
+                    tr("store repeated frames once"),
+                    d.sheet.merge,
+                )
+                .on_click(cx.listener(|s, _, _, cx| {
+                    s.change_sheet(|sh| sh.merge = !sh.merge, cx);
+                })),
+            );
+        let stats = match &d.stats {
+            Ok(s) => div().text_color(t.muted).child(describe(s)),
+            Err(e) => div().text_color(t.danger).child(e.clone()),
+        };
+        let preview = div()
+            .w_full()
+            .h(px(PREVIEW))
+            .rounded(px(3.0))
+            .bg(t.canvas)
+            .when_some(d.preview.clone(), |el, img| {
+                el.child(super::anim::picture(img, retired))
+            });
+        Some(
+            div()
+                .absolute()
+                .top(px(40.0))
+                .left_1_2()
+                .ml(px(-200.0))
+                .w(px(400.0))
+                .flex()
+                .flex_col()
+                .gap_2()
+                .p_3()
+                .rounded(px(6.0))
+                .bg(t.panel)
+                .border_1()
+                .border_color(t.border)
+                .text_size(theme::size::small())
+                .child(
+                    div()
+                        .flex()
+                        .justify_between()
+                        .child(
+                            div()
+                                .text_size(theme::size::title())
+                                .child(tr("Sprite sheet").to_owned()),
+                        )
+                        .child(
+                            button(("sheet-close", 0), tr("close"), false)
+                                .on_click(cx.listener(|s, _, _, cx| s.toggle_sheet_dialog(cx))),
+                        ),
+                )
+                .child(div().flex().flex_wrap().gap_1().children(layouts))
+                .child(div().flex().flex_wrap().gap_3().children(numbers))
+                .child(toggles)
+                .child(preview)
+                .child(stats)
+                .child(
+                    div().flex().justify_end().child(
+                        button(("sheet-save", 0), tr("Save sheet"), true)
+                            .on_click(cx.listener(|s, _, window, cx| s.save_sheet(window, cx))),
+                    ),
+                )
+                .into_any_element(),
+        )
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn steps_stay_in_bounds() {
+        let mut s = Sheet {
+            layout: Layout::Grid(1),
+            ..Sheet::default()
+        };
+        step(&mut s, Number::Columns, -1);
+        assert_eq!(value(&s, Number::Columns), 1);
+        step(&mut s, Number::Columns, 3);
+        assert_eq!(s.layout, Layout::Grid(4));
+        step(&mut s, Number::Spacing, -1);
+        assert_eq!(s.spacing, 0);
+        for _ in 0..40 {
+            step(&mut s, Number::Scale, 1);
+        }
+        assert_eq!(value(&s, Number::Scale), 16);
+        let mut row = Sheet::default();
+        step(&mut row, Number::Columns, 1);
+        assert_eq!(row.layout, Layout::Horizontal, "only grids have columns");
+    }
+
+    #[test]
+    fn the_dialog_line_reads_well() {
+        let sp = xd_art_doc::sprite::Sprite::new(4, 4, xd_art_doc::color::ColorMode::Rgba).unwrap();
+        let p = sheet::plan(&sp, &Sheet::default()).unwrap();
+        assert!(describe(&p.stats).starts_with("4 x 4 pixels, 1 frames"));
+    }
+}
