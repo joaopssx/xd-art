@@ -1,0 +1,8 @@
+{
+  "name": "gray-tools",
+  "version": "1.0.0",
+  "description": "PGM grayscale files and a four tone moss palette",
+  "author": "xd-art examples",
+  "formats": ["pgm.lua"],
+  "palettes": ["moss.gpl"]
+}

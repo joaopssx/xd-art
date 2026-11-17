@@ -167,6 +167,20 @@ impl Studio {
                                 }),
                         ),
                 )
+                .children(on.then(|| {
+                    // Each palette loads into the open document with one click.
+                    div()
+                        .flex()
+                        .gap_1()
+                        .children(e.palettes().into_iter().enumerate().map(|(k, p)| {
+                            let label = p
+                                .file_stem()
+                                .map(|n| n.to_string_lossy().into_owned())
+                                .unwrap_or_default();
+                            button(("ext-palette", i * 64 + k), &label)
+                                .on_click(cx.listener(move |s, _, _, cx| s.palette_file(&p, cx)))
+                        }))
+                }))
                 .child(
                     button(
                         ("ext-switch", i),
@@ -234,5 +248,42 @@ impl Studio {
                 .children(errors)
                 .into_any_element(),
         )
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use std::path::Path;
+
+    use xd_art_lua::extensions;
+
+    /// The example in `examples/extension` installs, and its format and palette work.
+    #[test]
+    fn the_example_extension_installs_and_works() {
+        let example = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../examples/extension");
+        let root = std::env::temp_dir().join(format!("xd-art-extdlg-{}", std::process::id()));
+        std::fs::remove_dir_all(&root).ok();
+        std::fs::create_dir_all(&root).unwrap();
+        let e = extensions::install(&example.join(extensions::MANIFEST), &root).unwrap();
+        assert_eq!(e.manifest.name, "gray-tools");
+        let pal =
+            xd_art_fmt::palette::load(&e.palettes()[0], &xd_art_fmt::container::Limits::default())
+                .unwrap();
+        assert_eq!(pal.len(), 4);
+        let formats: Vec<_> = extensions::format_scripts(&root)
+            .iter()
+            .flat_map(|s| xd_art_lua::formats::load(s).unwrap())
+            .collect();
+        let f = super::super::scriptfmt::find(formats, Path::new("a.pgm"), false).unwrap();
+        let s = super::super::scriptfmt::open(
+            &f,
+            b"P5\n2 1\n255\n\x10\xf0",
+            &xd_art_fmt::container::Limits::default(),
+        )
+        .unwrap();
+        assert_eq!(s.size(), (2, 1));
+        let bytes = super::super::scriptfmt::write(&f, &s, 0).unwrap();
+        assert!(bytes.ends_with(&[0x10, 0xf0]), "{bytes:?}");
+        std::fs::remove_dir_all(&root).ok();
     }
 }

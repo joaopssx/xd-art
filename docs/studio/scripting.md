@@ -99,5 +99,14 @@ and how many formats and palettes it brings. From there:
 - "turn off" and "turn on" switch one without removing it;
 - "remove" asks first, then deletes its folder.
 
-A folder with a broken manifest is listed in red with the reason. The format scripts of
+An enabled extension's palettes appear as buttons under it; clicking one loads that
+palette into the open document. A folder with a broken manifest is listed in red with
+the reason. The format scripts of
 enabled extensions are used like the ones in the formats folder, after them.
+
+### Example
+
+`examples/extension/` is a complete extension, `gray-tools`: a PGM (grayscale) format
+script and a four color palette. A test of `xd-art-gui` installs it into a temporary
+folder, opens and saves a PGM through it and loads the palette, so the example keeps
+working. To try it, pick `examples/extension/extension.json` in "install from a file".
