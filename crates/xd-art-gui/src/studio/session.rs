@@ -132,6 +132,35 @@ impl Session {
         Ok(())
     }
 
+    /// Writes a copy of the sprite to `path` without changing which file the session is
+    /// saved in or whether it has unsaved changes. The format follows the extension:
+    /// `.xda`, `.png` (the frame on screen, all layers) or `.gif` (every frame).
+    ///
+    /// # Errors
+    ///
+    /// An extension Studio does not write, or the file cannot be written.
+    pub fn save_copy(&mut self, path: &Path) -> xd_art_fmt::Result<()> {
+        self.sprite.commit();
+        let ext = path
+            .extension()
+            .map(|e| e.to_string_lossy().to_ascii_lowercase())
+            .unwrap_or_default();
+        let bytes = match ext.as_str() {
+            "xda" => xda::save(&self.sprite),
+            "png" => xd_art_fmt::png::frame(&self.sprite, self.frame, 1)?,
+            "gif" => {
+                xd_art_fmt::gif::write_all(&self.sprite, xd_art_fmt::gif::Palettes::Global, 1)?
+            }
+            _ => {
+                return Err(xd_art_fmt::Error::Format(format!(
+                    "cannot save a copy as .{ext}"
+                )));
+            }
+        };
+        xd_art_fmt::file::write(path, &bytes)?;
+        Ok(())
+    }
+
     /// The selection outline as segments, worked out again only when the selection
     /// changed.
     pub fn outline(&mut self) -> &[Segment] {
@@ -268,5 +297,43 @@ mod tests {
         assert!(!back.dirty());
         assert_eq!(back.sprite.frame_count(), 2);
         std::fs::remove_dir_all(&dir).unwrap();
+    }
+
+    #[test]
+    fn a_failed_save_keeps_the_session_as_it_was() {
+        let mut s = Session::blank(4, 4, ColorMode::Indexed, 3).unwrap();
+        s.sprite.add_frame(1);
+        let dir = std::env::temp_dir().join(format!("xd-art-fail-{}", std::process::id()));
+        std::fs::create_dir_all(&dir).unwrap();
+        let bad = dir.join("missing").join("a.xda");
+        assert!(s.save_to(&bad).is_err());
+        assert!(s.dirty(), "still unsaved");
+        assert_eq!(s.path, None);
+        assert_eq!(s.title(), "untitled 3");
+        std::fs::remove_dir_all(&dir).ok();
+    }
+
+    #[test]
+    fn a_copy_does_not_change_the_document() {
+        let mut s = Session::blank(4, 4, ColorMode::Indexed, 2).unwrap();
+        let dir = std::env::temp_dir().join(format!("xd-art-copy-{}", std::process::id()));
+        std::fs::create_dir_all(&dir).unwrap();
+        let main = dir.join("main.xda");
+        s.save_to(&main).unwrap();
+        s.sprite.add_frame(1);
+        for name in ["c.xda", "c.png", "c.gif"] {
+            s.save_copy(&dir.join(name)).unwrap();
+            assert!(dir.join(name).is_file(), "{name}");
+        }
+        assert!(s.dirty(), "a copy is not a save");
+        assert_eq!(s.path.as_deref(), Some(main.as_path()));
+        assert_eq!(load(&dir.join("c.xda")).unwrap().frame_count(), 2);
+        assert!(s.save_copy(&dir.join("c.bmp")).is_err());
+        // Saving as moves the session to the new file.
+        let other = dir.join("other.xda");
+        s.save_to(&other).unwrap();
+        assert_eq!(s.title(), "other.xda");
+        assert!(!s.dirty());
+        std::fs::remove_dir_all(&dir).ok();
     }
 }
