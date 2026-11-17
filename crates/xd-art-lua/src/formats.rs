@@ -325,4 +325,64 @@ xd.format {
         assert!(errors[0].contains("nope"));
         std::fs::remove_dir_all(&dir).ok();
     }
+
+    fn example(name: &str) -> PathBuf {
+        Path::new(env!("CARGO_MANIFEST_DIR"))
+            .join("../../examples/formats")
+            .join(name)
+    }
+
+    #[test]
+    fn the_ppm_example_round_trips() {
+        let f = load(&example("ppm.lua")).unwrap().remove(0);
+        let img = Image {
+            width: 3,
+            height: 2,
+            pixels: vec![
+                255, 0, 0, 255, 0, 255, 0, 255, 0, 0, 255, 255, //
+                10, 20, 30, 255, 200, 100, 50, 255, 0, 0, 0, 255,
+            ],
+        };
+        let bytes = write(&f, &img).unwrap();
+        assert!(bytes.starts_with(
+            b"P6
+3 2
+255
+"
+        ));
+        assert_eq!(read(&f, &bytes).unwrap(), img);
+        // Comments and line breaks anywhere in the header.
+        let mut commented = b"P6 # made by hand
+3
+2 255
+"
+        .to_vec();
+        commented.extend_from_slice(&bytes[bytes.len() - 18..]);
+        assert_eq!(read(&f, &commented).unwrap(), img);
+        assert!(
+            read(
+                &f,
+                b"P3
+1 1
+255
+1 2 3"
+            )
+            .unwrap_err()
+            .contains("P6")
+        );
+    }
+
+    #[test]
+    fn the_c_array_example_writes_a_header() {
+        let f = load(&example("c-array.lua")).unwrap().remove(0);
+        assert!(f.writes && !f.reads);
+        let img = Image {
+            width: 2,
+            height: 1,
+            pixels: vec![255, 0, 0, 255, 1, 2, 3, 0],
+        };
+        let text = String::from_utf8(write(&f, &img).unwrap()).unwrap();
+        assert!(text.contains("#define SPRITE_WIDTH 2"));
+        assert!(text.contains("0xFFFF0000, 0x00010203,"), "{text}");
+    }
 }

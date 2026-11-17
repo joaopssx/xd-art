@@ -46,3 +46,14 @@ extension and can read or write, and uses it. A script that fails to load is ski
 The system file dialogs Studio uses do not take a list of file types, so script formats
 do not appear in a list there; typing the extension is enough. The command line tool
 does not use format scripts yet.
+
+### Examples
+
+`examples/formats/` has two scripts, both run by the tests of `xd-art-lua`:
+
+- `ppm.lua` reads and writes binary PPM (P6), the plain RGB format many image tools
+  understand. Comments in the header are read; transparency is written over black.
+- `c-array.lua` only writes: the frame as a C header with its size and an array of
+  `0xAARRGGBB` values, for compiling a sprite into a program.
+
+Copy one into the formats folder to use it.
