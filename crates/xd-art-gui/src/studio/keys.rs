@@ -78,6 +78,14 @@ actions!(
         CanvasOperations,
         /// Pixel art from an image file.
         GenerateFromImage,
+        /// Close every document.
+        CloseAllSprites,
+        /// Save a copy somewhere else, keeping the document as it is.
+        SaveSpriteCopy,
+        /// Put the document's file path on the clipboard.
+        CopySpritePath,
+        /// Show the document's file in the file manager.
+        ShowSpriteFolder,
     ]
 );
 
@@ -136,6 +144,10 @@ pub const SHORTCUTS: &[(&str, &str, &str)] = &[
         mark("canvas size, crop, turn and scale"),
     ),
     ("ctrl-alt-g", "cmd-alt-g", mark("generate from image")),
+    ("ctrl-alt-w", "cmd-alt-w", mark("close every document")),
+    ("ctrl-alt-s", "cmd-alt-s", mark("save a copy")),
+    ("", "", mark("copy the file path")),
+    ("", "", mark("show the file in its folder")),
 ];
 
 /// The action of [`SHORTCUTS`] entry `i`.
@@ -173,6 +185,10 @@ pub fn command(i: usize) -> Option<Box<dyn Action>> {
         29 => Box::new(FocusMode),
         30 => Box::new(CanvasOperations),
         31 => Box::new(GenerateFromImage),
+        32 => Box::new(CloseAllSprites),
+        33 => Box::new(SaveSpriteCopy),
+        34 => Box::new(CopySpritePath),
+        35 => Box::new(ShowSpriteFolder),
         _ => return None,
     })
 }
@@ -184,6 +200,10 @@ pub type Override = (u8, String);
 /// `keys` written the one way gpui writes them, so equal shortcuts compare equal.
 #[must_use]
 pub fn normal(keys: &str) -> Option<String> {
+    // No keys is not a shortcut: two actions without one do not clash.
+    if keys.trim().is_empty() {
+        return None;
+    }
     gpui::Keystroke::parse(keys).ok().map(|k| k.unparse())
 }
 
@@ -284,6 +304,8 @@ mod tests {
         assert_eq!(reserved("p"), Some("pencil"));
         assert_eq!(reserved("ctrl-p"), None);
         assert!(normal("ctrl-").is_none() || normal("ctrl-").is_some());
+        assert_eq!(normal(""), None);
+        assert!(conflicts(&[String::new(), String::new()]).is_empty());
     }
 
     #[test]

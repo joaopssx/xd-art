@@ -10,6 +10,7 @@ pub mod canvas;
 pub mod canvasdlg;
 pub mod cels;
 pub mod clip;
+pub mod closing;
 pub mod cmdpal;
 pub mod cursor;
 
@@ -61,9 +62,7 @@ pub mod wheel;
 
 use std::path::PathBuf;
 
-use gpui::{
-    Context, FocusHandle, PathPromptOptions, PromptLevel, SharedString, Window, div, prelude::*, px,
-};
+use gpui::{Context, FocusHandle, PathPromptOptions, SharedString, Window, div, prelude::*, px};
 use xd_art_text::{fill, mark, tr};
 use xd_art_ui::theme::{self, Palette};
 use xd_art_ui::widgets::{self, Tooltip, icon_button};
@@ -338,6 +337,12 @@ impl Studio {
                         s.add(doc, cx);
                     }
                     Err(e) => {
+                        // A recent file that is gone leaves the list instead of failing
+                        // again next time.
+                        if !path.exists() {
+                            s.prefs.recents.retain(|p| p != &path);
+                            s.store(cx);
+                        }
                         s.notice = Some(
                             fill(tr("could not open {0}: {1}"), &[&path.display(), &e]).into(),
                         );
@@ -394,29 +399,6 @@ impl Studio {
             self.remember_path(path, cx);
         }
         cx.notify();
-    }
-
-    /// Closes the document on screen, asking first when it has unsaved changes.
-    pub(crate) fn close(&mut self, window: &mut Window, cx: &mut Context<Self>) {
-        let Some(doc) = self.doc() else { return };
-        if !doc.dirty() {
-            self.remove(self.active, cx);
-            return;
-        }
-        let index = self.active;
-        let answer = window.prompt(
-            PromptLevel::Warning,
-            &fill(tr("{0} has unsaved changes."), &[&doc.title()]),
-            Some(tr("Close it anyway?")),
-            &[tr("Close without saving"), tr("Cancel")],
-            cx,
-        );
-        cx.spawn(async move |this, cx| {
-            if let Ok(0) = answer.await {
-                this.update(cx, |s, cx| s.remove(index, cx)).ok();
-            }
-        })
-        .detach();
     }
 
     fn remove(&mut self, index: usize, cx: &mut Context<Self>) {
@@ -1067,6 +1049,13 @@ impl Render for Studio {
             .on_action(cx.listener(|s, _: &SaveSprite, window, cx| s.save(false, window, cx)))
             .on_action(cx.listener(|s, _: &SaveSpriteAs, window, cx| s.save(true, window, cx)))
             .on_action(cx.listener(|s, _: &CloseSprite, window, cx| s.close(window, cx)))
+            .on_action(cx.listener(|s, _: &keys::CloseAllSprites, window, cx| {
+                s.close_all(window, cx);
+            }))
+            .on_action(cx.listener(|s, _: &crate::actions::Quit, window, cx| s.quit(window, cx)))
+            .on_action(cx.listener(|s, _: &keys::SaveSpriteCopy, _, cx| s.save_copy(cx)))
+            .on_action(cx.listener(|s, _: &keys::CopySpritePath, _, cx| s.copy_path(cx)))
+            .on_action(cx.listener(|s, _: &keys::ShowSpriteFolder, _, cx| s.show_in_folder(cx)))
             .on_action(cx.listener(|s, _: &StudioUndo, _, cx| s.undo(false, cx)))
             .on_action(cx.listener(|s, _: &StudioRedo, _, cx| s.undo(true, cx)))
             .on_action(cx.listener(|s, _: &FitView, _, cx| {

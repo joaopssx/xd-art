@@ -28,6 +28,7 @@ pub(crate) static TABLE: &[(&str, &str)] = &[
         "Ctrl+N cria um sprite novo, Ctrl+O abre um.",
     ),
     ("Dithering", "Dithering"),
+    ("Don't save", "Não salvar"),
     ("Draw", "Desenhar"),
     ("EPX", "EPX"),
     ("Effects", "Efeitos"),
@@ -65,6 +66,8 @@ pub(crate) static TABLE: &[(&str, &str)] = &[
     ("References", "Referências"),
     ("Retouch", "Retoque"),
     ("Sampling", "Amostragem"),
+    ("Save", "Salvar"),
+    ("Save it before closing?", "Salvar antes de fechar?"),
     ("Scale2x", "Scale2x"),
     ("Shortcuts", "Atalhos"),
     ("Slices", "Slices"),
@@ -206,6 +209,7 @@ pub(crate) static TABLE: &[(&str, &str)] = &[
         "clique na imagem para pegar uma cor",
     ),
     ("close", "fechar"),
+    ("close every document", "fechar todos os documentos"),
     ("close the sprite", "fechar o sprite"),
     (
         "closest color only; flat areas, hard edges",
@@ -246,9 +250,11 @@ pub(crate) static TABLE: &[(&str, &str)] = &[
         "convertendo {0} de {1} quadros",
     ),
     ("converting...", "convertendo..."),
+    ("copied {0}", "copiado: {0}"),
     ("copies", "cópias"),
     ("copy", "copiar"),
     ("copy cel", "copiar cel"),
+    ("copy the file path", "copiar o caminho do arquivo"),
     (
         "copy what is seen, all layers",
         "copiar o que se vê, todas as camadas",
@@ -659,9 +665,11 @@ pub(crate) static TABLE: &[(&str, &str)] = &[
     ("sampling: {0}", "amostragem: {0}"),
     ("saturation", "saturação"),
     ("save", "salvar"),
+    ("save a copy", "salvar uma cópia"),
     ("save as", "salvar como"),
     ("save recipe", "salvar receita"),
     ("save with image", "salvar junto da imagem"),
+    ("saved a copy as {0}", "cópia salva como {0}"),
     ("saved {0}", "salvo em {0}"),
     (
         "saved {0} file(s) next to the image",
@@ -703,6 +711,7 @@ pub(crate) static TABLE: &[(&str, &str)] = &[
         "show or hide the settings panel",
         "mostrar ou esconder o painel de configurações",
     ),
+    ("show the file in its folder", "mostrar o arquivo na pasta"),
     ("show the image at 100%", "mostrar a imagem em 100%"),
     ("show the sprite at 100%", "mostrar o sprite em 100%"),
     ("simple", "simples"),
@@ -787,6 +796,10 @@ pub(crate) static TABLE: &[(&str, &str)] = &[
     (
         "the copied cels are gone",
         "os cels copiados não existem mais",
+    ),
+    (
+        "the document has no file yet",
+        "o documento ainda não tem arquivo",
     ),
     (
         "the first marked frame has no cel",
@@ -923,6 +936,10 @@ pub(crate) static TABLE: &[(&str, &str)] = &[
     ),
     ("{0} converted, {1} failed", "{0} convertidas, {1} com erro"),
     (
+        "{0} documents have unsaved changes:",
+        "{0} documentos têm alterações não salvas:",
+    ),
+    (
         "{0} exists, use --force to replace it",
         "{0} já existe, use --force para substituir",
     ),
@@ -939,6 +956,10 @@ pub(crate) static TABLE: &[(&str, &str)] = &[
     (
         "{0} frames, {1} selected, shift click selects a range",
         "{0} quadros, {1} selecionados, shift + clique seleciona um intervalo",
+    ),
+    (
+        "{0} has no file yet: save it with save as first",
+        "{0} ainda não tem arquivo: use salvar como antes",
     ),
     ("{0} has unsaved changes.", "{0} tem alterações não salvas."),
     (

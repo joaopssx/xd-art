@@ -15,6 +15,25 @@ When saving fails (the folder is gone, no permission, a full disk) Studio says w
 the status bar and the document stays exactly as it was: same name, still marked as
 unsaved, nothing lost.
 
+## Closing and quitting
+
+Ctrl+W closes the document on screen, Ctrl+Alt+W closes all of them, and Ctrl+Q quits.
+If any of them has unsaved changes Studio asks once, naming every unsaved document:
+save them, don't save, or cancel. Saving only works for documents that already have a
+file; if one has never been saved, Studio stops, shows it, and asks to use save as
+first, so nothing is closed by surprise.
+
+## Sharing
+
+"Copy the file path" puts the document's path on the clipboard and "show the file in its
+folder" opens the file manager there. Neither has a default shortcut; both are in the
+command palette (Ctrl+K) and can be given one in the shortcut editor.
+
+## Recent files
+
+The welcome screen lists recent documents. A recent file that no longer exists is taken
+off the list the first time it fails to open.
+
 ## Saving
 
 Every file Studio writes (documents, palettes, exported images, recipes) is written to
