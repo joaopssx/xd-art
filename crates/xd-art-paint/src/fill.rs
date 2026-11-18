@@ -211,6 +211,62 @@ mod tests {
         (s, l)
     }
 
+    /// The scanline search against the plain one, a pixel at a time, on random
+    /// pictures of three values: the same pixels, each once.
+    #[test]
+    fn scanline_matches_a_plain_flood() {
+        let mut seed = 0x9e37_79b9_u32;
+        let mut next = move || {
+            seed ^= seed << 13;
+            seed ^= seed >> 17;
+            seed ^= seed << 5;
+            seed
+        };
+        for _ in 0..300 {
+            let (w, h) = (1 + next() % 13, 1 + next() % 9);
+            let (mut s, l) = blank(w, h);
+            s.begin("noise");
+            let id = s.ensure_cel(l, 0, Rect::new(0, 0, w, h)).unwrap();
+            let img = s.edit(id, Rect::new(0, 0, w, h)).unwrap();
+            for y in 0..h as i32 {
+                for x in 0..w as i32 {
+                    img.set(x, y, next() % 3);
+                }
+            }
+            s.commit();
+            let at = ((next() % w) as i32, (next() % h) as i32);
+            let area = Area {
+                contiguous: true,
+                ..Area::default()
+            };
+            let mut got = region_in(&s, l, 0, at, area, None);
+            let n = got.len();
+            got.sort_unstable();
+            got.dedup();
+            assert_eq!(got.len(), n, "a pixel came out twice");
+            // Plain flood: one pixel at a time, four neighbours.
+            let img = s.cel_image(l, 0).unwrap();
+            let v = img.get(at.0, at.1);
+            let mut seen = vec![false; (w * h) as usize];
+            let mut stack = vec![at];
+            let mut want = Vec::new();
+            while let Some((x, y)) = stack.pop() {
+                if x < 0 || y < 0 || x >= w as i32 || y >= h as i32 {
+                    continue;
+                }
+                let i = (y as u32 * w + x as u32) as usize;
+                if seen[i] || img.get(x, y) != v {
+                    continue;
+                }
+                seen[i] = true;
+                want.push((x, y));
+                stack.extend([(x - 1, y), (x + 1, y), (x, y - 1), (x, y + 1)]);
+            }
+            want.sort_unstable();
+            assert_eq!(got, want, "{w}x{h} from {at:?}");
+        }
+    }
+
     #[test]
     fn contiguous_fill_stops_at_walls() {
         let (mut s, l) = walled();
