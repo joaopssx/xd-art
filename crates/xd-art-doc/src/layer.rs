@@ -570,6 +570,16 @@ impl Sprite {
 mod tests {
 
     #[test]
+    fn every_blend_name_reads_back() {
+        let mut names = std::collections::HashSet::new();
+        for b in Blend::ALL {
+            assert_eq!(Blend::from_name(b.name()), Some(b), "{b:?}");
+            assert!(names.insert(b.name()), "{} twice", b.name());
+        }
+        assert_eq!(Blend::from_name("no such mode"), None);
+    }
+
+    #[test]
     fn groups_nest_up_to_the_limit() {
         let mut s = Sprite::new(2, 2, crate::color::ColorMode::Rgba).unwrap();
         let mut parent = None;
