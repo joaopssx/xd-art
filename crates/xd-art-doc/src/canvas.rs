@@ -38,6 +38,19 @@ pub enum Anchor {
 }
 
 impl Anchor {
+    /// The pixel of a `w` by `h` sprite this anchor names, as a pivot: 0, the middle
+    /// (`w / 2`) or the last pixel across, and the same down.
+    #[must_use]
+    pub fn pivot(self, w: u32, h: u32) -> (i32, i32) {
+        let (ax, ay) = self.parts();
+        let pick = |a: i64, n: u32| match a {
+            0 => 0,
+            1 => (n / 2) as i32,
+            _ => n.saturating_sub(1) as i32,
+        };
+        (pick(ax, w), pick(ay, h))
+    }
+
     /// Every anchor, in reading order.
     pub const ALL: [Self; 9] = [
         Self::TopLeft,
@@ -191,6 +204,7 @@ impl Sprite {
             for k in this.s.slices.iter_mut().flat_map(|s| &mut s.keys) {
                 k.bounds = k.bounds.shift(-r.x, -r.y);
             }
+            this.map_pivots(|(x, y)| (x - r.x, y - r.y));
             (this.s.width, this.s.height) = (r.w, r.h);
             let shift = |m: &Mask| {
                 let mut out = Mask::new(r.w, r.h);
@@ -420,6 +434,10 @@ impl Sprite {
                     (b.1 - a.1).max(1) as u32,
                 )
             };
+            this.map_pivots(|(x, y)| {
+                let r = map_rect(Rect::new(x, y, 1, 1));
+                (r.x, r.y)
+            });
             for k in this.s.slices.iter_mut().flat_map(|s| &mut s.keys) {
                 let origin = point(0, 0);
                 k.bounds = map_rect(k.bounds);
@@ -540,6 +558,10 @@ impl Sprite {
                     (c.image, c.x, c.y) = (made[&cel.image], to.x, to.y);
                 }
             }
+            this.map_pivots(|(x, y)| {
+                let r = t.rect(Rect::new(x, y, 1, 1), w, h);
+                (r.x, r.y)
+            });
             for k in this.s.slices.iter_mut().flat_map(|s| &mut s.keys) {
                 let (bw, bh) = (k.bounds.w, k.bounds.h);
                 k.bounds = t.rect(k.bounds, w, h);

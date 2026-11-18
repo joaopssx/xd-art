@@ -13,17 +13,63 @@ pub const DEFAULT_DURATION: u16 = 100;
 pub struct Frame {
     /// How long it shows, in milliseconds, at least 1.
     pub duration: u16,
+    /// This frame's own pivot, in place of the sprite's.
+    pub pivot: Option<(i32, i32)>,
 }
 
 impl Default for Frame {
     fn default() -> Self {
         Self {
             duration: DEFAULT_DURATION,
+            pivot: None,
         }
     }
 }
 
 impl Sprite {
+    /// The pivot of `frame`: its own, or the sprite's, or `None` when neither is set.
+    #[must_use]
+    pub fn pivot(&self, frame: usize) -> Option<(i32, i32)> {
+        self.s
+            .frames
+            .get(frame)
+            .and_then(|f| f.pivot)
+            .or(self.s.pivot)
+    }
+
+    /// The sprite's own pivot, without any frame's.
+    #[must_use]
+    pub fn sprite_pivot(&self) -> Option<(i32, i32)> {
+        self.s.pivot
+    }
+
+    /// Sets the sprite's pivot, or clears it, as one undo step. It may lie outside the
+    /// canvas (feet below the bottom edge, say).
+    pub fn set_pivot(&mut self, pivot: Option<(i32, i32)>) {
+        self.change("pivot", |this| this.s.pivot = pivot);
+    }
+
+    /// Sets `frame`'s own pivot, or clears it so the sprite's applies, as one undo step.
+    ///
+    /// # Errors
+    ///
+    /// No such frame.
+    pub fn set_frame_pivot(&mut self, frame: usize, pivot: Option<(i32, i32)>) -> Result<()> {
+        if frame >= self.s.frames.len() {
+            return Err(Error::Invalid("frame"));
+        }
+        self.change("frame pivot", |this| this.s.frames[frame].pivot = pivot);
+        Ok(())
+    }
+
+    /// Moves every pivot, the sprite's and the frames', through `f`.
+    pub(crate) fn map_pivots(&mut self, f: impl Fn((i32, i32)) -> (i32, i32)) {
+        self.s.pivot = self.s.pivot.map(&f);
+        for fr in &mut self.s.frames {
+            fr.pivot = fr.pivot.map(&f);
+        }
+    }
+
     /// The frames, in order. There is always at least one.
     #[must_use]
     pub fn frames(&self) -> &[Frame] {
@@ -282,6 +328,40 @@ mod tests {
     use crate::color::ColorMode;
     use crate::layer::LayerId;
     use crate::sprite::Sprite;
+
+    #[test]
+    fn pivots_by_sprite_and_frame() {
+        use crate::canvas::Anchor;
+        use crate::image::Rect;
+        let mut s = Sprite::new(10, 8, ColorMode::Rgba).unwrap();
+        s.add_frame(1);
+        assert_eq!(s.pivot(0), None);
+        s.set_pivot(Some((5, 7)));
+        s.set_frame_pivot(1, Some((4, 6))).unwrap();
+        assert_eq!((s.pivot(0), s.pivot(1)), (Some((5, 7)), Some((4, 6))));
+        assert!(s.set_frame_pivot(9, None).is_err());
+        s.undo();
+        assert_eq!(s.pivot(1), Some((5, 7)), "the frame's own pivot undone");
+        s.redo();
+        // A new frame copied from frame 1 takes its pivot along.
+        s.duplicate_frame(1).unwrap();
+        assert_eq!(s.pivot(2), Some((4, 6)));
+        // Cropping moves every pivot with the pixels.
+        s.crop(Rect::new(2, 1, 8, 7)).unwrap();
+        assert_eq!((s.sprite_pivot(), s.pivot(1)), (Some((3, 6)), Some((2, 5))));
+        // A quarter turn clockwise: (x, y) in a w x h sprite goes to (h - 1 - y, x).
+        let (_, h) = s.size();
+        s.rotate(1);
+        assert_eq!(s.sprite_pivot(), Some((h as i32 - 1 - 6, 3)));
+        // Presets: corners, middles and the center of a 10 x 8 sprite.
+        assert_eq!(Anchor::TopLeft.pivot(10, 8), (0, 0));
+        assert_eq!(Anchor::Bottom.pivot(10, 8), (5, 7));
+        assert_eq!(Anchor::Center.pivot(10, 8), (5, 4));
+        assert_eq!(Anchor::Right.pivot(10, 8), (9, 4));
+        let all: std::collections::HashSet<_> =
+            Anchor::ALL.iter().map(|a| a.pivot(10, 8)).collect();
+        assert_eq!(all.len(), 9);
+    }
 
     fn sprite(frames: usize) -> Sprite {
         let mut s = Sprite::new(4, 4, ColorMode::Indexed).unwrap();

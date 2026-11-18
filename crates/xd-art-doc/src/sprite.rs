@@ -45,6 +45,8 @@ pub(crate) struct Structure {
     pub background: Rgba,
     /// The frames playback repeats when no tag is chosen.
     pub loop_section: Option<(usize, usize)>,
+    /// The sprite's pivot: the pixel a game places it by.
+    pub pivot: Option<(i32, i32)>,
 }
 
 impl Structure {
@@ -176,6 +178,7 @@ impl Sprite {
                 references: Vec::new(),
                 background: [255, 255, 255, 255],
                 loop_section: None,
+                pivot: None,
             },
             images: BTreeMap::new(),
             next_image: 0,

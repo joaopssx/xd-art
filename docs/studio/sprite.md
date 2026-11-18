@@ -99,3 +99,14 @@ named "Background" in that color; a transparent one has none. The layers panel m
 the background layer. "make the active layer the background, or not" moves the active layer to the bottom as the background (see `animation.md`), or makes the background a plain layer, and
 "use the current color as the background color" sets the color erasing gives back
 (both in the command palette, each one undo step).
+
+## Pivot
+
+A sprite can have a pivot: the pixel a game places it by (the feet of a character, the
+middle of a coin). Each frame can have its own pivot in place of the sprite's, for a
+frame where the character leans or jumps. `Sprite::pivot(frame)` gives the frame's own
+pivot, else the sprite's, else none. Setting either is one undo step; a pivot may lie
+outside the canvas. A new frame copied from another takes its pivot along, and cropping,
+resizing the canvas, scaling, turning and flipping the sprite move every pivot with the
+pixels. Nine presets name the corners, the middles of the sides and the center: 0, the
+middle (`width / 2`) or the last pixel across, and the same down.
