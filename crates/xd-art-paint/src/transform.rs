@@ -16,6 +16,18 @@ use xd_art_doc::sprite::Sprite;
 use crate::stroke::drawable;
 use crate::{Error, Result};
 
+/// How floating pixels go down on the layer.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Hash)]
+pub enum Paste {
+    /// Clear pixels let what is below show.
+    #[default]
+    Transparent,
+    /// Every pixel replaces what is below, clear ones too.
+    Opaque,
+    /// Clear pixels and pixels of this value let what is below show.
+    Key(u32),
+}
+
 /// Pixels lifted off a layer.
 #[derive(Clone, Debug, PartialEq)]
 pub struct Floating {
@@ -199,6 +211,21 @@ impl Floating {
     ///
     /// The layer cannot be drawn on.
     pub fn place(&self, s: &mut Sprite, layer: LayerId, frame: usize) -> Result<Rect> {
+        self.place_as(s, layer, frame, Paste::Transparent)
+    }
+
+    /// Like [`Floating::place`], going down as `paste` says.
+    ///
+    /// # Errors
+    ///
+    /// See [`Floating::place`].
+    pub fn place_as(
+        &self,
+        s: &mut Sprite,
+        layer: LayerId,
+        frame: usize,
+        paste: Paste,
+    ) -> Result<Rect> {
         drawable(s, layer)?;
         s.begin("paste");
         let (w, h) = s.size();
@@ -211,7 +238,12 @@ impl Floating {
             if let Some(img) = s.edit(id, local) {
                 for y in r.y..r.bottom() {
                     for x in r.x..r.right() {
-                        if let Some(v) = self.get(x, y).filter(|&v| v != clear) {
+                        let keep = |v: u32| match paste {
+                            Paste::Opaque => true,
+                            Paste::Transparent => v != clear,
+                            Paste::Key(k) => v != clear && v != k,
+                        };
+                        if let Some(v) = self.get(x, y).filter(|&v| keep(v)) {
                             img.set(x - cel.x, y - cel.y, v);
                         }
                     }
@@ -289,6 +321,31 @@ pub fn move_selection(s: &mut Sprite, dx: i32, dy: i32) {
 
 #[cfg(test)]
 mod tests {
+
+    #[test]
+    fn pasting_transparent_opaque_or_by_a_key() {
+        // A row 1 0 2 floated over a row of 5s.
+        let run = |paste: Paste| {
+            let (mut s, l) = blank(3, 1);
+            let mut st = Stroke::begin(&mut s, l, 0, &pencil(5), "under").unwrap();
+            st.line(&mut s, (0, 0), (2, 0));
+            st.end(&mut s);
+            let mut img = Image::new(3, 1, ColorMode::Indexed).unwrap();
+            img.set(0, 0, 1);
+            img.set(2, 0, 2);
+            let f = Floating {
+                image: img,
+                shape: vec![true; 3],
+                at: (0, 0),
+                cut: false,
+            };
+            f.place_as(&mut s, l, 0, paste).unwrap();
+            text(&s, l)
+        };
+        assert_eq!(run(Paste::Transparent), ["152"]);
+        assert_eq!(run(Paste::Opaque), ["1.2"]);
+        assert_eq!(run(Paste::Key(2)), ["155"]);
+    }
 
     #[test]
     fn pixels_past_an_edge_come_back_from_the_other() {

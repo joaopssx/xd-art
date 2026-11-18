@@ -132,3 +132,11 @@ and no mark replaces. It follows Shift and Alt as they are pressed and let go. T
 check the marks against the modifiers and the modes at their edges: intersecting or
 taking away with nothing selected, taking all of it away, inverting nothing and
 everything, and soft (feathered) values under each mode.
+
+## How pixels go down
+
+Floating pixels go down on the layer one of three ways (`transform::Paste`):
+**transparent**, where clear pixels let what is below show (the default);
+**opaque**, where every pixel replaces what is below, clear ones too, so the floating
+block lands exactly as it is; and **color key**, where pixels of one chosen value let
+what is below show as well, for pictures drawn on a solid background.
