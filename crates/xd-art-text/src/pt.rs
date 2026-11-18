@@ -487,6 +487,7 @@ pub(crate) static TABLE: &[(&str, &str)] = &[
     ("for an editor", "para um editor"),
     ("forward", "para frente"),
     ("frame duration", "duração do quadro"),
+    ("frame timing", "tempo dos quadros"),
     ("frame {0}", "quadro {0}"),
     (
         "frame {0} does not exist: the sprite has {1}",
@@ -624,6 +625,18 @@ pub(crate) static TABLE: &[(&str, &str)] = &[
     ("manage extensions", "gerenciar extensões"),
     ("margin", "margem"),
     ("mark favorite", "marcar como favorita"),
+    (
+        "marked frames at 12 frames per second",
+        "quadros marcados a 12 quadros por segundo",
+    ),
+    (
+        "marked frames at 24 frames per second",
+        "quadros marcados a 24 quadros por segundo",
+    ),
+    (
+        "marked frames at 30 frames per second",
+        "quadros marcados a 30 quadros por segundo",
+    ),
     ("mask cleared", "máscara limpa"),
     ("matrix", "matriz"),
     ("median cut", "median cut"),
@@ -884,6 +897,10 @@ pub(crate) static TABLE: &[(&str, &str)] = &[
     ("reverse frames", "inverter quadros"),
     ("rgba", "rgba"),
     ("rotate by any angle", "girar em qualquer ângulo"),
+    (
+        "round every duration to 10 ms",
+        "arredondar cada duração para 10 ms",
+    ),
     ("row", "linha"),
     ("rows", "linhas"),
     ("same as {0}", "igual a {0}"),
@@ -1277,10 +1294,18 @@ pub(crate) static TABLE: &[(&str, &str)] = &[
     ),
     ("{0} formats, {1} palettes", "{0} formatos, {1} paletas"),
     ("{0} frames", "{0} quadros"),
+    (
+        "{0} frames at {1} fps ({2} ms)",
+        "{0} quadros a {1} qps ({2} ms)",
+    ),
     ("{0} frames from {1}", "{0} quadros de {1}"),
     (
         "{0} frames in {1}, with {2} and {3}",
         "{0} quadros em {1}, com {2} e {3}",
+    ),
+    (
+        "{0} frames rounded to 10 ms",
+        "{0} quadros arredondados para 10 ms",
     ),
     (
         "{0} frames, {1} selected, shift click selects a range",
@@ -1300,11 +1325,13 @@ pub(crate) static TABLE: &[(&str, &str)] = &[
         "{0} não é uma cor no formato ff8800",
     ),
     ("{0} ms", "{0} ms"),
+    ("{0} ms each, {1} fps", "{0} ms cada, {1} qps"),
     ("{0} of {1}", "{0} de {1}"),
     ("{0} px", "{0} px"),
     ("{0} s of {1} s", "{0} s de {1} s"),
     ("{0} steps after {1}", "{0} passos depois do {1}"),
     ("{0} steps, {1} of {2} MB", "{0} passos, {1} de {2} MB"),
+    ("{0} to {1} ms", "de {0} a {1} ms"),
     ("{0} wide", "{0} de largura"),
     (
         "{0} x {1} pixels, {2} frames, {3} stored, {4}% covered",

@@ -561,6 +561,25 @@ impl Studio {
         cx.notify();
     }
 
+    /// Gives the marked frames (or the shown one) the duration of `fps` frames per second.
+    fn frames_at_fps(&mut self, fps: u16, cx: &mut Context<Self>) {
+        let Some(d) = self.docs.get_mut(self.active) else {
+            return;
+        };
+        let (a, b) = timeline::marked(d);
+        if d.sprite.set_fps(a..=b, fps).is_ok() {
+            let ms = d.sprite.frames()[a].duration;
+            self.notice = Some(
+                fill(
+                    tr("{0} frames at {1} fps ({2} ms)"),
+                    &[&(b - a + 1), &fps, &ms],
+                )
+                .into(),
+            );
+        }
+        cx.notify();
+    }
+
     /// Makes the next drawable layer up or down the active one, or with `None` the layer
     /// seen under the pointer.
     fn step_layer(&mut self, up: Option<bool>, cx: &mut Context<Self>) {
@@ -1270,6 +1289,16 @@ impl Render for Studio {
             .on_action(cx.listener(|s, _: &keys::ChangeColorMode, _, cx| s.toggle_mode_dialog(cx)))
             .on_action(cx.listener(|s, _: &keys::ToggleBackground, _, cx| s.toggle_background(cx)))
             .on_action(cx.listener(|s, _: &keys::LayerUp, _, cx| s.step_layer(Some(true), cx)))
+            .on_action(cx.listener(|s, _: &keys::Fps12, _, cx| s.frames_at_fps(12, cx)))
+            .on_action(cx.listener(|s, _: &keys::Fps24, _, cx| s.frames_at_fps(24, cx)))
+            .on_action(cx.listener(|s, _: &keys::Fps30, _, cx| s.frames_at_fps(30, cx)))
+            .on_action(cx.listener(|s, _: &keys::RoundDurations, _, cx| {
+                if let Some(d) = s.docs.get_mut(s.active) {
+                    let n = d.sprite.round_durations(10);
+                    s.notice = Some(fill(tr("{0} frames rounded to 10 ms"), &[&n]).into());
+                }
+                cx.notify();
+            }))
             .on_action(cx.listener(|s, _: &keys::LayerDown, _, cx| s.step_layer(Some(false), cx)))
             .on_action(cx.listener(|s, _: &keys::LayerUnderPointer, _, cx| s.step_layer(None, cx)))
             .on_action(cx.listener(|s, _: &keys::SetBackgroundColor, _, cx| {

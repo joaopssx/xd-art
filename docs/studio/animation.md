@@ -100,3 +100,8 @@ undoing links them again.
   never below one step; with 10 ms the timing is exactly what a GIF stores.
 - `Sprite::timing` gives the shortest and longest frame, the total, and the frames per
   second when every frame lasts the same.
+
+In Studio the command palette has "marked frames at 12 / 24 / 30 frames per second"
+(on the marked frames, or the shown one) and "round every duration to 10 ms"; the
+status bar says what changed. The properties dialog shows the frame timing: "83 ms
+each, 12.05 fps" when every frame lasts the same, else the shortest and longest.

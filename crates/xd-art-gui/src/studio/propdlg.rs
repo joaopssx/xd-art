@@ -28,6 +28,7 @@ pub fn lines(
     palette: usize,
     st: &Stats,
     history: usize,
+    timing: &xd_art_doc::frame::Timing,
 ) -> Vec<(&'static str, String)> {
     let mib = |b: usize| format!("{:.2} MB", b as f64 / f64::from(1 << 20));
     vec![
@@ -36,6 +37,13 @@ pub fn lines(
         (mark("palette"), palette.to_string()),
         (mark("frames"), st.frames.to_string()),
         (mark("length"), fill(tr("{0} ms"), &[&st.duration_ms])),
+        (
+            mark("frame timing"),
+            match timing.fps {
+                Some(fps) => fill(tr("{0} ms each, {1} fps"), &[&timing.shortest, &fps]),
+                None => fill(tr("{0} to {1} ms"), &[&timing.shortest, &timing.longest]),
+            },
+        ),
         (
             mark("layers"),
             fill(tr("{0}, in {1} groups"), &[&st.layers, &st.groups]),
@@ -86,6 +94,7 @@ impl Studio {
             s.palette().len(),
             &s.stats(),
             s.history().bytes(),
+            &s.timing(),
         )
         .into_iter()
         .map(|(label, value)| {
@@ -156,7 +165,14 @@ mod tests {
             pixel_bytes: 1 << 20,
             ..Stats::default()
         };
-        let l = lines((16, 8), ColorMode::Indexed, 4, &st, 0);
+        let t = xd_art_doc::frame::Timing {
+            shortest: 100,
+            longest: 100,
+            total: 300,
+            fps: Some(10.0),
+        };
+        let l = lines((16, 8), ColorMode::Indexed, 4, &st, 0, &t);
+        assert!(l.iter().any(|(_, v)| v == "100 ms each, 10 fps"));
         assert_eq!(l[0].1, "16 x 8");
         assert!(l.iter().any(|(k, v)| *k == "frames" && v == "3"));
         assert!(l.iter().any(|(_, v)| v == "1.00 MB"));

@@ -118,6 +118,14 @@ actions!(
         LayerDown,
         /// The layer seen under the pointer.
         LayerUnderPointer,
+        /// Marked frames at 12 frames per second.
+        Fps12,
+        /// Marked frames at 24 frames per second.
+        Fps24,
+        /// Marked frames at 30 frames per second.
+        Fps30,
+        /// Every duration rounded to 10 ms, as GIF stores them.
+        RoundDurations,
         /// Shift the layer's pixels left, wrapping around the canvas.
         ShiftLeft,
         /// Shift the layer's pixels right, wrapping around the canvas.
@@ -228,6 +236,10 @@ pub const SHORTCUTS: &[(&str, &str, &str)] = &[
         mark("next layer down, skipping hidden and locked"),
     ),
     ("alt-l", "alt-l", mark("the layer under the pointer")),
+    ("", "", mark("marked frames at 12 frames per second")),
+    ("", "", mark("marked frames at 24 frames per second")),
+    ("", "", mark("marked frames at 30 frames per second")),
+    ("", "", mark("round every duration to 10 ms")),
     (
         "ctrl-alt-left",
         "cmd-alt-left",
@@ -333,6 +345,10 @@ pub fn command(i: usize) -> Option<Box<dyn Action>> {
         57 => Box::new(LayerUp),
         58 => Box::new(LayerDown),
         59 => Box::new(LayerUnderPointer),
+        60 => Box::new(Fps12),
+        61 => Box::new(Fps24),
+        62 => Box::new(Fps30),
+        63 => Box::new(RoundDurations),
         _ => return None,
     })
 }
