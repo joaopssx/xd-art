@@ -26,6 +26,114 @@ pub enum Op {
     Intersect,
 }
 
+/// The squared distance at which a pixel counts as within reach `r`: a disc of radius
+/// `r + 1/2` with the ties at exactly that distance left out, so growing by 1 takes the
+/// eight neighbours and growing by 2 gives a rounded five by five.
+fn reach(r: u32) -> u64 {
+    u64::from(r) * u64::from(r) + u64::from(r)
+}
+
+/// The squared Euclidean distance from every pixel of a `w` by `h` grid to the nearest
+/// pixel where `feature` holds, computed exactly with the lower envelope of parabolas,
+/// one row and then one column at a time, so the cost does not depend on how far it
+/// is. With `edge`, the ring of pixels just outside the grid counts as features too.
+#[must_use]
+pub fn distances(w: u32, h: u32, feature: impl Fn(i32, i32) -> bool, edge: bool) -> Vec<u64> {
+    const FAR: u64 = u64::MAX / 4;
+    let (w, h) = (w as usize, h as usize);
+    // Padded by one on every side when the edge counts.
+    let pad = usize::from(edge);
+    let (pw, ph) = (w + 2 * pad, h + 2 * pad);
+    let mut g = vec![FAR; pw * ph];
+    for y in 0..ph {
+        for x in 0..pw {
+            let inside = x >= pad && y >= pad && x < w + pad && y < h + pad;
+            let on = if inside {
+                feature((x - pad) as i32, (y - pad) as i32)
+            } else {
+                true
+            };
+            if on {
+                g[y * pw + x] = 0;
+            }
+        }
+    }
+    let mut f = vec![0u64; pw.max(ph)];
+    let mut out = vec![0u64; pw.max(ph)];
+    for y in 0..ph {
+        f[..pw].copy_from_slice(&g[y * pw..(y + 1) * pw]);
+        envelope(&f[..pw], &mut out[..pw]);
+        g[y * pw..(y + 1) * pw].copy_from_slice(&out[..pw]);
+    }
+    for x in 0..pw {
+        for y in 0..ph {
+            f[y] = g[y * pw + x];
+        }
+        envelope(&f[..ph], &mut out[..ph]);
+        for y in 0..ph {
+            g[y * pw + x] = out[y];
+        }
+    }
+    let mut d = Vec::with_capacity(w * h);
+    for y in 0..h {
+        d.extend_from_slice(&g[(y + pad) * pw + pad..(y + pad) * pw + pad + w]);
+    }
+    d
+}
+
+/// One pass of the distance transform: `out[q]` is the least of `f[p] + (q - p)^2`.
+fn envelope(f: &[u64], out: &mut [u64]) {
+    const FAR: u64 = u64::MAX / 4;
+    let n = f.len();
+    if n == 0 {
+        return;
+    }
+    // Parabolas of the lower envelope (their apex) and where each one starts winning.
+    let mut v = vec![0usize; n];
+    let mut z = vec![0f64; n + 1];
+    let mut k = 0usize;
+    let mut first = None;
+    for q in 0..n {
+        if f[q] >= FAR {
+            continue;
+        }
+        if first.is_none() {
+            first = Some(q);
+            v[0] = q;
+            z[0] = f64::NEG_INFINITY;
+            z[1] = f64::INFINITY;
+            continue;
+        }
+        let fq = f[q] as f64 + (q * q) as f64;
+        loop {
+            let p = v[k];
+            let s = (fq - (f[p] as f64 + (p * p) as f64)) / (2.0 * (q as f64 - p as f64));
+            if s <= z[k] && k > 0 {
+                k -= 1;
+            } else {
+                k += 1;
+                v[k] = q;
+                z[k] = s;
+                z[k + 1] = f64::INFINITY;
+                break;
+            }
+        }
+    }
+    if first.is_none() {
+        out.fill(FAR);
+        return;
+    }
+    let mut k = 0;
+    for (q, o) in out.iter_mut().enumerate() {
+        while z[k + 1] < q as f64 {
+            k += 1;
+        }
+        let p = v[k];
+        let d = q.abs_diff(p) as u64;
+        *o = f[p] + d * d;
+    }
+}
+
 /// A mask stored as runs: each run is a value and how many pixels in a row (left to
 /// right, top to bottom) have it. A selection is mostly long runs of 0 and 255, so this
 /// takes a few runs per row where the mask takes a byte per pixel.
@@ -213,49 +321,46 @@ impl Mask {
         }
     }
 
-    /// Grows the selection by `r` pixels in every direction, rounded at the corners.
+    /// Grows the selection by `r` pixels in every direction, rounded at the corners: a
+    /// pixel is added when a selected pixel is within reach `r` of it (see
+    /// [`distances`]). Selected pixels keep their own values; added ones are fully
+    /// selected.
     pub fn expand(&mut self, r: u32) {
-        for i in 0..r {
-            // Alternating cross and square steps gives an octagon, close enough to a
-            // circle at these sizes and much cheaper than a distance transform.
-            self.dilate(i % 2 == 1);
+        if r == 0 {
+            return;
+        }
+        let d = distances(self.width, self.height, |x, y| self.contains(x, y), false);
+        let reach = reach(r);
+        for (v, &dist) in self.data.iter_mut().zip(&d) {
+            if *v == 0 && dist <= reach {
+                *v = 255;
+            }
         }
     }
 
-    /// Shrinks the selection by `r` pixels. Outside the sprite counts as not selected.
+    /// Shrinks the selection by `r` pixels: a pixel goes when an unselected one is
+    /// within reach `r` of it. Outside the sprite counts as not selected.
     pub fn contract(&mut self, r: u32) {
-        let (w, h) = (self.width as i32, self.height as i32);
-        // The border would otherwise grow back in from outside after inverting.
-        let mut big = Self::new(self.width + 2, self.height + 2);
-        for y in 0..h {
-            for x in 0..w {
-                big.set(x + 1, y + 1, self.get(x, y));
-            }
+        if r == 0 {
+            return;
         }
-        big.invert();
-        big.expand(r);
-        big.invert();
-        for y in 0..h {
-            for x in 0..w {
-                self.set(x, y, big.get(x + 1, y + 1));
+        let d = distances(self.width, self.height, |x, y| !self.contains(x, y), true);
+        let reach = reach(r);
+        for (v, &dist) in self.data.iter_mut().zip(&d) {
+            if dist <= reach {
+                *v = 0;
             }
         }
     }
 
-    fn dilate(&mut self, diagonals: bool) {
-        let src = self.clone();
-        for y in 0..self.height as i32 {
-            for x in 0..self.width as i32 {
-                let mut v = src.get(x, y);
-                for (dx, dy) in [(1, 0), (-1, 0), (0, 1), (0, -1)] {
-                    v = v.max(src.get(x + dx, y + dy));
-                }
-                if diagonals {
-                    for (dx, dy) in [(1, 1), (-1, 1), (1, -1), (-1, -1)] {
-                        v = v.max(src.get(x + dx, y + dy));
-                    }
-                }
-                self.set(x, y, v);
+    /// Keeps only a band `r` pixels wide along the inside of the selection's edge
+    /// (outside the sprite counts as an edge).
+    pub fn border(&mut self, r: u32) {
+        let d = distances(self.width, self.height, |x, y| !self.contains(x, y), true);
+        let reach = reach(r.max(1));
+        for (v, &dist) in self.data.iter_mut().zip(&d) {
+            if dist > reach {
+                *v = 0;
             }
         }
     }
@@ -540,6 +645,83 @@ mod tests {
         assert!(s.select(&Mask::new(2, 2), Op::Add).is_err());
     }
 
+    /// The distance transform against brute force, and growing and shrinking against
+    /// their definitions, on random masks; a rectangle grown and shrunk comes back.
+    #[test]
+    fn distances_are_exact() {
+        let mut seed = 0x5eed_1234_u32;
+        let mut next = move || {
+            seed ^= seed << 13;
+            seed ^= seed >> 17;
+            seed ^= seed << 5;
+            seed
+        };
+        for _ in 0..60 {
+            let (w, h) = (1 + next() % 17, 1 + next() % 13);
+            let mut m = Mask::new(w, h);
+            for y in 0..h as i32 {
+                for x in 0..w as i32 {
+                    if next() % 5 == 0 {
+                        m.set(x, y, 255);
+                    }
+                }
+            }
+            let on: Vec<(i32, i32)> = (0..h as i32)
+                .flat_map(|y| (0..w as i32).map(move |x| (x, y)))
+                .filter(|&(x, y)| m.contains(x, y))
+                .collect();
+            let d = distances(w, h, |x, y| m.contains(x, y), false);
+            for y in 0..h as i32 {
+                for x in 0..w as i32 {
+                    let want = on
+                        .iter()
+                        .map(|&(a, b)| ((a - x) * (a - x) + (b - y) * (b - y)) as u64)
+                        .min();
+                    let got = d[(y as u32 * w + x as u32) as usize];
+                    match want {
+                        Some(v) => assert_eq!(got, v, "{w}x{h} at {x},{y}"),
+                        None => assert!(got >= u64::MAX / 8, "nothing selected"),
+                    }
+                }
+            }
+            for r in [1u32, 2, 3] {
+                let reach = u64::from(r * r + r);
+                let mut grown = m.clone();
+                grown.expand(r);
+                for y in 0..h as i32 {
+                    for x in 0..w as i32 {
+                        let near = on.iter().any(|&(a, b)| {
+                            (((a - x) * (a - x) + (b - y) * (b - y)) as u64) <= reach
+                        });
+                        assert_eq!(grown.contains(x, y), near, "grow {r} at {x},{y}");
+                    }
+                }
+            }
+        }
+        for r in 1..4 {
+            let mut box_ = Mask::rect(20, 20, Rect::new(5, 6, 8, 7));
+            let before = box_.clone();
+            box_.expand(r);
+            box_.contract(r);
+            assert_eq!(box_, before, "grown and shrunk by {r}");
+        }
+    }
+
+    #[test]
+    fn borders_keep_a_band_inside_the_edge() {
+        let mut m = Mask::rect(10, 10, Rect::new(2, 2, 6, 6));
+        m.border(1);
+        assert_eq!(m.count(), 20, "the ring of a 6x6 square");
+        assert!(!m.contains(4, 4) && m.contains(2, 4));
+        let mut full = Mask::full(5, 5);
+        full.border(2);
+        assert_eq!(
+            full.count(),
+            25 - 1,
+            "only the middle pixel is further than 2 from outside"
+        );
+    }
+
     #[test]
     fn grow_shrink_and_smooth() {
         let mut m = Mask::rect(7, 7, Rect::new(3, 3, 1, 1));
@@ -550,10 +732,12 @@ mod tests {
                 ".......", "..###..", ".#####.", ".#####.", ".#####.", "..###..", "......."
             ]
         );
+        // Shrinking by 1 takes off every pixel with an unselected one among its eight
+        // neighbours.
         m.contract(1);
         assert_eq!(
             shape(&m)[1..6],
-            [".......", "..###..", "..###..", "..###..", "......."]
+            [".......", "...#...", "..###..", "...#...", "......."]
         );
         let mut full = Mask::full(4, 4);
         full.contract(1);
@@ -586,8 +770,8 @@ mod tests {
         assert_eq!(s.selection().unwrap().count(), 4);
         s.forget_selection("a");
         assert!(s.load_selection("a", Op::Add).is_err());
-        // One step grows along the axes only: the 2x2 square becomes a rounded 4x4.
+        // One step takes the eight neighbours: the 2x2 square in the corner becomes 3x3.
         s.reshape_selection(|m| m.expand(1));
-        assert_eq!(s.selection().unwrap().count(), 8);
+        assert_eq!(s.selection().unwrap().count(), 9);
     }
 }

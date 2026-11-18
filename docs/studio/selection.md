@@ -69,3 +69,24 @@ steps of 1 and 10. The selection changes on the canvas as the settings change, w
 the number of pixels selected; "Select" keeps it, and the selection from before goes
 on the reselect stack; "Cancel" puts back the selection from before. Previews use
 `Sprite::put_selection`, which sets a selection without touching the reselect stack.
+
+## Growing, shrinking and borders
+
+Growing, shrinking and taking the border of a selection use an exact Euclidean
+distance transform (`selection::distances`): the squared distance from every pixel to
+the nearest selected (or unselected) one, found with the lower envelope of parabolas,
+one row and then one column at a time, so the cost does not grow with the distance.
+A pixel is within reach `r` when that squared distance is at most `r * r + r` (a disc
+of radius `r + 1/2`, the ties at exactly that distance left out):
+
+- **grow** by `r` adds every pixel with a selected pixel within reach; growing by 1
+  takes the eight neighbours, by 2 a rounded five by five around a single pixel;
+- **shrink** by `r` removes every pixel with an unselected one within reach, the
+  outside of the sprite counting as unselected;
+- **border** of `r` keeps only the band of selected pixels within reach of the edge.
+
+Growing and then shrinking a rectangle by the same amount gives it back. Before, growing
+repeated one pixel steps, alternating the four side neighbours and all eight, which made
+octagons and cost one pass over the sprite per pixel of growth; growing by 1 then took
+only the side neighbours. Tests compare the distances and the grown masks with brute
+force on 60 random masks.
