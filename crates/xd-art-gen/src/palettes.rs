@@ -78,7 +78,24 @@ pub fn extract(images: &[&Image], count: usize) -> Result<Vec<[u8; 3]>> {
     if px.is_empty() {
         return Err(Error::Invalid("image without opaque pixels"));
     }
-    Ok(xd_art_core::quant::kmeans_palette(&px, count, 0, true))
+    // No more colors than asked for: exactly those, the most used first. Clustering
+    // would pad the list with colors the pictures do not have.
+    let mut seen: std::collections::HashMap<[u8; 3], usize> = std::collections::HashMap::new();
+    for &c in &px {
+        *seen.entry(c).or_default() += 1;
+        if seen.len() > count {
+            break;
+        }
+    }
+    if seen.len() <= count {
+        let mut exact: Vec<([u8; 3], usize)> = seen.into_iter().collect();
+        exact.sort_unstable_by(|a, b| b.1.cmp(&a.1).then(a.0.cmp(&b.0)));
+        return Ok(exact.into_iter().map(|(c, _)| c).collect());
+    }
+    let mut out = xd_art_core::quant::kmeans_palette(&px, count, 0, true);
+    let mut kept = std::collections::HashSet::new();
+    out.retain(|c| kept.insert(*c));
+    Ok(out)
 }
 
 /// Ways colors can go together.
@@ -334,6 +351,42 @@ mod tests {
         assert!(extract(&[&a], 0).is_err());
         let clear = Image::new(2, 2, ColorMode::Rgba).unwrap();
         assert!(extract(&[&clear], 4).is_err());
+    }
+
+    /// A picture with no more colors than asked for gives back exactly its colors,
+    /// however unevenly they are used, not averages of them.
+    #[test]
+    fn few_colors_come_back_exactly() {
+        let colors = [
+            [200, 30, 30],
+            [30, 200, 30],
+            [30, 30, 200],
+            [250, 250, 250],
+            [12, 12, 12],
+        ];
+        let mut img = Image::new(10, 10, ColorMode::Rgba).unwrap();
+        for i in 0..100i32 {
+            // Very uneven: most pixels the first color.
+            let c = colors[match i {
+                0..=79 => 0,
+                80..=89 => 1,
+                90..=95 => 2,
+                96..=98 => 3,
+                _ => 4,
+            }];
+            img.set(
+                i % 10,
+                i / 10,
+                xd_art_doc::color::pack([c[0], c[1], c[2], 255]),
+            );
+        }
+        for count in [5, 8, 16] {
+            let mut got = extract(&[&img], count).unwrap();
+            got.sort_unstable();
+            let mut want = colors.to_vec();
+            want.sort_unstable();
+            assert_eq!(got, want, "asking for {count}");
+        }
     }
 
     #[test]

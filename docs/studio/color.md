@@ -68,3 +68,12 @@ Each is one undo step. "For new sprites" keeps the active palette, as a GIMP fil
 named `new-sprite-palette.gpl` next to the config file, and new indexed sprites start
 with it instead of transparent, black and white; it is read when a sprite is made,
 not when Studio starts.
+
+## Palettes from pictures
+
+`palettes::extract` makes up to a given number of colors from the opaque pixels of one
+or more pictures. When the pictures have no more distinct colors than asked for, it
+gives exactly those, the most used first; before, it clustered anyway and filled the
+rest of the list with black entries the pictures did not have, which a test found
+when asking for 8 colors from a picture with 5. With more colors, it clusters them
+(k-means) and drops any repeats.
