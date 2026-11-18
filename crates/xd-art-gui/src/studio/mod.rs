@@ -127,6 +127,10 @@ pub struct Studio {
     edit_bg: bool,
     recent: Vec<[u8; 4]>,
     swatch_size: f32,
+    /// Swatches take the size at which the whole palette fits.
+    swatch_fit: bool,
+    /// The swatch area as last drawn.
+    swatch_bounds: std::rc::Rc<std::cell::Cell<gpui::Bounds<gpui::Pixels>>>,
     swatch_anchor: Option<usize>,
     timeline_bounds: std::rc::Rc<std::cell::Cell<gpui::Bounds<gpui::Pixels>>>,
     cel_clip: Option<cels::Copied>,
@@ -264,6 +268,8 @@ impl Studio {
             edit_bg: false,
             recent: Vec::new(),
             swatch_size: 20.0,
+            swatch_fit: false,
+            swatch_bounds: std::rc::Rc::default(),
             swatch_anchor: None,
             timeline_bounds: std::rc::Rc::default(),
             cel_clip: None,

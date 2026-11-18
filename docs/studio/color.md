@@ -44,3 +44,9 @@ color at the end of the palette and marks them. With a range marked (Shift and c
 on two swatches), "blend" recolors the entries strictly between its ends as an even
 blend from one end to the other, in place, as one undo step; in an indexed sprite the
 pixels using them change with them.
+
+Swatches are 12 to 40 pixels on a side, in steps of 4 with minus and plus. "Fit"
+instead picks the largest whole size at which the whole palette fits the panel's area
+as last drawn, with the 2 pixel gaps (`swatches::fit`); a palette too large for the
+area at 12 pixels scrolls. Minus or plus turns fitting off. A test checks the size
+chosen and that it always holds every swatch or is the smallest.

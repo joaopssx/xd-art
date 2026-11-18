@@ -502,6 +502,7 @@ pub(crate) static TABLE: &[(&str, &str)] = &[
     ("filled outline", "contorno preenchido"),
     ("finish the shape", "terminar a forma"),
     ("first frame", "primeiro quadro"),
+    ("fit", "ajustar"),
     ("fit the image into the view", "ajustar a imagem à janela"),
     ("fit the sprite in the view", "encaixar o sprite na vista"),
     ("fixed", "fixo"),

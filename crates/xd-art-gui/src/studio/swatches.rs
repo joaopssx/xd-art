@@ -27,6 +27,29 @@ pub fn resize(size: f32, up: bool) -> f32 {
     s.clamp(SIZES.0, SIZES.1)
 }
 
+/// Space between swatches.
+pub const GAP: f32 = 2.0;
+
+/// The largest whole swatch side, within [`SIZES`], at which `count` swatches with
+/// [`GAP`] between them fit in an area `w` by `h`; the smallest side when none does
+/// (the panel then scrolls).
+#[must_use]
+pub fn fit(count: usize, w: f32, h: f32) -> f32 {
+    if count == 0 || w <= 0.0 || h <= 0.0 {
+        return SIZES.1;
+    }
+    let mut side = SIZES.1;
+    while side > SIZES.0 {
+        let cols = ((w + GAP) / (side + GAP)).floor().max(1.0) as usize;
+        let rows = count.div_ceil(cols);
+        if rows as f32 * (side + GAP) - GAP <= h {
+            return side;
+        }
+        side -= 1.0;
+    }
+    SIZES.0
+}
+
 /// What the palette can be sorted by.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum SortBy {
@@ -271,7 +294,18 @@ impl Studio {
         };
         let pal = doc.sprite.palette();
         let usage = doc.usage();
-        let size = self.swatch_size;
+        // With fitting on, the size the whole palette fits at in the area seen last.
+        let size = if self.swatch_fit {
+            let b = self.swatch_bounds.get();
+            // The area's padding on each side.
+            fit(
+                pal.len(),
+                f32::from(b.size.width) - 8.0,
+                f32::from(b.size.height) - 8.0,
+            )
+        } else {
+            self.swatch_size
+        };
         let fg = self.tools.fg;
         let ramp = self.tools.ramp;
         let swatches: Vec<_> = pal
@@ -348,6 +382,7 @@ impl Studio {
                 .hover(|d| d.bg(t.elevated).text_color(t.text))
                 .on_click(cx.listener(move |s, _, _, cx| {
                     s.swatch_size = resize(s.swatch_size, up);
+                    s.swatch_fit = false;
                     cx.notify();
                 }))
                 .child(if up { "+" } else { "-" })
@@ -476,7 +511,14 @@ impl Studio {
                     .flex_1()
                     .p_1()
                     .overflow_y_scroll()
-                    .child(div().flex().flex_wrap().gap(px(2.0)).children(swatches)),
+                    .child(div().flex().flex_wrap().gap(px(GAP)).children(swatches))
+                    .child({
+                        // Records the area, for fitting.
+                        let seen = self.swatch_bounds.clone();
+                        gpui::canvas(move |b, _, _| seen.set(b), |_, (), _, _| {})
+                            .absolute()
+                            .size_full()
+                    }),
             )
             .child(
                 div()
@@ -489,7 +531,21 @@ impl Studio {
                     .child(div().flex_1().text_color(t.muted).child(summary(&usage)))
                     .child(div().text_color(t.muted).child(tr(mark("size")).to_owned()))
                     .child(step("swatch-smaller", false))
-                    .child(step("swatch-bigger", true)),
+                    .child(step("swatch-bigger", true))
+                    .child(
+                        div()
+                            .id("swatch-fit")
+                            .px_1()
+                            .rounded(px(3.0))
+                            .text_color(if self.swatch_fit { t.text } else { t.muted })
+                            .when(self.swatch_fit, |d| d.bg(t.elevated))
+                            .hover(|d| d.bg(t.elevated).text_color(t.text))
+                            .on_click(cx.listener(|s, _, _, cx| {
+                                s.swatch_fit = !s.swatch_fit;
+                                cx.notify();
+                            }))
+                            .child(tr("fit").to_owned()),
+                    ),
             )
             .into_any_element()
     }
@@ -497,6 +553,27 @@ impl Studio {
 
 #[cfg(test)]
 mod tests {
+
+    #[test]
+    fn fitting_picks_the_largest_size_that_holds_them_all() {
+        // 16 swatches in 100 x 100: at 23 px, 4 columns of 25 and 4 rows, 98 px tall;
+        // at 24 px only 3 columns fit and 6 rows do not.
+        assert!((fit(16, 100.0, 100.0) - 23.0).abs() < f32::EPSILON);
+        // A big palette in a small area falls back on the smallest size.
+        assert!((fit(256, 60.0, 60.0) - SIZES.0).abs() < f32::EPSILON);
+        // Few colors stop at the largest size.
+        assert!((fit(2, 500.0, 500.0) - SIZES.1).abs() < f32::EPSILON);
+        // Whatever the area, the answer holds them all or is the smallest.
+        for (n, w, h) in [(37, 180.0, 90.0), (256, 300.0, 400.0), (5, 41.0, 300.0)] {
+            let s = fit(n, w, h);
+            let cols = ((w + GAP) / (s + GAP)).floor() as usize;
+            let rows = n.div_ceil(cols.max(1));
+            assert!(
+                s == SIZES.0 || rows as f32 * (s + GAP) - GAP <= h,
+                "{n} in {w}x{h}: {s}"
+            );
+        }
+    }
 
     #[test]
     fn blending_recolors_only_the_inside_of_the_range() {
