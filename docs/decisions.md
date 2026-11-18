@@ -658,3 +658,12 @@ entry, only the source code of the editors that read it, which the clean-room ru
 keeps out of reach. xd-art does not read it. Anything those editors can open they can
 also export as PNG (frames as a strip or a numbered sequence) or GIF, and Studio
 imports all of those.
+
+## 2026-11-17: WebP copies are always lossless
+
+The WebP encoder of the `image` crate used for the optional `webp` feature only writes
+lossless files. A lossy mode would need a binding to libwebp (C code built into the
+program) for a format pixel art rarely wants lossy: smooth gradients are not its
+material, and lossy WebP smears hard pixel edges. The copy settings therefore offer
+scale for WebP and nothing else, and the docs say so. If a lossy WebP is needed, JPEG
+with a quality setting covers the same use for opaque images.

@@ -122,3 +122,21 @@ Pixly's `.anim` animations and the old `.she` sprite format have no public
 description, so Studio does not read them; export a PNG strip or a GIF from the program
 that made them and import that. The reasoning is in
 `docs/decisions.md`.
+
+## Copy settings
+
+Each format can be written with a few settings (`crates/xd-art-fmt/src/formats/options.rs`):
+
+| setting | formats | values |
+|---|---|---|
+| `scale` | every format but `.xda` and FLI | 1 to 16, nearest neighbor, so pixels stay sharp |
+| `palette` | GIF | `global` (one for the animation) or `local` (one per frame) |
+| `loop` | GIF | `1` to play over and over, `0` to play once |
+| `quality` | JPEG | 1 to 100 |
+| `background` | JPEG | the color under transparent pixels, like `ffffff` |
+
+WebP is always lossless (see `docs/decisions.md`). The settings read and write as one
+line, `scale=2;palette=local;loop=1;quality=80;background=ffffff`; reading it refuses
+unknown keys and bad values with a message that names them, and brings numbers out of
+range into it. A GIF that plays once is written without the loop block, which players
+read as "once".

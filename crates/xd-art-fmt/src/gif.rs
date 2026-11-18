@@ -147,6 +147,22 @@ pub fn read(bytes: &[u8], limits: &Limits) -> Result<Sprite> {
 ///
 /// No frames, a frame index past the end, or the image is larger than a GIF allows.
 pub fn write(s: &Sprite, frames: &[usize], palettes: Palettes, factor: u32) -> Result<Vec<u8>> {
+    write_with(s, frames, palettes, factor, true)
+}
+
+/// Like [`fn@write`]; with `looping` false the GIF plays once (it has no loop block, which
+/// players take as "once").
+///
+/// # Errors
+///
+/// See [`fn@write`].
+pub fn write_with(
+    s: &Sprite,
+    frames: &[usize],
+    palettes: Palettes,
+    factor: u32,
+    looping: bool,
+) -> Result<Vec<u8>> {
     if frames.is_empty() || frames.iter().any(|&f| f >= s.frame_count()) {
         return Err(Error::Format("gif needs frames that exist".into()));
     }
@@ -208,7 +224,9 @@ pub fn write(s: &Sprite, frames: &[usize], palettes: Palettes, factor: u32) -> R
     let mut bytes = Vec::new();
     {
         let mut enc = codec::Encoder::new(&mut bytes, gw, gh, &rgb(&global)).map_err(bad)?;
-        enc.set_repeat(codec::Repeat::Infinite).map_err(bad)?;
+        if looping {
+            enc.set_repeat(codec::Repeat::Infinite).map_err(bad)?;
+        }
         for (img, local, ms) in &out {
             let p = local.as_ref().unwrap_or(&global);
             let frame = codec::Frame {
