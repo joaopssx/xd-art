@@ -10,6 +10,7 @@
 //! settings (may be missing in older files): settings::Settings::encode
 //! recent documents (may be missing): u8 count, then for each a length (u16, little
 //!   endian) and that many bytes of the path in UTF-8
+//! flags (may be missing): u8, bit 0 keeps undone steps as branches
 //! ```
 //!
 //! Anything damaged or of another version gives the defaults, like the rest of the
@@ -156,6 +157,7 @@ impl Prefs {
             b.extend((p.len() as u16).to_le_bytes());
             b.extend(p.as_bytes());
         }
+        b.push(u8::from(self.settings.history_tree));
         b
     }
 
@@ -181,14 +183,17 @@ impl Prefs {
         };
         // Older files end here, or after the shortcuts.
         let (keys, n) = rest.get(used..).map(read_keys).unwrap_or_default();
-        let settings = rest
+        let mut settings = rest
             .get(used + n..)
             .and_then(super::settings::Settings::decode)
             .unwrap_or_default();
-        let recents = rest
+        let (recents, after) = rest
             .get(used + n + super::settings::Settings::BYTES..)
             .map(read_recents)
             .unwrap_or_default();
+        if let Some(flags) = after.first() {
+            settings.history_tree = flags & 1 != 0;
+        }
         Some(Self {
             preset,
             layout,
@@ -218,10 +223,11 @@ impl Prefs {
     }
 }
 
-fn read_recents(b: &[u8]) -> Vec<std::path::PathBuf> {
+/// The recent paths at the start of `b`, and what follows them.
+fn read_recents(b: &[u8]) -> (Vec<std::path::PathBuf>, &[u8]) {
     let mut out = Vec::new();
     let Some((&n, mut rest)) = b.split_first() else {
-        return out;
+        return (out, &[]);
     };
     for _ in 0..n {
         let Some(len) = rest
@@ -238,7 +244,7 @@ fn read_recents(b: &[u8]) -> Vec<std::path::PathBuf> {
         }
         rest = &rest[2 + len..];
     }
-    out
+    (out, rest)
 }
 
 /// The shortcuts block and how many bytes it took.
@@ -310,6 +316,12 @@ mod tests {
         };
         let back = Prefs::decode(&p.encode());
         assert_eq!(back.settings.undo_steps, 70);
+        let mut tree = Prefs::default();
+        tree.settings.history_tree = true;
+        assert!(
+            Prefs::decode(&tree.encode()).settings.history_tree,
+            "the flags byte"
+        );
         assert_eq!(back.keys, p.keys);
         // Without the settings block the defaults apply.
         let b = p.encode();

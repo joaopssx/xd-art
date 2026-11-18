@@ -10,10 +10,11 @@
 use std::sync::Arc;
 
 use gpui::{AnyElement, Context, RenderImage, div, prelude::*, px};
-use xd_art_text::tr;
+use xd_art_text::{fill, tr};
 use xd_art_ui::theme::{self, Palette};
 
 use super::Studio;
+use super::field::Target;
 use super::session::Session;
 
 /// One line of the panel.
@@ -123,6 +124,17 @@ impl Studio {
         cx.notify();
     }
 
+    /// Goes to the end of history branch `i`.
+    pub(crate) fn go_to_branch(&mut self, i: usize, cx: &mut Context<Self>) {
+        if let Some(doc) = self.docs.get_mut(self.active) {
+            self.input.cancel(doc);
+            if doc.sprite.switch_branch(i) {
+                doc.refresh();
+            }
+        }
+        cx.notify();
+    }
+
     /// The history panel.
     pub(crate) fn history_panel(&self, t: Palette, cx: &mut Context<Self>) -> AnyElement {
         let Some(doc) = self.doc() else {
@@ -156,12 +168,79 @@ impl Studio {
                 )
                 .child(text)
         });
+        // Branches, when the history keeps them: name (click to rename), steps, pin, go.
+        let branches: Vec<_> = doc.sprite.history().branches().collect();
+        let small = |id: (&'static str, usize), text: String, on: bool| {
+            div()
+                .id(id)
+                .px_1()
+                .rounded(px(3.0))
+                .border_1()
+                .border_color(if on { t.accent } else { t.border })
+                .text_color(if on { t.text } else { t.muted })
+                .hover(|d| d.text_color(t.text))
+                .child(text)
+        };
+        let branch_rows = branches.iter().enumerate().map(|(i, b)| {
+            let pinned = b.pinned;
+            let name = self
+                .field_view(Target::BranchName(i), t)
+                .unwrap_or_else(|| {
+                    let current = b.name.clone();
+                    div()
+                        .id(("branch-name", i))
+                        .flex_1()
+                        .overflow_hidden()
+                        .text_color(t.text)
+                        .child(tr(&b.name).to_owned())
+                        .on_click(cx.listener(move |s, _, _, cx| {
+                            s.open_field(Target::BranchName(i), &current, cx);
+                        }))
+                        .into_any_element()
+                });
+            div()
+                .h(px(22.0))
+                .px_2()
+                .flex()
+                .items_center()
+                .gap_1()
+                .child(name)
+                .child(
+                    div()
+                        .text_color(t.muted)
+                        .child(fill(tr("{0} steps after {1}"), &[&b.len, &b.base])),
+                )
+                .child(
+                    small(("branch-pin", i), tr("pin").to_owned(), pinned).on_click(cx.listener(
+                        move |s, _, _, cx| {
+                            if let Some(doc) = s.docs.get_mut(s.active) {
+                                doc.sprite.history_mut().pin_branch(i, !pinned);
+                            }
+                            cx.notify();
+                        },
+                    )),
+                )
+                .child(
+                    small(("branch-go", i), tr("go").to_owned(), false)
+                        .on_click(cx.listener(move |s, _, _, cx| s.go_to_branch(i, cx))),
+                )
+        });
         div()
             .id("steps")
             .size_full()
             .overflow_y_scroll()
             .text_size(theme::size::small())
             .children(rows)
+            .when(!branches.is_empty(), |d| {
+                d.child(
+                    div()
+                        .mt_2()
+                        .px_2()
+                        .text_color(t.muted)
+                        .child(tr("branches").to_owned()),
+                )
+                .children(branch_rows)
+            })
             .into_any_element()
     }
 }

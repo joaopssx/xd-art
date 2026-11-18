@@ -24,6 +24,8 @@ pub enum Target {
     RecipeName,
     /// The file name template of a sheet exported in parts.
     SheetTemplate,
+    /// The name of history branch `i`.
+    BranchName(usize),
 }
 
 /// An open field.
@@ -114,6 +116,13 @@ impl Studio {
                 }
             }
             Target::RecipeName => self.save_recipe(&f.text, cx),
+            Target::BranchName(i) => {
+                if let Some(doc) = self.docs.get_mut(self.active)
+                    && !f.text.trim().is_empty()
+                {
+                    doc.sprite.history_mut().rename_branch(i, &f.text);
+                }
+            }
             Target::SheetTemplate => {
                 if let Some(d) = self.sheet_dlg.as_mut() {
                     d.split.template = f.text.trim().to_owned();

@@ -24,6 +24,9 @@ pub struct Settings {
     pub zoom_notch: u8,
     /// Threads for conversions started from Studio; 0 uses every core.
     pub threads: u8,
+    /// Keep undone steps as branches instead of dropping them on a new change. Stored
+    /// after the recent files, not in [`Settings::encode`], so older files still read.
+    pub history_tree: bool,
 }
 
 impl Default for Settings {
@@ -35,6 +38,7 @@ impl Default for Settings {
             undo_mib: 256,
             zoom_notch: 1,
             threads: 0,
+            history_tree: false,
         }
     }
 }
@@ -71,6 +75,7 @@ impl Settings {
             undo_mib: u16::from_le_bytes([b[4], b[5]]).clamp(16, 4096),
             zoom_notch: b[6].clamp(1, 4),
             threads: b[7].min(64),
+            history_tree: false,
         })
     }
 
@@ -103,6 +108,7 @@ enum Knob {
     Memory,
     Notch,
     Threads,
+    Tree,
 }
 
 /// `s` with `knob` stepped up or down.
@@ -133,6 +139,10 @@ fn step(s: Settings, knob: Knob, up: bool) -> Settings {
             threads: d(s.threads.into(), 1, 0, 64) as u8,
             ..s
         },
+        Knob::Tree => Settings {
+            history_tree: !s.history_tree,
+            ..s
+        },
     }
 }
 
@@ -149,6 +159,7 @@ impl Studio {
         for d in &mut self.docs {
             d.sprite
                 .set_history_limits(usize::from(s.undo_steps), s.undo_bytes());
+            d.sprite.set_history_tree(s.history_tree);
         }
         self.store(cx);
     }
@@ -284,6 +295,20 @@ impl Studio {
                     2,
                 ))
                 .child(
+                    choice(
+                        mark("keep undone steps as branches"),
+                        tr(if s.history_tree { "on" } else { "off" }).to_owned(),
+                        10,
+                    )
+                    .on_mouse_down(
+                        gpui::MouseButton::Left,
+                        cx.listener(|st, _, _, cx| {
+                            st.prefs.settings = step(st.prefs.settings, Knob::Tree, true);
+                            st.apply_settings(cx);
+                        }),
+                    ),
+                )
+                .child(
                     choice(mark("language"), lang.name().to_owned(), 3).on_mouse_down(
                         gpui::MouseButton::Left,
                         cx.listener(move |_, _, _, cx| {
@@ -372,6 +397,7 @@ mod tests {
             undo_mib: 512,
             zoom_notch: 3,
             threads: 4,
+            history_tree: false,
         };
         assert_eq!(Settings::decode(&s.encode()), Some(s));
         assert_eq!(
@@ -391,5 +417,6 @@ mod tests {
         assert_eq!(step(s, Knob::Threads, false).threads, 0);
         assert_eq!(step(s, Knob::Notch, true).zoom_notch, 2);
         assert!(!step(s, Knob::Autosave, true).autosave);
+        assert!(step(s, Knob::Tree, true).history_tree);
     }
 }

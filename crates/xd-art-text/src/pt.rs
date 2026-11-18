@@ -200,6 +200,7 @@ pub(crate) static TABLE: &[(&str, &str)] = &[
     ("blur", "desfoque"),
     ("border", "borda"),
     ("box blur from", "desfoque em caixa a partir de"),
+    ("branches", "ramificações"),
     ("bricks", "tijolos"),
     ("brightness", "brilho"),
     ("brush", "pincel"),
@@ -475,6 +476,7 @@ pub(crate) static TABLE: &[(&str, &str)] = &[
         "gif-palette: {0} is not shared or per-frame",
         "gif-palette: {0} não é shared nem per-frame",
     ),
+    ("go", "ir"),
     ("gradient", "degradê"),
     ("gray", "cinza"),
     ("grid", "grade"),
@@ -532,6 +534,10 @@ pub(crate) static TABLE: &[(&str, &str)] = &[
         "guardar os pixels no documento",
     ),
     ("keep this layout as Mine", "guardar este layout como Meu"),
+    (
+        "keep undone steps as branches",
+        "guardar passos desfeitos como ramificações",
+    ),
     ("key here", "chave aqui"),
     ("language", "idioma"),
     (
@@ -747,6 +753,7 @@ pub(crate) static TABLE: &[(&str, &str)] = &[
         "escolha primeiro uma cor da paleta",
     ),
     ("picker", "conta-gotas"),
+    ("pin", "fixar"),
     ("ping-pong", "vai e volta"),
     ("pixel perfect", "pixel perfeito"),
     ("pixels", "pixels"),
@@ -1157,6 +1164,7 @@ pub(crate) static TABLE: &[(&str, &str)] = &[
     ("{0} of {1}", "{0} de {1}"),
     ("{0} px", "{0} px"),
     ("{0} s of {1} s", "{0} s de {1} s"),
+    ("{0} steps after {1}", "{0} passos depois do {1}"),
     ("{0} wide", "{0} de largura"),
     (
         "{0} x {1} pixels, {2} frames, {3} stored, {4}% covered",

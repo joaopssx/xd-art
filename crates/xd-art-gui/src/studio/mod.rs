@@ -311,6 +311,7 @@ impl Studio {
         let s = self.prefs.settings;
         doc.sprite
             .set_history_limits(usize::from(s.undo_steps), s.undo_bytes());
+        doc.sprite.set_history_tree(s.history_tree);
         self.docs.push(doc);
         self.active = self.docs.len() - 1;
         cx.notify();

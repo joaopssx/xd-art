@@ -17,3 +17,18 @@ inside the history (`History::note_newest`), so it moves with the step through u
 redo and goes away when the step is trimmed; its bytes count against the history's
 memory limit. Steps made before the picture could be taken, such as the ones a file is
 opened with, have none.
+
+## Branches
+
+With "keep undone steps as branches" on in the preferences (off by default; it applies
+to open documents at once and is saved with the preferences), a change made after
+undoing keeps the steps that could have been redone as a branch instead of dropping
+them. The history panel lists branches under the steps: the name (the label of the
+branch's first step; click it to type another), how many steps it has and after which
+step it forks, "pin" and "go". "go" goes back to where the branch forks, keeps what
+could be redone there as a branch of its own, and redoes the branch to its end.
+
+Branches share the history's memory limit. Past it, unpinned branches go first, oldest
+first, before any old step; old steps a pinned branch forks after are never dropped.
+Branch names and pins last while the document is open; branches are not saved in the
+`.xda`, like the rest of the history.
