@@ -455,8 +455,8 @@ fn xor(image: &mut Image, r: Rect, delta: &[u8]) {
     }
 }
 
-fn apply(images: &mut BTreeMap<ImageId, Image>, d: &PixelDiff) {
-    if let Some(img) = images.get_mut(&d.image) {
+fn apply(images: &mut BTreeMap<ImageId, std::sync::Arc<Image>>, d: &PixelDiff) {
+    if let Some(img) = images.get_mut(&d.image).map(std::sync::Arc::make_mut) {
         let len = d.rect.w as usize * d.rect.h as usize * img.mode().bytes();
         xor(img, d.rect, &unpack(&d.packed, len));
     }
@@ -531,7 +531,7 @@ impl Sprite {
             return;
         };
         for ((id, tx, ty), before) in open.tiles {
-            if let Some(img) = self.images.get_mut(&id) {
+            if let Some(img) = self.images.get_mut(&id).map(std::sync::Arc::make_mut) {
                 let rect = tile_rect(img, tx, ty);
                 let now = read(img, rect);
                 let delta: Vec<u8> = now.iter().zip(&before).map(|(a, b)| a ^ b).collect();
@@ -703,7 +703,7 @@ impl Sprite {
                 }
             }
         }
-        self.images.get_mut(&id)
+        self.images.get_mut(&id).map(std::sync::Arc::make_mut)
     }
 
     /// Runs `f`, a change to the sprite, inside the open transaction, or inside one of

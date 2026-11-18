@@ -206,7 +206,7 @@ mod tests {
             let img = s
                 .ensure_cel(LayerId(0), f, crate::image::Rect::new(0, 0, 1, 1))
                 .unwrap();
-            s.images.get_mut(&img).unwrap().set(0, 0, f as u32 + 1);
+            std::sync::Arc::make_mut(s.images.get_mut(&img).unwrap()).set(0, 0, f as u32 + 1);
         }
         s
     }

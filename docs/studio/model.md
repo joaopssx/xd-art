@@ -76,6 +76,17 @@ feathered, and saved under a name. Tools count a pixel as selected from 128 up.
 The selection is not part of the undo history: it changes far more often than the
 drawing, and each step would cost a byte per pixel.
 
+## Shared pixels
+
+Images are kept behind a shared pointer. Copying a sprite (a duplicate, a backup, the
+copy an export works on) or a cel copies the pointers, not the pixels; the first change
+to an image that is shared makes that image's own copy (copy on write). Undo and redo
+go through the same path, so a copy never sees the other's changes.
+
+`Sprite::stats` counts frames, layers, groups, cels, distinct images, the memory the
+pixels take (a shared image once), the pixel values drawn, the total duration, tags
+and slices.
+
 ## Undo
 
 Every change happens inside a transaction, and a transaction is one undo step: a whole

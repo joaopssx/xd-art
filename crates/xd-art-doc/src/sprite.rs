@@ -78,7 +78,8 @@ impl Structure {
 #[derive(Clone, Debug)]
 pub struct Sprite {
     pub(crate) s: Structure,
-    pub(crate) images: BTreeMap<ImageId, Image>,
+    /// Shared between copies of the sprite until one of them changes an image.
+    pub(crate) images: BTreeMap<ImageId, std::sync::Arc<Image>>,
     next_image: u32,
     pub(crate) next_layer: u32,
     pub(crate) history: History,
@@ -214,6 +215,45 @@ impl Sprite {
         self.kept.push((kind, data));
     }
 
+    /// Numbers about the sprite, for the properties dialog.
+    #[must_use]
+    pub fn stats(&self) -> Stats {
+        let used: std::collections::BTreeSet<ImageId> =
+            self.s.cels.values().map(|c| c.image).collect();
+        let mut values = std::collections::HashSet::new();
+        let mut bytes = 0;
+        let mut seen = Vec::new();
+        for id in &used {
+            let Some(img) = self.images.get(id) else {
+                continue;
+            };
+            // Images shared between ids count once, like they take memory once.
+            if !seen
+                .iter()
+                .any(|s: &&std::sync::Arc<Image>| std::sync::Arc::ptr_eq(s, img))
+            {
+                bytes += img.heap_size();
+                seen.push(img);
+            }
+            values.extend(img.pixels());
+        }
+        let clear = self.clear();
+        values.remove(&clear);
+        let groups = self.s.layers.values().filter(|l| l.is_group()).count();
+        Stats {
+            frames: self.frame_count(),
+            layers: self.s.layers.len() - groups,
+            groups,
+            cels: self.s.cels.len(),
+            images: used.len(),
+            pixel_bytes: bytes,
+            colors: values.len(),
+            duration_ms: self.total_duration(),
+            tags: self.s.tags.len(),
+            slices: self.s.slices.len(),
+        }
+    }
+
     /// Free form `(key, value)` pairs saved with the sprite.
     #[must_use]
     pub fn meta(&self) -> &[(String, String)] {
@@ -233,7 +273,7 @@ impl Sprite {
     /// The image `id`, if the sprite has it.
     #[must_use]
     pub fn image(&self, id: ImageId) -> Option<&Image> {
-        self.images.get(&id)
+        self.images.get(&id).map(|i| &**i)
     }
 
     /// The pixel value that means "nothing here" in this sprite: 0 in RGBA and gray, the
@@ -261,6 +301,14 @@ impl Sprite {
     }
 
     pub(crate) fn add_image(&mut self, image: Image) -> ImageId {
+        let id = ImageId(self.next_image);
+        self.next_image += 1;
+        self.images.insert(id, std::sync::Arc::new(image));
+        id
+    }
+
+    /// Adds pixels another image already holds, shared until either changes.
+    pub(crate) fn add_shared(&mut self, image: std::sync::Arc<Image>) -> ImageId {
         let id = ImageId(self.next_image);
         self.next_image += 1;
         self.images.insert(id, image);
@@ -402,7 +450,7 @@ impl Sprite {
                 .collect::<std::collections::BTreeSet<_>>()
                 .into_iter()
                 .collect();
-            let all: Vec<&Image> = ids.iter().map(|id| &this.images[id]).collect();
+            let all: Vec<&Image> = ids.iter().map(|id| &*this.images[id]).collect();
             let (out, palette) = convert(&all, &this.s.palette, mode)?;
             // New ids: undo keeps the images in the old mode.
             let new: HashMap<ImageId, ImageId> = ids
@@ -418,6 +466,31 @@ impl Sprite {
             Ok(())
         })
     }
+}
+
+/// What [`Sprite::stats`] counts.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub struct Stats {
+    /// Frames.
+    pub frames: usize,
+    /// Image layers.
+    pub layers: usize,
+    /// Groups.
+    pub groups: usize,
+    /// Cels, linked ones included.
+    pub cels: usize,
+    /// Distinct images the cels show; fewer than cels when some are linked.
+    pub images: usize,
+    /// Memory the pixels take, each shared image once.
+    pub pixel_bytes: usize,
+    /// Different pixel values drawn, the transparent one left out.
+    pub colors: usize,
+    /// Sum of the frame durations.
+    pub duration_ms: u64,
+    /// Tags.
+    pub tags: usize,
+    /// Slices.
+    pub slices: usize,
 }
 
 /// Checks a sprite size against `limit`.
@@ -602,6 +675,55 @@ fn quantize(_: &[&Image], _: &dyn Fn(u32) -> Rgba, _: usize) -> Result<Vec<[u8; 
 
 #[cfg(test)]
 mod tests {
+
+    #[test]
+    fn copies_share_pixels_until_one_changes() {
+        use crate::image::Rect;
+        let mut s = Sprite::new(4, 4, ColorMode::Rgba).unwrap();
+        let l = s.image_layers()[0];
+        s.begin("x");
+        let id = s.ensure_cel(l, 0, Rect::new(0, 0, 4, 4)).unwrap();
+        s.edit(id, Rect::new(0, 0, 4, 4)).unwrap().fill(0xff00_00ff);
+        s.commit();
+        let copy = s.snapshot();
+        let shared =
+            |a: &Sprite, b: &Sprite| std::sync::Arc::ptr_eq(&a.images[&id], &b.images[&id]);
+        assert!(shared(&s, &copy), "a copy takes no new pixels");
+        s.begin("y");
+        s.edit(id, Rect::new(1, 1, 1, 1))
+            .unwrap()
+            .set(1, 1, 0xff00_ff00);
+        s.commit();
+        assert!(!shared(&s, &copy));
+        assert_eq!(
+            copy.image(id).unwrap().get(1, 1),
+            Some(0xff00_00ff),
+            "the copy kept its pixels"
+        );
+        assert_eq!(s.image(id).unwrap().get(1, 1), Some(0xff00_ff00));
+    }
+
+    #[test]
+    fn stats_count_what_is_there() {
+        use crate::image::Rect;
+        let mut s = Sprite::new(4, 4, ColorMode::Rgba).unwrap();
+        let l = s.image_layers()[0];
+        s.add_group("g", None, 1).unwrap();
+        s.add_frame(1);
+        s.begin("x");
+        let id = s.ensure_cel(l, 0, Rect::new(0, 0, 2, 1)).unwrap();
+        let img = s.edit(id, Rect::new(0, 0, 2, 1)).unwrap();
+        img.set(0, 0, 0xff00_00ff);
+        img.set(1, 0, 0xff00_ff00);
+        s.commit();
+        s.link_cel(l, 0, 1).unwrap();
+        let st = s.stats();
+        assert_eq!((st.frames, st.layers, st.groups), (2, 1, 1));
+        assert_eq!((st.cels, st.images, st.colors), (2, 1, 2));
+        assert_eq!(st.pixel_bytes, 2 * 4);
+        assert_eq!(st.duration_ms, 200);
+    }
+
     use super::*;
 
     fn rgba_image(px: &[Rgba]) -> Image {
@@ -654,7 +776,7 @@ mod tests {
             .ensure_cel(l, 0, crate::image::Rect::new(0, 0, 3, 1))
             .unwrap();
         for x in 0..3 {
-            s.images.get_mut(&id).unwrap().set(x, 0, x as u32);
+            std::sync::Arc::make_mut(s.images.get_mut(&id).unwrap()).set(x, 0, x as u32);
         }
         s
     }
@@ -725,7 +847,8 @@ mod tests {
         let id = s
             .ensure_cel(l, 0, crate::image::Rect::new(0, 0, 4, 1))
             .unwrap();
-        s.images.insert(id, rgba_image(&[[1, 2, 3, 255]; 4]));
+        s.images
+            .insert(id, std::sync::Arc::new(rgba_image(&[[1, 2, 3, 255]; 4])));
         s.set_mode(ColorMode::Indexed).unwrap();
         assert_eq!(s.mode(), ColorMode::Indexed);
         let img = s.cel_image(l, 0).unwrap();

@@ -42,6 +42,7 @@ impl Sprite {
     pub fn cel_image(&self, layer: LayerId, frame: usize) -> Option<&Image> {
         self.cel(layer, frame)
             .and_then(|c| self.images.get(&c.image))
+            .map(|i| &**i)
     }
 
     /// Every cel, with its layer and frame.
@@ -302,10 +303,11 @@ impl Sprite {
             .is_some()
     }
 
-    /// A new image with the pixels of `image`.
+    /// A new image with the pixels of `image`. The pixels are shared until one of the
+    /// two is changed.
     pub(crate) fn copy_image(&mut self, image: ImageId) -> ImageId {
         let copy = self.images[&image].clone();
-        self.add_image(copy)
+        self.add_shared(copy)
     }
 }
 
@@ -319,7 +321,7 @@ mod tests {
         let mut s = Sprite::new(8, 8, ColorMode::Indexed).unwrap();
         let l = LayerId(0);
         let a = s.ensure_cel(l, 0, Rect::new(2, 2, 2, 2)).unwrap();
-        s.images.get_mut(&a).unwrap().set(0, 0, 9);
+        std::sync::Arc::make_mut(s.images.get_mut(&a).unwrap()).set(0, 0, 9);
         assert_eq!(s.ensure_cel(l, 0, Rect::new(3, 3, 1, 1)).unwrap(), a);
         let b = s.ensure_cel(l, 0, Rect::new(-5, 5, 7, 9)).unwrap();
         assert_ne!(a, b);
@@ -343,7 +345,7 @@ mod tests {
         let img = s.ensure_cel(l, 0, Rect::new(1, 1, 2, 2)).unwrap();
         s.link_cel(l, 0, 2).unwrap();
         assert!(s.is_linked(img));
-        s.images.get_mut(&img).unwrap().set(0, 0, 4);
+        std::sync::Arc::make_mut(s.images.get_mut(&img).unwrap()).set(0, 0, 4);
         assert_eq!(s.cel_image(l, 2).unwrap().at(0, 0), 4);
         // Growing a linked cel moves both to the new image.
         let big = s.ensure_cel(l, 2, Rect::new(0, 0, 1, 1)).unwrap();

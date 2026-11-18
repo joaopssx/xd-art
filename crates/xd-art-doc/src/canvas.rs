@@ -206,7 +206,7 @@ impl Sprite {
                 continue;
             }
             // Linked cels may share the image: give this cel its own cleared copy.
-            let mut copy = img.clone();
+            let mut copy = (**img).clone();
             for y in rect.y..rect.bottom() {
                 for x in rect.x..rect.right() {
                     if !mask.contains(x, y) {
@@ -453,7 +453,7 @@ mod tests {
         let mut s = Sprite::new(4, 3, ColorMode::Indexed).unwrap();
         let l = s.image_layers()[0];
         let id = s.ensure_cel(l, 0, Rect::new(1, 1, 2, 2)).unwrap();
-        let img = s.images.get_mut(&id).unwrap();
+        let img = std::sync::Arc::make_mut(s.images.get_mut(&id).unwrap());
         for (i, v) in [1, 2, 3, 4].into_iter().enumerate() {
             img.set(i as i32 % 2, i as i32 / 2, v);
         }
