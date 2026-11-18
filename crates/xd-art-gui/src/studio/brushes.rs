@@ -213,8 +213,122 @@ impl Studio {
                             .to_owned(),
                         )
                 })))
+                .child(
+                    div()
+                        .flex()
+                        .gap_2()
+                        .child(
+                            div()
+                                .id("brush-open")
+                                .text_size(theme::size::small())
+                                .text_color(t.muted)
+                                .hover(|d| d.text_color(t.accent))
+                                .on_click(cx.listener(|s, _, _, cx| s.open_brush_file(cx)))
+                                .child(tr(mark("open a brush file")).to_owned()),
+                        )
+                        .when(matches!(self.tools.brush.shape, Shape::Custom(_)), |d| {
+                            d.child(
+                                div()
+                                    .id("brush-save")
+                                    .text_size(theme::size::small())
+                                    .text_color(t.muted)
+                                    .hover(|d| d.text_color(t.accent))
+                                    .on_click(cx.listener(|s, _, _, cx| s.save_brush_file(cx)))
+                                    .child(tr(mark("save this brush")).to_owned()),
+                            )
+                        }),
+                )
                 .into_any_element(),
         )
+    }
+}
+
+impl Studio {
+    /// Asks for a brush PNG and makes it the brush.
+    pub(crate) fn open_brush_file(&mut self, cx: &mut Context<Self>) {
+        let pick = cx.prompt_for_paths(gpui::PathPromptOptions {
+            files: true,
+            directories: false,
+            multiple: false,
+            prompt: Some(tr("Open").into()),
+        });
+        cx.spawn(async move |this, cx| {
+            let Ok(Ok(Some(paths))) = pick.await else {
+                return;
+            };
+            let Some(path) = paths.into_iter().next() else {
+                return;
+            };
+            let read = cx
+                .background_executor()
+                .spawn(async move {
+                    let bytes = std::fs::read(&path).map_err(|e| e.to_string())?;
+                    xd_art_fmt::brushfile::read(&bytes, &xd_art_fmt::container::Limits::default())
+                        .map_err(|e| e.to_string())
+                })
+                .await;
+            this.update(cx, |s, cx| {
+                match read {
+                    Ok(b) => {
+                        s.tools.brush = Brush {
+                            shape: Shape::Custom(b.mask.clone()),
+                            size: 1,
+                        };
+                        s.custom_brushes.push(b.mask);
+                    }
+                    Err(e) => s.notice = Some(e.into()),
+                }
+                cx.notify();
+            })
+            .ok();
+        })
+        .detach();
+    }
+
+    /// Asks where to save the custom brush in hand, and saves it there as a PNG.
+    pub(crate) fn save_brush_file(&mut self, cx: &mut Context<Self>) {
+        let Shape::Custom(m) = self.tools.brush.shape.clone() else {
+            return;
+        };
+        let dir = self
+            .doc()
+            .and_then(|d| {
+                d.path
+                    .as_ref()
+                    .and_then(|p| p.parent())
+                    .map(std::path::Path::to_path_buf)
+            })
+            .unwrap_or_else(|| std::path::PathBuf::from("."));
+        let pick = cx.prompt_for_new_path(&dir, Some("brush.png"));
+        cx.spawn(async move |this, cx| {
+            let Ok(Ok(Some(mut path))) = pick.await else {
+                return;
+            };
+            if path.extension().is_none() {
+                path.set_extension("png");
+            }
+            let name = path
+                .file_stem()
+                .map(|s| s.to_string_lossy().into_owned())
+                .unwrap_or_default();
+            let saved = cx
+                .background_executor()
+                .spawn(async move {
+                    let bytes =
+                        xd_art_fmt::brushfile::write(&m, &name).map_err(|e| e.to_string())?;
+                    std::fs::write(&path, bytes).map_err(|e| e.to_string())
+                })
+                .await;
+            this.update(cx, |s, cx| {
+                s.notice = Some(match saved {
+                    Ok(()) => tr("brush saved").to_owned().into(),
+                    Err(e) => e.into(),
+                });
+                cx.notify();
+            })
+            .ok();
+        })
+        .detach();
     }
 }
 

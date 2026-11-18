@@ -182,3 +182,8 @@ Unknown keys are ignored. Any other PNG opens as a colored brush made of its dra
 pixels, trimmed to them. Brushes larger than 256 pixels on a side, files with nothing
 drawn and damaged files are refused. Tests save colored and shape brushes and read
 back the same brush and name, including a name outside Latin-1.
+
+In Studio the brush picker has "open a brush file", which makes the PNG chosen the
+brush in hand and adds it to the picker, and, while a custom brush is in hand, "save
+this brush", which asks where to save it (next to the open sprite at first) and names
+it after the file. Reading and writing happen off the interface thread.
