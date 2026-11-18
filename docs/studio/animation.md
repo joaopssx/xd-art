@@ -71,3 +71,11 @@ transparent at a point, locked or not, which is the layer one sees there.
 In Studio, Alt+Up and Alt+Down go to the next drawable layer up or down, and Alt+L
 makes the layer seen under the pointer the active one; the status bar names the layer,
 or says there is none.
+
+## Frames
+
+Adding, duplicating, removing, moving and reversing frames moves tags, slice keys and
+cels with them. A property test runs random sequences of up to 40 edits (frames, layers,
+links, tags, palette, canvas changes) and checks after every edit, and after undoing
+each, that every tag runs forward over frames that exist, every slice key and cel is on
+an existing frame, and every cel shows an image the sprite has.

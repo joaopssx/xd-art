@@ -226,8 +226,50 @@ fn start() -> Sprite {
     s
 }
 
+/// What must hold after any edit: every tag, slice key and cel points at frames that
+/// exist, tags run forward, and every cel shows an image the sprite has.
+fn consistent(s: &Sprite) -> Result<(), String> {
+    let n = s.frame_count();
+    for t in s.tags() {
+        if t.from > t.to || t.to >= n {
+            return Err(format!(
+                "tag {} is {}..={} with {n} frames",
+                t.name, t.from, t.to
+            ));
+        }
+    }
+    for sl in s.slices() {
+        if let Some(k) = sl.keys.iter().find(|k| k.frame >= n) {
+            return Err(format!(
+                "slice {} has a key at frame {} of {n}",
+                sl.name, k.frame
+            ));
+        }
+    }
+    for (l, f, c) in s.cels() {
+        if f >= n || s.image(c.image).is_none() || s.layer(l).is_none() {
+            return Err(format!("cel on layer {} frame {f} is dangling", l.0));
+        }
+    }
+    Ok(())
+}
+
 proptest! {
     #![proptest_config(ProptestConfig { cases: 200, ..ProptestConfig::default() })]
+
+    /// Frames come and go, move and repeat; tags, slices and cels follow and stay valid
+    /// after every single edit, and after undoing each one.
+    #[test]
+    fn edits_keep_tags_slices_and_cels_valid(edits in prop::collection::vec(edit(), 1..40)) {
+        let mut s = start();
+        for e in &edits {
+            apply(&mut s, e);
+            prop_assert_eq!(consistent(&s), Ok(()), "after {:?}", e);
+        }
+        while s.undo().is_some() {
+            prop_assert_eq!(consistent(&s), Ok(()), "while undoing");
+        }
+    }
 
     #[test]
     fn undo_all_and_redo_all(edits in prop::collection::vec(edit(), 1..40)) {
