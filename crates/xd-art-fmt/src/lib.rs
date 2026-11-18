@@ -16,6 +16,7 @@
 // x, y, w, h, s (the sprite) are the natural names here.
 #![allow(clippy::many_single_char_names)]
 
+pub mod brushfile;
 pub mod container;
 pub mod error;
 pub mod file;

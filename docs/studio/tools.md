@@ -170,3 +170,15 @@ In Studio the pencil and eraser have "smoothing" (lag 0 to 90 percent, in tens) 
 on the pointer. A test drags a pencil with a rope of three through small wobbles and
 finds only the first dab drawn, and checks a smoothed stroke still reaches where it was
 let go with no gap on the way.
+
+## Brush files
+
+A custom brush can be saved to a PNG and opened again (`crates/xd-art-fmt/src/brushfile.rs`).
+The picture is the brush itself: a colored brush in its own colors, a shape brush as
+black where it covers and clear elsewhere. An `iTXt` chunk with the keyword
+`xd-art-brush` holds its settings as `key=value` lines: `version`, `kind` (`colored`
+or `shape`), `tinted`, `center` (the pixel under the pointer) and `name`, in UTF-8.
+Unknown keys are ignored. Any other PNG opens as a colored brush made of its drawn
+pixels, trimmed to them. Brushes larger than 256 pixels on a side, files with nothing
+drawn and damaged files are refused. Tests save colored and shape brushes and read
+back the same brush and name, including a name outside Latin-1.
