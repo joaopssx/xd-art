@@ -514,16 +514,26 @@ impl Studio {
                     ));
                 }
             }
-            Tool::Move => items.push(toggle(
-                "move-outline",
-                mark("only the selection outline"),
-                tools.move_outline,
-                t,
-                cx,
-                |t| {
-                    t.move_outline = !t.move_outline;
-                },
-            )),
+            Tool::Move => {
+                items.push(toggle(
+                    "move-outline",
+                    mark("only the selection outline"),
+                    tools.move_outline,
+                    t,
+                    cx,
+                    |t| {
+                        t.move_outline = !t.move_outline;
+                    },
+                ));
+                items.push(toggle(
+                    "move-wrap",
+                    mark("wrap around the edges"),
+                    tools.move_wrap,
+                    t,
+                    cx,
+                    |t| t.move_wrap = !t.move_wrap,
+                ));
+            }
             Tool::Picker => items.push(toggle(
                 "pick-seen",
                 mark("what is seen"),

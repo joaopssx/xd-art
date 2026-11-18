@@ -86,6 +86,8 @@ pub struct Tools {
     pub erase_all: bool,
     /// The eraser takes away only pixels of the current color.
     pub erase_only: bool,
+    /// The move tool brings pixels past an edge back in from the opposite one.
+    pub move_wrap: bool,
     /// The picker reads what is seen, not only the active layer.
     pub pick_seen: bool,
     /// Where the bucket spreads.
@@ -139,6 +141,7 @@ impl Default for Tools {
             wrap: Wrap::Off,
             erase_all: false,
             erase_only: false,
+            move_wrap: false,
             pick_seen: true,
             fill: Area {
                 contiguous: true,
@@ -278,8 +281,9 @@ impl Input {
                 self.active = Active::MoveOutline(Outline::new(p.pixel()));
                 return Rect::default();
             }
-            return match Moving::start(doc, p.pixel(), reach) {
-                Ok(m) => {
+            return match Moving::start(doc, p.pixel(), reach, p.alt) {
+                Ok(mut m) => {
+                    m.wrap = tools.move_wrap;
                     let r = m.floating.rect();
                     self.active = Active::Move(Box::new(m));
                     r

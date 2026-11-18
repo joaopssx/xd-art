@@ -1294,6 +1294,7 @@ pub(crate) static TABLE: &[(&str, &str)] = &[
     ("white", "branco"),
     ("width", "largura"),
     ("window", "janela"),
+    ("wrap around the edges", "dar a volta nas bordas"),
     ("wrote {0} ({1} bytes)", "{0} gravado ({1} bytes)"),
     ("xd-art preview", "prévia do xd-art"),
     ("yes", "sim"),

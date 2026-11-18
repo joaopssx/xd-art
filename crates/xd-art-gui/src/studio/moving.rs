@@ -5,7 +5,8 @@
 //! turns them. The lifted pixels follow the pointer as an overlay, and the release puts
 //! them down: lifting and putting down are one undo step. Scaling and turning always
 //! start again from the pixels as they were lifted, so dragging back and forth does not
-//! wear them down.
+//! wear them down. Alt at the press copies the pixels instead of cutting them; with
+//! wrapping on, pixels moved past an edge come back in from the opposite one.
 
 use xd_art_doc::color::Rgba;
 use xd_art_doc::image::Rect;
@@ -64,6 +65,8 @@ pub struct Moving {
     pub floating: Floating,
     grip: Grip,
     from: (i32, i32),
+    /// Bring pixels past an edge back in from the opposite one.
+    pub wrap: bool,
 }
 
 /// A move of the selection outline only.
@@ -86,8 +89,9 @@ impl Outline {
 }
 
 impl Moving {
-    /// Lifts the pixels under the selection of the active layer at `p`.
-    pub fn start(doc: &mut Session, p: (i32, i32), reach: i32) -> Result<Self, String> {
+    /// Lifts the pixels under the selection of the active layer at `p`, leaving them on
+    /// the layer when `copy`.
+    pub fn start(doc: &mut Session, p: (i32, i32), reach: i32, copy: bool) -> Result<Self, String> {
         let layer = doc.layer.ok_or("no layer to move")?;
         let grip = doc
             .sprite
@@ -95,12 +99,13 @@ impl Moving {
             .and_then(xd_art_doc::selection::Mask::bounds)
             .map_or(Grip::Body, |b| grip_at(b, p, reach));
         let floating =
-            Floating::lift(&mut doc.sprite, layer, doc.frame, true).map_err(|e| e.to_string())?;
+            Floating::lift(&mut doc.sprite, layer, doc.frame, !copy).map_err(|e| e.to_string())?;
         Ok(Self {
             original: floating.clone(),
             floating,
             grip,
             from: p,
+            wrap: false,
         })
     }
 
@@ -143,7 +148,7 @@ impl Moving {
         let layer = doc.layer.ok_or("no layer")?;
         let before = self.original.rect();
         let r = self
-            .floating
+            .shown(doc)
             .place(&mut doc.sprite, layer, doc.frame)
             .map_err(|e| e.to_string())?;
         Ok(r.union(before))
@@ -154,13 +159,23 @@ impl Moving {
         self.original.cancel(&mut doc.sprite);
     }
 
+    /// The pixels as they will go down: wrapped around the canvas when wrapping.
+    fn shown(&self, doc: &Session) -> Floating {
+        if self.wrap {
+            self.floating.wrapped(doc.sprite.size())
+        } else {
+            self.floating.clone()
+        }
+    }
+
     /// The lifted pixels as colored runs `(x, y, length, color)`, for the overlay.
     pub fn preview(&self, doc: &Session) -> Vec<(i32, i32, i32, Rgba)> {
-        let r = self.floating.rect();
+        let shown = self.shown(doc);
+        let r = shown.rect();
         let mut out: Vec<(i32, i32, i32, Rgba)> = Vec::new();
         for y in r.y..r.bottom() {
             for x in r.x..r.right() {
-                let Some(v) = self.floating.get(x, y) else {
+                let Some(v) = shown.get(x, y) else {
                     continue;
                 };
                 let c = doc.sprite.rgba(v);
@@ -217,7 +232,7 @@ mod tests {
         dot(&mut d, 3, 2);
         let sel = Mask::rect(16, 16, Rect::new(2, 2, 2, 1));
         d.sprite.select(&sel, Op::Replace).unwrap();
-        let mut m = Moving::start(&mut d, (2, 2), 1).unwrap();
+        let mut m = Moving::start(&mut d, (2, 2), 1, false).unwrap();
         m.moved((5, 7));
         assert_eq!(m.preview(&d).len(), 1, "one run of two pixels");
         m.finish(&mut d).unwrap();
@@ -228,7 +243,7 @@ mod tests {
         assert_eq!(color(&d, 2, 2), [0, 0, 0, 255], "one step");
         // Scale: drag the bottom right corner from (4, 3) to (8, 5).
         d.sprite.select(&sel, Op::Replace).unwrap();
-        let mut s = Moving::start(&mut d, (4, 3), 1).unwrap();
+        let mut s = Moving::start(&mut d, (4, 3), 1, false).unwrap();
         s.moved((8, 5));
         s.finish(&mut d).unwrap();
         assert_eq!(color(&d, 7, 4), [0, 0, 0, 255]);
@@ -239,7 +254,7 @@ mod tests {
         d.sprite
             .select(&Mask::rect(16, 16, Rect::new(4, 4, 2, 1)), Op::Replace)
             .unwrap();
-        let mut t = Moving::start(&mut d, (5, 1), 1).unwrap();
+        let mut t = Moving::start(&mut d, (5, 1), 1, false).unwrap();
         t.moved((8, 4));
         t.finish(&mut d).unwrap();
         let count = (0..16)
@@ -247,6 +262,39 @@ mod tests {
             .filter(|&(x, y)| color(&d, x, y)[3] == 255)
             .count();
         assert_eq!(count, 2);
+    }
+
+    #[test]
+    fn copying_wrapping_and_cancelling() {
+        let mut d = doc();
+        dot(&mut d, 14, 3);
+        dot(&mut d, 15, 3);
+        let sel = Mask::rect(16, 16, Rect::new(14, 3, 2, 1));
+        d.sprite.select(&sel, Op::Replace).unwrap();
+        let steps = d.sprite.history().done().count();
+        // Cancelling a cut puts back the pixels and the selection, with no step left.
+        let mut m = Moving::start(&mut d, (14, 3), 1, false).unwrap();
+        assert_eq!(color(&d, 14, 3)[3], 0, "lifted");
+        m.moved((2, 9));
+        m.cancel(&mut d);
+        assert_eq!(color(&d, 14, 3), [0, 0, 0, 255]);
+        assert_eq!(color(&d, 15, 3), [0, 0, 0, 255]);
+        assert_eq!(d.sprite.selection(), Some(&sel));
+        assert_eq!(d.sprite.history().done().count(), steps);
+        // Copy with wrapping: one step right sends (15, 3) round to (0, 3).
+        let mut m = Moving::start(&mut d, (14, 3), 1, true).unwrap();
+        m.wrap = true;
+        m.moved((15, 3));
+        m.finish(&mut d).unwrap();
+        assert_eq!(
+            color(&d, 14, 3),
+            [0, 0, 0, 255],
+            "the copy left the original"
+        );
+        assert_eq!(color(&d, 0, 3), [0, 0, 0, 255], "wrapped");
+        assert_eq!(color(&d, 15, 3), [0, 0, 0, 255]);
+        d.sprite.undo();
+        assert_eq!(color(&d, 0, 3)[3], 0, "one step");
     }
 
     #[test]

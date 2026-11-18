@@ -30,3 +30,10 @@ undo step. Escape while moving puts everything back as it was, pixels and select
 `Floating::wrapped` brings pixels moved past an edge back in from the opposite edge,
 for tiles and patterns; a test moves two pixels across the right edge and finds one on
 each side.
+
+In Studio, Alt at the press copies: the pixels stay on the layer and a copy floats.
+The move tool's "wrap around the edges" option brings pixels moved past an edge back
+in from the opposite one, in the preview and when they go down. A test cancels a cut
+(pixels, selection and history come back as they were), then copies two pixels one step
+right with wrapping and checks the original stays, the copy wraps to the left edge, and
+one undo takes it back.
