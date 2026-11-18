@@ -77,6 +77,30 @@ pub fn linked_to_current(doc: &Session, layer: xd_art_doc::layer::LayerId, frame
             .is_some_and(|c| c.image == current.image)
 }
 
+/// The frame (from 0) that "go to frame" text means: a frame number from 1, or `+N`
+/// and `-N` frames from `current`. Relative moves wrap like [`step`].
+///
+/// # Errors
+///
+/// Not a number, frame 0, or past the last frame; the message says which.
+pub fn parse_goto(text: &str, current: usize, count: usize) -> Result<usize, String> {
+    let t = text.trim();
+    let bad = || xd_art_text::fill(xd_art_text::tr("{0} is not a frame number"), &[&t]);
+    if let Some(rest) = t.strip_prefix('+').or_else(|| t.strip_prefix('-')) {
+        let n: i64 = rest.trim().parse().map_err(|_| bad())?;
+        let by = if t.starts_with('-') { -n } else { n };
+        return Ok(step(current, count, by));
+    }
+    let n: usize = t.parse().map_err(|_| bad())?;
+    if n == 0 || n > count {
+        return Err(xd_art_text::fill(
+            xd_art_text::tr("frames go from 1 to {0}"),
+            &[&count],
+        ));
+    }
+    Ok(n - 1)
+}
+
 /// Where a step of `by` frames from `frame` lands among `count` frames: past either end
 /// it wraps around, so the frame after the last is the first.
 #[must_use]
@@ -641,6 +665,21 @@ impl Studio {
 
 #[cfg(test)]
 mod tests {
+
+    #[test]
+    fn go_to_frame_text_is_checked() {
+        assert_eq!(parse_goto("3", 0, 8), Ok(2));
+        assert_eq!(parse_goto(" 8 ", 0, 8), Ok(7));
+        assert_eq!(parse_goto("+2", 5, 8), Ok(7));
+        assert_eq!(parse_goto("+3", 6, 8), Ok(1), "wraps");
+        assert_eq!(parse_goto("-1", 0, 8), Ok(7));
+        assert_eq!(parse_goto("- 2", 4, 8), Ok(2));
+        assert!(parse_goto("0", 0, 8).unwrap_err().contains("1 to 8"));
+        assert!(parse_goto("9", 0, 8).is_err());
+        assert!(parse_goto("abc", 0, 8).unwrap_err().contains("abc"));
+        assert!(parse_goto("+x", 0, 8).is_err());
+        assert!(parse_goto("", 0, 8).is_err());
+    }
 
     #[test]
     fn steps_wrap_around_both_ends() {

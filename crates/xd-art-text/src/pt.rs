@@ -497,6 +497,7 @@ pub(crate) static TABLE: &[(&str, &str)] = &[
     ("frame {0}, {1} ms", "quadro {0}, {1} ms"),
     ("frame {0}/{1}", "quadro {0}/{1}"),
     ("frames", "quadros"),
+    ("frames go from 1 to {0}", "os quadros vão de 1 a {0}"),
     (
         "frames in one PNG, plus JSON with positions",
         "quadros num só PNG, mais um JSON com as posições",
@@ -1340,6 +1341,7 @@ pub(crate) static TABLE: &[(&str, &str)] = &[
         "{0} is not a color like ff8800",
         "{0} não é uma cor no formato ff8800",
     ),
+    ("{0} is not a frame number", "{0} não é um número de quadro"),
     ("{0} ms", "{0} ms"),
     ("{0} ms each, {1} fps", "{0} ms cada, {1} qps"),
     ("{0} of {1}", "{0} de {1}"),
