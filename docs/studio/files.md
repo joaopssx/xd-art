@@ -68,3 +68,10 @@ starts is unsaved work. The welcome screen lists it to open (as a new untitled
 document, so saving asks where) or throw away. A test writes a backup, leaves a
 half-written one next to it as a crash would, and checks that the next start offers
 only the whole one, with its pixels intact.
+
+Each recovered backup shows a thumbnail of its first frame, its size and frame count
+(read in the background from the backup's small chunks, like recent files), how long
+ago it was made, and how it stands against the document's own file: never saved to a
+file, newer than the saved file (the usual case: work after the last save), the file is
+gone, or, in red, the file was saved after the backup, for example by another program,
+so opening the backup may bring back something older than the file.

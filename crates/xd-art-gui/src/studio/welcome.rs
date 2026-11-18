@@ -117,6 +117,8 @@ impl Studio {
             .iter()
             .filter(|p| p.extension().is_some_and(|e| e.eq_ignore_ascii_case("xda")))
             .cloned()
+            // Backups are .xda files too; their thumbnails show in the recovery list.
+            .chain(self.backups.iter().map(|b| b.file.clone()))
             .collect();
         let side = (THUMB * self.dpr).round() as u32;
         cx.spawn(async move |this, cx| {

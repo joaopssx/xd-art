@@ -41,6 +41,8 @@ pub struct Found {
     pub path: Option<PathBuf>,
     /// When the backup was made, in seconds since 1970.
     pub made: Option<u64>,
+    /// How it stands against the document's file, looked at when the list was read.
+    pub against: Against,
 }
 
 /// How a backup stands against the document's own file.
@@ -130,12 +132,15 @@ pub fn list(dir: &Path) -> Vec<Found> {
         .map(|file| {
             let text = std::fs::read_to_string(file.with_extension("txt")).unwrap_or_default();
             let (title, path, made) = note(&text);
-            Found {
+            let mut f = Found {
                 file,
                 title,
                 path,
                 made,
-            }
+                against: Against::NoFile,
+            };
+            f.against = against(&f);
+            f
         })
         .collect();
     out.sort_by(|a, b| a.file.cmp(&b.file));
@@ -149,6 +154,22 @@ pub fn list(dir: &Path) -> Vec<Found> {
 /// The file is missing or damaged.
 pub fn read(f: &Found) -> xd_art_fmt::Result<Sprite> {
     xda::load_file(&f.file, &Limits::default())
+}
+
+/// Seconds since 1970, now.
+fn now_secs() -> u64 {
+    secs(std::time::SystemTime::now())
+}
+
+/// How long ago `secs` seconds is, roughly.
+#[must_use]
+pub fn ago(secs: u64) -> String {
+    match secs {
+        0..60 => tr("backed up just now").to_owned(),
+        60..3600 => fill(tr("backed up {0} min ago"), &[&(secs / 60)]),
+        3600..86_400 => fill(tr("backed up {0} h ago"), &[&(secs / 3600)]),
+        _ => fill(tr("backed up {0} days ago"), &[&(secs / 86_400)]),
+    }
 }
 
 /// A backup name for a new document: the time, so names from different runs differ.
@@ -257,7 +278,22 @@ impl Studio {
         if self.backups.is_empty() {
             return None;
         }
+        let info = self.recent_info.clone().unwrap_or_default();
         let rows = self.backups.iter().enumerate().map(|(i, f)| {
+            let (line, thumb) = info.get(&f.file).cloned().unwrap_or_default();
+            let when = f.made.map(|m| ago(now_secs().saturating_sub(m)));
+            let state = match f.against {
+                Against::NoFile => tr("never saved to a file").to_owned(),
+                Against::Missing => tr("its file is gone").to_owned(),
+                Against::Older => tr("newer than its saved file").to_owned(),
+                Against::Newer => tr("its file was saved after this backup").to_owned(),
+            };
+            let detail = [Some(line), when, Some(state)]
+                .into_iter()
+                .flatten()
+                .filter(|s| !s.is_empty())
+                .collect::<Vec<_>>()
+                .join(", ");
             let button = |id: (&'static str, usize), text: &'static str| {
                 div()
                     .id(id)
@@ -275,13 +311,33 @@ impl Studio {
                 .gap_2()
                 .child(
                     div()
+                        .size(px(40.0))
+                        .flex_none()
+                        .rounded(px(3.0))
+                        .bg(t.panel)
+                        .when_some(thumb, |d, img| {
+                            d.child(super::anim::picture(img, Vec::new()))
+                        }),
+                )
+                .child(
+                    div()
                         .flex_1()
-                        .text_color(t.text)
-                        .child(if f.title.is_empty() {
+                        .flex()
+                        .flex_col()
+                        .child(div().text_color(t.text).child(if f.title.is_empty() {
                             tr("untitled").to_owned()
                         } else {
                             f.title.clone()
-                        }),
+                        }))
+                        .child(
+                            div()
+                                .text_color(if f.against == Against::Newer {
+                                    t.danger
+                                } else {
+                                    t.muted
+                                })
+                                .child(detail),
+                        ),
                 )
                 .child(
                     button(("recover", i), "open")
@@ -367,6 +423,11 @@ mod tests {
         let file = std::fs::File::options().write(true).open(&own).unwrap();
         file.set_modified(at(made - 3600)).unwrap();
         assert_eq!(against(&f), Against::Older);
+        assert_eq!(
+            list(&dir.join("b"))[0].against,
+            Against::Older,
+            "read with the list"
+        );
         file.set_modified(at(made + 3600)).unwrap();
         assert_eq!(against(&f), Against::Newer);
         drop(file);
@@ -381,6 +442,14 @@ mod tests {
         );
         assert_eq!(against(&old), Against::NoFile);
         std::fs::remove_dir_all(&dir).ok();
+    }
+
+    #[test]
+    fn ages_read_well() {
+        assert_eq!(ago(5), "backed up just now");
+        assert_eq!(ago(120), "backed up 2 min ago");
+        assert_eq!(ago(7200), "backed up 2 h ago");
+        assert_eq!(ago(3 * 86_400), "backed up 3 days ago");
     }
 
     #[test]

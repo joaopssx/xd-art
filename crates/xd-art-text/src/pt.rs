@@ -154,6 +154,10 @@ pub(crate) static TABLE: &[(&str, &str)] = &[
     ("axis x", "eixo x"),
     ("axis y", "eixo y"),
     ("back up changed documents", "copiar documentos alterados"),
+    ("backed up just now", "cópia feita agora há pouco"),
+    ("backed up {0} days ago", "cópia feita há {0} dias"),
+    ("backed up {0} h ago", "cópia feita há {0} h"),
+    ("backed up {0} min ago", "cópia feita há {0} min"),
     ("background", "fundo"),
     ("background between dots", "fundo entre os pontos"),
     ("backward", "para trás"),
@@ -495,6 +499,11 @@ pub(crate) static TABLE: &[(&str, &str)] = &[
     ("installed {0} {1}", "{0} {1} instalada"),
     ("intersect", "interseção"),
     ("invert the selection", "inverter a seleção"),
+    ("its file is gone", "o arquivo dele sumiu"),
+    (
+        "its file was saved after this backup",
+        "o arquivo dele foi salvo depois desta cópia",
+    ),
     ("json", "json"),
     ("k-means", "k-means"),
     ("keep", "guardar"),
@@ -580,6 +589,7 @@ pub(crate) static TABLE: &[(&str, &str)] = &[
     ("multiply", "multiplicar"),
     ("names", "nomes"),
     ("nearest", "vizinho mais próximo"),
+    ("never saved to a file", "nunca salvo em arquivo"),
     (
         "new brush from the selection or the layer",
         "pincel novo a partir da seleção ou da camada",
@@ -591,6 +601,7 @@ pub(crate) static TABLE: &[(&str, &str)] = &[
     ("new slice", "novo slice"),
     ("new sprite", "sprite novo"),
     ("new tag", "nova tag"),
+    ("newer than its saved file", "mais novo que o arquivo salvo"),
     ("next color", "próxima cor"),
     ("next direction", "próxima direção"),
     (
