@@ -1430,6 +1430,14 @@ impl Render for Studio {
                 cx.notify();
             }))
             .on_action(cx.listener(|s, _: &keys::PreviousInTag, _, cx| s.move_in_tag(-1, cx)))
+            .on_action(cx.listener(|s, _: &keys::Reselect, _, cx| {
+                if let Some(d) = s.docs.get_mut(s.active)
+                    && !d.sprite.reselect()
+                {
+                    s.notice = Some(tr("no selection to bring back").into());
+                }
+                cx.notify();
+            }))
             .on_action(cx.listener(|s, _: &keys::SelectArea, _, cx| {
                 let now = s.doc().and_then(|d| {
                     d.sprite

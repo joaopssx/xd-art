@@ -767,6 +767,10 @@ pub(crate) static TABLE: &[(&str, &str)] = &[
         "não existe preset chamado {0}, veja `xd-art-cli list presets`",
     ),
     ("no reference", "nenhuma referência"),
+    (
+        "no selection to bring back",
+        "nenhuma seleção para trazer de volta",
+    ),
     ("no slice", "nenhum slice"),
     ("no sprite to paste into", "nenhum sprite onde colar"),
     ("no symmetry", "sem simetria"),
@@ -997,6 +1001,7 @@ pub(crate) static TABLE: &[(&str, &str)] = &[
     ("screen", "tela"),
     ("seed", "semente"),
     ("seed {0}", "semente {0}"),
+    ("select again", "selecionar de novo"),
     (
         "select an area by numbers",
         "selecionar uma área por números",

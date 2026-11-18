@@ -51,3 +51,6 @@ its place, so reselecting twice goes back and forth. Selections from before the 
 changed size are dropped. The stack is stored as runs (a value and how many pixels in a
 row have it) rather than a byte per pixel: a box selection on a 200 by 100 sprite takes
 under a thousand bytes instead of twenty thousand. It is not saved with the file.
+
+In Studio, "select again" (Ctrl+Shift+D) reselects; with nothing to bring back the
+status bar says so.

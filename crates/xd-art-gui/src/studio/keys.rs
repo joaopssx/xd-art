@@ -146,6 +146,8 @@ actions!(
         LoopMarked,
         /// Type an area to select.
         SelectArea,
+        /// Bring back the last selection cleared or replaced.
+        Reselect,
         /// Shift the layer's pixels left, wrapping around the canvas.
         ShiftLeft,
         /// Shift the layer's pixels right, wrapping around the canvas.
@@ -314,6 +316,7 @@ pub const SHORTCUTS: &[(&str, &str, &str)] = &[
     ("alt-,", "alt-,", mark("previous frame in the tag")),
     ("", "", mark("loop the marked frames, or stop")),
     ("ctrl-alt-a", "cmd-alt-a", mark("select an area by numbers")),
+    ("ctrl-shift-d", "cmd-shift-d", mark("select again")),
 ];
 
 /// The action of [`SHORTCUTS`] entry `i`.
@@ -393,6 +396,7 @@ pub fn command(i: usize) -> Option<Box<dyn Action>> {
         71 => Box::new(PreviousInTag),
         72 => Box::new(LoopMarked),
         73 => Box::new(SelectArea),
+        74 => Box::new(Reselect),
         _ => return None,
     })
 }
@@ -607,6 +611,7 @@ mod tests {
             ("PreviousInTag", "previous frame in the tag"),
             ("LoopMarked", "loop the marked frames, or stop"),
             ("SelectArea", "select an area by numbers"),
+            ("Reselect", "select again"),
         ];
         assert_eq!(pairs.len(), SHORTCUTS.len());
         for (i, (action, label)) in pairs.iter().enumerate() {
