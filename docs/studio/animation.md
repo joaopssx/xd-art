@@ -152,3 +152,7 @@ it is copied and the original stays. Each is one undo step.
 A tag has a repeat count (`Tag::repeat`): playing that tag stops after so many rounds,
 whether the player loops or not (a ping-pong round goes there and back once); 0 plays
 it over and over, as before. It is saved in the `.xda` (see `format-xda.md`, `TREP`).
+
+In the timeline, clicking a tag's band picks the tag, marks its frames and shows its
+first frame. The tag bar then has - and + for the repeat count ("plays 3 times", or
+"plays over and over" at 0, up to 99) next to its direction.

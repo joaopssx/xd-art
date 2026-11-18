@@ -43,6 +43,8 @@ pub enum TagOp {
     Range(usize),
     /// Remove tag `i`.
     Remove(usize),
+    /// Tag `i` plays this many more (or fewer) times; 0 is over and over.
+    Repeat(usize, i32),
 }
 
 fn next<T: PartialEq + Copy>(all: &[T], now: T) -> T {
@@ -97,6 +99,14 @@ pub fn apply(doc: &mut Session, op: TagOp) -> Result<Option<usize>, String> {
             let t = get(s, i)?;
             let t = Tag {
                 direction: next(&Direction::ALL, t.direction),
+                ..t
+            };
+            s.set_tag(i, t).map(|()| Some(i)).map_err(err)
+        }
+        TagOp::Repeat(i, by) => {
+            let t = get(s, i)?;
+            let t = Tag {
+                repeat: (i32::from(t.repeat) + by).clamp(0, 99) as u16,
                 ..t
             };
             s.set_tag(i, t).map(|()| Some(i)).map_err(err)
@@ -261,6 +271,21 @@ impl Studio {
                     .on_click(cx.listener(move |s, _, _, cx| s.tag_op(TagOp::Direction(i), cx))),
                 )
                 .child(
+                    button(("tag-repeat-less", i), "-".to_owned(), false).on_click(
+                        cx.listener(move |s, _, _, cx| s.tag_op(TagOp::Repeat(i, -1), cx)),
+                    ),
+                )
+                .child(div().text_color(t.muted).child(if tag.repeat == 0 {
+                    tr("plays over and over").to_owned()
+                } else {
+                    fill(tr("plays {0} times"), &[&tag.repeat])
+                }))
+                .child(
+                    button(("tag-repeat-more", i), "+".to_owned(), false).on_click(
+                        cx.listener(move |s, _, _, cx| s.tag_op(TagOp::Repeat(i, 1), cx)),
+                    ),
+                )
+                .child(
                     button(("tag-range", i), tr("to marked").to_owned(), false)
                         .on_click(cx.listener(move |s, _, _, cx| s.tag_op(TagOp::Range(i), cx))),
                 )
@@ -291,6 +316,18 @@ impl Studio {
 
 #[cfg(test)]
 mod tests {
+
+    #[test]
+    fn repeats_step_and_stay_in_range() {
+        let mut d = Session::blank(2, 2, xd_art_doc::color::ColorMode::Rgba, 1).unwrap();
+        apply(&mut d, TagOp::New).unwrap();
+        apply(&mut d, TagOp::Repeat(0, -1)).unwrap();
+        assert_eq!(d.sprite.tags()[0].repeat, 0, "not below over and over");
+        apply(&mut d, TagOp::Repeat(0, 3)).unwrap();
+        assert_eq!(d.sprite.tags()[0].repeat, 3);
+        assert!(apply(&mut d, TagOp::Repeat(5, 1)).is_err());
+    }
+
     use super::*;
     use xd_art_doc::color::ColorMode;
 

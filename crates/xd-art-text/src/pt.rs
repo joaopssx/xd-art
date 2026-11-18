@@ -862,6 +862,8 @@ pub(crate) static TABLE: &[(&str, &str)] = &[
     ("pixels", "pixels"),
     ("place pivot", "pôr o pivô"),
     ("play", "tocar"),
+    ("plays over and over", "toca sem parar"),
+    ("plays {0} times", "toca {0} vezes"),
     ("plum", "ameixa"),
     ("polygon", "polígono"),
     ("post-processing", "acabamento"),

@@ -392,7 +392,16 @@ impl Studio {
                     .on_mouse_down(
                         MouseButton::Left,
                         cx.listener(move |s, _, _, cx| {
+                            // Picking a tag also marks its frames and shows the first.
                             s.tag_sel = Some(i);
+                            if let Some(d) = s.docs.get_mut(s.active)
+                                && let Some(t) = d.sprite.tags().get(i).cloned()
+                            {
+                                d.frames = Some((t.from, t.to));
+                                d.frame_anchor = Some(t.from);
+                                d.frame = t.from;
+                                d.refresh();
+                            }
                             cx.notify();
                         }),
                     )
