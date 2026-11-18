@@ -145,6 +145,128 @@ pub fn harmony(base: [u8; 3], kind: Harmony) -> Vec<[u8; 3]> {
     out
 }
 
+/// Which color wheel hues turn on.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Hash)]
+pub enum Wheel {
+    /// The light wheel: red, green and blue are the primaries, red's complement is cyan.
+    #[default]
+    Rgb,
+    /// The painter's wheel: red, yellow and blue are the primaries, red's complement is
+    /// green and yellow's is purple.
+    Ryb,
+}
+
+fn unit(c: [u8; 3]) -> [f32; 3] {
+    c.map(|v| f32::from(v) / 255.0)
+}
+
+fn byte(c: [f32; 3]) -> [u8; 3] {
+    c.map(|v| (v * 255.0).round().clamp(0.0, 255.0) as u8)
+}
+
+/// `c` as red, yellow and blue amounts, 0 to 255. The method of the computational RYB
+/// literature: take out the whiteness and the blackness, move the yellow shared by red
+/// and green into its own amount, split green into yellow and blue, keep the strongest
+/// amount as it was, and put the blackness back. [`from_ryb`] undoes it exactly.
+#[must_use]
+pub fn to_ryb(c: [u8; 3]) -> [u8; 3] {
+    let [r0, g0, b0] = unit(c);
+    let w = r0.min(g0).min(b0);
+    let bk = (1.0 - r0).min(1.0 - g0).min(1.0 - b0);
+    let (mut r, mut g, mut b) = (r0 - w, g0 - w, b0 - w);
+    let mg = r.max(g).max(b);
+    let mut y = r.min(g);
+    r -= y;
+    g -= y;
+    if b > 0.0 && g > 0.0 {
+        b /= 2.0;
+        g /= 2.0;
+    }
+    y += g;
+    b += g;
+    let my = r.max(y).max(b);
+    if my > 0.0 {
+        let n = mg / my;
+        r *= n;
+        y *= n;
+        b *= n;
+    }
+    byte([r + bk, y + bk, b + bk])
+}
+
+/// Red, yellow and blue amounts back to RGB: the reverse of [`to_ryb`].
+#[must_use]
+pub fn from_ryb(c: [u8; 3]) -> [u8; 3] {
+    let [r0, y0, b0] = unit(c);
+    let w = r0.min(y0).min(b0);
+    let bk = (1.0 - r0).min(1.0 - y0).min(1.0 - b0);
+    let (mut r, mut y, mut b) = (r0 - w, y0 - w, b0 - w);
+    let my = r.max(y).max(b);
+    let mut g = y.min(b);
+    y -= g;
+    b -= g;
+    if b > 0.0 && g > 0.0 {
+        b *= 2.0;
+        g *= 2.0;
+    }
+    r += y;
+    g += y;
+    let mg = r.max(g).max(b);
+    if mg > 0.0 {
+        let n = my / mg;
+        r *= n;
+        g *= n;
+        b *= n;
+    }
+    byte([r + bk, g + bk, b + bk])
+}
+
+/// Like [`harmony`], with the hue turned on `wheel`.
+#[must_use]
+pub fn harmony_on(base: [u8; 3], kind: Harmony, wheel: Wheel) -> Vec<[u8; 3]> {
+    match wheel {
+        Wheel::Rgb => harmony(base, kind),
+        Wheel::Ryb => {
+            // Turn the hue of the red, yellow and blue amounts, read as if they were a
+            // light color, and bring the result back.
+            let mut out = harmony(to_ryb(base), kind);
+            for c in &mut out[1..] {
+                *c = from_ryb(*c);
+            }
+            out[0] = base;
+            out
+        }
+    }
+}
+
+/// What [`mixes`] mixes toward.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
+pub enum Toward {
+    /// White: tints.
+    White,
+    /// Black: shades.
+    Black,
+    /// Middle gray: tones.
+    Gray,
+}
+
+/// `count` steps from `base` toward white, black or gray, `base` first and the last
+/// step most of the way (never all the way, which would only repeat the end color).
+#[must_use]
+pub fn mixes(base: [u8; 3], toward: Toward, count: usize) -> Vec<[u8; 3]> {
+    let end = match toward {
+        Toward::White => [255.0; 3],
+        Toward::Black => [0.0; 3],
+        Toward::Gray => [128.0; 3],
+    };
+    (0..count)
+        .map(|i| {
+            let t = i as f32 / count as f32;
+            [0, 1, 2].map(|k| (f32::from(base[k]) * (1.0 - t) + end[k] * t).round() as u8)
+        })
+        .collect()
+}
+
 /// `count` colors from dark to light around `base`'s hue. Toward the dark end the hue
 /// turns by up to `shift` degrees toward blue and saturation rises; toward the light
 /// end it turns toward yellow and saturation falls. A `shift` of 0 keeps the hue.
@@ -212,6 +334,52 @@ mod tests {
         assert!(extract(&[&a], 0).is_err());
         let clear = Image::new(2, 2, ColorMode::Rgba).unwrap();
         assert!(extract(&[&clear], 4).is_err());
+    }
+
+    #[test]
+    fn ryb_is_the_painters_wheel_and_comes_back() {
+        assert_eq!(to_ryb([255, 0, 0]), [255, 0, 0], "red is a primary");
+        assert_eq!(to_ryb([255, 255, 0]), [0, 255, 0], "so is yellow");
+        assert_eq!(to_ryb([0, 0, 255]), [0, 0, 255], "and blue");
+        let g = to_ryb([0, 255, 0]);
+        assert!(
+            g[1] > 200 && g[2] > 200 && g[0] < 10,
+            "green is yellow and blue: {g:?}"
+        );
+        assert_eq!(to_ryb([255, 255, 255]), [0, 0, 0], "white is no paint");
+        assert_eq!(to_ryb([0, 0, 0]), [255, 255, 255], "black is all of it");
+        // Every color comes back, within rounding.
+        for r in (0..=255).step_by(17) {
+            for g in (0..=255).step_by(17) {
+                for b in (0..=255).step_by(17) {
+                    let c = [r as u8, g as u8, b as u8];
+                    let back = from_ryb(to_ryb(c));
+                    assert!(
+                        (0..3).all(|k| back[k].abs_diff(c[k]) <= 2),
+                        "{c:?} -> {back:?}"
+                    );
+                }
+            }
+        }
+        // Red's complement is green on the painter's wheel, cyan on the light one.
+        let ryb = harmony_on([255, 0, 0], Harmony::Complementary, Wheel::Ryb)[1];
+        assert!(ryb[1] > ryb[0] && ryb[1] > ryb[2], "green: {ryb:?}");
+        assert_eq!(
+            harmony_on([255, 0, 0], Harmony::Complementary, Wheel::Rgb)[1],
+            [0, 255, 255]
+        );
+    }
+
+    #[test]
+    fn tints_shades_and_tones() {
+        let t = mixes([200, 40, 40], Toward::White, 4);
+        assert_eq!(t[0], [200, 40, 40]);
+        assert!(t.windows(2).all(|w| w[1][1] > w[0][1]), "lighter each step");
+        let s = mixes([200, 40, 40], Toward::Black, 4);
+        assert!(s.windows(2).all(|w| w[1][0] < w[0][0]), "darker each step");
+        let g = mixes([200, 40, 40], Toward::Gray, 5);
+        assert_eq!(g[4], [142, 110, 110], "four fifths of the way to gray");
+        assert!(mixes([1, 2, 3], Toward::Gray, 0).is_empty());
     }
 
     #[test]
