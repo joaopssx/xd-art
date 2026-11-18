@@ -108,7 +108,7 @@ actions!(
         DuplicateSprite,
         /// Change the sprite's color mode.
         ChangeColorMode,
-        /// Make the bottom layer the background, or a plain layer again.
+        /// Make the active layer the background, or the background a plain layer.
         ToggleBackground,
         /// Make the current color the background color.
         SetBackgroundColor,
@@ -205,7 +205,7 @@ pub const SHORTCUTS: &[(&str, &str, &str)] = &[
     ("ctrl-alt-p", "cmd-alt-p", mark("sprite properties")),
     ("", "", mark("duplicate sprite")),
     ("", "", mark("change the color mode")),
-    ("", "", mark("make the bottom layer the background, or not")),
+    ("", "", mark("make the active layer the background, or not")),
     (
         "",
         "",

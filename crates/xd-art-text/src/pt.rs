@@ -132,6 +132,10 @@ pub(crate) static TABLE: &[(&str, &str)] = &[
         "a duration from 1 to 65535 ms",
         "uma duração de 1 a 65535 ms",
     ),
+    (
+        "a group cannot be the background",
+        "um grupo não pode ser o fundo",
+    ),
     ("a palette per frame", "uma paleta por quadro"),
     ("a still GIF", "um GIF parado"),
     (
@@ -606,6 +610,10 @@ pub(crate) static TABLE: &[(&str, &str)] = &[
     ("make", "fazer"),
     ("make ramp", "criar rampa"),
     (
+        "make the active layer the background, or not",
+        "tornar a camada ativa o fundo, ou não",
+    ),
+    (
         "make the bottom layer the background, or not",
         "tornar a camada de baixo o fundo, ou não",
     ),
@@ -1070,6 +1078,10 @@ pub(crate) static TABLE: &[(&str, &str)] = &[
     ),
     ("the last frame stays", "o último quadro fica"),
     ("the last layer stays", "a última camada fica"),
+    (
+        "the layer is the background now",
+        "a camada agora é o fundo",
+    ),
     ("the palette is full", "a paleta está cheia"),
     ("the reference is locked", "a referência está travada"),
     (

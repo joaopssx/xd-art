@@ -561,23 +561,30 @@ impl Studio {
         cx.notify();
     }
 
-    /// Makes the bottom layer of the document on screen its background, or a plain
-    /// layer again.
+    /// Makes the active layer of the document on screen its background (moved to the
+    /// bottom, over the background color), or the background a plain layer again.
     fn toggle_background(&mut self, cx: &mut Context<Self>) {
         let Some(d) = self.docs.get_mut(self.active) else {
             return;
         };
-        let now = d.sprite.background_layer();
-        let bottom = d.sprite.children(None).first().copied();
-        let next = if now.is_some() { None } else { bottom };
-        self.notice = Some(
-            match d.sprite.set_background_layer(next) {
-                Ok(()) if next.is_some() => tr("the bottom layer is the background"),
-                Ok(()) => tr("no background layer"),
-                Err(_) => tr("only the bottom image layer can be the background"),
+        let done = if d.sprite.background_layer().is_some() {
+            d.sprite
+                .set_background_layer(None)
+                .map(|()| tr("no background layer"))
+        } else {
+            match d.layer {
+                Some(l) => d
+                    .sprite
+                    .make_background(l)
+                    .map(|()| tr("the layer is the background now")),
+                None => Err(xd_art_doc::Error::Invalid("no layer")),
             }
-            .to_owned()
-            .into(),
+        };
+        d.refresh();
+        self.notice = Some(
+            done.unwrap_or_else(|_| tr("a group cannot be the background"))
+                .to_owned()
+                .into(),
         );
         cx.notify();
     }

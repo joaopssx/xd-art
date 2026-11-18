@@ -96,6 +96,6 @@ older files read as no background layer and a white color.
 
 In Studio a new sprite with a white or black background starts with a background layer
 named "Background" in that color; a transparent one has none. The layers panel marks
-the background layer. "make the bottom layer the background, or not" switches it, and
+the background layer. "make the active layer the background, or not" moves the active layer to the bottom as the background (see `animation.md`), or makes the background a plain layer, and
 "use the current color as the background color" sets the color erasing gives back
 (both in the command palette, each one undo step).
