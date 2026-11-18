@@ -697,3 +697,15 @@ in view are built (a test checks the window at frame 500 of 10,000), rows are bu
 every layer, which stays quick for the few hundred layers a sprite has, and cells show a
 dot, a ring for linked cels and a filled ring for cels linked to the current one. What a
 cel holds is shown on hover instead of as a picture.
+
+## 2026-11-18: selections from pictures that are not masks
+
+A selection saved by Studio is an 8 bit gray PNG: white selected, black not, grays in
+between. Any other PNG can be loaded as a selection too, and some rule must turn its
+colors into selection values. Three were considered: the alpha alone (a picture with no
+transparency would select everything), the red channel (arbitrary), and lightness
+times alpha. Studio uses lightness (the gray sprite weights 0.299, 0.587, 0.114) times
+alpha: a white shape on black, a white shape on clear, and a mask saved by another
+program all select the shape, and a clear pixel is never selected. A picture of
+another size is placed at the corner, centered, or stretched (nearest pixel), as the
+user picks.

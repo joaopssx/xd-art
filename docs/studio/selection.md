@@ -95,3 +95,11 @@ In Studio, "grow the selection", "shrink the selection" and "keep the selection'
 border" work one pixel at a time and are in the canvas's right button menu (with the
 selection tools) and the command list, along with "select again". Each says so when
 nothing is selected.
+
+## Selections as images
+
+`maskfile::write` saves a selection as an 8 bit gray PNG (white selected, black not,
+grays partly), and `maskfile::read` reads any PNG back: a mask exactly, other pictures
+by lightness times alpha (see `docs/decisions.md`). A picture of another size is placed
+at the top left corner, centered, or stretched to the sprite with the nearest pixel,
+and cut where it does not fit.

@@ -24,6 +24,7 @@ pub mod fli;
 pub mod formats;
 pub mod gif;
 pub mod grid;
+pub mod maskfile;
 pub mod pack;
 pub mod palette;
 pub mod png;
