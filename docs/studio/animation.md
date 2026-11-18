@@ -209,3 +209,5 @@ background color (click again for red and blue).
 empty one), in its tint, or its own color when untinted, so skins never cover the
 shapes of the current frame. A test checks the edge of a square, the empty middle,
 and that drawing the area in strips gives the same edges as all at once.
+
+The onion row has an "outline" switch for it.

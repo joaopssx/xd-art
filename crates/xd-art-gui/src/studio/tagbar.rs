@@ -241,6 +241,10 @@ impl Studio {
                             }),
                         ),
                     )
+                    .child(flag(2, mark("outline"), o.outline, |o, _| Onion {
+                        outline: !o.outline,
+                        ..o
+                    }))
                     .child(flag(
                         0,
                         mark("halving"),
