@@ -272,14 +272,27 @@ impl Brush {
                 // measured across the line's main axis. The interval is half open so an
                 // even sized brush gets one row, not two.
                 let thin = 0.5 * dx.abs().max(dy.abs());
-                Mask::custom(
+                let mut m = Mask::custom(
                     n,
                     n,
                     flags(&|x, y| {
                         let d = x * dy - y * dx;
                         d >= -thin - 1e-9 && d < thin - 1e-9
                     }),
-                )
+                );
+                // An even pen's middle falls between pixels, and the cell under the
+                // pointer can be off the line: anchor on the nearest pixel that is on, so
+                // a dab always covers the pixel clicked.
+                if !m.on[(m.cy * m.w as i32 + m.cx) as usize] {
+                    let (cx, cy) = (m.cx, m.cy);
+                    if let Some(i) = (0..m.on.len()).filter(|&i| m.on[i]).min_by_key(|&i| {
+                        let (x, y) = ((i as u32 % n) as i32, (i as u32 / n) as i32);
+                        ((x - cx).abs() + (y - cy).abs(), i)
+                    }) {
+                        (m.cx, m.cy) = ((i as u32 % n) as i32, (i as u32 / n) as i32);
+                    }
+                }
+                m
             }
         }
     }
@@ -386,6 +399,20 @@ mod tests {
         }
         .mask();
         assert_eq!(even.count(), 4);
+        // Every pen covers the pixel under the pointer, even sizes too.
+        for angle in [0, 30, 45, 60, 90, 135] {
+            for size in 1..=16 {
+                let m = Brush {
+                    shape: Shape::Line { angle },
+                    size,
+                }
+                .mask();
+                assert!(
+                    m.on[(m.cy * m.w as i32 + m.cx) as usize],
+                    "{angle} degrees, size {size}"
+                );
+            }
+        }
     }
 
     #[test]

@@ -207,3 +207,10 @@ bar shows the current choice, "right: ..."; a click changes it for this tool onl
 Shift with a click changes it for every tool, clearing the per tool choices. A tool set
 apart from the default shows its choice brighter. "Reset this tool" puts the tool back
 on the default.
+
+A dab always covers the pixel under the pointer. An even sized pen's middle falls
+between pixels, and for a 45 degree pen of size 2 the cell under the pointer was off
+the line, so clicking drew the two pixels beside it; such a pen is now anchored on its
+nearest drawn pixel. A test draws a real dab for the circle, the square and pens at 0
+and 45 degrees at every size from 1 to 16, and checks that it covers the clicked pixel
+and that its edge is exactly the cursor outline.

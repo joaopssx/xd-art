@@ -155,6 +155,71 @@ impl Studio {
 #[cfg(test)]
 mod tests {
 
+    /// The cursor outline against what a dab really draws: for every shape and size up
+    /// to 16, the edge of the drawn pixels is the outline, and the pixel under the
+    /// pointer is always drawn, even for even sizes.
+    #[test]
+    fn the_cursor_outline_is_the_edge_of_a_real_dab() {
+        use std::collections::HashSet;
+        use xd_art_paint::brush::{Brush, Shape};
+        use xd_art_paint::stroke::{Options, Stroke};
+        let at = (12, 12);
+        for shape in [
+            Shape::Circle,
+            Shape::Square,
+            Shape::Line { angle: 45 },
+            Shape::Line { angle: 0 },
+        ] {
+            for size in 1..=16 {
+                let brush = Brush {
+                    shape: shape.clone(),
+                    size,
+                };
+                let mut s =
+                    xd_art_doc::sprite::Sprite::new(24, 24, xd_art_doc::color::ColorMode::Indexed)
+                        .unwrap();
+                let l = s.image_layers()[0];
+                let opts = Options {
+                    brush: brush.clone(),
+                    color: 1,
+                    ..Options::default()
+                };
+                let mut st = Stroke::begin(&mut s, l, 0, &opts, "dab").unwrap();
+                st.to(&mut s, at);
+                st.end(&mut s);
+                let c = *s.cel(l, 0).unwrap();
+                let img = s.cel_image(l, 0).unwrap();
+                let drawn: HashSet<(i32, i32)> = (0..24)
+                    .flat_map(|y| (0..24).map(move |x| (x, y)))
+                    .filter(|&(x, y)| img.get(x - c.x, y - c.y) == Some(1))
+                    .collect();
+                assert!(
+                    drawn.contains(&at),
+                    "{shape:?} {size}: the pixel under the pointer"
+                );
+                let mut edges: Vec<Segment> = Vec::new();
+                for &(x, y) in &drawn {
+                    if !drawn.contains(&(x, y - 1)) {
+                        edges.push(((x, y), (x + 1, y)));
+                    }
+                    if !drawn.contains(&(x, y + 1)) {
+                        edges.push(((x, y + 1), (x + 1, y + 1)));
+                    }
+                    if !drawn.contains(&(x - 1, y)) {
+                        edges.push(((x, y), (x, y + 1)));
+                    }
+                    if !drawn.contains(&(x + 1, y)) {
+                        edges.push(((x + 1, y), (x + 1, y + 1)));
+                    }
+                }
+                let mut cursor = outline(&brush.mask(), at);
+                edges.sort_unstable();
+                cursor.sort_unstable();
+                assert_eq!(cursor, edges, "{shape:?} {size}");
+            }
+        }
+    }
+
     #[test]
     fn a_moved_outline_is_the_outline_there() {
         use xd_art_paint::brush::{Brush, Shape};
