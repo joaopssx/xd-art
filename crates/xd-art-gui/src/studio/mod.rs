@@ -56,6 +56,7 @@ pub mod settings;
 pub mod shapes;
 pub mod sheetdlg;
 pub mod slices;
+pub mod slots;
 pub mod status;
 pub mod steps;
 pub mod swatches;
@@ -179,6 +180,7 @@ pub struct Studio {
     brush_picker: bool,
     ink_picker: bool,
     custom_brushes: Vec<xd_art_paint::brush::Mask>,
+    slots: slots::Slots,
     clip: Option<clip::Clip>,
     _ants: gpui::Task<()>,
     backups: Vec<autosave::Found>,
@@ -295,6 +297,7 @@ impl Studio {
             brush_picker: false,
             ink_picker: false,
             custom_brushes: Vec::new(),
+            slots: slots::Slots::default(),
             clip: None,
             _ants: ants,
             backups: Vec::new(),
@@ -1654,6 +1657,9 @@ impl Render for Studio {
                     return;
                 }
                 if m.control || m.alt || m.platform {
+                    return;
+                }
+                if s.slot_key(&e.keystroke.key, m.shift, cx) {
                     return;
                 }
                 if e.keystroke.key == wheel::KEY {

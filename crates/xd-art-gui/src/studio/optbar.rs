@@ -245,6 +245,7 @@ impl Studio {
                     .child(tr(shape_name(&tools.brush.shape)).to_owned())
                     .into_any_element(),
             );
+            items.push(self.slot_bar(t, cx));
             let colored = matches!(
                 &tools.brush.shape,
                 xd_art_paint::brush::Shape::Custom(m) if !m.colors.is_empty()

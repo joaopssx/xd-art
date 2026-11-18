@@ -187,3 +187,12 @@ In Studio the brush picker has "open a brush file", which makes the PNG chosen t
 brush in hand and adds it to the picker, and, while a custom brush is in hand, "save
 this brush", which asks where to save it (next to the open sprite at first) and names
 it after the file. Reading and writing happen off the interface thread.
+
+## Brush slots
+
+Nine slots keep brushes at hand (`crates/xd-art-gui/src/studio/slots.rs`). The digits
+1 to 9 put the brush of that slot in hand; Shift with a digit keeps the brush in hand in
+that slot, unless the slot is locked. The option bar of tools that draw with the brush
+shows the slots: a click on one uses it, pressing on one and letting go on another
+swaps them (locks move with them), and the mark at each slot's end locks or unlocks
+it. The slot holding the brush in hand is outlined. Slots last while Studio is open.
