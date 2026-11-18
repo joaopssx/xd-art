@@ -13,3 +13,19 @@ when dropped on one. The background layer is marked (`sprite.md`).
 
 Both are one undo step. The panel draws every row; it stays quick for the few hundred
 layers a sprite has, and is not virtualized.
+
+## Merging and flattening
+
+**Merge down** puts the active image layer into the image layer right below it, frame
+by frame, applying its blend mode and opacity while merging; the result keeps the lower
+layer's name and settings. **Flatten** replaces every layer with one holding what is
+seen in each frame, and drops hidden layers. **Flatten, keep hidden layers** flattens
+only what is shown at the top level: hidden layers stay as they were, where they were,
+and the flattened layer takes the place of the lowest shown one. When the background
+layer is flattened, the new layer is the background.
+
+Tests merge a multiply layer at a third opacity into an opaque layer under a screen
+group at half, flatten the same sprite, and check every pixel looks as before (within
+one level of rounding); and that keeping hidden layers keeps them and the background.
+Merging into a lower layer that is itself not opaque or not normal can change what is
+seen, since the merged pixels then take that layer's settings too.

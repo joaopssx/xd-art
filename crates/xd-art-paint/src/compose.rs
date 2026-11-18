@@ -288,11 +288,41 @@ pub fn merge_down(s: &mut Sprite, id: LayerId) -> Result<LayerId> {
 /// Only if the document refuses the new layer, which does not happen for a valid
 /// sprite.
 pub fn flatten(s: &mut Sprite) -> Result<LayerId> {
+    flatten_with(s, false)
+}
+
+/// Like [`flatten`], but layers hidden at the top level stay as they are, where they
+/// were; the flattened layer takes the place of the lowest visible one. When the
+/// background layer is flattened, the new layer is the background.
+///
+/// # Errors
+///
+/// See [`flatten`].
+pub fn flatten_keep_hidden(s: &mut Sprite) -> Result<LayerId> {
+    flatten_with(s, true)
+}
+
+fn flatten_with(s: &mut Sprite, keep_hidden: bool) -> Result<LayerId> {
     s.begin("flatten");
     let result = (|| {
         let frames: Vec<Image> = (0..s.frame_count()).map(|f| frame_native(s, f)).collect();
-        let old: Vec<LayerId> = s.children(None).to_vec();
-        let flat = s.add_layer("Flattened", None, old.len())?;
+        let root: Vec<LayerId> = s.children(None).to_vec();
+        let shown = |s: &Sprite, l: LayerId| s.layer(l).is_some_and(|x| x.visible);
+        let old: Vec<LayerId> = if keep_hidden {
+            root.iter().copied().filter(|&l| shown(s, l)).collect()
+        } else {
+            root.clone()
+        };
+        let was_background = s.background_layer().is_some_and(|b| old.contains(&b));
+        // Where the lowest flattened layer was, so hidden layers keep their order.
+        let at = root
+            .iter()
+            .position(|l| old.contains(l))
+            .unwrap_or(root.len());
+        if was_background {
+            s.set_background_layer(None)?;
+        }
+        let flat = s.add_layer("Flattened", None, at)?;
         let (w, h) = s.size();
         let all = Rect::new(0, 0, w, h);
         let clear = s.clear();
@@ -307,6 +337,9 @@ pub fn flatten(s: &mut Sprite) -> Result<LayerId> {
         }
         for l in old {
             s.remove_layer(l)?;
+        }
+        if was_background && s.children(None).first() == Some(&flat) {
+            s.set_background_layer(Some(flat))?;
         }
         Ok(flat)
     })();
@@ -384,6 +417,68 @@ mod tests {
         frame(&s, 0, Rect::new(1, 1, 2, 2), &mut out);
         assert_eq!(px(&out, 0, 0), [9, 9, 9, 9]);
         assert_eq!(px(&out, 1, 1), [255, 255, 255, 255]);
+    }
+
+    /// Merging a multiply layer at a third opacity into an opaque normal layer, and
+    /// flattening groups with their own opacity and modes, leave every pixel as seen.
+    #[test]
+    fn merge_and_flatten_keep_the_picture_with_modes() {
+        let mut s = Sprite::new(3, 1, ColorMode::Rgba).unwrap();
+        let base = s.image_layers()[0];
+        fill(&mut s, base, Rect::new(0, 0, 3, 1), [200, 120, 40, 255]);
+        let top = s.add_layer("top", None, 1).unwrap();
+        fill(&mut s, top, Rect::new(1, 0, 2, 1), [90, 200, 250, 255]);
+        s.set_layer(top, None, None, Some(85), Some(Blend::Multiply))
+            .unwrap();
+        let g = s.add_group("g", None, 2).unwrap();
+        let inner = s.add_layer("inner", Some(g), 0).unwrap();
+        fill(&mut s, inner, Rect::new(2, 0, 1, 1), [10, 250, 10, 255]);
+        s.set_layer(g, None, None, Some(128), Some(Blend::Screen))
+            .unwrap();
+        let seen = frame_image(&s, 0);
+        let mut merged = s.snapshot();
+        merge_down(&mut merged, top).unwrap();
+        // The group still blends over the merged result.
+        let close = |a: [u8; 4], b: [u8; 4]| a.iter().zip(b).all(|(x, y)| x.abs_diff(y) <= 1);
+        for x in 0..3 {
+            let (a, b) = (px(&frame_image(&merged, 0), x, 0), px(&seen, x, 0));
+            assert!(close(a, b), "merge, pixel {x}: {a:?} vs {b:?}");
+        }
+        let mut flat = s.snapshot();
+        flatten(&mut flat).unwrap();
+        for x in 0..3 {
+            let (a, b) = (px(&frame_image(&flat, 0), x, 0), px(&seen, x, 0));
+            assert!(close(a, b), "flatten, pixel {x}: {a:?} vs {b:?}");
+        }
+        assert_eq!(flat.image_layers().len(), 1);
+    }
+
+    #[test]
+    fn flatten_can_keep_hidden_layers_and_the_background() {
+        let mut s = Sprite::new(2, 1, ColorMode::Rgba).unwrap();
+        let base = s.image_layers()[0];
+        fill(&mut s, base, Rect::new(0, 0, 2, 1), [255, 255, 255, 255]);
+        s.set_background_layer(Some(base)).unwrap();
+        let hidden = s.add_layer("sketch", None, 1).unwrap();
+        fill(&mut s, hidden, Rect::new(0, 0, 1, 1), [0, 0, 0, 255]);
+        s.set_layer(hidden, Some(false), None, None, None).unwrap();
+        let ink = s.add_layer("ink", None, 2).unwrap();
+        fill(&mut s, ink, Rect::new(1, 0, 1, 1), [255, 0, 0, 255]);
+        let seen = frame_image(&s, 0);
+        let flat = flatten_keep_hidden(&mut s).unwrap();
+        assert_eq!(
+            s.children(None),
+            [flat, hidden],
+            "the hidden sketch stays, above"
+        );
+        assert_eq!(
+            s.background_layer(),
+            Some(flat),
+            "the flattened layer is the background"
+        );
+        assert_eq!(frame_image(&s, 0), seen);
+        s.undo();
+        assert_eq!(s.children(None).len(), 3, "one undo step");
     }
 
     #[test]
