@@ -95,7 +95,8 @@ The ink decides what each touched pixel becomes:
 |---|---|
 | simple | the color, alpha included |
 | alpha | the color laid over the pixel by its alpha |
-| lock alpha | only drawn pixels change, keeping their alpha |
+| lock alpha | only drawn pixels change, keeping their alpha: the color is copied, the alpha stays |
+| copy alpha | each pixel keeps its color and takes the drawing color's alpha; in an indexed sprite a clear color makes drawn pixels transparent and an opaque one leaves them |
 | erase | transparent, or the background color in an indexed sprite with no transparent index |
 | shade | one step along a ramp of palette colors, lighter or darker; pixels not on the ramp stay (in RGBA and gray the closest ramp color is the start) |
 | replace | only pixels of one value change |
@@ -103,6 +104,12 @@ The ink decides what each touched pixel becomes:
 
 The pattern ink uses the same Bayer and clustered dot matrices as the conversion engine.
 The pattern is fixed to the canvas, so two strokes that meet line up.
+
+A test runs every ink in the three color modes over every pair of pixel and drawing
+color from a small palette: each result is a value the sprite can hold, the plain inks
+leave a pixel drawn over with its own color as it was, and the erasers only ever leave
+the eraser's value or the pixel. Copy alpha leaves an already clear indexed pixel as
+it is rather than giving it the background color.
 
 The eraser can work on every visible layer at once. Erasing never creates or grows a
 cel.

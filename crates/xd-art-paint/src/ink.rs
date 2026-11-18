@@ -21,8 +21,14 @@ pub enum Ink {
     Simple,
     /// The color is laid over the pixel by its alpha, like a layer in normal mode.
     Alpha,
-    /// Only pixels that are already drawn change; each keeps its alpha.
+    /// Only pixels that are already drawn change; each keeps its alpha. This is also
+    /// "copy color": the color comes from the drawing color, the alpha stays.
     LockAlpha,
+    /// The other way round: each pixel keeps its color and takes the drawing color's
+    /// alpha, to fade or restore parts of a drawing without touching its colors. In an
+    /// indexed sprite a clear drawing color makes pixels transparent and an opaque one
+    /// leaves them.
+    CopyAlpha,
     /// The pixel becomes transparent, or the background color in an indexed sprite
     /// without a transparent index.
     Erase,
@@ -98,6 +104,15 @@ impl Ink {
                 match s.mode() {
                     ColorMode::Indexed => color,
                     _ => s.value([c[0], c[1], c[2], was[3]]),
+                }
+            }
+            Self::CopyAlpha => {
+                let (was, c) = (s.rgba(old), s.rgba(color));
+                match s.mode() {
+                    // Already clear stays as it is.
+                    ColorMode::Indexed if c[3] == 0 && was[3] != 0 => eraser(s, bg),
+                    ColorMode::Indexed => old,
+                    _ => s.value([was[0], was[1], was[2], c[3]]),
                 }
             }
             Self::Erase => eraser(s, bg),
@@ -188,6 +203,95 @@ pub fn eraser(s: &Sprite, bg: u32) -> u32 {
 
 #[cfg(test)]
 mod tests {
+
+    /// Every ink in every color mode, on many pairs of pixel and drawing color: the
+    /// result is a value the sprite can hold (an index inside the palette, a gray
+    /// value with its alpha), drawing a pixel's own color over it with the plain inks
+    /// leaves it, and the erasers only ever leave the eraser's value or the pixel.
+    #[test]
+    fn every_ink_gives_valid_values_in_every_mode() {
+        let inks = [
+            Ink::Simple,
+            Ink::Alpha,
+            Ink::LockAlpha,
+            Ink::CopyAlpha,
+            Ink::Erase,
+            Ink::EraseOnly,
+            Ink::Shade {
+                ramp: (1, 5),
+                step: 1,
+            },
+            Ink::Shade {
+                ramp: (5, 1),
+                step: -2,
+            },
+            Ink::Replace { from: 2 },
+            Ink::Pattern {
+                matrix: DitherMode::Bayer4,
+                density: 100,
+                other: Some(3),
+            },
+            Ink::Pattern {
+                matrix: DitherMode::Bayer4,
+                density: 100,
+                other: None,
+            },
+        ];
+        for mode in [ColorMode::Rgba, ColorMode::Indexed, ColorMode::Gray] {
+            let mut s = Sprite::new(4, 4, mode).unwrap();
+            let pal: Vec<[u8; 4]> = (0..8u8)
+                .map(|i| [i * 30, 255 - i * 30, i * 10, if i == 0 { 0 } else { 255 }])
+                .collect();
+            s.set_palette(xd_art_doc::palette::Palette::new(pal.iter().copied()))
+                .unwrap();
+            let n = s.palette().len() as u32;
+            let values: Vec<u32> = match mode {
+                ColorMode::Indexed => (0..n).collect(),
+                ColorMode::Gray => [0u32, 0x80ff, 0xff40, 0x00ff, 0x2a7f].to_vec(),
+                ColorMode::Rgba => pal
+                    .iter()
+                    .map(|c| xd_art_doc::color::pack(*c))
+                    .chain([0])
+                    .collect(),
+            };
+            let valid = |v: u32| match mode {
+                ColorMode::Indexed => v < n,
+                ColorMode::Gray => v <= 0xffff,
+                ColorMode::Rgba => true,
+            };
+            for ink in &inks {
+                for &old in &values {
+                    for &color in &values {
+                        for at in [(0, 0), (1, 2), (3, 3)] {
+                            let v = ink.apply(&s, at, old, color, values[1]);
+                            assert!(valid(v), "{mode:?} {ink:?}: {v:#x}");
+                            if ink.erases() {
+                                assert!(v == old || v == eraser(&s, values[1]), "{mode:?} {ink:?}");
+                            }
+                        }
+                    }
+                    if matches!(ink, Ink::Simple | Ink::LockAlpha | Ink::CopyAlpha)
+                        || (*ink == Ink::Alpha && s.rgba(old)[3] == 255)
+                    {
+                        assert_eq!(
+                            ink.apply(&s, (0, 0), old, old, values[1]),
+                            old,
+                            "{mode:?} {ink:?} {old:#x}"
+                        );
+                    }
+                }
+            }
+        }
+    }
+
+    #[test]
+    fn copy_alpha_keeps_the_color() {
+        let s = Sprite::new(1, 1, ColorMode::Rgba).unwrap();
+        let red = xd_art_doc::color::pack([200, 10, 10, 255]);
+        let faint = xd_art_doc::color::pack([0, 0, 255, 64]);
+        let v = Ink::CopyAlpha.apply(&s, (0, 0), red, faint, 0);
+        assert_eq!(xd_art_doc::color::unpack(v), [200, 10, 10, 64]);
+    }
     use super::*;
     use xd_art_doc::color::{gray, pack};
     use xd_art_doc::palette::Palette;
