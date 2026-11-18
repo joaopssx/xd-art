@@ -26,6 +26,53 @@ pub enum Op {
     Intersect,
 }
 
+/// A mask stored as runs: each run is a value and how many pixels in a row (left to
+/// right, top to bottom) have it. A selection is mostly long runs of 0 and 255, so this
+/// takes a few runs per row where the mask takes a byte per pixel.
+#[derive(Clone, Debug, PartialEq, Eq, Hash)]
+pub struct Runs {
+    width: u32,
+    height: u32,
+    spans: Vec<(u8, u32)>,
+}
+
+impl Runs {
+    /// How many runs it holds.
+    #[must_use]
+    pub fn len(&self) -> usize {
+        self.spans.len()
+    }
+
+    /// Whether it holds no runs (an empty mask of no pixels).
+    #[must_use]
+    pub fn is_empty(&self) -> bool {
+        self.spans.is_empty()
+    }
+
+    /// Bytes it takes, roughly: five per run.
+    #[must_use]
+    pub fn bytes(&self) -> usize {
+        self.spans.len() * 5
+    }
+
+    /// The mask back.
+    #[must_use]
+    pub fn mask(&self) -> Mask {
+        let mut data = Vec::with_capacity(self.width as usize * self.height as usize);
+        for &(v, n) in &self.spans {
+            data.extend(std::iter::repeat_n(v, n as usize));
+        }
+        Mask {
+            width: self.width,
+            height: self.height,
+            data,
+        }
+    }
+}
+
+/// How many dropped selections [`Sprite::reselect`] can go back through.
+pub const RESELECT: usize = 16;
+
 /// A selection the size of the sprite.
 #[derive(Clone, Debug, PartialEq, Eq, Hash)]
 pub struct Mask {
@@ -35,6 +82,23 @@ pub struct Mask {
 }
 
 impl Mask {
+    /// The mask as runs.
+    #[must_use]
+    pub fn runs(&self) -> Runs {
+        let mut runs: Vec<(u8, u32)> = Vec::new();
+        for &v in &self.data {
+            match runs.last_mut() {
+                Some((last, n)) if *last == v => *n += 1,
+                _ => runs.push((v, 1)),
+            }
+        }
+        Runs {
+            width: self.width,
+            height: self.height,
+            spans: runs,
+        }
+    }
+
     /// Nothing selected.
     #[must_use]
     pub fn new(width: u32, height: u32) -> Self {
@@ -258,7 +322,13 @@ impl Sprite {
             return Err(Error::Invalid("selection size"));
         }
         let m = match (op, self.selection.take()) {
-            (Op::Replace, _) | (Op::Add, None) => mask.clone(),
+            (Op::Replace, old) => {
+                if let Some(old) = old {
+                    self.drop_selection(&old);
+                }
+                mask.clone()
+            }
+            (Op::Add, None) => mask.clone(),
             (Op::Subtract | Op::Intersect, None) => Mask::new(self.s.width, self.s.height),
             (_, Some(mut cur)) => {
                 cur.combine(mask, op);
@@ -269,9 +339,47 @@ impl Sprite {
         Ok(())
     }
 
-    /// Selects nothing.
+    /// Selects nothing. The selection that was there can come back with
+    /// [`Sprite::reselect`].
     pub fn deselect(&mut self) {
-        self.selection = None;
+        if let Some(old) = self.selection.take() {
+            self.drop_selection(&old);
+        }
+    }
+
+    /// Keeps a selection that was cleared or replaced, for [`Sprite::reselect`]; the
+    /// oldest goes when there are more than [`RESELECT`].
+    fn drop_selection(&mut self, m: &Mask) {
+        if self.dropped.last().is_some_and(|r| r.mask() == *m) {
+            return;
+        }
+        self.dropped.push(m.runs());
+        if self.dropped.len() > RESELECT {
+            self.dropped.remove(0);
+        }
+    }
+
+    /// Brings back the last selection cleared or replaced, and keeps the current one in
+    /// its place, so reselecting twice goes back and forth. Returns whether there was
+    /// one; selections from before a change of the sprite's size are dropped.
+    pub fn reselect(&mut self) -> bool {
+        self.dropped
+            .retain(|r| (r.width, r.height) == (self.s.width, self.s.height));
+        let Some(r) = self.dropped.pop() else {
+            return false;
+        };
+        let back = r.mask();
+        if let Some(cur) = self.selection.take() {
+            self.dropped.push(cur.runs());
+        }
+        self.selection = (!back.is_empty()).then_some(back);
+        true
+    }
+
+    /// How many dropped selections can come back.
+    #[must_use]
+    pub fn reselect_depth(&self) -> usize {
+        self.dropped.len()
     }
 
     /// Selects everything that is not selected now.
@@ -343,6 +451,43 @@ impl Sprite {
 mod tests {
     use super::*;
     use crate::color::ColorMode;
+
+    #[test]
+    fn runs_take_little_and_give_the_mask_back() {
+        let mut m = Mask::new(200, 100);
+        m.combine(&Mask::rect(200, 100, Rect::new(20, 10, 60, 50)), Op::Add);
+        m.set(150, 90, 128);
+        let r = m.runs();
+        assert_eq!(r.mask(), m);
+        // Two runs per row of the box, give or take: far less than 20000 bytes.
+        assert!(r.bytes() < 1000, "{} bytes", r.bytes());
+        assert_eq!(Mask::new(3, 3).runs().len(), 1);
+        assert_eq!(Mask::new(0, 0).runs().mask(), Mask::new(0, 0));
+    }
+
+    #[test]
+    fn reselect_brings_back_cleared_and_replaced_selections() {
+        let mut s = Sprite::new(10, 10, ColorMode::Rgba).unwrap();
+        assert!(!s.reselect(), "nothing to bring back");
+        let a = Mask::rect(10, 10, Rect::new(0, 0, 3, 3));
+        let b = Mask::rect(10, 10, Rect::new(5, 5, 2, 2));
+        s.select(&a, Op::Replace).unwrap();
+        s.deselect();
+        assert!(s.selection().is_none());
+        assert!(s.reselect());
+        assert_eq!(s.selection(), Some(&a));
+        s.select(&b, Op::Replace).unwrap();
+        assert!(s.reselect(), "a again");
+        assert_eq!(s.selection(), Some(&a));
+        assert!(s.reselect(), "and back to b");
+        assert_eq!(s.selection(), Some(&b));
+        // Only so many are kept.
+        for i in 0..(RESELECT as i32 + 5) {
+            s.select(&Mask::rect(10, 10, Rect::new(i % 9, 0, 1, 1)), Op::Replace)
+                .unwrap();
+        }
+        assert_eq!(s.reselect_depth(), RESELECT);
+    }
 
     fn shape(m: &Mask) -> Vec<String> {
         let (w, h) = m.size();

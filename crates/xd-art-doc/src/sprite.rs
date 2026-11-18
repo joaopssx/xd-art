@@ -89,6 +89,8 @@ pub struct Sprite {
     pub(crate) history: History,
     pub(crate) selection: Option<Mask>,
     pub(crate) saved: Vec<(String, Mask)>,
+    /// Selections cleared or replaced, oldest first, for reselecting.
+    pub(crate) dropped: Vec<crate::selection::Runs>,
     limit: u32,
     kept: Vec<([u8; 4], Vec<u8>)>,
 }
@@ -113,6 +115,7 @@ impl Sprite {
             history: self.history.emptied(),
             selection: self.selection.clone(),
             saved: self.saved.clone(),
+            dropped: Vec::new(),
             limit: self.limit,
             kept: self.kept.clone(),
         }
@@ -180,6 +183,7 @@ impl Sprite {
             history: History::default(),
             selection: None,
             saved: Vec::new(),
+            dropped: Vec::new(),
             limit,
             kept: Vec::new(),
         })

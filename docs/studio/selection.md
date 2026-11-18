@@ -42,3 +42,12 @@ The move tool's "pick the layer" option makes a press work on the layer seen und
 (`layers::layer_at`), which becomes the active layer; a press where nothing is drawn
 leaves the active layer as it is. A locked layer found this way refuses the move with
 its usual message.
+
+## Reselect
+
+A selection that is cleared, or replaced by a new one, is kept on a short stack (the
+last 16), and **reselect** brings back the most recent while keeping the current one in
+its place, so reselecting twice goes back and forth. Selections from before the sprite
+changed size are dropped. The stack is stored as runs (a value and how many pixels in a
+row have it) rather than a byte per pixel: a box selection on a 200 by 100 sprite takes
+under a thousand bytes instead of twenty thousand. It is not saved with the file.
