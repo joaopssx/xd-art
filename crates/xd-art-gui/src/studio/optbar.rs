@@ -620,6 +620,14 @@ impl Studio {
                     },
                 ));
                 items.push(toggle(
+                    "move-pick",
+                    mark("pick the layer"),
+                    tools.move_pick,
+                    t,
+                    cx,
+                    |t| t.move_pick = !t.move_pick,
+                ));
+                items.push(toggle(
                     "move-wrap",
                     mark("wrap around the edges"),
                     tools.move_wrap,

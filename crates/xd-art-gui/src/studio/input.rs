@@ -122,6 +122,8 @@ pub struct Tools {
     pub erase_only: bool,
     /// The move tool brings pixels past an edge back in from the opposite one.
     pub move_wrap: bool,
+    /// The move tool works on the layer seen under the press.
+    pub move_pick: bool,
     /// What the right button does, for tools set apart from the default.
     pub right: std::collections::HashMap<Tool, Right>,
     /// What the right button does in every other tool.
@@ -191,6 +193,7 @@ impl Default for Tools {
             erase_all: false,
             erase_only: false,
             move_wrap: false,
+            move_pick: false,
             right: std::collections::HashMap::new(),
             right_default: Right::Background,
             steady: xd_art_paint::stabilize::Mode::Off,
@@ -300,6 +303,7 @@ impl Tools {
             Tool::Move => {
                 self.move_outline = d.move_outline;
                 self.move_wrap = d.move_wrap;
+                self.move_pick = d.move_pick;
             }
             Tool::Line | Tool::Contour | Tool::Curve => {}
         }
@@ -424,6 +428,12 @@ impl Input {
             if tools.move_outline {
                 self.active = Active::MoveOutline(Outline::new(p.pixel()));
                 return Rect::default();
+            }
+            // With "pick the layer", the press works on the layer seen under it.
+            if tools.move_pick
+                && let Some(l) = super::layers::layer_at(&doc.sprite, doc.frame, p.pixel())
+            {
+                doc.layer = Some(l);
             }
             return match Moving::start(doc, p.pixel(), reach, p.alt) {
                 Ok(mut m) => {
@@ -1031,6 +1041,31 @@ pub(crate) mod tests {
         assert_eq!(t.right_for(Tool::Bucket), Right::Pick);
         assert_eq!(t.right_for(Tool::Pencil), Right::Erase);
         assert_eq!(Right::Background.next().next().next(), Right::Background);
+    }
+
+    #[test]
+    fn the_move_tool_can_pick_the_layer_under_the_press() {
+        let mut d = doc();
+        let mut i = Input::default();
+        let mut t = Tools::default();
+        let bottom = d.layer.unwrap();
+        let top = d.sprite.add_layer("top", None, 1).unwrap();
+        d.layer = Some(top);
+        i.down(&mut d, &mut t, at(5.0, 5.0));
+        i.up(&mut d, &mut t, at(5.0, 5.0));
+        d.layer = Some(bottom);
+        t.tool = Tool::Move;
+        t.move_pick = true;
+        i.down(&mut d, &mut t, at(5.0, 5.0));
+        assert_eq!(d.layer, Some(top), "the layer seen there");
+        i.moved(&mut d, &mut t, at(7.0, 5.0));
+        i.up(&mut d, &mut t, at(7.0, 5.0));
+        assert_eq!(color(&d, 7, 5), [0, 0, 0, 255], "moved on the top layer");
+        assert_eq!(color(&d, 5, 5)[3], 0);
+        // Off any drawing, the active layer stays.
+        i.down(&mut d, &mut t, at(1.0, 1.0));
+        i.cancel(&mut d);
+        assert_eq!(d.layer, Some(top));
     }
 
     #[test]

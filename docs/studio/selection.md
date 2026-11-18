@@ -37,3 +37,8 @@ in from the opposite one, in the preview and when they go down. A test cancels a
 (pixels, selection and history come back as they were), then copies two pixels one step
 right with wrapping and checks the original stays, the copy wraps to the left edge, and
 one undo takes it back.
+
+The move tool's "pick the layer" option makes a press work on the layer seen under it
+(`layers::layer_at`), which becomes the active layer; a press where nothing is drawn
+leaves the active layer as it is. A locked layer found this way refuses the move with
+its usual message.

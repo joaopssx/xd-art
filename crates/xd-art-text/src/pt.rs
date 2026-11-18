@@ -880,6 +880,7 @@ pub(crate) static TABLE: &[(&str, &str)] = &[
         "pick a palette color first",
         "escolha primeiro uma cor da paleta",
     ),
+    ("pick the layer", "escolher a camada"),
     ("picker", "conta-gotas"),
     ("pin", "fixar"),
     ("ping-pong", "vai e volta"),
