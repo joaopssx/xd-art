@@ -431,6 +431,10 @@ pub(crate) static TABLE: &[(&str, &str)] = &[
         "duration of the marked frames",
         "duração dos quadros marcados",
     ),
+    (
+        "each tool keeps its own ink",
+        "cada ferramenta guarda sua tinta",
+    ),
     ("edge strength", "força das bordas"),
     ("edit slice", "editar slice"),
     ("edit tag", "editar tag"),

@@ -177,6 +177,10 @@ pub struct Tools {
     /// The brush each brush tool had when it was last left, so every tool keeps its
     /// own size and shape.
     pub kept: std::collections::HashMap<Tool, Brush>,
+    /// Each tool keeps its own ink, instead of one ink for all.
+    pub own_inks: bool,
+    /// The ink each tool had when it was last left, with `own_inks`.
+    pub kept_inks: std::collections::HashMap<Tool, InkSettings>,
 }
 
 impl Default for Tools {
@@ -225,6 +229,8 @@ impl Default for Tools {
             move_outline: false,
             axis: None,
             kept: std::collections::HashMap::new(),
+            own_inks: false,
+            kept_inks: std::collections::HashMap::new(),
         }
     }
 }
@@ -248,7 +254,17 @@ impl Tools {
         if t.uses_brush() {
             self.brush = self.kept.get(&t).cloned().unwrap_or_default();
         }
+        if self.own_inks {
+            self.kept_inks.insert(self.tool, self.inks);
+            self.inks = self.kept_inks.get(&t).copied().unwrap_or_default();
+        }
         self.tool = t;
+    }
+
+    /// Gives every tool its own ink, or one ink for all again (the one in hand).
+    pub fn set_own_inks(&mut self, on: bool) {
+        self.own_inks = on;
+        self.kept_inks.clear();
     }
 
     /// Puts the current tool's own options back as they are at first. Colors, inks,
@@ -1066,6 +1082,32 @@ pub(crate) mod tests {
         i.down(&mut d, &mut t, at(1.0, 1.0));
         i.cancel(&mut d);
         assert_eq!(d.layer, Some(top));
+    }
+
+    #[test]
+    fn inks_are_shared_or_kept_per_tool() {
+        use super::super::inks::Kind;
+        let mut t = Tools::default();
+        t.inks.kind = Kind::Pattern;
+        t.select(Tool::Bucket);
+        assert_eq!(t.inks.kind, Kind::Pattern, "shared by default");
+        t.set_own_inks(true);
+        t.inks.kind = Kind::Shade;
+        t.select(Tool::Pencil);
+        assert_eq!(
+            t.inks.kind,
+            Kind::Simple,
+            "a tool not used since starts plain"
+        );
+        t.inks.kind = Kind::LockAlpha;
+        t.select(Tool::Bucket);
+        assert_eq!(t.inks.kind, Kind::Shade, "the bucket's ink comes back");
+        t.select(Tool::Pencil);
+        assert_eq!(t.inks.kind, Kind::LockAlpha, "and the pencil's");
+        // Back to one ink for all: the one in hand stays, for every tool.
+        t.set_own_inks(false);
+        t.select(Tool::Bucket);
+        assert_eq!(t.inks.kind, Kind::LockAlpha);
     }
 
     #[test]

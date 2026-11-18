@@ -184,7 +184,18 @@ impl Studio {
             .flex()
             .flex_col()
             .gap_2()
-            .child(div().flex().flex_wrap().gap_1().children(kinds));
+            .child(div().flex().flex_wrap().gap_1().children(kinds))
+            .child(super::optbar::toggle(
+                "own-inks",
+                mark("each tool keeps its own ink"),
+                self.tools.own_inks,
+                t,
+                cx,
+                |t| {
+                    let on = !t.own_inks;
+                    t.set_own_inks(on);
+                },
+            ));
         match ink.kind {
             Kind::Shade => {
                 body = body

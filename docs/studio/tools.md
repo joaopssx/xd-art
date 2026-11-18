@@ -221,3 +221,9 @@ The ink picker lists simple, blend by alpha, keep alpha, "keep color, copy alpha
 shade, replace color and pattern. With shade, the ramp is set by its first and last
 palette entries, or with "from the current to the background color", which takes the
 palette entries nearest those two colors.
+
+One ink serves every tool unless "each tool keeps its own ink" is on in the ink
+picker; then leaving a tool remembers its ink and coming back brings it back, and a
+tool not used since starts with the simple ink. Turning it off keeps the ink in hand
+for every tool. A test switches between the pencil and the bucket with different inks
+and checks each comes back.
