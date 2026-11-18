@@ -108,6 +108,8 @@ pub struct Studio {
     wheel: Option<wheel::Wheel>,
     last_pointer: gpui::Point<gpui::Pixels>,
     hover: Option<(i32, i32)>,
+    /// Alt is down, which turns some tools into the picker for a press.
+    alt_held: bool,
     field: Option<field::Field>,
     blend_menu: bool,
     layer_menu: bool,
@@ -222,6 +224,7 @@ impl Studio {
             wheel: None,
             last_pointer: gpui::Point::default(),
             hover: None,
+            alt_held: false,
             field: None,
             blend_menu: false,
             layer_menu: false,
@@ -1002,6 +1005,7 @@ impl Studio {
         let scale = window.scale_factor();
         let backdrop = backdrop(t, self.background, self.tiled);
         let seen = self.canvas_bounds.clone();
+        let loupe = self.loupe_view(t);
         let brush = self.brush_outline();
         let ref_draws = self.ref_draws(cx);
         let Some(doc) = self.docs.get_mut(self.active) else {
@@ -1239,7 +1243,9 @@ impl Studio {
                     }
                 }),
             )
+            .relative()
             .child(canvas::element(tiles, retired, seen, overlay))
+            .children(loupe)
             .into_any_element()
     }
 }
@@ -1514,6 +1520,12 @@ impl Render for Studio {
                 }
                 if e.keystroke.key == "space" {
                     s.space = false;
+                    cx.notify();
+                }
+            }))
+            .on_modifiers_changed(cx.listener(|s, e: &gpui::ModifiersChangedEvent, _, cx| {
+                if s.alt_held != e.modifiers.alt {
+                    s.alt_held = e.modifiers.alt;
                     cx.notify();
                 }
             }))

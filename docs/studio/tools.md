@@ -51,3 +51,14 @@ Erasing never creates or grows a cel, keeps to the selection, and a locked layer
 refuses to start; tests check all three for both kinds of erasing.
 
 In Studio the eraser's options are "all visible layers" and "only this color".
+
+## Picker
+
+The picker takes the color under the pointer, from what is seen or from the active
+layer only, into the current color (the background color with the second button).
+Holding Alt turns the pencil, eraser, spray, bucket and smudge into the picker for a
+press, and back when Alt is let go; shapes keep Alt for drawing from the center and
+selections for taking away. While picking, a loupe in the canvas's top-right corner
+shows the 9 by 9 pixels around the pointer, ten times larger, with the picked pixel
+outlined and its value written under it. It sits in the corner rather than at the
+pointer so it never hides what is being picked.

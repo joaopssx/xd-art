@@ -149,6 +149,16 @@ impl Tool {
         Self::all().find(|t| t.key() == key)
     }
 
+    /// Whether Alt held turns the tool into the picker for a press. Shapes and
+    /// selections use Alt for something else.
+    #[must_use]
+    pub fn picks_with_alt(self) -> bool {
+        matches!(
+            self,
+            Self::Pencil | Self::Eraser | Self::Spray | Self::Bucket | Self::Smudge
+        )
+    }
+
     /// Whether the tool draws with the brush, so the brush options apply.
     pub fn uses_brush(self) -> bool {
         matches!(

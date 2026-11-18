@@ -296,7 +296,7 @@ impl Input {
         };
         // Alt while drawing picks a color without changing the tool.
         let tool = match tools.tool {
-            Tool::Pencil | Tool::Eraser if p.alt => Tool::Picker,
+            t if p.alt && t.picks_with_alt() => Tool::Picker,
             t => t,
         };
         if tool == Tool::Picker {
@@ -721,6 +721,38 @@ pub(crate) mod tests {
             at: (x, y),
             ..Pointer::default()
         }
+    }
+
+    #[test]
+    fn alt_picks_with_painting_tools_only() {
+        let mut d = doc();
+        let mut i = Input::default();
+        let mut t = Tools {
+            fg: [9, 9, 9, 255],
+            ..Tools::default()
+        };
+        i.down(&mut d, &mut t, at(2.0, 2.0));
+        i.up(&mut d, &mut t, at(2.0, 2.0));
+        d.view
+            .invalidate(xd_art_doc::image::Rect::new(0, 0, 16, 16));
+        d.view.update(&d.sprite);
+        for tool in [Tool::Spray, Tool::Bucket, Tool::Eraser] {
+            t.tool = tool;
+            t.fg = [1, 1, 1, 255];
+            let alt = Pointer {
+                alt: true,
+                ..at(2.0, 2.0)
+            };
+            i.down(&mut d, &mut t, alt);
+            i.up(&mut d, &mut t, alt);
+            assert_eq!(t.fg, [9, 9, 9, 255], "{tool:?} picked");
+            assert_eq!(color(&d, 2, 2), [9, 9, 9, 255], "{tool:?} left the pixel");
+        }
+        assert!(!Tool::Rect.picks_with_alt(), "Alt centers shapes");
+        assert!(
+            !Tool::SelectRect.picks_with_alt(),
+            "Alt takes from selections"
+        );
     }
 
     /// The color of sprite pixel `(x, y)` in frame 0 of the active layer.

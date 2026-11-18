@@ -1,8 +1,25 @@
 //! The brush under the pointer: the outline of what one dab would cover, drawn with
-//! the same two-color dashes as the selection so it shows on any color.
+//! the same two-color dashes as the selection so it shows on any color. Also the loupe:
+//! the pixels around the pointer, enlarged, while picking a color.
 
-use gpui::Context;
+use gpui::{AnyElement, Context, div, prelude::*, px};
+use xd_art_doc::color::{self, Rgba};
+use xd_art_doc::image::Image;
 use xd_art_paint::brush::Mask;
+use xd_art_ui::theme::Palette;
+
+/// Pixels on a side of the loupe; odd, so the picked pixel is in the middle.
+pub const LOUPE: i32 = 9;
+
+/// The `LOUPE` by `LOUPE` pixels of `img` around `at`, row by row, `None` outside it.
+#[must_use]
+pub fn loupe(img: &Image, at: (i32, i32)) -> Vec<Option<Rgba>> {
+    let r = LOUPE / 2;
+    (at.1 - r..=at.1 + r)
+        .flat_map(|y| (at.0 - r..=at.0 + r).map(move |x| (x, y)))
+        .map(|(x, y)| img.get(x, y).map(color::unpack))
+        .collect()
+}
 
 use super::Studio;
 use super::session::Segment;
@@ -38,6 +55,57 @@ pub fn outline(m: &Mask, at: (i32, i32)) -> Vec<Segment> {
 }
 
 impl Studio {
+    /// Whether a press now would pick a color: the picker, or Alt held with a tool
+    /// that picks with Alt.
+    pub(crate) fn picking(&self) -> bool {
+        let t = self.tools.tool;
+        t == super::tool::Tool::Picker || (self.alt_held && t.picks_with_alt())
+    }
+
+    /// The loupe for the canvas corner, while picking over the sprite.
+    pub(crate) fn loupe_view(&self, t: Palette) -> Option<AnyElement> {
+        const CELL: f32 = 10.0;
+        if !self.picking() || self.space {
+            return None;
+        }
+        let at = self.hover?;
+        let doc = self.doc()?;
+        let cells = loupe(doc.view.image(), at);
+        let mid = (LOUPE * LOUPE / 2) as usize;
+        let rows = cells.chunks(LOUPE as usize).enumerate().map(|(row, line)| {
+            div()
+                .flex()
+                .children(line.iter().enumerate().map(|(col, c)| {
+                    let fill = c.map_or(t.canvas, |c| gpui::rgba(u32::from_be_bytes(c)));
+                    div()
+                        .size(px(CELL))
+                        .bg(fill)
+                        .when(row * LOUPE as usize + col == mid, |d| {
+                            d.border_1().border_color(t.text)
+                        })
+                }))
+        });
+        let seen = cells[mid].map_or_else(String::new, |c| {
+            format!("#{:02x}{:02x}{:02x} {}", c[0], c[1], c[2], c[3])
+        });
+        Some(
+            div()
+                .absolute()
+                .top(px(8.0))
+                .right(px(8.0))
+                .p_1()
+                .rounded(px(4.0))
+                .bg(t.panel)
+                .border_1()
+                .border_color(t.border)
+                .text_size(xd_art_ui::theme::size::small())
+                .text_color(t.muted)
+                .child(div().border_1().border_color(t.border).children(rows))
+                .child(div().font(xd_art_ui::theme::number_font()).child(seen))
+                .into_any_element(),
+        )
+    }
+
     /// The sprite pixel under the pointer, when it is over the canvas of a document.
     pub(crate) fn pixel_under_pointer(&self) -> Option<(i32, i32)> {
         let doc = self.doc()?;
@@ -69,6 +137,19 @@ impl Studio {
 
 #[cfg(test)]
 mod tests {
+
+    #[test]
+    fn the_loupe_centers_the_picked_pixel() {
+        let mut img = Image::new(3, 3, xd_art_doc::color::ColorMode::Rgba).unwrap();
+        img.set(1, 1, color::pack([1, 2, 3, 255]));
+        let l = loupe(&img, (1, 1));
+        assert_eq!(l.len(), (LOUPE * LOUPE) as usize);
+        assert_eq!(l[(LOUPE * LOUPE / 2) as usize], Some([1, 2, 3, 255]));
+        // Corner: outside the image is None, inside is the clear pixel.
+        let l = loupe(&img, (0, 0));
+        assert_eq!(l[0], None);
+        assert_eq!(l[(LOUPE * LOUPE / 2) as usize], Some([0, 0, 0, 0]));
+    }
     use super::*;
     use xd_art_paint::brush::{Brush, Shape};
 
