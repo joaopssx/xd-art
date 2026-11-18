@@ -125,3 +125,8 @@ and size, and coming back brings them back, so a one pixel pencil and an eight p
 eraser stay that way however often the tools are switched. A tool not used yet starts
 from the default brush. The other options were already each tool's own. Custom brushes
 and the kept brushes last while Studio is open.
+
+When any of the current tool's own options differs from its default, the option bar
+ends with "reset this tool", which puts that tool's options (and its brush, for brush
+tools) back as they were at first and leaves colors, inks, symmetry and other tools
+alone.

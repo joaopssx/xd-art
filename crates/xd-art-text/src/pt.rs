@@ -928,6 +928,7 @@ pub(crate) static TABLE: &[(&str, &str)] = &[
     ("replace", "substituir"),
     ("replace color", "substituir cor"),
     ("replace palette", "trocar paleta"),
+    ("reset this tool", "restaurar esta ferramenta"),
     ("resize canvas", "redimensionar a tela"),
     (
         "retouches hidden: they were painted at {0} x {1}",

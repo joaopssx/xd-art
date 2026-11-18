@@ -586,6 +586,24 @@ impl Studio {
             )),
             _ => {}
         }
+        // Back to this tool's defaults; shown only when something differs from them.
+        let mut fresh = tools.clone();
+        fresh.reset_tool();
+        if fresh != *tools {
+            items.push(
+                div()
+                    .id("tool-reset")
+                    .px_2()
+                    .text_color(t.muted)
+                    .hover(|d| d.text_color(t.text))
+                    .on_click(cx.listener(|s, _, _, cx| {
+                        s.tools.reset_tool();
+                        cx.notify();
+                    }))
+                    .child(tr("reset this tool").to_owned())
+                    .into_any_element(),
+            );
+        }
         div()
             .h(px(30.0))
             .flex_none()
