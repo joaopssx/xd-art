@@ -719,6 +719,7 @@ mod tests {
             to,
             color: [0; 3],
             direction: Direction::Forward,
+            repeat: 0,
         };
         s.add_tag(tag("all", 0, 7)).unwrap();
         s.add_tag(tag("walk", 2, 4)).unwrap();

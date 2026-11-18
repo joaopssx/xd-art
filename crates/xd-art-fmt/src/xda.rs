@@ -76,6 +76,15 @@ pub fn save(s: &Sprite) -> Vec<u8> {
     }
     cels(s, &mut w);
     w.chunk(*b"TAGS", &tags(s), true);
+    // Added later, in its own chunk so TAGS keeps its layout: how often each tag plays.
+    if s.tags().iter().any(|t| t.repeat != 0) {
+        let mut d = Vec::new();
+        d.put_u32(s.tags().len() as u32);
+        for t in s.tags() {
+            d.put_u16(t.repeat);
+        }
+        w.chunk(*b"TREP", &d, false);
+    }
     w.chunk(*b"SLIC", &slices(s), true);
     let mut meta = Vec::new();
     meta.put_u32(s.meta().len() as u32);
@@ -433,6 +442,7 @@ impl Reader {
             b"INFO" | b"PALT" | b"FRAM" => 0,
             b"LAYR" | b"IMAG" => 1,
             b"CELS" => 2,
+            b"TREP" => 4,
             _ => 3,
         };
         let mut chunks: Vec<&Chunk> = chunks.iter().collect();
@@ -446,6 +456,15 @@ impl Reader {
                 b"IMAG" => self.image(&mut f, limits)?,
                 b"CELS" => self.cels(s, &mut f, c)?,
                 b"TAGS" => read_tags(s, &mut f, c)?,
+                b"TREP" => {
+                    for i in 0..count(&mut f, c, 2)? {
+                        let r = f.u16()?;
+                        if let Some(mut t) = s.tags().get(i).cloned() {
+                            t.repeat = r;
+                            s.set_tag(i, t)?;
+                        }
+                    }
+                }
                 b"SLIC" => read_slices(s, &mut f, c)?,
                 b"REFS" => read_references(s, &mut f, c, limits)?,
                 b"META" => {
@@ -583,6 +602,7 @@ fn read_tags(s: &mut Sprite, f: &mut Fields, c: &Chunk) -> Result<()> {
             to,
             color: [col[0], col[1], col[2]],
             direction,
+            repeat: 0,
         })?;
     }
     Ok(())
@@ -687,6 +707,7 @@ pub(crate) mod tests {
             to: 2,
             color: [1, 2, 3],
             direction: Direction::PingPong,
+            repeat: 0,
         })
         .unwrap();
         let key = Key {
@@ -832,6 +853,19 @@ pub(crate) mod tests {
             load(&w.finish(), &Limits::default()).unwrap().background(),
             [255; 4]
         );
+    }
+
+    #[test]
+    fn tag_repeats_are_kept() {
+        let mut s = busy();
+        let mut t = s.tags()[0].clone();
+        t.repeat = 3;
+        s.set_tag(0, t).unwrap();
+        let back = load(&save(&s), &Limits::default()).unwrap();
+        assert_eq!(back.tags()[0].repeat, 3);
+        // Without repeats there is no chunk at all.
+        let plain = busy();
+        assert!(!save(&plain).windows(4).any(|w| w == b"TREP"));
     }
 
     #[test]

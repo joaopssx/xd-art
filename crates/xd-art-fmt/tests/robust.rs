@@ -54,6 +54,7 @@ fn sample(mode: ColorMode) -> Sprite {
         to: 1,
         color: [1, 2, 3],
         direction: Direction::Forward,
+        repeat: 0,
     })
     .unwrap();
     s

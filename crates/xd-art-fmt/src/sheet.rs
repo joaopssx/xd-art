@@ -786,6 +786,7 @@ mod tests {
             to: 3,
             color: [0; 3],
             direction: Direction::Reverse,
+            repeat: 0,
         })
         .unwrap();
         let key = Key {
@@ -1163,6 +1164,7 @@ mod tests {
             to: 1,
             color: [0; 3],
             direction: Direction::PingPong,
+            repeat: 0,
         })
         .unwrap();
         s

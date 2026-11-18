@@ -146,3 +146,9 @@ frame shown on, adding frames when needed. Cels that were linked to each other c
 linked to each other (not to the originals): the first gets its own copy and the rest
 link to it. A cel dragged to another cell moves there; with Alt held when it is dropped
 it is copied and the original stays. Each is one undo step.
+
+## Tag repeats
+
+A tag has a repeat count (`Tag::repeat`): playing that tag stops after so many rounds,
+whether the player loops or not (a ping-pong round goes there and back once); 0 plays
+it over and over, as before. It is saved in the `.xda` (see `format-xda.md`, `TREP`).

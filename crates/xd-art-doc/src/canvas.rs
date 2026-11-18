@@ -744,6 +744,7 @@ mod tests {
             to: 1,
             color: [0; 3],
             direction: Direction::Forward,
+            repeat: 0,
         })
         .unwrap();
         // An L of three pixels: (1,1), (2,1) and (1,2); (2,2) is left out.

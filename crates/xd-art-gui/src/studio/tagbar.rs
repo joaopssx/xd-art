@@ -72,6 +72,7 @@ pub fn apply(doc: &mut Session, op: TagOp) -> Result<Option<usize>, String> {
                 to: b,
                 color: COLORS[n % COLORS.len()],
                 direction: Direction::Forward,
+                repeat: 0,
             };
             s.add_tag(tag).map(Some).map_err(err)
         }

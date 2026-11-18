@@ -49,6 +49,8 @@ pub struct Tag {
     pub color: [u8; 3],
     /// Play direction.
     pub direction: Direction,
+    /// How many times the tag plays before stopping; 0 plays it over and over.
+    pub repeat: u16,
 }
 
 impl Tag {
@@ -57,7 +59,7 @@ impl Tag {
     /// ```
     /// use xd_art_doc::tag::{Direction, Tag};
     ///
-    /// let t = Tag { name: "walk".into(), from: 2, to: 4, color: [0; 3], direction: Direction::PingPong };
+    /// let t = Tag { name: "walk".into(), from: 2, to: 4, color: [0; 3], direction: Direction::PingPong, repeat: 0 };
     /// assert_eq!(t.sequence(), [2, 3, 4, 3]);
     /// ```
     #[must_use]
@@ -175,6 +177,7 @@ mod tests {
             to,
             color: [200, 80, 80],
             direction,
+            repeat: 0,
         }
     }
 

@@ -410,6 +410,7 @@ mod tests {
                 to,
                 color: [0; 3],
                 direction: Direction::Forward,
+                repeat: 0,
             })
             .unwrap();
         }

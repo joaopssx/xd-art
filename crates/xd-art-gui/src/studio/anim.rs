@@ -43,6 +43,8 @@ pub struct Player {
     pos: usize,
     /// Milliseconds played since it started, as the frames' durations add up.
     pub played: u64,
+    /// Times the tag played through so far.
+    rounds: u16,
 }
 
 impl Default for Player {
@@ -54,6 +56,7 @@ impl Default for Player {
             tag: None,
             pos: 0,
             played: 0,
+            rounds: 0,
         }
     }
 }
@@ -64,6 +67,7 @@ impl Player {
         let order = s.play_order(self.tag);
         self.pos = order.iter().position(|&f| f == frame).unwrap_or(0);
         self.played = 0;
+        self.rounds = 0;
         self.playing = true;
     }
 
@@ -95,7 +99,17 @@ impl Player {
             self.pos += 1;
             return true;
         }
-        if self.looped {
+        // A tag with a repeat count stops after that many rounds, loop or not.
+        self.rounds = self.rounds.saturating_add(1);
+        let repeat = self
+            .tag
+            .and_then(|i| s.tags().get(i))
+            .map_or(0, |t| t.repeat);
+        if repeat > 0 && self.rounds >= repeat {
+            self.playing = false;
+            return false;
+        }
+        if self.looped || repeat > 0 {
             self.pos = 0;
             true
         } else {
@@ -525,6 +539,31 @@ mod tests {
     }
 
     #[test]
+    fn a_tag_with_a_repeat_count_stops_after_it() {
+        let mut s = sprite(3);
+        s.add_tag(Tag {
+            name: "twice".into(),
+            from: 0,
+            to: 1,
+            color: [0; 3],
+            direction: xd_art_doc::tag::Direction::Forward,
+            repeat: 2,
+        })
+        .unwrap();
+        let mut p = Player {
+            tag: Some(0),
+            ..Player::default()
+        };
+        p.start(&s, 0);
+        let mut shown = vec![p.frame(&s)];
+        while p.advance(&s) {
+            shown.push(p.frame(&s));
+        }
+        assert_eq!(shown, [0, 1, 0, 1], "two rounds, then it stops");
+        assert!(!p.playing);
+    }
+
+    #[test]
     fn tags_and_speed_change_what_plays() {
         let mut s = sprite(4);
         s.add_tag(Tag {
@@ -533,6 +572,7 @@ mod tests {
             to: 3,
             color: [0, 0, 0],
             direction: Direction::Reverse,
+            repeat: 0,
         })
         .unwrap();
         let mut p = Player {

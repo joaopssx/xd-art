@@ -173,6 +173,7 @@ fn apply(s: &mut Sprite, e: &Edit) {
                 to,
                 color: [1, 2, 3],
                 direction: Direction::PingPong,
+                repeat: 0,
             };
             tried(s.add_tag(tag));
         }

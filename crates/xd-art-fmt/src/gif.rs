@@ -340,6 +340,7 @@ mod tests {
             to: 2,
             color: [0; 3],
             direction: Direction::PingPong,
+            repeat: 0,
         })
         .unwrap();
         let back = read(

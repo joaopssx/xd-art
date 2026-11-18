@@ -66,6 +66,7 @@ files from earlier builds without the later chunks open the same.
 | `TAGS` | count `u32`, then per tag: name, first frame `u32`, last frame `u32`, color (3 bytes), direction (string: `forward`, `reverse`, `ping-pong`) |
 | `SLIC` | count `u32`, then per slice: name, color (3 bytes), key count `u32`, and per key: frame `u32`, bounds (x `i32`, y `i32`, w `u32`, h `u32`), has center `u8` and the center rectangle if 1, has pivot `u8` and the pivot (x `i32`, y `i32`) if 1 |
 | `META` | count `u32`, then key and value strings |
+| `TREP` | only when a tag has a repeat count: count `u32`, then per tag (in `TAGS` order) how many times it plays, `u16`, 0 for over and over. Kept in its own chunk so `TAGS` keeps its layout; older readers keep it as an unknown chunk |
 | `THMB` | frame 0 shrunk to at most 64 pixels on a side (nearest, never enlarged): width `u32`, height `u32`, RGBA bytes. Only for previews; loading ignores it |
 | `REFS` | only when the sprite has reference images. Count `u32`, then per reference: name, kind `u8` (0 linked: a path string; 1 embedded: width `u32`, height `u32` and the RGBA bytes), x `i32`, y `i32`, scale in percent `u16`, opacity `u8`, visible `u8`, locked `u8`. Readers that do not know `REFS` skip it; the picture is the same without it |
 

@@ -36,6 +36,7 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
         to: 1,
         color: [217, 87, 99],
         direction: Direction::PingPong,
+        repeat: 0,
     })?;
 
     let bytes = xda::save(&s);
