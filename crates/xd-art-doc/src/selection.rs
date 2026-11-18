@@ -441,6 +441,7 @@ impl Sprite {
             }
         };
         self.selection = (!m.is_empty()).then_some(m);
+        self.selection_version += 1;
         Ok(())
     }
 
@@ -449,6 +450,7 @@ impl Sprite {
     pub fn deselect(&mut self) {
         if let Some(old) = self.selection.take() {
             self.drop_selection(&old);
+            self.selection_version += 1;
         }
     }
 
@@ -478,6 +480,7 @@ impl Sprite {
             self.dropped.push(cur.runs());
         }
         self.selection = (!back.is_empty()).then_some(back);
+        self.selection_version += 1;
         true
     }
 
@@ -485,6 +488,15 @@ impl Sprite {
     /// for previews that are shown while being adjusted and then kept or taken back.
     pub fn put_selection(&mut self, m: Option<Mask>) {
         self.selection = m.filter(|m| !m.is_empty() && m.size() == self.size());
+        self.selection_version += 1;
+    }
+
+    /// A number that changes whenever the selection may have changed, so a view can
+    /// keep what it works out from the selection (its outline) until then, instead of
+    /// comparing the whole mask.
+    #[must_use]
+    pub fn selection_version(&self) -> u64 {
+        self.selection_version
     }
 
     /// How many dropped selections can come back.
@@ -501,6 +513,7 @@ impl Sprite {
             .unwrap_or_else(|| Mask::new(self.s.width, self.s.height));
         m.invert();
         self.selection = (!m.is_empty()).then_some(m);
+        self.selection_version += 1;
     }
 
     /// Changes the current selection with `f` (expand, contract, smooth, feather).
@@ -508,6 +521,7 @@ impl Sprite {
         if let Some(mut m) = self.selection.take() {
             f(&mut m);
             self.selection = (!m.is_empty()).then_some(m);
+            self.selection_version += 1;
         }
     }
 
@@ -643,6 +657,33 @@ mod tests {
             .unwrap();
         assert!(s.selection().is_none());
         assert!(s.select(&Mask::new(2, 2), Op::Add).is_err());
+    }
+
+    #[test]
+    fn every_change_moves_the_selection_version() {
+        let mut s = Sprite::new(6, 6, ColorMode::Rgba).unwrap();
+        let m = Mask::rect(6, 6, Rect::new(1, 1, 3, 3));
+        let mut last = s.selection_version();
+        let mut step = |s: &Sprite, what: &str| {
+            assert_ne!(s.selection_version(), last, "{what}");
+            last = s.selection_version();
+        };
+        s.select(&m, Op::Replace).unwrap();
+        step(&s, "select");
+        s.reshape_selection(|m| m.expand(1));
+        step(&s, "reshape");
+        s.invert_selection();
+        step(&s, "invert");
+        s.deselect();
+        step(&s, "deselect");
+        assert!(s.reselect());
+        step(&s, "reselect");
+        s.put_selection(Some(m.clone()));
+        step(&s, "put");
+        s.crop(Rect::new(1, 1, 4, 4)).unwrap();
+        step(&s, "crop");
+        s.rotate(1);
+        step(&s, "turn");
     }
 
     #[test]

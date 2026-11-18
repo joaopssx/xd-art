@@ -52,8 +52,8 @@ pub struct Session {
     pub last_export: Option<(xd_art_fmt::split::Export, u64)>,
     /// Groups shown closed in the layers panel.
     pub collapsed: std::collections::HashSet<xd_art_doc::layer::LayerId>,
-    /// The selection the outline was made for, and the outline.
-    outline: Option<(xd_art_doc::selection::Mask, Vec<Segment>)>,
+    /// The selection version the outline was made for, and the outline.
+    outline: Option<(u64, Vec<Segment>)>,
     saved: Option<usize>,
     /// Pixels per palette color, with the history version it was counted at.
     usage: std::cell::RefCell<Option<(u64, std::rc::Rc<Vec<u64>>)>>,
@@ -214,8 +214,9 @@ impl Session {
             self.outline = None;
             return &[];
         };
-        if self.outline.as_ref().is_none_or(|(old, _)| old != m) {
-            self.outline = Some((m.clone(), xd_art_paint::select::edges(m)));
+        let v = self.sprite.selection_version();
+        if self.outline.as_ref().is_none_or(|(old, _)| *old != v) {
+            self.outline = Some((v, xd_art_paint::select::edges(m)));
         }
         self.outline.as_ref().map_or(&[], |o| o.1.as_slice())
     }

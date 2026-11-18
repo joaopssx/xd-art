@@ -216,6 +216,7 @@ impl Sprite {
                 out
             };
             this.selection = this.selection.as_ref().map(shift).filter(|m| !m.is_empty());
+            this.selection_version += 1;
             this.saved = this
                 .saved
                 .iter()
@@ -449,6 +450,7 @@ impl Sprite {
             }
             (this.s.width, this.s.height) = (width, height);
             this.selection = None;
+            this.selection_version += 1;
             this.saved.clear();
             Ok(())
         })
@@ -586,6 +588,7 @@ impl Sprite {
                 out
             };
             this.selection = this.selection.as_ref().map(turn_mask);
+            this.selection_version += 1;
             this.saved = this
                 .saved
                 .iter()

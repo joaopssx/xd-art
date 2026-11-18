@@ -152,3 +152,13 @@ and pasting from the clipboard always lets clear pixels show through.
 pixels of the active layer, or its whole cel without a selection, as one undo step.
 The selection stays, so the same place can be painted again at once; one undo brings
 the pixels back with the selection unchanged. A test checks all three.
+
+## The outline on screen
+
+The dashed outline is worked out from the selection once (joined segments, see
+`select::edges`) and kept until the selection changes. Knowing whether it changed used
+to mean comparing the whole selection with the last one, a byte per pixel, on every
+frame drawn; the sprite now keeps a selection version that every change moves
+(`Sprite::selection_version`), and the outline is kept until that number changes. A
+test checks that selecting, reshaping, inverting, clearing, reselecting, cropping and
+turning each move it.
