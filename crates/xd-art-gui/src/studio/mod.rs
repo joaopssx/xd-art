@@ -140,6 +140,8 @@ pub struct Studio {
     sheet_dlg: Option<sheetdlg::SheetDialog>,
     grid_dlg: Option<griddlg::GridDialog>,
     copy_dlg: Option<copydlg::CopyDialog>,
+    /// Crash reports from earlier runs, looked for when the welcome screen first shows.
+    crashes: Option<Vec<PathBuf>>,
     /// The sheet export running in the background, if any.
     exporting: Option<std::sync::Arc<xd_art_fmt::split::Progress>>,
     gen_dlg: Option<gendlg::GenDialog>,
@@ -248,6 +250,7 @@ impl Studio {
             sheet_dlg: None,
             grid_dlg: None,
             copy_dlg: None,
+            crashes: None,
             exporting: None,
             gen_dlg: None,
             ref_images: refs::Loaded::new(),

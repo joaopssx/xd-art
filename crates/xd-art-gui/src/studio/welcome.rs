@@ -144,10 +144,74 @@ impl Studio {
         .detach();
     }
 
+    /// A note about the crash report an earlier run left, if any.
+    fn crash_view(&mut self, t: Palette, cx: &mut Context<Self>) -> Option<AnyElement> {
+        let found = self.crashes.get_or_insert_with(|| {
+            crate::crash::dir()
+                .map(|d| crate::crash::list(&d))
+                .unwrap_or_default()
+        });
+        let newest = found.first()?.clone();
+        let button = |id: &'static str, text: &str| {
+            div()
+                .id(id)
+                .px_2()
+                .rounded(px(3.0))
+                .border_1()
+                .border_color(t.border)
+                .text_color(t.text)
+                .hover(|d| d.bg(t.elevated))
+                .child(text.to_owned())
+        };
+        let shown = newest.clone();
+        Some(
+            div()
+                .min_w(px(360.0))
+                .max_w(px(560.0))
+                .flex()
+                .flex_col()
+                .gap_1()
+                .p_2()
+                .rounded(px(5.0))
+                .border_1()
+                .border_color(t.danger)
+                .text_size(theme::size::small())
+                .child(
+                    div()
+                        .text_color(t.text)
+                        .child(tr("Studio closed unexpectedly last time.").to_owned()),
+                )
+                .child(div().text_color(t.muted).child(fill(
+                    tr("A report was kept on this computer, nothing was sent: {0}"),
+                    &[&newest.display()],
+                )))
+                .child(
+                    div()
+                        .flex()
+                        .gap_1()
+                        .child(
+                            button("crash-show", tr("show the report"))
+                                .on_click(cx.listener(move |_, _, _, cx| cx.reveal_path(&shown))),
+                        )
+                        .child(button("crash-dismiss", tr("dismiss")).on_click(cx.listener(
+                            |s, _, _, cx| {
+                                for f in s.crashes.take().unwrap_or_default() {
+                                    std::fs::remove_file(f).ok();
+                                }
+                                s.crashes = Some(Vec::new());
+                                cx.notify();
+                            },
+                        ))),
+                )
+                .into_any_element(),
+        )
+    }
+
     /// The welcome screen.
     pub(crate) fn welcome(&mut self, t: Palette, cx: &mut Context<Self>) -> AnyElement {
         self.load_recent_info(cx);
         let recovery = self.recovery_view(t, cx);
+        let crashed = self.crash_view(t, cx);
         let card = |id: (&'static str, usize)| {
             div()
                 .id(id)
@@ -237,6 +301,7 @@ impl Studio {
             .gap_4()
             .bg(t.canvas)
             .overflow_y_scroll()
+            .children(crashed)
             .children(recovery)
             .child(
                 div()

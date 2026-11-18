@@ -75,3 +75,14 @@ ago it was made, and how it stands against the document's own file: never saved 
 file, newer than the saved file (the usual case: work after the last save), the file is
 gone, or, in red, the file was saved after the backup, for example by another program,
 so opening the backup may bring back something older than the file.
+
+## Crash reports
+
+If the program panics, it writes a short text file into a `crash` folder next to the
+config file before it ends: the version, the system, the message, the place in the code
+and the stack. Nothing is sent anywhere. The next time Studio's welcome screen shows,
+it says that Studio closed unexpectedly, with the report's path, "show the report"
+(opens the folder with the file selected) and "dismiss" (deletes the reports). At
+startup only a function is stored for this; the folder is read when the welcome screen
+first shows and written only on a crash. Backups (above) are separate: a crash report
+says what went wrong, the backup holds the work.

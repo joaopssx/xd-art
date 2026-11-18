@@ -9,6 +9,10 @@ pub(crate) static TABLE: &[(&str, &str)] = &[
     ("32 gray", "32 cinza"),
     ("64 indexed", "64 indexado"),
     ("64 portrait", "64 retrato"),
+    (
+        "A report was kept on this computer, nothing was sent: {0}",
+        "Um relatório ficou neste computador, nada foi enviado: {0}",
+    ),
     ("Animate", "Animar"),
     ("Behavior", "Comportamento"),
     ("Brushes", "Pincéis"),
@@ -92,6 +96,10 @@ pub(crate) static TABLE: &[(&str, &str)] = &[
     ("Slices", "Slices"),
     ("Sprite sheet", "Folha de sprites"),
     ("Studio", "Studio"),
+    (
+        "Studio closed unexpectedly last time.",
+        "O Studio fechou de repente da última vez.",
+    ),
     (
         "Studio is not ready yet. Convert works as before.",
         "O Studio ainda não está pronto. O Convert funciona como antes.",
@@ -348,6 +356,7 @@ pub(crate) static TABLE: &[(&str, &str)] = &[
     ("difference", "diferença"),
     ("direction", "direção"),
     ("discard", "descartar"),
+    ("dismiss", "dispensar"),
     ("distance", "distância"),
     ("distance: {0}", "distância: {0}"),
     ("dither", "dithering"),
@@ -853,6 +862,7 @@ pub(crate) static TABLE: &[(&str, &str)] = &[
     ),
     ("show the file in its folder", "mostrar o arquivo na pasta"),
     ("show the image at 100%", "mostrar a imagem em 100%"),
+    ("show the report", "mostrar o relatório"),
     ("show the sprite at 100%", "mostrar o sprite em 100%"),
     ("simple", "simples"),
     (

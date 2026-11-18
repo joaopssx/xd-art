@@ -10,6 +10,7 @@ pub mod actions;
 pub mod app;
 pub mod commands;
 pub mod config;
+pub mod crash;
 pub mod exporting;
 pub mod frames;
 pub mod gallery;
@@ -55,6 +56,8 @@ pub struct Marks {
 /// Starts the application and blocks until it quits.
 pub fn run() {
     let start = Instant::now();
+    // Only stores a function: nothing is read or written unless the program panics.
+    crash::install();
     // Paths only; nothing is opened until the window is up.
     let mut paths: Vec<PathBuf> = std::env::args_os().skip(1).map(PathBuf::from).collect();
     let resident_flag = paths.iter().any(|p| p.as_os_str() == "--resident");
