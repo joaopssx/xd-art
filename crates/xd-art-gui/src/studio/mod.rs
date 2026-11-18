@@ -113,6 +113,8 @@ pub struct Studio {
     hover: Option<(i32, i32)>,
     /// Alt is down, which turns some tools into the picker for a press.
     alt_held: bool,
+    /// Shift is down, for the selection mode shown at the pointer.
+    shift_held: bool,
     /// The outline of the brush last drawn under the pointer, at the origin.
     outline_cache: std::cell::RefCell<Option<(xd_art_paint::brush::Brush, Vec<session::Segment>)>>,
     field: Option<field::Field>,
@@ -235,6 +237,7 @@ impl Studio {
             last_pointer: gpui::Point::default(),
             hover: None,
             alt_held: false,
+            shift_held: false,
             outline_cache: std::cell::RefCell::new(None),
             field: None,
             blend_menu: false,
@@ -1095,6 +1098,7 @@ impl Studio {
         let seen = self.canvas_bounds.clone();
         let loupe = self.loupe_view(t);
         let numbers = self.cell_numbers(t);
+        let mode = self.mode_mark(t);
         let zoom_box = self.zoom_box_view(t);
         let brush = self.brush_outline();
         let ref_draws = self.ref_draws(cx);
@@ -1336,6 +1340,7 @@ impl Studio {
             .relative()
             .child(canvas::element(tiles, retired, seen, overlay))
             .children(numbers)
+            .children(mode)
             .children(loupe)
             .children(zoom_box)
             .into_any_element()
@@ -1636,8 +1641,9 @@ impl Render for Studio {
                 }
             }))
             .on_modifiers_changed(cx.listener(|s, e: &gpui::ModifiersChangedEvent, _, cx| {
-                if s.alt_held != e.modifiers.alt {
+                if (s.alt_held, s.shift_held) != (e.modifiers.alt, e.modifiers.shift) {
                     s.alt_held = e.modifiers.alt;
+                    s.shift_held = e.modifiers.shift;
                     cx.notify();
                 }
             }))

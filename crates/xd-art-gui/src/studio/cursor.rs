@@ -54,6 +54,18 @@ pub fn outline(m: &Mask, at: (i32, i32)) -> Vec<Segment> {
     out
 }
 
+/// The mark for selection mode `op`, or `None` for replacing.
+#[must_use]
+pub fn mode_symbol(op: xd_art_doc::selection::Op) -> Option<&'static str> {
+    use xd_art_doc::selection::Op;
+    match op {
+        Op::Replace => None,
+        Op::Add => Some("+"),
+        Op::Subtract => Some("-"),
+        Op::Intersect => Some("x"),
+    }
+}
+
 /// `segs` moved by `at`.
 #[must_use]
 pub fn moved(segs: &[Segment], at: (i32, i32)) -> Vec<Segment> {
@@ -110,6 +122,45 @@ impl Studio {
                 .text_color(t.muted)
                 .child(div().border_1().border_color(t.border).children(rows))
                 .child(div().font(xd_art_ui::theme::number_font()).child(seen))
+                .into_any_element(),
+        )
+    }
+
+    /// The mark beside the pointer saying how a selection tool will combine: `+` adds,
+    /// `-` takes away, `x` keeps the overlap; nothing when it replaces. It follows Shift
+    /// and Alt as they are held, and the tool's own mode otherwise.
+    pub(crate) fn mode_mark(&self, t: Palette) -> Option<AnyElement> {
+        use super::tool::Tool;
+        use xd_art_doc::selection::Op;
+        if !matches!(
+            self.tools.tool,
+            Tool::SelectRect | Tool::SelectEllipse | Tool::Lasso | Tool::Wand
+        ) {
+            return None;
+        }
+        self.hover?;
+        let op = match (self.shift_held, self.alt_held) {
+            (true, true) => Op::Intersect,
+            (true, false) => Op::Add,
+            (false, true) => Op::Subtract,
+            (false, false) => self.tools.select_op,
+        };
+        let mark = mode_symbol(op)?;
+        let (x, y) = self.local(self.last_pointer);
+        Some(
+            div()
+                .absolute()
+                .left(px(x + 12.0))
+                .top(px(y + 10.0))
+                .px(px(3.0))
+                .rounded(px(2.0))
+                .bg(t.panel)
+                .border_1()
+                .border_color(t.border)
+                .text_size(theme::size::small())
+                .text_color(t.text)
+                .font(theme::number_font())
+                .child(mark)
                 .into_any_element(),
         )
     }
@@ -206,6 +257,27 @@ impl Studio {
 
 #[cfg(test)]
 mod tests {
+
+    #[test]
+    fn mode_marks_match_the_modifiers() {
+        use crate::studio::input::Pointer;
+        use crate::studio::selecting::op;
+        use xd_art_doc::selection::Op;
+        let p = |shift, alt| Pointer {
+            shift,
+            alt,
+            ..Pointer::default()
+        };
+        assert_eq!(mode_symbol(op(&p(false, false), Op::Replace)), None);
+        assert_eq!(mode_symbol(op(&p(true, false), Op::Replace)), Some("+"));
+        assert_eq!(mode_symbol(op(&p(false, true), Op::Replace)), Some("-"));
+        assert_eq!(mode_symbol(op(&p(true, true), Op::Replace)), Some("x"));
+        assert_eq!(
+            mode_symbol(op(&p(false, false), Op::Subtract)),
+            Some("-"),
+            "the sticky mode"
+        );
+    }
 
     /// The cursor outline against what a dab really draws: for every shape and size up
     /// to 16, the edge of the drawn pixels is the outline, and the pixel under the

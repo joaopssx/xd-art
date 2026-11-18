@@ -122,3 +122,13 @@ In Studio the box selection's "whole cells of" option (a cell size, 0 for none) 
 a drag select the whole square cells it touches when it is let go. While it is on, each
 cell in view shows its number at its top left corner, unless the cells are under 24
 screen pixels or more than 400 are in view.
+
+## Modes at the pointer
+
+Shift adds, Alt takes away and both keep the overlap; without them each selection tool
+uses its own mode from the option bar, which stays until changed. Beside the pointer a
+small mark says what a press will do: `+` adds, `-` takes away, `x` keeps the overlap,
+and no mark replaces. It follows Shift and Alt as they are pressed and let go. Tests
+check the marks against the modifiers and the modes at their edges: intersecting or
+taking away with nothing selected, taking all of it away, inverting nothing and
+everything, and soft (feathered) values under each mode.
