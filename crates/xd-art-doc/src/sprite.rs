@@ -237,8 +237,9 @@ impl Sprite {
             }
             values.extend(img.pixels());
         }
-        let clear = self.clear();
-        values.remove(&clear);
+        // Only values that show nothing are left out: index 0 of a palette without a
+        // transparent entry is a color like any other.
+        values.retain(|&v| self.rgba(v)[3] != 0);
         let groups = self.s.layers.values().filter(|l| l.is_group()).count();
         Stats {
             frames: self.frame_count(),

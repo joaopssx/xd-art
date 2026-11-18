@@ -19,9 +19,11 @@ pub(crate) static TABLE: &[(&str, &str)] = &[
     ("Brushes", "Pincéis"),
     ("Cancel", "Cancelar"),
     ("Canvas", "Tela"),
+    ("Change", "Mudar"),
     ("Close it anyway?", "Fechar mesmo assim?"),
     ("Close without saving", "Fechar sem salvar"),
     ("Color", "Cor"),
+    ("Color mode", "Modo de cor"),
     ("Convert", "Converter"),
     (
         "Convert {0} images with the current settings?",
@@ -251,6 +253,7 @@ pub(crate) static TABLE: &[(&str, &str)] = &[
     ("change color", "mudar cor"),
     ("change reference", "mudar referência"),
     ("change shortcuts", "mudar atalhos"),
+    ("change the color mode", "mudar o modo de cor"),
     ("checker", "xadrez"),
     (
         "checker between the two closest colors, only in between",
@@ -704,6 +707,7 @@ pub(crate) static TABLE: &[(&str, &str)] = &[
         "nada para salvar: sem retoques e sem máscara",
     ),
     ("nothing to trim", "nada para aparar"),
+    ("now {0}", "agora {0}"),
     ("octaves", "oitavas"),
     ("off", "desligado"),
     ("offset x", "deslocamento x"),
@@ -1189,6 +1193,11 @@ pub(crate) static TABLE: &[(&str, &str)] = &[
     ("{0} bytes", "{0} bytes"),
     ("{0} cells of {1} x {2}", "{0} células de {1} x {2}"),
     ("{0} colors", "{0} cores"),
+    ("{0} colors now, {1} after", "{0} cores agora, {1} depois"),
+    (
+        "{0} colors now, {1} after, in a palette of {2}",
+        "{0} cores agora, {1} depois, numa paleta de {2}",
+    ),
     ("{0} colors, {1} used", "{0} cores, {1} em uso"),
     (
         "{0} converted into {1}, {2} failed",

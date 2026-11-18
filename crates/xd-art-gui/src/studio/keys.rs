@@ -106,6 +106,8 @@ actions!(
         SpriteProperties,
         /// Open a copy of the sprite.
         DuplicateSprite,
+        /// Change the sprite's color mode.
+        ChangeColorMode,
         /// Shift the layer's pixels left, wrapping around the canvas.
         ShiftLeft,
         /// Shift the layer's pixels right, wrapping around the canvas.
@@ -198,6 +200,7 @@ pub const SHORTCUTS: &[(&str, &str, &str)] = &[
     ("", "", mark("new sprite from the selection, every frame")),
     ("ctrl-alt-p", "cmd-alt-p", mark("sprite properties")),
     ("", "", mark("duplicate sprite")),
+    ("", "", mark("change the color mode")),
     (
         "ctrl-alt-left",
         "cmd-alt-left",
@@ -297,6 +300,7 @@ pub fn command(i: usize) -> Option<Box<dyn Action>> {
         51 => Box::new(SpriteFromSelection),
         52 => Box::new(SpriteProperties),
         53 => Box::new(DuplicateSprite),
+        54 => Box::new(ChangeColorMode),
         _ => return None,
     })
 }

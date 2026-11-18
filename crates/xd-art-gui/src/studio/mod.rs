@@ -40,6 +40,7 @@ pub mod optbar;
 pub mod copydlg;
 pub mod extdlg;
 pub mod griddlg;
+pub mod modedlg;
 pub mod panels;
 pub mod picker;
 pub mod prefs;
@@ -146,6 +147,7 @@ pub struct Studio {
     text_dlg: Option<textdlg::TextDialog>,
     rotate_dlg: Option<rotdlg::RotateDialog>,
     props_open: bool,
+    mode_dlg: Option<modedlg::ModeDialog>,
     /// Crash reports from earlier runs, looked for when the welcome screen first shows.
     crashes: Option<Vec<PathBuf>>,
     /// The sheet export running in the background, if any.
@@ -259,6 +261,7 @@ impl Studio {
             text_dlg: None,
             rotate_dlg: None,
             props_open: false,
+            mode_dlg: None,
             crashes: None,
             exporting: None,
             gen_dlg: None,
@@ -1210,6 +1213,7 @@ impl Render for Studio {
             .on_action(cx.listener(|s, _: &keys::RotateBy, _, cx| s.toggle_rotate_dialog(cx)))
             .on_action(cx.listener(|s, _: &keys::SpriteProperties, _, cx| s.toggle_properties(cx)))
             .on_action(cx.listener(|s, _: &keys::DuplicateSprite, _, cx| s.duplicate_sprite(cx)))
+            .on_action(cx.listener(|s, _: &keys::ChangeColorMode, _, cx| s.toggle_mode_dialog(cx)))
             .on_action(cx.listener(|s, _: &keys::SpriteFromSelection, _, cx| {
                 s.sprite_from_selection(cx);
             }))
@@ -1473,6 +1477,7 @@ impl Render for Studio {
             .children(self.text_dialog_view(t, cx).map(gpui::deferred))
             .children(self.rotate_dialog_view(t, cx).map(gpui::deferred))
             .children(self.properties_view(t, cx).map(gpui::deferred))
+            .children(self.mode_dialog_view(t, cx).map(gpui::deferred))
             .children(self.gen_dialog_view(t, cx).map(gpui::deferred))
             .children(self.menu_view(t, cx).map(gpui::deferred))
     }

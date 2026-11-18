@@ -37,3 +37,10 @@ square, built the usual recursive way from a 2x2 one) is laid in canvas coordina
 so cels side by side line up. A test turns a flat middle gray into a black and white
 palette: without dithering every pixel takes one color, with full dithering about half
 are white.
+
+In Studio, "change the color mode" (in the command palette) opens the Color mode
+dialog: the mode now, buttons for RGBA, indexed and gray, and for a sprite becoming
+indexed the dither strength (0, 25, 50, 75 or 100%). Under them it says how many colors
+are drawn now and how many there will be (and the palette size for indexed), worked out
+by converting a copy of the sprite whenever a choice changes; the sprite itself only
+changes on "Change", as one undo step.
