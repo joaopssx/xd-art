@@ -213,7 +213,7 @@ impl Sprite {
         })
     }
 
-    fn check_target(&self, (layer, frame): (LayerId, usize)) -> Result<()> {
+    pub(crate) fn check_target(&self, (layer, frame): (LayerId, usize)) -> Result<()> {
         self.check_frame(frame)?;
         if self.layer_ref(layer)?.kind == Kind::Image {
             Ok(())

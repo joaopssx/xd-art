@@ -6,7 +6,9 @@
 
 use std::collections::HashMap;
 
+use crate::cel::Cel;
 use crate::image::{Image, Rect};
+use crate::layer::LayerId;
 use crate::selection::Mask;
 use crate::sprite::{ImageId, Sprite, check_size};
 use crate::{Error, Result};
@@ -260,6 +262,69 @@ impl Sprite {
         })
     }
 
+    /// Moves the pixels of the cels of `layers` on `frames` by `(dx, dy)`, as one undo
+    /// step. Without `wrap` the cels just move, keeping every pixel even past the edge.
+    /// With `wrap` the canvas behaves like a tile: what leaves one edge comes back at the
+    /// other. Pixels of a cel that were already outside the canvas are dropped then, since
+    /// a tile has nothing outside it. Linked cels get their own pixels.
+    ///
+    /// # Errors
+    ///
+    /// A layer that is not an image layer, or a frame past the end.
+    pub fn shift_pixels(
+        &mut self,
+        layers: &[LayerId],
+        frames: &[usize],
+        dx: i32,
+        dy: i32,
+        wrap: bool,
+    ) -> Result<()> {
+        for &l in layers {
+            for &f in frames {
+                self.check_target((l, f))?;
+            }
+        }
+        self.change("shift", |this| {
+            let (w, h) = (this.s.width, this.s.height);
+            for &l in layers {
+                for &f in frames {
+                    let Some(cel) = this.s.cels.get(&(l, f)).copied() else {
+                        continue;
+                    };
+                    if !wrap {
+                        if let Some(c) = this.s.cels.get_mut(&(l, f)) {
+                            c.x += dx;
+                            c.y += dy;
+                        }
+                        continue;
+                    }
+                    let src = &this.images[&cel.image];
+                    let mut out = Image::new(w, h, this.s.mode)?;
+                    let area = cel.rect(src).intersect(Rect::new(0, 0, w, h));
+                    for y in area.y..area.y + area.h as i32 {
+                        for x in area.x..area.x + area.w as i32 {
+                            let v = src.at((x - cel.x) as u32, (y - cel.y) as u32);
+                            let nx = (x + dx).rem_euclid(w as i32);
+                            let ny = (y + dy).rem_euclid(h as i32);
+                            out.set(nx, ny, v);
+                        }
+                    }
+                    let id = this.add_image(out);
+                    this.s.cels.insert(
+                        (l, f),
+                        Cel {
+                            image: id,
+                            x: 0,
+                            y: 0,
+                            ..cel
+                        },
+                    );
+                }
+            }
+            Ok(())
+        })
+    }
+
     /// Mirrors the whole sprite, left to right when `horizontal`, else top to bottom.
     pub fn flip(&mut self, horizontal: bool) {
         self.turn(Turn::Flip(horizontal), "flip");
@@ -416,6 +481,70 @@ mod tests {
         );
         s.undo();
         assert_eq!(canvas(&s), ["0000", "0120", "0340"]);
+    }
+
+    #[test]
+    fn shifting_moves_or_wraps() {
+        let mut s = sprite();
+        let l = s.image_layers()[0];
+        s.shift_pixels(&[l], &[0], 2, 0, false).unwrap();
+        assert_eq!(
+            canvas(&s),
+            ["0000", "0001", "0003"],
+            "moved, the rest past the edge"
+        );
+        s.undo();
+        s.shift_pixels(&[l], &[0], 2, 0, true).unwrap();
+        assert_eq!(canvas(&s), ["0000", "2001", "4003"], "wrapped around");
+        s.shift_pixels(&[l], &[0], 0, 1, true).unwrap();
+        assert_eq!(canvas(&s), ["4003", "0000", "2001"]);
+        assert_eq!(s.history().done().count(), 2, "one step each");
+        assert!(s.shift_pixels(&[l], &[3], 1, 0, true).is_err());
+    }
+
+    /// Doing a transform and its opposite, or a transform enough times, gives back the
+    /// same pixels: for every shift on a 4x3 canvas, both turns and flips.
+    #[test]
+    fn identities_hold() {
+        let start = canvas(&sprite());
+        let l = sprite().image_layers()[0];
+        for dx in -5..=5 {
+            for dy in -4..=4 {
+                let mut s = sprite();
+                s.shift_pixels(&[l], &[0], dx, dy, true).unwrap();
+                s.shift_pixels(&[l], &[0], -dx, -dy, true).unwrap();
+                assert_eq!(canvas(&s), start, "wrap {dx},{dy} and back");
+                let mut s = sprite();
+                s.shift_pixels(&[l], &[0], dx, dy, false).unwrap();
+                s.shift_pixels(&[l], &[0], -dx, -dy, false).unwrap();
+                assert_eq!(canvas(&s), start, "move {dx},{dy} and back");
+            }
+        }
+        let mut s = sprite();
+        s.shift_pixels(&[l], &[0], 4, 3, true).unwrap();
+        assert_eq!(canvas(&s), start, "a whole canvas width and height");
+        for q in 1..4u8 {
+            let mut s = sprite();
+            s.rotate(q);
+            s.rotate(4 - q);
+            assert_eq!(canvas(&s), start, "{q} quarters and back");
+        }
+        let mut s = sprite();
+        for _ in 0..4 {
+            s.rotate(1);
+        }
+        assert_eq!(canvas(&s), start, "four quarters");
+        for h in [true, false] {
+            let mut s = sprite();
+            s.flip(h);
+            s.flip(h);
+            assert_eq!(canvas(&s), start, "flip twice");
+        }
+        let mut s = sprite();
+        s.flip(true);
+        s.flip(false);
+        s.rotate(2);
+        assert_eq!(canvas(&s), start, "both flips are a half turn");
     }
 
     #[test]

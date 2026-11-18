@@ -97,3 +97,19 @@ folder is read only then. The preview shows the text in the font and the current
 "Place" puts it on a new layer in the middle of the canvas, as one undo step, selected,
 so the move tool takes it where it should go. In an indexed sprite the color becomes
 its nearest palette entry.
+
+## Shifting pixels
+
+`Sprite::shift_pixels` moves the pixels of chosen layers on chosen frames by a number of
+pixels, as one undo step. Without wrapping the cels simply move, and pixels that go
+past the edge are kept (moving back brings them back). With wrapping the canvas works
+like a tile: what leaves one edge comes back at the other, which is how seamless
+textures are checked and fixed. Pixels of a cel that already lay outside the canvas are
+dropped by a wrapping shift, since a tile has nothing outside it. Linked cels get their
+own copy of the pixels.
+
+A test checks that every shift on a small canvas, wrapped or not, undone by the
+opposite shift gives the same pixels; that a shift by the whole canvas size with wrap
+changes nothing; and that turning and flipping have their identities too (four
+quarter turns, a turn and its opposite, a flip done twice, both flips being a half
+turn).
