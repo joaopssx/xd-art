@@ -813,6 +813,7 @@ pub(crate) static TABLE: &[(&str, &str)] = &[
         "só a camada de imagem de baixo pode ser o fundo",
     ),
     ("only the selection outline", "só o contorno da seleção"),
+    ("only this color", "só esta cor"),
     ("opacity", "opacidade"),
     ("open", "abrir"),
     ("open a sprite or image", "abrir um sprite ou uma imagem"),

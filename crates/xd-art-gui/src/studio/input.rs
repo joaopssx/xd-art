@@ -84,6 +84,8 @@ pub struct Tools {
     pub wrap: Wrap,
     /// The eraser works on every visible layer, not only the active one.
     pub erase_all: bool,
+    /// The eraser takes away only pixels of the current color.
+    pub erase_only: bool,
     /// The picker reads what is seen, not only the active layer.
     pub pick_seen: bool,
     /// Where the bucket spreads.
@@ -136,6 +138,7 @@ impl Default for Tools {
             symmetry: Symmetry::default(),
             wrap: Wrap::Off,
             erase_all: false,
+            erase_only: false,
             pick_seen: true,
             fill: Area {
                 contiguous: true,
@@ -173,7 +176,11 @@ impl Tools {
             color: if button == Button::Primary { fg } else { bg },
             bg,
             ink: if self.tool == Tool::Eraser {
-                Ink::Erase
+                if self.erase_only {
+                    Ink::EraseOnly
+                } else {
+                    Ink::Erase
+                }
             } else {
                 self.inks.ink(doc, bg)
             },
@@ -792,6 +799,14 @@ pub(crate) mod tests {
         i.up(&mut d, &mut t, at(3.0, 2.0));
         assert_eq!(color(&d, 3, 2), [0, 0, 0, 0]);
         assert_eq!(color(&d, 4, 2), [0, 0, 0, 255]);
+        // Only this color: the black stroke stays under a red eraser.
+        t.erase_only = true;
+        t.fg = [255, 0, 0, 255];
+        i.down(&mut d, &mut t, at(4.0, 2.0));
+        i.up(&mut d, &mut t, at(4.0, 2.0));
+        assert_eq!(color(&d, 4, 2), [0, 0, 0, 255]);
+        t.erase_only = false;
+        t.fg = [0, 0, 0, 255];
         // The picker reads what is seen, which needs the composited view.
         d.view
             .invalidate(xd_art_doc::image::Rect::new(0, 0, 16, 16));

@@ -275,14 +275,24 @@ impl Studio {
                 cx,
                 |t| t.pixel_perfect = !t.pixel_perfect,
             )),
-            Tool::Eraser => items.push(toggle(
-                "erase-all",
-                mark("all visible layers"),
-                tools.erase_all,
-                t,
-                cx,
-                |t| t.erase_all = !t.erase_all,
-            )),
+            Tool::Eraser => {
+                items.push(toggle(
+                    "erase-all",
+                    mark("all visible layers"),
+                    tools.erase_all,
+                    t,
+                    cx,
+                    |t| t.erase_all = !t.erase_all,
+                ));
+                items.push(toggle(
+                    "erase-only",
+                    mark("only this color"),
+                    tools.erase_only,
+                    t,
+                    cx,
+                    |t| t.erase_only = !t.erase_only,
+                ));
+            }
             Tool::Bucket => {
                 items.push(stepper(
                     "fill-tolerance",

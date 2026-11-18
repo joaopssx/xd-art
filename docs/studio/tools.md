@@ -49,3 +49,5 @@ background color. **Only this color** erases just the pixels of exactly the curr
 color (the background color with the second button) and leaves every other pixel.
 Erasing never creates or grows a cel, keeps to the selection, and a locked layer
 refuses to start; tests check all three for both kinds of erasing.
+
+In Studio the eraser's options are "all visible layers" and "only this color".
