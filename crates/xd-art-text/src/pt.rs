@@ -550,6 +550,7 @@ pub(crate) static TABLE: &[(&str, &str)] = &[
     ("ink", "tinta"),
     ("inline", "contorno interno"),
     ("inline (color 1)", "contorno interno (cor 1)"),
+    ("inside the tag", "dentro da etiqueta"),
     ("install from a file", "instalar de um arquivo"),
     ("installed {0} {1}", "{0} {1} instalada"),
     ("intersect", "interseção"),

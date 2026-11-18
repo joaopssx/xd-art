@@ -241,6 +241,10 @@ impl Studio {
                             }),
                         ),
                     )
+                    .child(flag(3, mark("inside the tag"), o.in_tag, |o, _| Onion {
+                        in_tag: !o.in_tag,
+                        ..o
+                    }))
                     .child(flag(2, mark("outline"), o.outline, |o, _| Onion {
                         outline: !o.outline,
                         ..o
