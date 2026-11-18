@@ -803,6 +803,74 @@ fn quantize(_: &[&Image], _: &dyn Fn(u32) -> Rgba, _: usize) -> Result<Vec<[u8; 
 #[cfg(test)]
 mod tests {
 
+    /// Random moves, swaps and insertions of palette entries on an indexed sprite: what
+    /// is seen never changes, the transparent index follows its entry, and undoing every
+    /// step brings back the palette and the pixels exactly.
+    #[test]
+    fn reordering_the_palette_keeps_the_picture() {
+        use crate::image::Rect;
+        let mut seed = 0x0bad_cafe_u32;
+        let mut next = move |n: u32| {
+            seed ^= seed << 13;
+            seed ^= seed >> 17;
+            seed ^= seed << 5;
+            seed % n
+        };
+        let mut s = Sprite::new(6, 6, ColorMode::Indexed).unwrap();
+        let colors: Vec<crate::color::Rgba> = (0..8u8)
+            .map(|i| [i * 30, 200 - i * 20, i * 7, 255])
+            .collect();
+        s.set_palette(Palette::new(colors.iter().copied())).unwrap();
+        s.set_transparent(Some(3));
+        let l = s.image_layers()[0];
+        s.begin("noise");
+        let id = s.ensure_cel(l, 0, Rect::new(0, 0, 6, 6)).unwrap();
+        let img = s.edit(id, Rect::new(0, 0, 6, 6)).unwrap();
+        for y in 0..6 {
+            for x in 0..6 {
+                img.set(x, y, next(8));
+            }
+        }
+        s.commit();
+        let seen = |s: &Sprite| -> Vec<crate::color::Rgba> {
+            s.cel_image(l, 0)
+                .unwrap()
+                .pixels()
+                .map(|v| s.rgba(v))
+                .collect()
+        };
+        let (start_pixels, start_palette) = (seen(&s), s.palette().clone());
+        let clear_color = s.palette().get(3);
+        let at_start = s.history().done().count();
+        for _ in 0..60 {
+            let n = s.palette().len() as u32;
+            match next(3) {
+                0 => s.palette_move(next(n) as usize, next(n) as usize),
+                1 => s.palette_swap(next(n) as usize, next(n) as usize),
+                _ => {
+                    if s.palette_insert(next(n + 1) as usize, [1, 2, 3, 255])
+                        .is_err()
+                    {
+                        continue;
+                    }
+                }
+            }
+            assert_eq!(seen(&s), start_pixels, "the picture changed");
+            let t = s.palette().transparent().unwrap();
+            assert_eq!(
+                s.palette().get(usize::from(t)),
+                clear_color,
+                "the transparent index moved off its color"
+            );
+        }
+        // A move or swap of an entry with itself makes no step, so undo by count.
+        while s.history().done().count() > at_start {
+            s.undo();
+        }
+        assert_eq!(*s.palette(), start_palette);
+        assert_eq!(seen(&s), start_pixels);
+    }
+
     #[test]
     fn the_ordered_pattern_uses_every_threshold_once() {
         let mut seen = [false; 16];
