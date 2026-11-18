@@ -66,3 +66,15 @@ or three quarters move every cel, slice (with its center and pivot) and the sele
 with the pixels, as one undo step. Each distinct image is turned once, linked cels keep
 sharing it, and the images are turned on several threads at once
 (`docs/performance.md`).
+
+## Trimming
+
+- **Trim the canvas** crops away the empty border around everything drawn on any frame.
+  With a margin, that many empty pixels stay around the drawing, as far as the canvas
+  reaches (`Sprite::trim_with_margin`).
+- **Trim cels** shrinks each cel's image to what is drawn in it and drops cels with
+  nothing drawn, without changing the canvas or anything seen; linked cels stay linked.
+  Cels grow while drawing near their edge, so this gives back that memory.
+
+Both are one undo step. A test checks that trimming cels leaves the picture exactly as
+it was.

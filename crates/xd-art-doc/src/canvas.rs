@@ -281,6 +281,16 @@ impl Sprite {
     ///
     /// Only from cropping, which cannot fail for a smaller rectangle.
     pub fn trim(&mut self) -> Result<bool> {
+        self.trim_with_margin(0)
+    }
+
+    /// Like [`Sprite::trim`], keeping `margin` empty pixels around the drawing (as far
+    /// as the canvas reaches).
+    ///
+    /// # Errors
+    ///
+    /// See [`Sprite::trim`].
+    pub fn trim_with_margin(&mut self, margin: u32) -> Result<bool> {
         let clear = self.clear();
         let canvas = Rect::new(0, 0, self.s.width, self.s.height);
         let used = self
@@ -293,11 +303,69 @@ impl Sprite {
             })
             .fold(Rect::default(), Rect::union)
             .intersect(canvas);
-        if used.is_empty() || used == canvas {
+        if used.is_empty() {
+            return Ok(false);
+        }
+        let m = margin.min(i32::MAX as u32 / 4) as i32;
+        let used = Rect::new(
+            used.x - m,
+            used.y - m,
+            used.w + 2 * m as u32,
+            used.h + 2 * m as u32,
+        )
+        .intersect(canvas);
+        if used == canvas {
             return Ok(false);
         }
         self.crop(used)?;
         Ok(true)
+    }
+
+    /// Shrinks every cel's image to what is drawn in it, without changing the canvas or
+    /// how anything looks, as one undo step; cels with nothing drawn go. Linked cels
+    /// stay linked. Returns how many images got smaller or went.
+    pub fn trim_cels(&mut self) -> usize {
+        let clear = self.clear();
+        let mut changed = 0;
+        self.change("trim cels", |this| {
+            let ids: Vec<ImageId> = this
+                .s
+                .cels
+                .values()
+                .map(|c| c.image)
+                .collect::<std::collections::BTreeSet<_>>()
+                .into_iter()
+                .collect();
+            for id in ids {
+                let img = this.images[&id].clone();
+                let content = img.content(clear);
+                if content == Some(img.rect()) {
+                    continue;
+                }
+                changed += 1;
+                let keys: Vec<_> = this
+                    .s
+                    .cels
+                    .iter()
+                    .filter(|(_, c)| c.image == id)
+                    .map(|(k, _)| *k)
+                    .collect();
+                let Some(r) = content else {
+                    for k in keys {
+                        this.s.cels.remove(&k);
+                    }
+                    continue;
+                };
+                let Ok(small) = img.crop(r) else { continue };
+                let new = this.add_image(small);
+                for k in keys {
+                    if let Some(c) = this.s.cels.get_mut(&k) {
+                        (c.image, c.x, c.y) = (new, c.x + r.x, c.y + r.y);
+                    }
+                }
+            }
+        });
+        changed
     }
 
     /// Remakes the whole sprite at a new size as one undo step: every cel image goes
@@ -583,6 +651,42 @@ mod tests {
         s.resize_canvas(2, 2, Anchor::BottomRight).unwrap();
         assert_eq!(canvas(&s), ["20", "40"]);
         assert_eq!(Anchor::Center.offset((4, 3), (7, 6)), (1, 1));
+    }
+
+    #[test]
+    fn trims_keep_what_is_seen() {
+        // The sprite's cel is 2x2 at (1, 1) with nothing empty in it; give it room.
+        let mut s = sprite();
+        let l = s.image_layers()[0];
+        s.ensure_cel(l, 0, Rect::new(0, 0, 4, 3)).unwrap();
+        s.clear_history();
+        let seen = canvas(&s);
+        assert_eq!(s.cel_image(l, 0).unwrap().width(), 4, "the cel grew");
+        assert_eq!(s.trim_cels(), 1);
+        assert_eq!(canvas(&s), seen, "trimming cels changes nothing seen");
+        let c = *s.cel(l, 0).unwrap();
+        assert_eq!((c.x, c.y, s.cel_image(l, 0).unwrap().width()), (1, 1, 2));
+        assert_eq!(s.trim_cels(), 0, "nothing more to trim");
+        s.undo();
+        assert_eq!(s.cel_image(l, 0).unwrap().width(), 4, "one undo step");
+        // A margin keeps empty pixels around, as far as the canvas goes.
+        let mut s = sprite();
+        assert!(
+            !s.trim_with_margin(1).unwrap(),
+            "a margin of 1 is the whole canvas here"
+        );
+        let mut big = sprite();
+        big.resize_canvas(10, 9, Anchor::Center).unwrap();
+        assert!(big.trim_with_margin(2).unwrap());
+        assert_eq!(big.size(), (6, 6));
+        s.trim().unwrap();
+        assert_eq!(canvas(&s), ["12", "34"]);
+        // An empty cel goes.
+        let mut e = Sprite::new(4, 4, ColorMode::Indexed).unwrap();
+        let l = e.image_layers()[0];
+        e.ensure_cel(l, 0, Rect::new(0, 0, 2, 2)).unwrap();
+        assert_eq!(e.trim_cels(), 1);
+        assert!(e.cel(l, 0).is_none());
     }
 
     #[test]
