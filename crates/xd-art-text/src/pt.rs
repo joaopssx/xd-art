@@ -516,6 +516,10 @@ pub(crate) static TABLE: &[(&str, &str)] = &[
     ("gray", "cinza"),
     ("grid", "grade"),
     ("group {0}", "grupo {0}"),
+    (
+        "group: pass layers through, or not",
+        "grupo: deixar as camadas passarem, ou não",
+    ),
     ("guess the grid", "adivinhar a grade"),
     ("half turn", "meia volta"),
     ("harmony", "harmonia"),
@@ -799,6 +803,7 @@ pub(crate) static TABLE: &[(&str, &str)] = &[
     ("palette: {0}", "paleta: {0}"),
     ("palette: {0} colors", "paleta: {0} cores"),
     ("palette: {0} from the image", "paleta: {0} da imagem"),
+    ("pass through", "passa direto"),
     ("paste", "colar"),
     ("paste as a new sprite", "colar como novo sprite"),
     ("paste cel", "colar cel"),

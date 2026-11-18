@@ -52,6 +52,8 @@ pub enum Op {
     Flatten,
     /// One layer with what is seen, hidden layers kept as they are.
     FlattenKeepHidden,
+    /// Switch whether the active group passes its layers through.
+    PassThrough,
 }
 
 /// Shows only image layer `id` and the groups around it, hiding the other image layers,
@@ -180,6 +182,18 @@ pub fn apply(doc: &mut Session, op: Op) -> Result<bool, String> {
             s.set_layer(id, None, None, Some(v), None).map_err(err)?;
             Ok(true)
         }
+        Op::PassThrough => {
+            let id = doc.layer.ok_or("no layer")?;
+            // The active layer, or the group it is in.
+            let s = &mut doc.sprite;
+            let group = s
+                .layer(id)
+                .and_then(|l| if l.is_group() { Some(id) } else { l.parent })
+                .ok_or("select a group or a layer in one")?;
+            let on = s.layer(group).is_some_and(|l| l.pass_through);
+            s.set_pass_through(group, !on).map_err(err)?;
+            Ok(true)
+        }
         Op::Blend(id, b) => {
             s.set_layer(id, None, None, None, Some(b)).map_err(err)?;
             Ok(true)
@@ -268,6 +282,8 @@ pub struct Row {
     pub open: bool,
     /// The sprite's background layer.
     pub background: bool,
+    /// A group that passes its layers through.
+    pub pass_through: bool,
 }
 
 /// The lines of the panel, top to bottom.
@@ -289,6 +305,7 @@ pub fn rows(doc: &Session) -> Vec<Row> {
                 active: doc.layer == Some(id),
                 open: !doc.collapsed.contains(&id),
                 background: l.background,
+                pass_through: l.pass_through,
             })
         })
         .collect()
@@ -319,13 +336,14 @@ impl Render for LayerDrag {
 
 /// The operations menu: labels and what they do.
 #[must_use]
-pub fn menu_items() -> [(&'static str, Op); 5] {
+pub fn menu_items() -> [(&'static str, Op); 6] {
     [
         (mark("duplicate layer"), Op::Duplicate),
         (mark("remove layer"), Op::Remove),
         (mark("merge down"), Op::MergeDown),
         (mark("flatten"), Op::Flatten),
         (mark("flatten, keep hidden layers"), Op::FlattenKeepHidden),
+        (mark("group: pass layers through, or not"), Op::PassThrough),
     ]
 }
 
@@ -556,6 +574,15 @@ impl Studio {
                         )
                     })
                     .child(name)
+                    .when(r.pass_through, |d| {
+                        d.child(
+                            div()
+                                .ml_1()
+                                .text_size(theme::size::small())
+                                .text_color(t.muted)
+                                .child(tr("pass through").to_owned()),
+                        )
+                    })
                     .when(r.background, |d| {
                         d.child(
                             div()
@@ -663,6 +690,20 @@ fn blend_name(b: Blend) -> &'static str {
 
 #[cfg(test)]
 mod tests {
+
+    #[test]
+    fn pass_through_switches_the_group_of_the_active_layer() {
+        let mut d = Session::blank(4, 4, xd_art_doc::color::ColorMode::Rgba, 1).unwrap();
+        let g = d.sprite.add_group("g", None, 1).unwrap();
+        let inner = d.sprite.add_layer("in", Some(g), 0).unwrap();
+        d.layer = Some(inner);
+        apply(&mut d, Op::PassThrough).unwrap();
+        assert!(d.sprite.layer(g).unwrap().pass_through);
+        apply(&mut d, Op::PassThrough).unwrap();
+        assert!(!d.sprite.layer(g).unwrap().pass_through);
+        d.layer = d.sprite.image_layers().first().copied();
+        assert!(apply(&mut d, Op::PassThrough).is_err(), "not in a group");
+    }
 
     #[test]
     fn solo_and_lock_others_go_both_ways() {

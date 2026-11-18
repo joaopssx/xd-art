@@ -56,3 +56,6 @@ ordinary group inside a pass through one, and the opacity.
 
 Groups nest at most 64 levels deep; adding or moving a layer deeper is refused, and so
 is a file that asks for it (`docs/decisions.md` has why).
+
+In the layers panel menu, "group: pass layers through, or not" switches the active
+group, or the group the active layer is in; such groups are marked "pass through".
