@@ -62,3 +62,15 @@ selections for taking away. While picking, a loupe in the canvas's top-right cor
 shows the 9 by 9 pixels around the pointer, ten times larger, with the picked pixel
 outlined and its value written under it. It sits in the corner rather than at the
 pointer so it never hides what is being picked.
+
+## Zoom
+
+Zoom steps go 0.05 to 1 in fractions and whole numbers from 1 to 48, so every sprite
+pixel is the same size on screen. Holding Ctrl and Space and dragging draws a box; let
+go and the view shows that box as large as fits, centered, at a whole number zoom (at
+most 48). A box smaller than four screen pixels zooms one step in at that point
+instead. Space alone still pans.
+
+While zooming the canvas rebuilds its tiles at the new size rather than stretching the
+old ones for a moment: stretching on the GPU would blur the pixels, which the canvas
+avoids everywhere (see the 2026-11-14 entry in `docs/decisions.md`).

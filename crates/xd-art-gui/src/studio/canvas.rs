@@ -100,6 +100,28 @@ impl Camera {
         crate::preview::step(self.zoom, up)
     }
 
+    /// The camera that shows sprite area `r` as large as fits in `area`, centered: a
+    /// whole number zoom when that is at least 1, and never past the largest zoom level.
+    #[must_use]
+    pub fn show(r: Rect, area: (f32, f32)) -> Self {
+        let max = crate::preview::LEVELS[crate::preview::LEVELS.len() - 1];
+        let z = (area.0 / r.w.max(1) as f32)
+            .min(area.1 / r.h.max(1) as f32)
+            .clamp(crate::preview::LEVELS[0], max);
+        let zoom = if z >= 1.0 { z.floor() } else { z };
+        let center = (
+            (r.x as f32 + r.w as f32 / 2.0) * zoom,
+            (r.y as f32 + r.h as f32 / 2.0) * zoom,
+        );
+        Self {
+            zoom,
+            origin: (
+                (area.0 / 2.0 - center.0).round(),
+                (area.1 / 2.0 - center.1).round(),
+            ),
+        }
+    }
+
     /// The camera that shows a `w` by `h` sprite whole and centered in `area`, at a whole
     /// number zoom when it is at least 1.
     pub fn fit(w: u32, h: u32, area: (f32, f32)) -> Self {
@@ -421,6 +443,29 @@ pub fn element(
 
 #[cfg(test)]
 mod tests {
+
+    #[test]
+    fn a_zoom_box_fills_the_view_at_a_whole_zoom() {
+        // 10x5 pixels into 400x300: 40 by width, 60 by height, so 40.
+        let c = Camera::show(Rect::new(20, 30, 10, 5), (400.0, 300.0));
+        assert!((c.zoom - 40.0).abs() < f32::EPSILON);
+        // The box's center lands in the middle of the view.
+        let mid = c.to_sprite((200.0, 150.0));
+        assert!(
+            (mid.0 - 25.0).abs() < 0.05 && (mid.1 - 32.5).abs() < 0.05,
+            "{mid:?}"
+        );
+        // A single pixel stops at the largest level; a huge box goes under 1.
+        let max = crate::preview::LEVELS[crate::preview::LEVELS.len() - 1];
+        assert!(
+            (Camera::show(Rect::new(0, 0, 1, 1), (800.0, 800.0)).zoom - max).abs() < f32::EPSILON
+        );
+        assert!(Camera::show(Rect::new(0, 0, 4000, 10), (400.0, 300.0)).zoom < 1.0);
+        // 7.6 rounds down to a whole 7.
+        assert!(
+            (Camera::show(Rect::new(0, 0, 50, 50), (380.0, 900.0)).zoom - 7.0).abs() < f32::EPSILON
+        );
+    }
 
     #[test]
     fn reveal_moves_only_when_needed() {

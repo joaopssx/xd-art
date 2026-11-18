@@ -166,6 +166,8 @@ pub struct Studio {
     pub(crate) reduced_motion: bool,
     snap: bool,
     pan: Option<gpui::Point<gpui::Pixels>>,
+    /// A zoom box being dragged, its corners in canvas coordinates.
+    zoom_box: Option<((f32, f32), (f32, f32))>,
     space: bool,
     background: canvas::Background,
     custom_bg: [u8; 3],
@@ -280,6 +282,7 @@ impl Studio {
             reduced_motion: false,
             snap: true,
             pan: None,
+            zoom_box: None,
             space: false,
             background: canvas::Background::default(),
             custom_bg: [96, 96, 104],
@@ -864,12 +867,71 @@ impl Studio {
     }
 
     fn start_pan(&mut self, e: &gpui::MouseDownEvent, _: &mut Window, cx: &mut Context<Self>) {
-        self.pan = Some(e.position);
+        // Ctrl with Space drags a box to zoom into instead.
+        if self.space && (e.modifiers.control || e.modifiers.platform) {
+            let at = self.local(e.position);
+            self.zoom_box = Some((at, at));
+        } else {
+            self.pan = Some(e.position);
+        }
         cx.stop_propagation();
+    }
+
+    /// Zooms into the box when it is let go; a box smaller than a few screen pixels
+    /// zooms one step in at that point instead.
+    fn finish_zoom_box(&mut self, cx: &mut Context<Self>) {
+        let Some((a, b)) = self.zoom_box.take() else {
+            return;
+        };
+        let size = self.canvas_bounds.get().size;
+        let area = (f32::from(size.width), f32::from(size.height));
+        if (a.0 - b.0).abs() < 4.0 && (a.1 - b.1).abs() < 4.0 {
+            self.zoom_view(true, Some(b), cx);
+            return;
+        }
+        if let Some(c) = self.camera_mut() {
+            let (p, q) = (c.to_sprite(a), c.to_sprite(b));
+            let (x0, y0) = (p.0.min(q.0).floor() as i32, p.1.min(q.1).floor() as i32);
+            let (x1, y1) = (p.0.max(q.0).ceil() as i32, p.1.max(q.1).ceil() as i32);
+            let r = xd_art_doc::image::Rect::new(
+                x0,
+                y0,
+                (x1 - x0).max(1) as u32,
+                (y1 - y0).max(1) as u32,
+            );
+            *c = canvas::Camera::show(r, area);
+        }
+        self.track_hover(cx);
+        cx.notify();
+    }
+
+    /// The zoom box being dragged, drawn over the canvas.
+    fn zoom_box_view(&self, t: Palette) -> Option<gpui::AnyElement> {
+        let (a, b) = self.zoom_box?;
+        Some(
+            div()
+                .absolute()
+                .left(px(a.0.min(b.0)))
+                .top(px(a.1.min(b.1)))
+                .w(px((a.0 - b.0).abs()))
+                .h(px((a.1 - b.1).abs()))
+                .border_1()
+                .border_color(t.accent)
+                .into_any_element(),
+        )
     }
 
     /// Moves the view while panning; returns whether a pan is going on.
     pub(crate) fn pan_move(&mut self, e: &gpui::MouseMoveEvent, cx: &mut Context<Self>) -> bool {
+        if let Some((a, _)) = self.zoom_box {
+            if e.pressed_button.is_none() {
+                self.finish_zoom_box(cx);
+                return false;
+            }
+            self.zoom_box = Some((a, self.local(e.position)));
+            cx.notify();
+            return true;
+        }
         let Some(last) = self.pan else { return false };
         if e.pressed_button.is_none() {
             self.pan = None;
@@ -1006,6 +1068,7 @@ impl Studio {
         let backdrop = backdrop(t, self.background, self.tiled);
         let seen = self.canvas_bounds.clone();
         let loupe = self.loupe_view(t);
+        let zoom_box = self.zoom_box_view(t);
         let brush = self.brush_outline();
         let ref_draws = self.ref_draws(cx);
         let Some(doc) = self.docs.get_mut(self.active) else {
@@ -1246,6 +1309,7 @@ impl Studio {
             .relative()
             .child(canvas::element(tiles, retired, seen, overlay))
             .children(loupe)
+            .children(zoom_box)
             .into_any_element()
     }
 }
@@ -1598,6 +1662,7 @@ impl Render for Studio {
             .on_mouse_up(
                 gpui::MouseButton::Left,
                 cx.listener(|s, e: &gpui::MouseUpEvent, _, cx| {
+                    s.finish_zoom_box(cx);
                     s.release(e, cx);
                     match s.drag.take() {
                         Some(panels::Drag::Picker(_) | panels::Drag::Minimap) => {}
