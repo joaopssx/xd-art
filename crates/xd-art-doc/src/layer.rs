@@ -41,11 +41,25 @@ pub enum Blend {
     ColorDodge,
     /// Darkens what is below by the layer.
     ColorBurn,
+    /// Overlay with the two swapped: the layer decides multiply or screen.
+    HardLight,
+    /// A gentler hard light.
+    SoftLight,
+    /// Like difference, with less contrast.
+    Exclusion,
+    /// The layer's hue with the saturation and lightness below.
+    Hue,
+    /// The layer's saturation with the hue and lightness below.
+    Saturation,
+    /// The layer's hue and saturation with the lightness below.
+    Color,
+    /// The layer's lightness with the hue and saturation below.
+    Luminosity,
 }
 
 impl Blend {
     /// Every mode, in menu order.
-    pub const ALL: [Self; 11] = [
+    pub const ALL: [Self; 18] = [
         Self::Normal,
         Self::Multiply,
         Self::Screen,
@@ -57,6 +71,13 @@ impl Blend {
         Self::Difference,
         Self::ColorDodge,
         Self::ColorBurn,
+        Self::HardLight,
+        Self::SoftLight,
+        Self::Exclusion,
+        Self::Hue,
+        Self::Saturation,
+        Self::Color,
+        Self::Luminosity,
     ];
 
     /// Short name, as used in files and scripts.
@@ -74,6 +95,13 @@ impl Blend {
             Self::Difference => "difference",
             Self::ColorDodge => "color-dodge",
             Self::ColorBurn => "color-burn",
+            Self::HardLight => "hard-light",
+            Self::SoftLight => "soft-light",
+            Self::Exclusion => "exclusion",
+            Self::Hue => "hue",
+            Self::Saturation => "saturation",
+            Self::Color => "color",
+            Self::Luminosity => "luminosity",
         }
     }
 

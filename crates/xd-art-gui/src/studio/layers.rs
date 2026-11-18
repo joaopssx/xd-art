@@ -717,6 +717,13 @@ fn blend_name(b: Blend) -> &'static str {
         Blend::Difference => mark("difference"),
         Blend::ColorDodge => mark("color dodge"),
         Blend::ColorBurn => mark("color burn"),
+        Blend::HardLight => mark("hard light"),
+        Blend::SoftLight => mark("soft light"),
+        Blend::Exclusion => mark("exclusion"),
+        Blend::Hue => mark("hue"),
+        Blend::Saturation => mark("saturation"),
+        Blend::Color => mark("color"),
+        Blend::Luminosity => mark("luminosity"),
     }
 }
 

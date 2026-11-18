@@ -79,7 +79,8 @@ Linked cels are cels that name the same image id. An image is stored once howeve
 cels show it.
 
 Blend mode names are `normal`, `multiply`, `screen`, `overlay`, `darken`, `lighten`,
-`addition`, `subtract`, `difference`, `color-dodge` and `color-burn`. An unknown name
+`addition`, `subtract`, `difference`, `color-dodge`, `color-burn`, `hard-light`,
+`soft-light`, `exclusion`, `hue`, `saturation`, `color` and `luminosity`. An unknown name
 reads as `normal`.
 
 ## Versions and compatibility

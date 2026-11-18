@@ -21,7 +21,13 @@ c = (as (1 - ab) cs + as ab B(cb, cs) + (1 - as) ab cb) / a
 
 Where nothing is below, the layer shows as it is; where the layer is transparent, the
 bottom shows as it is. The modes are normal, multiply, screen, overlay, darken,
-lighten, addition, subtract, difference, color dodge and color burn.
+lighten, addition, subtract, difference, color dodge, color burn, hard light, soft
+light and exclusion, with the formulas of the W3C compositing specification, and its
+four non-separable modes: hue, saturation, color and luminosity. Those work on the
+three channels together: the spec's lightness is `0.3 r + 0.59 g + 0.11 b`, its
+saturation the largest channel minus the smallest, and a color pushed outside the
+range is pulled back toward its lightness. Tests check hand worked values for the
+newer modes, and each mode has a reference image.
 
 Display is always RGBA. When a result has to go back into the sprite's own mode
 (merging layers, flattening, exporting an indexed PNG):
