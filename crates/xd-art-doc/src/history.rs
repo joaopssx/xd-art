@@ -577,6 +577,41 @@ impl Sprite {
         Some(label)
     }
 
+    /// Where the pixels of the step last undone (`redo` false) or last redone or done
+    /// (`redo` true) changed: the first frame showing them and the bounds, in sprite
+    /// pixels, of every changed tile on that frame. `None` when that step changed no
+    /// pixel, such as a new frame or a palette change.
+    #[must_use]
+    pub fn step_area(&self, redo: bool) -> Option<(usize, Rect)> {
+        let e = if redo {
+            self.history.done.last()?
+        } else {
+            self.history.undone.last()?
+        };
+        let mut found: Option<(usize, Rect)> = None;
+        for d in &e.pixels {
+            // Every cel showing this image, now or before and after the step (undoing
+            // a stroke can remove the cel it made); the earliest frame wins.
+            let cels = self.s.cels.iter().chain(
+                e.structure
+                    .iter()
+                    .flat_map(|b| b.0.cels.iter().chain(b.1.cels.iter())),
+            );
+            for (&(_, f), c) in cels {
+                if c.image != d.image {
+                    continue;
+                }
+                let r = d.rect.shift(c.x, c.y);
+                found = match found {
+                    Some((ff, fr)) if ff == f => Some((f, fr.union(r))),
+                    Some((ff, _)) if ff < f => found,
+                    _ => Some((f, r)),
+                };
+            }
+        }
+        found
+    }
+
     /// Keeps undone steps as branches when a new change is made (off by default), or
     /// stops, dropping the branches kept so far.
     pub fn set_history_tree(&mut self, on: bool) {
@@ -963,6 +998,28 @@ mod tests {
         s.set_history_limits(100, 1);
         assert_eq!(s.history().branches().count(), 1);
         assert!(s.switch_branch(0));
+    }
+
+    #[test]
+    fn undo_says_where_it_changed_pixels() {
+        let mut s = Sprite::new(200, 100, ColorMode::Rgba).unwrap();
+        let l = s.image_layers()[0];
+        s.add_frame(1);
+        s.begin("pencil");
+        let id = s.ensure_cel(l, 1, Rect::new(150, 70, 10, 10)).unwrap();
+        s.edit(id, Rect::new(2, 3, 1, 1))
+            .unwrap()
+            .set(2, 3, 0xff00_00ff);
+        s.commit();
+        let (f, r) = s.step_area(true).unwrap();
+        assert_eq!(f, 1);
+        assert!(r.contains(152, 73), "{r:?}");
+        s.undo();
+        assert_eq!(s.step_area(false).map(|a| a.0), Some(1));
+        s.redo();
+        // A step without pixels has no area.
+        s.add_frame(0);
+        assert!(s.step_area(true).is_none());
     }
 
     #[test]
