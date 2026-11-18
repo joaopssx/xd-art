@@ -175,6 +175,56 @@ impl Sprite {
         self.crop(r)
     }
 
+    /// A new sprite of what the selection holds, on every frame: the canvas is the
+    /// selection's bounds, pixels outside the selection are cleared, and the frames,
+    /// their durations, the layers, the tags, the palette and the slices that still
+    /// touch it come along. The new sprite has no selection and no history; this one
+    /// is not changed.
+    ///
+    /// # Errors
+    ///
+    /// No selection, or an empty one.
+    pub fn from_selection(&self) -> Result<Self> {
+        let mask = self
+            .selection()
+            .cloned()
+            .ok_or(Error::Invalid("empty selection"))?;
+        let r = mask.bounds().ok_or(Error::Invalid("empty selection"))?;
+        let mut s = self.snapshot();
+        let clear = s.clear();
+        let keys: Vec<_> = s.s.cels.keys().copied().collect();
+        for key in keys {
+            let cel = s.s.cels[&key];
+            let Some(img) = s.images.get(&cel.image) else {
+                continue;
+            };
+            let rect = cel.rect(img);
+            let outside = (rect.y..rect.bottom())
+                .flat_map(|y| (rect.x..rect.right()).map(move |x| (x, y)))
+                .any(|(x, y)| !mask.contains(x, y));
+            if !outside {
+                continue;
+            }
+            // Linked cels may share the image: give this cel its own cleared copy.
+            let mut copy = img.clone();
+            for y in rect.y..rect.bottom() {
+                for x in rect.x..rect.right() {
+                    if !mask.contains(x, y) {
+                        copy.set(x - cel.x, y - cel.y, clear);
+                    }
+                }
+            }
+            let id = s.add_image(copy);
+            if let Some(c) = s.s.cels.get_mut(&key) {
+                c.image = id;
+            }
+        }
+        s.crop(r)?;
+        s.deselect();
+        s.clear_history();
+        Ok(s)
+    }
+
     /// Crops away the empty border around everything drawn, in every frame. Returns
     /// whether anything was cut.
     ///
@@ -481,6 +531,50 @@ mod tests {
         );
         s.undo();
         assert_eq!(canvas(&s), ["0000", "0120", "0340"]);
+    }
+
+    #[test]
+    fn a_new_sprite_from_the_selection_keeps_frames_and_tags() {
+        use crate::tag::{Direction, Tag};
+        let mut s = sprite();
+        let l = s.image_layers()[0];
+        s.add_frame(1);
+        s.copy_cel((l, 0), (l, 1)).unwrap();
+        s.set_duration(1..=1, 250).unwrap();
+        s.add_tag(Tag {
+            name: "t".into(),
+            from: 0,
+            to: 1,
+            color: [0; 3],
+            direction: Direction::Forward,
+        })
+        .unwrap();
+        // An L of three pixels: (1,1), (2,1) and (1,2); (2,2) is left out.
+        let mut m = Mask::new(4, 3);
+        for (x, y) in [(1, 1), (2, 1), (1, 2)] {
+            m.set(x, y, 255);
+        }
+        s.select(&m, Op::Replace).unwrap();
+        let before = canvas(&s);
+        let n = s.from_selection().unwrap();
+        assert_eq!(n.size(), (2, 2));
+        assert_eq!(n.frame_count(), 2);
+        assert_eq!(n.frames()[1].duration, 250);
+        assert_eq!(n.tags().len(), 1);
+        assert!(n.selection().is_none() && n.history().done().count() == 0);
+        assert_eq!(
+            canvas(&n),
+            ["12", "30"],
+            "the corner outside the selection is clear"
+        );
+        let cel1 = n.cel(l, 1).unwrap();
+        assert_eq!(
+            n.cel_image(l, 1).unwrap().get(0 - cel1.x, 1 - cel1.y),
+            Some(3)
+        );
+        assert_eq!(canvas(&s), before, "the source is unchanged");
+        s.deselect();
+        assert!(s.from_selection().is_err());
     }
 
     #[test]

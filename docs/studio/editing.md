@@ -142,3 +142,12 @@ dialog on the selection of the active layer, or its whole cel without a selectio
 angle steps by 1 or 15 degrees and stays between -180 and 180; the two methods are
 shown side by side, and a click picks one. "Rotate" turns the pixels as one undo step;
 the turned pixels stay selected.
+
+## New sprite from the selection
+
+`Sprite::from_selection` makes a new sprite of what the selection holds on every frame:
+the canvas is the selection's bounds, pixels outside the selection (in the corners of an
+L shaped selection, say) are cleared, and the frames with their durations, the layers,
+the tags, the palette and the slices that still touch the area come along. The new
+sprite has no selection and no history, and the source is not changed. Linked cels that
+need clearing get their own copy, so the source's links are not touched.
