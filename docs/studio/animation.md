@@ -59,3 +59,11 @@ is a file that asks for it (`docs/decisions.md` has why).
 
 In the layers panel menu, "group: pass layers through, or not" switches the active
 group, or the group the active layer is in; such groups are marked "pass through".
+
+## Moving between layers
+
+`layers::next_layer` gives the image layer above or below the active one that can be
+drawn on: shown (with every group around it) and not locked; hidden and locked layers
+are stepped over, and the top and bottom of the stack are ends, not wrapped.
+`layers::layer_at` gives the topmost shown image layer with a pixel that is not fully
+transparent at a point, locked or not, which is the layer one sees there.

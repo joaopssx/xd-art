@@ -103,6 +103,38 @@ pub fn lock_others(s: &mut xd_art_doc::sprite::Sprite, id: LayerId) -> xd_art_do
     Ok(())
 }
 
+/// The image layer above (`up`) or below the active one that can be drawn on: shown,
+/// with its groups, and not locked. `None` at the end of the stack.
+#[must_use]
+pub fn next_layer(doc: &Session, up: bool) -> Option<LayerId> {
+    let s = &doc.sprite;
+    let all = s.image_layers();
+    let usable = |l: LayerId| s.is_shown(l) && s.layer(l).is_some_and(|x| !x.locked);
+    let at = doc.layer.and_then(|a| all.iter().position(|&l| l == a));
+    let list: Vec<LayerId> = match (at, up) {
+        (Some(i), true) => all[i + 1..].to_vec(),
+        (Some(i), false) => all[..i].iter().rev().copied().collect(),
+        (None, true) => all.clone(),
+        (None, false) => all.iter().rev().copied().collect(),
+    };
+    list.into_iter().find(|&l| usable(l))
+}
+
+/// The topmost shown image layer with a pixel that is not fully transparent at `p` in
+/// `frame`.
+#[must_use]
+pub fn layer_at(s: &xd_art_doc::sprite::Sprite, frame: usize, p: (i32, i32)) -> Option<LayerId> {
+    s.image_layers().into_iter().rev().find(|&l| {
+        s.is_shown(l)
+            && s.cel(l, frame)
+                .zip(s.cel_image(l, frame))
+                .is_some_and(|(c, img)| {
+                    img.get(p.0 - c.x, p.1 - c.y)
+                        .is_some_and(|v| s.rgba(v)[3] != 0)
+                })
+    })
+}
+
 /// Where a new layer goes: in the active layer's parent, right above it.
 fn above_active(doc: &Session) -> (Option<LayerId>, usize) {
     let s = &doc.sprite;
@@ -690,6 +722,38 @@ fn blend_name(b: Blend) -> &'static str {
 
 #[cfg(test)]
 mod tests {
+
+    #[test]
+    fn next_layers_skip_hidden_and_locked_and_picking_finds_the_top() {
+        use xd_art_doc::image::Rect;
+        let mut d = Session::blank(4, 4, xd_art_doc::color::ColorMode::Rgba, 1).unwrap();
+        let a = d.sprite.image_layers()[0];
+        let b = d.sprite.add_layer("b", None, 1).unwrap();
+        let c = d.sprite.add_layer("c", None, 2).unwrap();
+        let e = d.sprite.add_layer("e", None, 3).unwrap();
+        d.sprite
+            .set_layer(b, Some(false), None, None, None)
+            .unwrap();
+        d.sprite.set_layer(c, None, Some(true), None, None).unwrap();
+        d.layer = Some(a);
+        assert_eq!(next_layer(&d, true), Some(e), "b is hidden, c locked");
+        d.layer = Some(e);
+        assert_eq!(next_layer(&d, false), Some(a));
+        assert_eq!(next_layer(&d, true), None, "the top stays the top");
+        // Picking: c (top drawn) at (1, 1) is locked but still seen, so it is found.
+        for (l, x) in [(a, 0), (c, 1), (e, 2)] {
+            d.sprite.begin("x");
+            let id = d.sprite.ensure_cel(l, 0, Rect::new(x, 1, 1, 1)).unwrap();
+            d.sprite
+                .edit(id, Rect::new(0, 0, 1, 1))
+                .unwrap()
+                .fill(xd_art_doc::color::pack([9, 9, 9, 255]));
+            d.sprite.commit();
+        }
+        assert_eq!(layer_at(&d.sprite, 0, (0, 1)), Some(a));
+        assert_eq!(layer_at(&d.sprite, 0, (1, 1)), Some(c));
+        assert_eq!(layer_at(&d.sprite, 0, (3, 3)), None, "nothing drawn there");
+    }
 
     #[test]
     fn pass_through_switches_the_group_of_the_active_layer() {
