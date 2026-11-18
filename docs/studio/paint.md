@@ -68,7 +68,10 @@ stays on the canvas and inside the selection, and a locked layer refuses to star
 
 - **Brushes**: circle, square, an angled one pixel line, or a custom shape taken from the
   selection or from what is drawn in an image. Circles stay round and symmetric at every
-  size from 1 to 64.
+  size from 1 to 64: each size is larger than the one before, touches all four sides of
+  its box and has one run per row. Small circles are trimmed so they read as round
+  rather than square (size 3 is a plus), which leaves them under the true circle's area
+  (size 6 by 15%); from size 10 up they are within 10% of it, the worst being size 13.
 - **Lines** have one pixel per step along the longer axis. The first half takes the
   nearest position on the shorter axis, a tie going toward the start, and the second
   half is the first turned half round about the middle, so a line steps the same from

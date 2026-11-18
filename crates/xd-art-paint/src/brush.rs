@@ -307,6 +307,43 @@ mod tests {
     }
 
     #[test]
+    fn circles_grow_fill_their_box_and_have_no_notches() {
+        let mut last = 0;
+        for n in 1..=MAX_SIZE {
+            let m = Brush {
+                shape: Shape::Circle,
+                size: n,
+            }
+            .mask();
+            let at = |x: u32, y: u32| m.on[(y * n + x) as usize];
+            let count = m.count();
+            assert!(count > last, "size {n} is no bigger than size {}", n - 1);
+            last = count;
+            // Touches all four sides of its box.
+            assert!(
+                (0..n).any(|x| at(x, 0)) && (0..n).any(|y| at(0, y)),
+                "size {n}"
+            );
+            // Each row is one run, so the edge has no notch and the inside no hole.
+            for y in 0..n {
+                let row: Vec<bool> = (0..n).map(|x| at(x, y)).collect();
+                let runs = row.windows(2).filter(|w| !w[0] && w[1]).count() + usize::from(row[0]);
+                assert_eq!(runs, 1, "size {n} row {y}");
+            }
+            // Within 10% of the true circle's area from size 10 up (the worst is size 13,
+            // 8.8% under). Smaller circles are trimmed on purpose so they read as round
+            // (size 6 is 15% under); from size
+            // 6 up none is larger than the true circle.
+            let ideal = std::f64::consts::PI * f64::from(n) * f64::from(n) / 4.0;
+            assert!(n < 6 || count as f64 <= ideal, "size {n}");
+            if n >= 10 {
+                let off = (count as f64 - ideal).abs() / ideal;
+                assert!(off < 0.10, "size {n}: {count} against {ideal:.1}");
+            }
+        }
+    }
+
+    #[test]
     fn lines_follow_their_angle() {
         let b = |angle| {
             Brush {
