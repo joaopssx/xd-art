@@ -93,6 +93,10 @@ pub enum Kind {
     Group(Vec<LayerId>),
 }
 
+/// How deep groups may nest. Drawing, saving and the layers panel walk the tree
+/// recursively; the limit keeps a file with absurd nesting from exhausting the stack.
+pub const MAX_DEPTH: usize = 64;
+
 /// One layer.
 #[derive(Clone, Debug, PartialEq, Eq)]
 #[allow(
@@ -227,6 +231,30 @@ impl Sprite {
         true
     }
 
+    /// How many levels down a layer put in `parent` would be: 1 at the top level.
+    fn depth_in(&self, parent: Option<LayerId>) -> usize {
+        let mut n = 1;
+        let mut at = parent;
+        while let Some(id) = at {
+            n += 1;
+            at = self.s.layers.get(&id).and_then(|l| l.parent);
+            if n > MAX_DEPTH + 1 {
+                break;
+            }
+        }
+        n
+    }
+
+    /// Levels in `id` and below it: 1 for an image layer or an empty group.
+    fn height(&self, id: LayerId) -> usize {
+        match self.s.layers.get(&id).map(|l| &l.kind) {
+            Some(Kind::Group(children)) => {
+                1 + children.iter().map(|&c| self.height(c)).max().unwrap_or(0)
+            }
+            _ => 1,
+        }
+    }
+
     /// The lowest place a layer can take in `parent`: above the background, if this is
     /// the top level and the sprite has one.
     fn floor(&self, parent: Option<LayerId>) -> usize {
@@ -242,6 +270,9 @@ impl Sprite {
         at: usize,
     ) -> Result<LayerId> {
         self.children_mut(parent)?;
+        if self.depth_in(parent) > MAX_DEPTH {
+            return Err(Error::Invalid("groups nested too deep"));
+        }
         let id = LayerId(self.next_layer);
         self.next_layer += 1;
         let floor = self.floor(parent);
@@ -363,6 +394,9 @@ impl Sprite {
             }
             if this.layer_ref(id)?.background {
                 return Err(Error::Invalid("the background stays at the bottom"));
+            }
+            if this.depth_in(parent) + this.height(id) - 1 > MAX_DEPTH {
+                return Err(Error::Invalid("groups nested too deep"));
             }
             this.children_mut(parent)?;
             this.children_mut(old)?.retain(|&c| c != id);
@@ -506,6 +540,27 @@ impl Sprite {
 
 #[cfg(test)]
 mod tests {
+
+    #[test]
+    fn groups_nest_up_to_the_limit() {
+        let mut s = Sprite::new(2, 2, crate::color::ColorMode::Rgba).unwrap();
+        let mut parent = None;
+        for _ in 0..MAX_DEPTH - 1 {
+            parent = Some(s.add_group("g", parent, 0).unwrap());
+        }
+        // Level 64 still takes a layer or a group; inside a group there, nothing fits.
+        s.add_layer("deep", parent, 0).unwrap();
+        let last = s.add_group("last", parent, 0).unwrap();
+        let err = s.add_layer("too deep", Some(last), 0).unwrap_err();
+        assert!(err.to_string().contains("too deep"), "{err}");
+        assert!(s.add_group("too deep", Some(last), 0).is_err());
+        // Moving a tall group under a deep one is refused too.
+        let top = s.add_group("top", None, 1).unwrap();
+        s.add_layer("x", Some(top), 0).unwrap();
+        assert!(s.move_layer(top, parent, 0).is_err());
+        let shallow = s.children(None)[0];
+        s.move_layer(top, Some(shallow), 0).unwrap();
+    }
 
     #[test]
     fn layer_to_background_and_back() {

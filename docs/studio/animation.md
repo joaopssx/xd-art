@@ -53,3 +53,6 @@ not used). A multiply layer in an ordinary group multiplies only the group's lay
 under it; in a pass through group it multiplies everything below. Groups inside a pass
 through group keep their own way. A test checks a multiply layer both ways, a nested
 ordinary group inside a pass through one, and the opacity.
+
+Groups nest at most 64 levels deep; adding or moving a layer deeper is refused, and so
+is a file that asks for it (`docs/decisions.md` has why).

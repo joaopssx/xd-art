@@ -674,3 +674,14 @@ with a quality setting covers the same use for opaque images.
 code) for the `export` command, and forwards its `jpeg` and `webp` features, on by
 default like in Studio. The conversion commands are unchanged and still go through
 `xd-art-core`.
+
+## 2026-11-18: a nesting limit instead of an explicit stack compositor
+
+Drawing a frame, saving, and listing the layers panel walk the layer tree recursively,
+one call per group level. A crafted `.xda` with thousands of nested groups could run
+the thread out of stack and crash the program. Rewriting the compositor around an
+explicit stack would fix that for drawing only; the other walks would need the same.
+Instead, groups nest at most 64 levels (`layer::MAX_DEPTH`): adding a layer deeper, or
+moving a group so its contents would go deeper, is refused, and a file that does it is
+refused with an error when read. 64 levels is far beyond what drawings use, and the
+recursive code stays as simple as it is.
