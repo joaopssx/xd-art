@@ -58,6 +58,12 @@ pub struct Mask {
     pub cy: i32,
     /// One flag per pixel, row by row.
     pub on: Vec<bool>,
+    /// For a brush that paints its own colors: one RGBA color per pixel, row by row.
+    /// Empty for a brush that paints the current color.
+    pub colors: Vec<[u8; 4]>,
+    /// With `colors`: paint each pixel in the current color, as light or dark as the
+    /// brush's own pixel is (the brush's lightest pixel is the current color itself).
+    pub tinted: bool,
 }
 
 impl Mask {
@@ -70,7 +76,76 @@ impl Mask {
             cx: (w as i32 - 1) / 2,
             cy: (h as i32 - 1) / 2,
             on,
+            colors: Vec::new(),
+            tinted: false,
         }
+    }
+
+    /// A brush from the pixels of `img`, an RGBA image: its drawn pixels with their own
+    /// colors, cropped to the drawn area. `None` for an empty image or one larger than
+    /// [`MAX_CUSTOM`].
+    #[must_use]
+    pub fn from_colors(img: &Image, tinted: bool) -> Option<Self> {
+        let b = img.content(0)?;
+        if b.w > MAX_CUSTOM || b.h > MAX_CUSTOM {
+            return None;
+        }
+        let cells: Vec<(i32, i32)> = (b.y..b.bottom())
+            .flat_map(|y| (b.x..b.right()).map(move |x| (x, y)))
+            .collect();
+        let colors: Vec<[u8; 4]> = cells
+            .iter()
+            .map(|&(x, y)| xd_art_doc::color::unpack(img.get(x, y).unwrap_or(0)))
+            .collect();
+        let on = colors.iter().map(|c| c[3] != 0).collect();
+        Some(Self {
+            colors,
+            tinted,
+            ..Self::custom(b.w, b.h, on)
+        })
+    }
+
+    /// The pixels a dab at `(x, y)` covers, each with its own color when the brush has
+    /// colors: `None` means the current color.
+    pub fn at_colored(
+        &self,
+        x: i32,
+        y: i32,
+    ) -> impl Iterator<Item = ((i32, i32), Option<[u8; 4]>)> + '_ {
+        let (ox, oy) = (x - self.cx, y - self.cy);
+        self.on
+            .iter()
+            .enumerate()
+            .filter(|(_, on)| **on)
+            .map(move |(i, _)| {
+                (
+                    (
+                        ox + (i as u32 % self.w) as i32,
+                        oy + (i as u32 / self.w) as i32,
+                    ),
+                    self.colors.get(i).copied(),
+                )
+            })
+    }
+
+    /// The color `own` (a brush pixel) paints with when the current color is `current`.
+    #[must_use]
+    pub fn paint(&self, own: [u8; 4], current: [u8; 4]) -> [u8; 4] {
+        if !self.tinted {
+            return own;
+        }
+        let luma = |c: [u8; 4]| u32::from(xd_art_doc::color::luma([c[0], c[1], c[2]]));
+        let top = self
+            .colors
+            .iter()
+            .filter(|c| c[3] != 0)
+            .map(|&c| luma(c))
+            .max()
+            .unwrap_or(255)
+            .max(1);
+        let k = luma(own).min(top);
+        let ch = |c: u8| ((u32::from(c) * k + top / 2) / top) as u8;
+        [ch(current[0]), ch(current[1]), ch(current[2]), own[3]]
     }
 
     /// The shape of the current selection, cropped to its bounds. `None` without a

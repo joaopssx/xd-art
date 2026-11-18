@@ -233,11 +233,47 @@ impl Stroke {
 
     /// Stamps the brush on every point of `pts`, for shape outlines.
     pub fn stamp(&mut self, s: &mut Sprite, pts: &[(i32, i32)]) {
+        if !self.mask.colors.is_empty() {
+            self.stamp_colored(s, pts);
+            return;
+        }
         let mut px = Vec::new();
         for &(x, y) in pts {
             px.extend(self.mask.at(x, y));
         }
         self.plot(s, &px);
+    }
+
+    /// Stamps a brush that paints its own colors: every pixel, and every mirrored and
+    /// wrapped copy of it, takes the color of the brush pixel it comes from.
+    fn stamp_colored(&mut self, s: &mut Sprite, pts: &[(i32, i32)]) {
+        let (w, h) = s.size();
+        let current = s.rgba(self.color);
+        let mut color: HashMap<(i32, i32), u32> = HashMap::new();
+        let mut px = Vec::new();
+        for &(x, y) in pts {
+            for (p, own) in self.mask.at_colored(x, y) {
+                let v = s.value(self.mask.paint(own.unwrap_or(current), current));
+                for q in self.symmetry.points(p) {
+                    let q = self.wrap.point(q, w, h);
+                    if let std::collections::hash_map::Entry::Vacant(e) = color.entry(q) {
+                        e.insert(v);
+                        px.push(q);
+                    }
+                }
+            }
+        }
+        // The copies are worked out above, so plotting must not mirror them again.
+        let (sym, wrap) = (
+            std::mem::take(&mut self.symmetry),
+            std::mem::take(&mut self.wrap),
+        );
+        let fallback = self.color;
+        self.plot_with(s, &px, &|x, y| {
+            color.get(&(x, y)).copied().unwrap_or(fallback)
+        });
+        self.symmetry = sym;
+        self.wrap = wrap;
     }
 
     /// Sets exactly the pixels `px`, without the brush, for filled shapes.
@@ -398,6 +434,50 @@ pub(crate) mod tests {
             color,
             ..Options::default()
         }
+    }
+
+    #[test]
+    fn colored_brushes_paint_their_own_colors_or_a_shade() {
+        use crate::brush::Mask;
+        use xd_art_doc::color::{pack, unpack};
+        use xd_art_doc::image::Image;
+        let mut s = Sprite::new(8, 4, ColorMode::Rgba).unwrap();
+        let l = s.image_layers()[0];
+        // A two pixel brush: bright red, then the same red at half the light.
+        let mut src = Image::new(2, 1, ColorMode::Rgba).unwrap();
+        src.set(0, 0, pack([200, 0, 0, 255]));
+        src.set(1, 0, pack([100, 0, 0, 255]));
+        let at = |s: &Sprite, x: u32| {
+            let img = xd_art_paint_compose(s);
+            unpack(img.at(x, 0))
+        };
+        let brush = |tinted| Options {
+            brush: Brush {
+                shape: Shape::Custom(Mask::from_colors(&src, tinted).unwrap()),
+                size: 1,
+            },
+            color: pack([0, 0, 255, 255]),
+            ..Options::default()
+        };
+        let mut st = Stroke::begin(&mut s, l, 0, &brush(false), "x").unwrap();
+        st.to(&mut s, (1, 0));
+        st.end(&mut s);
+        assert_eq!(at(&s, 1), [200, 0, 0, 255], "its own colors, not the blue");
+        assert_eq!(at(&s, 2), [100, 0, 0, 255]);
+        let mut st = Stroke::begin(&mut s, l, 0, &brush(true), "x").unwrap();
+        st.to(&mut s, (5, 0));
+        st.end(&mut s);
+        assert_eq!(
+            at(&s, 5),
+            [0, 0, 255, 255],
+            "the lightest pixel is the current color"
+        );
+        let half = at(&s, 6);
+        assert!((120..=135).contains(&half[2]) && half[0] == 0, "{half:?}");
+    }
+
+    fn xd_art_paint_compose(s: &Sprite) -> xd_art_doc::image::Image {
+        crate::compose::frame_image(s, 0)
     }
 
     #[test]
