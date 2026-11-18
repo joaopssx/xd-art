@@ -46,6 +46,7 @@ pub mod picker;
 pub mod prefs;
 pub mod procpanel;
 pub mod propdlg;
+pub mod rangedlg;
 pub mod recipes;
 pub mod refs;
 pub mod rotdlg;
@@ -151,6 +152,7 @@ pub struct Studio {
     copy_dlg: Option<copydlg::CopyDialog>,
     text_dlg: Option<textdlg::TextDialog>,
     rotate_dlg: Option<rotdlg::RotateDialog>,
+    range_dlg: Option<rangedlg::RangeDialog>,
     props_open: bool,
     mode_dlg: Option<modedlg::ModeDialog>,
     /// Crash reports from earlier runs, looked for when the welcome screen first shows.
@@ -272,6 +274,7 @@ impl Studio {
             copy_dlg: None,
             text_dlg: None,
             rotate_dlg: None,
+            range_dlg: None,
             props_open: false,
             mode_dlg: None,
             crashes: None,
@@ -1430,6 +1433,7 @@ impl Render for Studio {
                 cx.notify();
             }))
             .on_action(cx.listener(|s, _: &keys::PreviousInTag, _, cx| s.move_in_tag(-1, cx)))
+            .on_action(cx.listener(|s, _: &keys::SelectByColor, _, cx| s.toggle_range_dialog(cx)))
             .on_action(cx.listener(|s, _: &keys::Reselect, _, cx| {
                 if let Some(d) = s.docs.get_mut(s.active)
                     && !d.sprite.reselect()
@@ -1759,6 +1763,7 @@ impl Render for Studio {
             .children(self.copy_dialog_view(t, cx).map(gpui::deferred))
             .children(self.text_dialog_view(t, cx).map(gpui::deferred))
             .children(self.rotate_dialog_view(t, cx).map(gpui::deferred))
+            .children(self.range_dialog_view(t, cx).map(gpui::deferred))
             .children(self.properties_view(t, cx).map(gpui::deferred))
             .children(self.mode_dialog_view(t, cx).map(gpui::deferred))
             .children(self.gen_dialog_view(t, cx).map(gpui::deferred))

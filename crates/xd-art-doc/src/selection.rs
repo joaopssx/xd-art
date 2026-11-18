@@ -376,6 +376,12 @@ impl Sprite {
         true
     }
 
+    /// Sets the selection as it is, without keeping the one there was for reselecting:
+    /// for previews that are shown while being adjusted and then kept or taken back.
+    pub fn put_selection(&mut self, m: Option<Mask>) {
+        self.selection = m.filter(|m| !m.is_empty() && m.size() == self.size());
+    }
+
     /// How many dropped selections can come back.
     #[must_use]
     pub fn reselect_depth(&self) -> usize {

@@ -62,3 +62,10 @@ of two ways: **channels**, each of red, green, blue and alpha within the toleran
 **hue**, the hue within the tolerance in degrees (up to 180, going round past 360), so
 every lighter and darker shade of one color comes along. Grays (saturation under 0.12)
 have no hue: a gray color selects the grays, and a colored one leaves them out.
+
+In Studio, "select by color" (Ctrl+Alt+O) opens a dialog around the current color:
+"by channels" or "by hue", and the tolerance (up to 255, or 180 degrees of hue) in
+steps of 1 and 10. The selection changes on the canvas as the settings change, with
+the number of pixels selected; "Select" keeps it, and the selection from before goes
+on the reselect stack; "Cancel" puts back the selection from before. Previews use
+`Sprite::put_selection`, which sets a selection without touching the reselect stack.
