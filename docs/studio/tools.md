@@ -147,3 +147,20 @@ while anchored to each dab the overlaps break it.
 In Studio, "pattern from the canvas" appears in the option bar while a colored brush is
 in hand and switches its anchor; a brush from the selection of a seamless tile then
 paints that tile as a pattern.
+
+## Steadier strokes
+
+Freehand strokes can follow the pointer at a distance instead of sitting on it
+(`crates/xd-art-paint/src/stabilize.rs`):
+
+- **Smooth**: each move the brush goes part of the way toward the pointer, by a lag of
+  0 to 95 percent, averaging out the shake of a hand or a mouse. When the stroke ends,
+  the brush catches up to where the pointer was let go, so the stroke ends there.
+- **Rope**: the brush is pulled by a rope of a set length. While the pointer moves
+  within that length the brush stays still; past it, the brush follows at the rope's
+  length. Wobbles smaller than the rope draw nothing, and the stroke ends where the
+  brush is.
+
+Tests feed a line shaking up and down by two pixels: with a lag of 80 the drawn line
+shakes by under one and a half, more lag shakes less, and a rope of four draws it
+straight.

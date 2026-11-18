@@ -36,6 +36,7 @@ pub mod select;
 pub mod shape;
 pub mod smudge;
 pub mod spray;
+pub mod stabilize;
 pub mod stroke;
 pub mod symmetry;
 pub mod text;
