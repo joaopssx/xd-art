@@ -63,3 +63,28 @@ When a paste into an indexed sprite has colors the palette lacks, Studio asks fi
 "Add them to the palette", "Use the nearest colors" or "Cancel", and says how many fit
 when the palette has less room than needed. Pasting as a new sprite never asks: the new
 sprite gets the clip's own colors.
+
+## Text
+
+Text is drawn with bitmap fonts, pixel for pixel, never smoothed
+(`crates/xd-art-paint/src/text.rs`).
+
+**The built-in font**, Studio 5x7, was drawn for xd-art: the 95 printable ASCII
+characters, 7 pixels high, most 5 wide (narrow ones such as `i`, `l` and `!` less), one
+pixel between letters and 9 from one line to the next. Letters with a tail (`g`, `j`,
+`p`, `q`, `y`) keep it inside the 7 rows so every line has the same height. It lives in
+`assets/fonts/studio-5x7.txt` and is part of the program.
+
+**Font files.** Two formats are read:
+
+- xd-art's own text format, the one the built-in font uses: `name`, `height`,
+  `spacing` and `line`, then each glyph as `char <code>` followed by `height` rows of
+  `#` (drawn) and `.` (empty). Glyphs may differ in width; lines starting with `#`
+  outside a glyph are comments. Errors give the line number.
+- BDF (the Glyph Bitmap Distribution Format, Adobe's public specification 2.1), the
+  format many free pixel fonts come in. Glyphs sit on the baseline from `FONT_ASCENT`
+  and `FONT_DESCENT`, advance by `DWIDTH`, and are placed by `BBX`.
+
+Text is laid out from the top left corner; a new line moves down by the font's line
+height and a tab is four spaces. A character the font lacks is drawn as the font's `?`,
+or left out when it has none either.

@@ -37,6 +37,7 @@ pub mod smudge;
 pub mod spray;
 pub mod stroke;
 pub mod symmetry;
+pub mod text;
 pub mod tiled;
 pub mod transform;
 
