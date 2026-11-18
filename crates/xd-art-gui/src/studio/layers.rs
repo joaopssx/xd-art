@@ -23,6 +23,10 @@ pub enum Op {
     Visible(LayerId),
     /// Lock or unlock a layer.
     Lock(LayerId),
+    /// Show only this layer (and the groups around it); again shows every layer.
+    Solo(LayerId),
+    /// Lock every other layer; again unlocks them all.
+    LockOthers(LayerId),
     /// A new image layer above the active one.
     AddLayer,
     /// A new group above the active layer.
@@ -46,6 +50,53 @@ pub enum Op {
     MergeDown,
     /// One layer with what is seen.
     Flatten,
+}
+
+/// Shows only image layer `id` and the groups around it, hiding the other image layers,
+/// as one undo step. When that is already so, shows every layer instead.
+///
+/// # Errors
+///
+/// No such layer.
+pub fn solo(s: &mut xd_art_doc::sprite::Sprite, id: LayerId) -> xd_art_doc::Result<()> {
+    s.layer(id).ok_or(xd_art_doc::Error::NoLayer(id.0))?;
+    let images = s.image_layers();
+    let visible =
+        |s: &xd_art_doc::sprite::Sprite, l: LayerId| s.layer(l).is_some_and(|x| x.visible);
+    let alone = s.is_shown(id) && images.iter().all(|&l| l == id || !visible(s, l));
+    s.begin("solo");
+    for &l in &images {
+        s.set_layer(l, Some(alone || l == id), None, None, None)?;
+    }
+    // The groups around it are shown, or it would stay hidden.
+    let mut at = s.layer(id).and_then(|x| x.parent);
+    while let Some(g) = at {
+        s.set_layer(g, Some(true), None, None, None)?;
+        at = s.layer(g).and_then(|x| x.parent);
+    }
+    s.commit();
+    Ok(())
+}
+
+/// Locks every image layer but `id`, as one undo step; when they all are already
+/// locked, unlocks every layer instead.
+///
+/// # Errors
+///
+/// No such layer.
+pub fn lock_others(s: &mut xd_art_doc::sprite::Sprite, id: LayerId) -> xd_art_doc::Result<()> {
+    s.layer(id).ok_or(xd_art_doc::Error::NoLayer(id.0))?;
+    let others: Vec<LayerId> = s.image_layers().into_iter().filter(|&l| l != id).collect();
+    let all_locked = others.iter().all(|&l| s.layer(l).is_some_and(|x| x.locked));
+    s.begin("lock others");
+    for l in others {
+        s.set_layer(l, None, Some(!all_locked), None, None)?;
+    }
+    if all_locked {
+        s.set_layer(id, None, Some(false), None, None)?;
+    }
+    s.commit();
+    Ok(())
 }
 
 /// Where a new layer goes: in the active layer's parent, right above it.
@@ -94,6 +145,14 @@ pub fn apply(doc: &mut Session, op: Op) -> Result<bool, String> {
         Op::Lock(id) => {
             let v = s.layer(id).ok_or("no layer")?.locked;
             s.set_layer(id, None, Some(!v), None, None).map_err(err)?;
+            Ok(false)
+        }
+        Op::Solo(id) => {
+            solo(s, id).map_err(err)?;
+            Ok(true)
+        }
+        Op::LockOthers(id) => {
+            lock_others(s, id).map_err(err)?;
             Ok(false)
         }
         Op::AddLayer | Op::AddGroup => {
@@ -374,15 +433,22 @@ impl Studio {
             .enumerate()
             .map(|(i, r)| {
                 let id = r.id;
-                let switch = |key: usize, name: &str, on: bool, op: Op| {
+                // A click switches the layer; with Alt, the eye shows it alone and the
+                // lock locks every other layer.
+                let switch = |key: usize, name: &str, on: bool, op: Op, alt: Op| {
                     icon_button(("layer-switch", i * 4 + key), name, false, t)
                         .size(px(20.0))
                         .when(!on, |d| d.opacity(0.5))
                         .on_mouse_down(
                             MouseButton::Left,
-                            cx.listener(move |s, _, _, cx| {
+                            cx.listener(move |s, e: &gpui::MouseDownEvent, _, cx| {
                                 cx.stop_propagation();
-                                s.layer_op(op.clone(), cx);
+                                let op = if e.modifiers.alt {
+                                    alt.clone()
+                                } else {
+                                    op.clone()
+                                };
+                                s.layer_op(op, cx);
                             }),
                         )
                 };
@@ -441,8 +507,15 @@ impl Studio {
                         if r.visible { "eye" } else { "eye-off" },
                         r.visible,
                         Op::Visible(id),
+                        Op::Solo(id),
                     ))
-                    .child(switch(1, "lock", r.locked, Op::Lock(id)))
+                    .child(switch(
+                        1,
+                        "lock",
+                        r.locked,
+                        Op::Lock(id),
+                        Op::LockOthers(id),
+                    ))
                     .child(div().w(px(12.0 * r.depth as f32)))
                     .when(r.group, |d| {
                         d.child(
@@ -581,6 +654,33 @@ fn blend_name(b: Blend) -> &'static str {
 
 #[cfg(test)]
 mod tests {
+
+    #[test]
+    fn solo_and_lock_others_go_both_ways() {
+        let mut s =
+            xd_art_doc::sprite::Sprite::new(4, 4, xd_art_doc::color::ColorMode::Rgba).unwrap();
+        let a = s.image_layers()[0];
+        let g = s.add_group("g", None, 1).unwrap();
+        let b = s.add_layer("b", Some(g), 0).unwrap();
+        let c = s.add_layer("c", None, 2).unwrap();
+        s.set_layer(g, Some(false), None, None, None).unwrap();
+        solo(&mut s, b).unwrap();
+        assert!(s.is_shown(b), "its hidden group is shown");
+        assert!(!s.is_shown(a) && !s.is_shown(c));
+        solo(&mut s, b).unwrap();
+        assert!(
+            [a, b, c].iter().all(|&l| s.is_shown(l)),
+            "again shows them all"
+        );
+        let before = s.history().done().count();
+        lock_others(&mut s, a).unwrap();
+        assert_eq!(s.history().done().count(), before + 1, "one step");
+        let locked = |s: &xd_art_doc::sprite::Sprite, l| s.layer(l).unwrap().locked;
+        assert!(!locked(&s, a) && locked(&s, b) && locked(&s, c));
+        lock_others(&mut s, a).unwrap();
+        assert!(!locked(&s, b) && !locked(&s, c));
+    }
+
     use super::*;
     use xd_art_doc::color::ColorMode;
 
