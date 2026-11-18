@@ -125,6 +125,10 @@ pub(crate) static TABLE: &[(&str, &str)] = &[
         "The palette lacks {0} of the pasted colors.",
         "A paleta não tem {0} das cores coladas.",
     ),
+    (
+        "The picture is {0} x {1}, the sprite {2} x {3}. Place it:",
+        "A imagem tem {0} x {1}, o sprite {2} x {3}. Colocar:",
+    ),
     ("This frame", "Este quadro"),
     ("Timeline", "Linha do tempo"),
     (
@@ -178,6 +182,7 @@ pub(crate) static TABLE: &[(&str, &str)] = &[
     ),
     ("as in Convert", "como no Convert"),
     ("asking lospec.com for {0}", "pedindo {0} ao lospec.com"),
+    ("at the corner", "no canto"),
     (
         "average of the whole area; clean, a bit blurry",
         "média da área inteira; limpo, um pouco borrado",
@@ -264,6 +269,7 @@ pub(crate) static TABLE: &[(&str, &str)] = &[
     ("cell width", "largura da célula"),
     ("cels", "cels"),
     ("center", "centro"),
+    ("centered", "centralizada"),
     ("change", "mudar"),
     ("change color", "mudar cor"),
     ("change reference", "mudar referência"),
@@ -645,6 +651,10 @@ pub(crate) static TABLE: &[(&str, &str)] = &[
     ("link", "ligar"),
     ("link cel", "ligar cel"),
     ("list every shortcut", "listar todos os atalhos"),
+    (
+        "load a selection from a picture",
+        "carregar uma seleção de uma imagem",
+    ),
     ("load recipe or palette", "carregar receita ou paleta"),
     ("loaded file", "arquivo carregado"),
     ("loading", "carregando"),
@@ -796,6 +806,10 @@ pub(crate) static TABLE: &[(&str, &str)] = &[
     (
         "nothing exported yet: open the sheet dialog first",
         "nada exportado ainda: abra a janela de folhas primeiro",
+    ),
+    (
+        "nothing in the picture selects anything",
+        "nada na imagem seleciona algo",
     ),
     ("nothing is selected", "nada selecionado"),
     ("nothing to copy", "nada para copiar"),
@@ -990,6 +1004,10 @@ pub(crate) static TABLE: &[(&str, &str)] = &[
     ("save a copy", "salvar uma cópia"),
     ("save as", "salvar como"),
     ("save recipe", "salvar receita"),
+    (
+        "save the selection as a picture",
+        "salvar a seleção como imagem",
+    ),
     ("save this brush", "salvar este pincel"),
     ("save with image", "salvar junto da imagem"),
     ("saved a copy as {0}", "cópia salva como {0}"),
@@ -1019,6 +1037,7 @@ pub(crate) static TABLE: &[(&str, &str)] = &[
     ("select nothing", "não selecionar nada"),
     ("select something first", "selecione algo primeiro"),
     ("select x y width height", "selecionar x y largura altura"),
+    ("selection saved", "seleção salva"),
     ("selection {0} x {1}", "seleção {0} x {1}"),
     ("set metadata", "definir metadados"),
     ("settings", "configurações"),
@@ -1158,6 +1177,7 @@ pub(crate) static TABLE: &[(&str, &str)] = &[
     ),
     ("stray pixels", "pixels soltos"),
     ("strength", "força"),
+    ("stretched", "esticada"),
     ("stripes", "listras"),
     ("stroke", "traço"),
     ("subtract", "subtrair"),

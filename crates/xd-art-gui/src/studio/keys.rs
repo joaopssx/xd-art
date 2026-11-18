@@ -156,6 +156,10 @@ actions!(
         ShrinkSelection,
         /// Keep a one pixel band along the inside of the selection's edge.
         BorderSelection,
+        /// Save the selection as a gray picture.
+        SaveSelectionImage,
+        /// Make a picture the selection.
+        LoadSelectionImage,
         /// Shift the layer's pixels left, wrapping around the canvas.
         ShiftLeft,
         /// Shift the layer's pixels right, wrapping around the canvas.
@@ -329,6 +333,8 @@ pub const SHORTCUTS: &[(&str, &str, &str)] = &[
     ("", "", mark("grow the selection")),
     ("", "", mark("shrink the selection")),
     ("", "", mark("keep the selection's border")),
+    ("", "", mark("save the selection as a picture")),
+    ("", "", mark("load a selection from a picture")),
 ];
 
 /// The action of [`SHORTCUTS`] entry `i`.
@@ -413,6 +419,8 @@ pub fn command(i: usize) -> Option<Box<dyn Action>> {
         76 => Box::new(GrowSelection),
         77 => Box::new(ShrinkSelection),
         78 => Box::new(BorderSelection),
+        79 => Box::new(SaveSelectionImage),
+        80 => Box::new(LoadSelectionImage),
         _ => return None,
     })
 }
@@ -632,6 +640,8 @@ mod tests {
             ("GrowSelection", "grow the selection"),
             ("ShrinkSelection", "shrink the selection"),
             ("BorderSelection", "keep the selection's border"),
+            ("SaveSelectionImage", "save the selection as a picture"),
+            ("LoadSelectionImage", "load a selection from a picture"),
         ];
         assert_eq!(pairs.len(), SHORTCUTS.len());
         for (i, (action, label)) in pairs.iter().enumerate() {

@@ -103,3 +103,9 @@ grays partly), and `maskfile::read` reads any PNG back: a mask exactly, other pi
 by lightness times alpha (see `docs/decisions.md`). A picture of another size is placed
 at the top left corner, centered, or stretched to the sprite with the nearest pixel,
 and cut where it does not fit.
+
+In Studio, "save the selection as a picture" and "load a selection from a picture" are
+in the command list. A loaded picture the sprite's size becomes the selection at once
+(the old one goes on the reselect stack); one of another size asks whether to place it
+at the corner, centered or stretched. A picture that selects nothing is refused with a
+message.
