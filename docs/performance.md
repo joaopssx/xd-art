@@ -427,8 +427,10 @@ that, so both directions are in the time.
 |---|---|---|
 | quarter turn | 11.36 ms | 3.28 ms |
 | flip left to right | 7.56 ms | 2.78 ms |
+| scale 2x with Scale2x | 61.55 ms | 19.70 ms |
 
 Every distinct image is turned once and the images do not depend on each other, so
 they are shared out among the cores with scoped threads (no thread pool is kept
 around). A sprite with a single image takes the one thread path. A test checks that
-many images turned together come out the same as one at a time.
+many images turned together come out the same as one at a time. Scaling the whole
+sprite goes through the same path (`Sprite::remake`).

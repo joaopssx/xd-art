@@ -80,17 +80,23 @@ impl Anchor {
 
 /// `t` applied to every image, the work shared among the processor's cores.
 fn turn_all(images: &[std::sync::Arc<Image>], t: Turn) -> Vec<Image> {
+    map_all(images, &|i| t.image(i))
+}
+
+/// `f` applied to every image, in order, the work shared among the processor's cores
+/// with scoped threads; one thread for a single image.
+fn map_all<R: Send>(images: &[std::sync::Arc<Image>], f: &(dyn Fn(&Image) -> R + Sync)) -> Vec<R> {
     let threads = std::thread::available_parallelism()
         .map_or(1, std::num::NonZero::get)
         .min(images.len());
     if threads <= 1 {
-        return images.iter().map(|i| t.image(i)).collect();
+        return images.iter().map(|i| f(i)).collect();
     }
     let chunk = images.len().div_ceil(threads);
     std::thread::scope(|scope| {
         let parts: Vec<_> = images
             .chunks(chunk)
-            .map(|part| scope.spawn(move || part.iter().map(|i| t.image(i)).collect::<Vec<_>>()))
+            .map(|part| scope.spawn(move || part.iter().map(|i| f(i)).collect::<Vec<_>>()))
             .collect();
         parts
             .into_iter()
@@ -307,26 +313,33 @@ impl Sprite {
         width: u32,
         height: u32,
         label: &str,
-        image: &dyn Fn(&Image) -> Result<Image>,
+        image: &(dyn Fn(&Image) -> Result<Image> + Sync),
         point: &dyn Fn(i32, i32) -> (i32, i32),
     ) -> Result<()> {
         check_size(width, height, self.limit())?;
         self.change(label, |this| {
+            // Each distinct image once, on several threads (linked cels stay linked).
+            let ids: Vec<ImageId> = this
+                .s
+                .cels
+                .values()
+                .map(|c| c.image)
+                .collect::<std::collections::BTreeSet<_>>()
+                .into_iter()
+                .collect();
+            let sources: Vec<std::sync::Arc<Image>> =
+                ids.iter().map(|id| this.images[id].clone()).collect();
+            let remade = map_all(&sources, image);
             let mut made: HashMap<ImageId, ImageId> = HashMap::new();
+            for (&old, new) in ids.iter().zip(remade) {
+                made.insert(old, this.add_image(new?));
+            }
             let keys: Vec<_> = this.s.cels.keys().copied().collect();
             for key in keys {
                 let cel = this.s.cels[&key];
-                let id = if let Some(&id) = made.get(&cel.image) {
-                    id
-                } else {
-                    let new = image(&this.images[&cel.image])?;
-                    let id = this.add_image(new);
-                    made.insert(cel.image, id);
-                    id
-                };
                 let (x, y) = point(cel.x, cel.y);
                 if let Some(c) = this.s.cels.get_mut(&key) {
-                    (c.image, c.x, c.y) = (id, x, y);
+                    (c.image, c.x, c.y) = (made[&cel.image], x, y);
                 }
             }
             let map_rect = |r: Rect| {

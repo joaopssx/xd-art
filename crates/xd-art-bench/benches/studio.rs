@@ -66,6 +66,13 @@ fn bench(c: &mut Criterion) {
             s.undo();
         });
     });
+    g.bench_function("scale 2x 1024 (Scale2x)", |b| {
+        b.iter(|| {
+            xd_art_paint::scale::scale_sprite(&mut s, 2, xd_art_paint::scale::Method::Scale2x)
+                .unwrap();
+            s.undo();
+        });
+    });
     g.bench_function("flip 1024", |b| {
         b.iter(|| {
             s.flip(true);
