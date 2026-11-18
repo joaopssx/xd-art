@@ -71,6 +71,35 @@ pub fn by_color(s: &Sprite, layer: LayerId, frame: usize, v: u32) -> Mask {
     m
 }
 
+/// The whole cells of a `cell` sized grid (from the sprite's corner) that the box from
+/// `a` to `b` touches, cut to the sprite.
+#[must_use]
+pub fn cells(s: &Sprite, a: (i32, i32), b: (i32, i32), cell: (u32, u32)) -> Mask {
+    let (w, h) = s.size();
+    let (cw, ch) = (cell.0.max(1) as i32, cell.1.max(1) as i32);
+    let (x0, x1) = (a.0.min(b.0).div_euclid(cw), a.0.max(b.0).div_euclid(cw));
+    let (y0, y1) = (a.1.min(b.1).div_euclid(ch), a.1.max(b.1).div_euclid(ch));
+    let r = Rect::new(
+        x0 * cw,
+        y0 * ch,
+        ((x1 - x0 + 1) * cw) as u32,
+        ((y1 - y0 + 1) * ch) as u32,
+    );
+    Mask::rect(w, h, r.intersect(Rect::new(0, 0, w, h)))
+}
+
+/// The number of the grid cell holding sprite pixel `p`, counted row by row from 0 at
+/// the top left, the way a sprite sheet numbers its frames; `None` outside the sprite.
+#[must_use]
+pub fn cell_number(size: (u32, u32), p: (i32, i32), cell: (u32, u32)) -> Option<u32> {
+    let (cw, ch) = (cell.0.max(1), cell.1.max(1));
+    if p.0 < 0 || p.1 < 0 || p.0 as u32 >= size.0 || p.1 as u32 >= size.1 {
+        return None;
+    }
+    let per_row = size.0.div_ceil(cw);
+    Some(p.1 as u32 / ch * per_row + p.0 as u32 / cw)
+}
+
 /// How [`range`] compares colors.
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Hash)]
 pub enum By {
@@ -200,6 +229,26 @@ mod tests {
     use super::*;
     use crate::stroke::Stroke;
     use crate::stroke::tests::{blank, pencil};
+
+    #[test]
+    fn whole_cells_and_their_numbers() {
+        let s = Sprite::new(10, 6, xd_art_doc::color::ColorMode::Rgba).unwrap();
+        let m = cells(&s, (5, 1), (3, 4), (4, 4));
+        assert_eq!(
+            m.bounds(),
+            Some(Rect::new(0, 0, 8, 6)),
+            "two columns, cut at the bottom"
+        );
+        assert_eq!(
+            cells(&s, (9, 5), (9, 5), (4, 4)).bounds(),
+            Some(Rect::new(8, 4, 2, 2))
+        );
+        // Three cells to a row (the last one partly outside), numbered row by row.
+        assert_eq!(cell_number((10, 6), (0, 0), (4, 4)), Some(0));
+        assert_eq!(cell_number((10, 6), (9, 0), (4, 4)), Some(2));
+        assert_eq!(cell_number((10, 6), (1, 5), (4, 4)), Some(3));
+        assert_eq!(cell_number((10, 6), (10, 0), (4, 4)), None);
+    }
 
     #[test]
     fn color_ranges_by_channels_and_by_hue() {

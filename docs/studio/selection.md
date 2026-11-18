@@ -109,3 +109,11 @@ in the command list. A loaded picture the sprite's size becomes the selection at
 (the old one goes on the reselect stack); one of another size asks whether to place it
 at the corner, centered or stretched. A picture that selects nothing is refused with a
 message.
+
+## Grid cells
+
+`select::cells` selects the whole cells of a grid (cells counted from the sprite's
+corner) that a box touches, cut to the sprite, so a drag selects tiles or frames of a
+sheet exactly. `select::cell_number` gives a cell's number, row by row from 0 at the
+top left, the way a sprite sheet numbers its frames; a partial last column or row
+counts as a cell.
