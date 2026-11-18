@@ -140,3 +140,8 @@ Floating pixels go down on the layer one of three ways (`transform::Paste`):
 **opaque**, where every pixel replaces what is below, clear ones too, so the floating
 block lands exactly as it is; and **color key**, where pixels of one chosen value let
 what is below show as well, for pictures drawn on a solid background.
+
+In Studio the move tool's option bar has the three ways: "clear shows through",
+"opaque", and "background color shows through" (the key is the background color).
+They apply when the moved pixels go down; there is no automatic choice between them,
+and pasting from the clipboard always lets clear pixels show through.

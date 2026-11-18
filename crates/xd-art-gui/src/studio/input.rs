@@ -63,6 +63,18 @@ impl Pointer {
     }
 }
 
+/// How moved pixels go down, as chosen in the option bar.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Hash)]
+pub enum PasteMode {
+    /// Clear pixels let what is below show.
+    #[default]
+    Transparent,
+    /// Every pixel replaces what is below.
+    Opaque,
+    /// The background color lets what is below show too.
+    KeyBackground,
+}
+
 /// What the second (right) button does with a drawing tool.
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Hash)]
 pub enum Right {
@@ -122,6 +134,8 @@ pub struct Tools {
     pub erase_only: bool,
     /// The move tool brings pixels past an edge back in from the opposite one.
     pub move_wrap: bool,
+    /// How moved pixels go down.
+    pub paste: PasteMode,
     /// The box selection takes whole cells of this size, 0 for none.
     pub select_cells: u32,
     /// The move tool works on the layer seen under the press.
@@ -199,6 +213,7 @@ impl Default for Tools {
             erase_all: false,
             erase_only: false,
             move_wrap: false,
+            paste: PasteMode::Transparent,
             select_cells: 0,
             move_pick: false,
             right: std::collections::HashMap::new(),
@@ -239,6 +254,17 @@ impl Default for Tools {
 }
 
 impl Tools {
+    /// The paste mode for `doc`, with the background color's value there for the key.
+    #[must_use]
+    pub fn paste_for(&self, doc: &Session) -> xd_art_paint::transform::Paste {
+        use xd_art_paint::transform::Paste;
+        match self.paste {
+            PasteMode::Transparent => Paste::Transparent,
+            PasteMode::Opaque => Paste::Opaque,
+            PasteMode::KeyBackground => Paste::Key(doc.sprite.value(self.bg)),
+        }
+    }
+
     /// What the right button does in tool `t`.
     #[must_use]
     pub fn right_for(&self, t: Tool) -> Right {
@@ -324,6 +350,7 @@ impl Tools {
                 self.move_outline = d.move_outline;
                 self.move_wrap = d.move_wrap;
                 self.move_pick = d.move_pick;
+                self.paste = d.paste;
             }
             Tool::Line | Tool::Contour | Tool::Curve => {}
         }
@@ -458,6 +485,7 @@ impl Input {
             return match Moving::start(doc, p.pixel(), reach, p.alt) {
                 Ok(mut m) => {
                     m.wrap = tools.move_wrap;
+                    m.paste = tools.paste_for(doc);
                     let r = m.floating.rect();
                     self.active = Active::Move(Box::new(m));
                     r

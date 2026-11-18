@@ -198,6 +198,7 @@ pub(crate) static TABLE: &[(&str, &str)] = &[
     ("background", "fundo"),
     ("background between dots", "fundo entre os pontos"),
     ("background color set", "cor de fundo definida"),
+    ("background color shows through", "cor de fundo deixa ver"),
     ("backward", "para trás"),
     ("bake", "assar"),
     ("baked into a new layer", "assada numa camada nova"),
@@ -288,6 +289,7 @@ pub(crate) static TABLE: &[(&str, &str)] = &[
     ("clear cel", "limpar cel"),
     ("clear mask", "limpar máscara"),
     ("clear retouches", "limpar retoques"),
+    ("clear shows through", "transparente deixa ver"),
     (
         "click a palette color below to paint with it",
         "clique numa cor da paleta abaixo para pintar com ela",
@@ -863,6 +865,7 @@ pub(crate) static TABLE: &[(&str, &str)] = &[
     ("only the selection outline", "só o contorno da seleção"),
     ("only this color", "só esta cor"),
     ("opacity", "opacidade"),
+    ("opaque", "opaco"),
     ("open", "abrir"),
     ("open a brush file", "abrir um arquivo de pincel"),
     ("open a sprite or image", "abrir um sprite ou uma imagem"),

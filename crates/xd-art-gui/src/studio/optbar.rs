@@ -631,6 +631,24 @@ impl Studio {
                         t.move_outline = !t.move_outline;
                     },
                 ));
+                use super::input::PasteMode;
+                for (id, label, mode) in [
+                    (
+                        "paste-clear",
+                        mark("clear shows through"),
+                        PasteMode::Transparent,
+                    ),
+                    ("paste-opaque", mark("opaque"), PasteMode::Opaque),
+                    (
+                        "paste-key",
+                        mark("background color shows through"),
+                        PasteMode::KeyBackground,
+                    ),
+                ] {
+                    items.push(toggle(id, label, tools.paste == mode, t, cx, move |t| {
+                        t.paste = mode;
+                    }));
+                }
                 items.push(toggle(
                     "move-pick",
                     mark("pick the layer"),

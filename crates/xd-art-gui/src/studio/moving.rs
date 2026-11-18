@@ -67,6 +67,8 @@ pub struct Moving {
     from: (i32, i32),
     /// Bring pixels past an edge back in from the opposite one.
     pub wrap: bool,
+    /// How the pixels go down.
+    pub paste: xd_art_paint::transform::Paste,
 }
 
 /// A move of the selection outline only.
@@ -106,6 +108,7 @@ impl Moving {
             grip,
             from: p,
             wrap: false,
+            paste: xd_art_paint::transform::Paste::Transparent,
         })
     }
 
@@ -149,7 +152,7 @@ impl Moving {
         let before = self.original.rect();
         let r = self
             .shown(doc)
-            .place(&mut doc.sprite, layer, doc.frame)
+            .place_as(&mut doc.sprite, layer, doc.frame, self.paste)
             .map_err(|e| e.to_string())?;
         Ok(r.union(before))
     }
@@ -295,6 +298,27 @@ mod tests {
         assert_eq!(color(&d, 15, 3), [0, 0, 0, 255]);
         d.sprite.undo();
         assert_eq!(color(&d, 0, 3)[3], 0, "one step");
+    }
+
+    #[test]
+    fn opaque_moves_carry_their_clear_pixels() {
+        for (paste, kept) in [
+            (xd_art_paint::transform::Paste::Transparent, true),
+            (xd_art_paint::transform::Paste::Opaque, false),
+        ] {
+            let mut d = doc();
+            dot(&mut d, 2, 2);
+            dot(&mut d, 6, 2);
+            // A dot and the clear pixel beside it, moved so the clear one lands on (6, 2).
+            let sel = Mask::rect(16, 16, Rect::new(2, 2, 2, 1));
+            d.sprite.select(&sel, Op::Replace).unwrap();
+            let mut m = Moving::start(&mut d, (2, 2), 1, false).unwrap();
+            m.paste = paste;
+            m.moved((5, 2));
+            m.finish(&mut d).unwrap();
+            assert_eq!(color(&d, 5, 2), [0, 0, 0, 255]);
+            assert_eq!(color(&d, 6, 2)[3] == 255, kept, "{paste:?}");
+        }
     }
 
     #[test]
