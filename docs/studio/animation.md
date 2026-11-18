@@ -66,7 +66,9 @@ group, or the group the active layer is in; such groups are marked "pass through
 drawn on: shown (with every group around it) and not locked; hidden and locked layers
 are stepped over, and the top and bottom of the stack are ends, not wrapped.
 `layers::layer_at` gives the topmost shown image layer with a pixel that is not fully
-transparent at a point, locked or not, which is the layer one sees there.
+transparent at a point, locked or not, which is the layer one sees there. A layer, a
+group it is in, or its cel at opacity 0 cannot be seen and is passed over; before, such
+a layer could be picked though nothing of it showed.
 
 In Studio, Alt+Up and Alt+Down go to the next drawable layer up or down, and Alt+L
 makes the layer seen under the pointer the active one; the status bar names the layer,

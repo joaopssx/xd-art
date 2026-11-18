@@ -121,11 +121,23 @@ pub fn next_layer(doc: &Session, up: bool) -> Option<LayerId> {
 }
 
 /// The topmost shown image layer with a pixel that is not fully transparent at `p` in
-/// `frame`.
+/// `frame`. A layer, group or cel at opacity 0 cannot be seen, so it is passed over.
 #[must_use]
 pub fn layer_at(s: &xd_art_doc::sprite::Sprite, frame: usize, p: (i32, i32)) -> Option<LayerId> {
+    let seen = |l: LayerId| {
+        let mut at = Some(l);
+        while let Some(id) = at {
+            match s.layer(id) {
+                Some(x) if x.opacity > 0 => at = x.parent,
+                _ => return false,
+            }
+        }
+        true
+    };
     s.image_layers().into_iter().rev().find(|&l| {
         s.is_shown(l)
+            && seen(l)
+            && s.cel(l, frame).is_some_and(|c| c.opacity > 0)
             && s.cel(l, frame)
                 .zip(s.cel_image(l, frame))
                 .is_some_and(|(c, img)| {
@@ -760,6 +772,30 @@ mod tests {
         assert_eq!(layer_at(&d.sprite, 0, (0, 1)), Some(a));
         assert_eq!(layer_at(&d.sprite, 0, (1, 1)), Some(c));
         assert_eq!(layer_at(&d.sprite, 0, (3, 3)), None, "nothing drawn there");
+        // Drawn over c by e, but e cannot be seen: c is found.
+        d.sprite.begin("x");
+        // e's cel grows to cover (1, 1) and (2, 1); fill all of it.
+        let id = d.sprite.ensure_cel(e, 0, Rect::new(1, 1, 1, 1)).unwrap();
+        let (w, h) = {
+            let img = d.sprite.cel_image(e, 0).unwrap();
+            (img.width(), img.height())
+        };
+        d.sprite
+            .edit(id, Rect::new(0, 0, w, h))
+            .unwrap()
+            .fill(xd_art_doc::color::pack([9, 9, 9, 255]));
+        d.sprite.commit();
+        d.sprite.set_layer(e, None, None, Some(0), None).unwrap();
+        assert_eq!(layer_at(&d.sprite, 0, (1, 1)), Some(c), "e at opacity 0");
+        d.sprite.set_layer(e, None, None, Some(255), None).unwrap();
+        d.sprite.set_cel_opacity(e, 0, 0);
+        assert_eq!(
+            layer_at(&d.sprite, 0, (1, 1)),
+            Some(c),
+            "e's cel at opacity 0"
+        );
+        d.sprite.set_cel_opacity(e, 0, 255);
+        assert_eq!(layer_at(&d.sprite, 0, (1, 1)), Some(e));
     }
 
     #[test]
