@@ -425,6 +425,15 @@ impl Input {
         }
     }
 
+    /// What the shape being dragged measures, for the status bar.
+    #[must_use]
+    pub fn measure(&self) -> Option<String> {
+        match &self.active {
+            Active::Shape(d) => Some(d.measure()),
+            _ => None,
+        }
+    }
+
     /// Whether the spray is down.
     #[must_use]
     pub fn spraying(&self) -> bool {

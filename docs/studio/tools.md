@@ -82,3 +82,10 @@ visible image rather than the active layer) and "stop at cells of": a cell size 
 pixels, 0 for none, so a fill stays inside one square cell of that size, counted from
 the sprite's corner. The ink applies as with any tool, so the pattern ink fills with a
 dither pattern.
+
+## Shapes
+
+While a line is dragged the status bar shows how many pixels it has, its run and rise,
+and its angle in degrees, counterclockwise from the right; Shift snaps it to the angles
+pixel art likes (straight, diagonal, 2:1). While a rectangle or ellipse is dragged it
+shows the box's width and height.

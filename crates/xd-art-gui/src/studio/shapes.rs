@@ -87,6 +87,34 @@ impl Drag {
         drag(self.start, self.end, self.lock, self.centered)
     }
 
+    /// What the shape measures, for the status bar: a line's pixel count, its run and
+    /// rise and its angle in degrees (counterclockwise from the right, up being
+    /// positive); a box's width and height.
+    #[must_use]
+    pub fn measure(&self) -> String {
+        match self.kind {
+            Kind::Line => {
+                let end = if self.lock {
+                    snap(self.start, self.end)
+                } else {
+                    self.end
+                };
+                let (dx, dy) = (end.0 - self.start.0, end.1 - self.start.1);
+                let n = dx.abs().max(dy.abs()) + 1;
+                let deg = f64::from(-dy).atan2(f64::from(dx)).to_degrees();
+                let deg = if deg < 0.0 { deg + 360.0 } else { deg };
+                xd_art_text::fill(
+                    xd_art_text::tr("{0} px, {1} by {2}, {3} degrees"),
+                    &[&n, &dx, &dy, &format!("{deg:.1}")],
+                )
+            }
+            Kind::Rect | Kind::Ellipse => {
+                let r = self.area();
+                xd_art_text::fill(xd_art_text::tr("{0} x {1}"), &[&r.w, &r.h])
+            }
+        }
+    }
+
     /// The points of the shape: an outline to stamp the brush on, or (second value
     /// true) the exact pixels of a filled shape.
     pub fn points(&self) -> (Vec<(i32, i32)>, bool) {
@@ -154,6 +182,23 @@ pub fn runs(px: &[(i32, i32)]) -> Vec<(i32, i32, i32)> {
 
 #[cfg(test)]
 mod tests {
+
+    #[test]
+    fn measures_lines_and_boxes() {
+        let p = |x: f32, y: f32| Pointer {
+            at: (x, y),
+            ..Pointer::default()
+        };
+        let mut d = Drag::new(Kind::Line, p(0.0, 0.0), false, 0, Options::default());
+        d.update(p(4.0, -4.0));
+        assert_eq!(d.measure(), "5 px, 4 by -4, 45.0 degrees");
+        d.update(p(9.0, -1.0));
+        d.lock = true;
+        assert_eq!(d.measure(), "10 px, 9 by 0, 0.0 degrees", "snapped");
+        let mut b = Drag::new(Kind::Rect, p(1.0, 1.0), false, 0, Options::default());
+        b.update(p(4.0, 2.0));
+        assert_eq!(b.measure(), "4 x 2");
+    }
     use super::*;
     use crate::studio::input::tests::{at, color, doc};
 

@@ -177,6 +177,11 @@ impl Studio {
                     }),
             )
             .child(div().flex_1().overflow_hidden().child(notice))
+            .children(
+                self.input
+                    .measure()
+                    .map(|m| div().flex_none().text_color(t.text).child(m)),
+            )
             .children(exporting)
             .children(stale)
             .children(swatch)
