@@ -28,6 +28,8 @@ pub enum CelOp {
     Opacity(u8),
     /// A cel moves to another layer and frame.
     Move((LayerId, usize), (LayerId, usize)),
+    /// A copy of a cel goes to another layer and frame.
+    CopyTo((LayerId, usize), (LayerId, usize)),
 }
 
 /// Cels copied from the timeline: the layer and the frames they came from.
@@ -108,11 +110,26 @@ pub fn apply(doc: &mut Session, clip: &mut Option<Copied>, op: CelOp) -> Result<
                 while s.frame_count() < need {
                     s.add_frame(s.frame_count());
                 }
-                for (i, &f) in from.frames.iter().enumerate() {
-                    if s.cel(from.layer, f).is_some() {
-                        s.copy_cel((from.layer, f), (layer, at + i))?;
-                    } else {
-                        s.clear_cel(layer, at + i);
+                // Copied cels that were linked to each other stay linked to each other
+                // (not to the originals): the first gets a copy, the rest link to it.
+                let sources: Vec<Option<xd_art_doc::sprite::ImageId>> = from
+                    .frames
+                    .iter()
+                    .map(|&f| s.cel(from.layer, f).map(|c| c.image))
+                    .collect();
+                let mut first: std::collections::HashMap<xd_art_doc::sprite::ImageId, usize> =
+                    std::collections::HashMap::new();
+                for (i, img) in sources.into_iter().enumerate() {
+                    let to = at + i;
+                    match img {
+                        None => s.clear_cel(layer, to),
+                        Some(id) => match first.get(&id) {
+                            Some(&done) => s.link_cel(layer, done, to)?,
+                            None => {
+                                s.copy_cel((from.layer, from.frames[i]), (layer, to))?;
+                                first.insert(id, to);
+                            }
+                        },
                     }
                 }
                 Ok(())
@@ -129,6 +146,14 @@ pub fn apply(doc: &mut Session, clip: &mut Option<Copied>, op: CelOp) -> Result<
                 return Ok(());
             }
             s.move_cel(from, to).map_err(err)?;
+            doc.frame = to.1;
+            doc.layer = Some(to.0);
+        }
+        CelOp::CopyTo(from, to) => {
+            if from == to {
+                return Ok(());
+            }
+            s.copy_cel(from, to).map_err(err)?;
             doc.frame = to.1;
             doc.layer = Some(to.0);
         }
@@ -288,6 +313,26 @@ mod tests {
         );
         d.sprite.commit();
         assert_eq!(d.sprite.cel_image(l, 0).unwrap(), &before);
+    }
+
+    #[test]
+    fn pasted_cels_keep_their_links_among_themselves() {
+        let mut d = doc();
+        let l = d.layer.unwrap();
+        let mut clip = None;
+        d.frames = Some((0, 1));
+        apply(&mut d, &mut clip, CelOp::Link).unwrap();
+        apply(&mut d, &mut clip, CelOp::Copy).unwrap();
+        d.frames = None;
+        d.frame = 2;
+        apply(&mut d, &mut clip, CelOp::Paste).unwrap();
+        let img = |d: &Session, f| d.sprite.cel(l, f).unwrap().image;
+        assert_eq!(img(&d, 2), img(&d, 3), "the pasted pair is linked");
+        assert_ne!(img(&d, 2), img(&d, 0), "but not to the originals");
+        // Copying one cel by dragging with Alt leaves the source in place.
+        apply(&mut d, &mut clip, CelOp::CopyTo((l, 0), (l, 1))).unwrap();
+        assert!(d.sprite.cel(l, 0).is_some() && d.sprite.cel(l, 1).is_some());
+        assert_ne!(img(&d, 1), img(&d, 0));
     }
 
     #[test]

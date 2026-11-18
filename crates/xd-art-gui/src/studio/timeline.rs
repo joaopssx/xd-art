@@ -535,8 +535,14 @@ impl Studio {
                         })
                         .when(!group, |d| {
                             d.drag_over::<CelDrag>(move |st, _, _, _| st.bg(t.selection))
-                                .on_drop(cx.listener(move |s, d: &CelDrag, _, cx| {
-                                    s.cel_op(CelOp::Move((d.0, d.1), (id, f)), cx);
+                                .on_drop(cx.listener(move |s, d: &CelDrag, window, cx| {
+                                    // With Alt held the cel is copied, not moved.
+                                    let op = if window.modifiers().alt {
+                                        CelOp::CopyTo((d.0, d.1), (id, f))
+                                    } else {
+                                        CelOp::Move((d.0, d.1), (id, f))
+                                    };
+                                    s.cel_op(op, cx);
                                 }))
                         })
                         .children(dot)

@@ -138,3 +138,11 @@ Alt+. and Alt+, go to the next and previous frame inside the tag of the frame sh
 wrapping at the tag's ends; outside every tag they move over all frames. When tags
 overlap, the shortest one holding the frame counts. The status bar shows the tag and
 the frame's place in it, such as "walk 2/4".
+
+## Copying cels
+
+"copy cels" keeps the marked cels of the active layer; "paste cels" puts them from the
+frame shown on, adding frames when needed. Cels that were linked to each other come out
+linked to each other (not to the originals): the first gets its own copy and the rest
+link to it. A cel dragged to another cell moves there; with Alt held when it is dropped
+it is copied and the original stays. Each is one undo step.
