@@ -112,4 +112,6 @@ whole sprite uses the scalers in `xd-art-paint`, through the same mechanism
 Besides the unit tests in each module, `src/props.rs` generates random sequences of up
 to 40 edits (drawing, frames, layers, links, tags, palette, canvas operations, refused
 edits included) and checks that undoing all of them gives back the start and redoing
-all of them the end, both at once and step by step.
+all of them the end, both at once and step by step, and that jumping to any point of
+the history in any order (what a click in the history panel does) lands on the state
+recorded there.

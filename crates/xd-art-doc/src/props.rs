@@ -264,4 +264,28 @@ proptest! {
             prop_assert_eq!(&snapshot(&s), want);
         }
     }
+
+    /// What the history panel does: jump straight to any point, back or forward, in any
+    /// order, and land on the state recorded there.
+    #[test]
+    fn jumps_land_on_the_recorded_state(
+        edits in prop::collection::vec(edit(), 1..25),
+        jumps in prop::collection::vec(0usize..100, 1..12),
+    ) {
+        let mut s = start();
+        let mut states = vec![snapshot(&s)];
+        for e in &edits {
+            let before = s.history().done().count();
+            apply(&mut s, e);
+            if s.history().done().count() > before {
+                states.push(snapshot(&s));
+            }
+        }
+        for j in jumps {
+            let at = j % states.len();
+            s.undo_to(at);
+            prop_assert_eq!(s.history().done().count(), at);
+            prop_assert_eq!(&snapshot(&s), &states[at]);
+        }
+    }
 }
