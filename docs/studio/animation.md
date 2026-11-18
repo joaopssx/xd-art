@@ -156,3 +156,13 @@ it over and over, as before. It is saved in the `.xda` (see `format-xda.md`, `TR
 In the timeline, clicking a tag's band picks the tag, marks its frames and shows its
 first frame. The tag bar then has - and + for the repeat count ("plays 3 times", or
 "plays over and over" at 0, up to 99) next to its direction.
+
+## Playback timing
+
+Playback keeps to the frames' durations at the chosen speed (0.25x to 4x) with a clock
+that counts from when playback started (`anim::Clock`): each frame is due a fixed time
+after the one before, so the time spent drawing a frame is taken out of the next wait
+instead of piling up. When playback falls more than a quarter of a second behind (the
+window was hidden, a frame took long to draw), it starts counting again from then
+rather than rushing through the frames it missed. A test plays the clock with
+simulated times.

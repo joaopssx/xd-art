@@ -28,6 +28,36 @@ pub const SPEEDS: [f32; 5] = [0.25, 0.5, 1.0, 2.0, 4.0];
 /// Largest side of the preview image, in pixels, whatever the scale.
 pub const MAX_SIDE: u32 = 1024;
 
+/// Keeps playback on time: every frame is due a fixed time after the one before, from
+/// when playback started, so the time spent drawing does not add up into drift. After
+/// a stall longer than [`Clock::STALL`] (a hidden window, a long recomposite) it starts
+/// counting again from now instead of rushing through the frames it missed.
+#[derive(Clone, Copy, Debug)]
+pub struct Clock {
+    due: std::time::Instant,
+}
+
+impl Clock {
+    /// How late playback may fall before the clock gives up catching up.
+    pub const STALL: Duration = Duration::from_millis(250);
+
+    /// A clock starting at `now`.
+    #[must_use]
+    pub fn new(now: std::time::Instant) -> Self {
+        Self { due: now }
+    }
+
+    /// How long to wait, at `now`, for the next frame, which comes `wait` after the
+    /// last one was due.
+    pub fn next(&mut self, wait: Duration, now: std::time::Instant) -> Duration {
+        if now.saturating_duration_since(self.due) > Self::STALL {
+            self.due = now;
+        }
+        self.due += wait;
+        self.due.saturating_duration_since(now)
+    }
+}
+
 /// What is playing and how.
 #[derive(Clone, Debug, PartialEq)]
 pub struct Player {
@@ -240,10 +270,12 @@ impl Studio {
         self.player.start(&doc.sprite, doc.frame);
         self.show_player_frame();
         self.playing = Some(cx.spawn(async move |this, cx| {
+            let mut clock = Clock::new(std::time::Instant::now());
             loop {
                 let wait = this.update(cx, |s, _| s.doc().map(|d| s.player.wait(&d.sprite)));
                 let Ok(Some(wait)) = wait else { break };
-                cx.background_executor().timer(wait).await;
+                let sleep = clock.next(wait, std::time::Instant::now());
+                cx.background_executor().timer(sleep).await;
                 let more = this.update(cx, |s, cx| {
                     let more = s.play_step();
                     cx.notify();
@@ -517,6 +549,21 @@ mod tests {
             s.set_duration(f..=f, 100 * (f as u16 + 1)).unwrap();
         }
         s
+    }
+
+    #[test]
+    fn the_clock_does_not_drift_and_gives_up_after_a_stall() {
+        let t0 = std::time::Instant::now();
+        let ms = Duration::from_millis;
+        let mut c = Clock::new(t0);
+        // Drawing took 7 ms each time: the waits shrink to keep 100 ms per frame.
+        assert_eq!(c.next(ms(100), t0), ms(100));
+        assert_eq!(c.next(ms(100), t0 + ms(107)), ms(93));
+        assert_eq!(c.next(ms(100), t0 + ms(207)), ms(93));
+        // Late by less than a stall: no wait, catching up.
+        assert_eq!(c.next(ms(100), t0 + ms(420)), ms(0));
+        // A second behind: start again from now.
+        assert_eq!(c.next(ms(100), t0 + ms(1600)), ms(100));
     }
 
     #[test]
