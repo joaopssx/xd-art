@@ -156,10 +156,25 @@ pub fn by(img: &Image, factor: u32, method: Method) -> Result<Image> {
 ///
 /// The result is too large.
 pub fn rotate(img: &Image, degrees: f64, clear: u32) -> Result<Image> {
+    let (nw, nh) = turned_size(img.width(), img.height(), degrees);
+    turn_into(img, degrees, clear, nw, nh)
+}
+
+/// The size an image of `w` by `h` takes turned by `degrees`.
+fn turned_size(w: u32, h: u32, degrees: f64) -> (u32, u32) {
+    let (sin, cos) = degrees.to_radians().sin_cos();
+    let (w, h) = (f64::from(w), f64::from(h));
+    (
+        (w * cos.abs() + h * sin.abs()).round().max(1.0) as u32,
+        (w * sin.abs() + h * cos.abs()).round().max(1.0) as u32,
+    )
+}
+
+/// `img` turned by `degrees` around its center, nearest neighbour, centered on an image
+/// of `nw` by `nh` filled with `clear`.
+fn turn_into(img: &Image, degrees: f64, clear: u32, nw: u32, nh: u32) -> Result<Image> {
     let (sin, cos) = degrees.to_radians().sin_cos();
     let (w, h) = (f64::from(img.width()), f64::from(img.height()));
-    let nw = (w * cos.abs() + h * sin.abs()).round().max(1.0) as u32;
-    let nh = (w * sin.abs() + h * cos.abs()).round().max(1.0) as u32;
     let mut out = Image::new(nw, nh, img.mode())?;
     out.fill(clear);
     let (cx, cy) = (w / 2.0, h / 2.0);
@@ -173,6 +188,63 @@ pub fn rotate(img: &Image, degrees: f64, clear: u32) -> Result<Image> {
             if let Some(v) = img.get(sx.floor() as i32, sy.floor() as i32) {
                 out.set(x as i32, y as i32, v);
             }
+        }
+    }
+    Ok(out)
+}
+
+/// `img` turned by `degrees` clockwise with xd-art's pixel art rotation: the image is
+/// first enlarged four times with Scale2x done twice, which rounds diagonal edges
+/// instead of making blocks, turned there with nearest neighbour, and brought back to
+/// size: each output pixel takes the drawn value seen most often in its 4x4 block (the
+/// block's center sample on a tie) when it covers at least a quarter of the block, and
+/// stays `clear` otherwise. A one pixel line is a four pixel band at that size, so it
+/// does not break into pieces. Every value in the result is one
+/// of the source's, so an indexed image gets no new colors. The size is that of
+/// [`rotate`].
+///
+/// # Errors
+///
+/// The result is too large.
+pub fn rotate_clean(img: &Image, degrees: f64, clear: u32) -> Result<Image> {
+    const K: u32 = 4;
+    let (nw, nh) = turned_size(img.width(), img.height(), degrees);
+    let big = scale2x(&scale2x(img)?)?;
+    let turned = turn_into(&big, degrees, clear, nw * K, nh * K)?;
+    let mut out = Image::new(nw, nh, img.mode())?;
+    let mut counts: Vec<(u32, u32)> = Vec::with_capacity((K * K) as usize);
+    for y in 0..nh {
+        for x in 0..nw {
+            counts.clear();
+            for by in 0..K {
+                for bx in 0..K {
+                    let v = turned.at(x * K + bx, y * K + by);
+                    match counts.iter_mut().find(|(c, _)| *c == v) {
+                        Some((_, n)) => *n += 1,
+                        None => counts.push((v, 1)),
+                    }
+                }
+            }
+            // The drawn value seen most often, if it covers a quarter of the block, so a
+            // one pixel line (a four pixel band up here) never breaks; else clear.
+            let center = turned.at(x * K + K / 2, y * K + K / 2);
+            let most = counts
+                .iter()
+                .filter(|&&(c, _)| c != clear)
+                .map(|&(_, n)| n)
+                .max()
+                .unwrap_or(0);
+            let v = if most < K {
+                clear
+            } else if counts.iter().any(|&(c, n)| c == center && n == most) {
+                center
+            } else {
+                counts
+                    .iter()
+                    .find(|&&(c, n)| c != clear && n == most)
+                    .map_or(clear, |&(c, _)| c)
+            };
+            out.put(x, y, v);
         }
     }
     Ok(out)
@@ -211,9 +283,23 @@ impl Floating {
     ///
     /// The result is too large.
     pub fn rotate_by(&mut self, degrees: f64) -> Result<()> {
+        self.turn(degrees, false)
+    }
+
+    /// Like [`Floating::rotate_by`] with [`rotate_clean`]: the pixel art rotation.
+    ///
+    /// # Errors
+    ///
+    /// The result is too large.
+    pub fn rotate_clean_by(&mut self, degrees: f64) -> Result<()> {
+        self.turn(degrees, true)
+    }
+
+    fn turn(&mut self, degrees: f64, clean: bool) -> Result<()> {
+        let how = if clean { rotate_clean } else { rotate };
         let (w, h) = (self.image.width() as i32, self.image.height() as i32);
-        let shape = rotate(&self.shape_image(), degrees, 0)?;
-        self.image = rotate(&self.image, degrees, 0)?;
+        let shape = how(&self.shape_image(), degrees, 0)?;
+        self.image = how(&self.image, degrees, 0)?;
         self.set_shape(&shape);
         let (nw, nh) = (self.image.width() as i32, self.image.height() as i32);
         self.at = (self.at.0 + (w - nw) / 2, self.at.1 + (h - nh) / 2);
@@ -315,6 +401,51 @@ mod tests {
         assert_eq!(rows(&nearest(&img, 1, 1).unwrap()), ["4"]);
         assert_eq!(rows(&by(&img, 4, Method::Scale2x).unwrap()).len(), 8);
         assert!(by(&img, 3, Method::Epx).is_err());
+    }
+
+    #[test]
+    fn clean_rotation_keeps_the_colors_and_the_size() {
+        // A one pixel wide diagonal-ish line of three colors on transparent.
+        let mut img = Image::new(12, 12, ColorMode::Indexed).unwrap();
+        for i in 0..12 {
+            img.set(i, 6, 1 + (i as u32 % 3));
+        }
+        for degrees in [0.0, 15.0, 30.0, 45.0, 90.0, 200.0] {
+            let plain = rotate(&img, degrees, 0).unwrap();
+            let clean = rotate_clean(&img, degrees, 0).unwrap();
+            assert_eq!(
+                (clean.width(), clean.height()),
+                (plain.width(), plain.height())
+            );
+            for v in clean.pixels() {
+                assert!(v <= 3, "{degrees}: value {v} is not one of the source's");
+            }
+            // The line stays in one piece: every drawn pixel hangs together with the
+            // others, corners included.
+            let on = |x: i32, y: i32| clean.get(x, y).is_some_and(|v| v != 0);
+            let drawn: Vec<(i32, i32)> = (0..clean.height() as i32)
+                .flat_map(|y| (0..clean.width() as i32).map(move |x| (x, y)))
+                .filter(|&(x, y)| on(x, y))
+                .collect();
+            let mut seen = vec![drawn[0]];
+            let mut i = 0;
+            while i < seen.len() {
+                let (x, y) = seen[i];
+                for dy in -1..=1 {
+                    for dx in -1..=1 {
+                        let n = (x + dx, y + dy);
+                        if on(n.0, n.1) && !seen.contains(&n) {
+                            seen.push(n);
+                        }
+                    }
+                }
+                i += 1;
+            }
+            assert_eq!(seen.len(), drawn.len(), "{degrees}: the line broke");
+            assert!(drawn.len() >= 11, "{degrees}: {} pixels", drawn.len());
+        }
+        // No turn gives the image back.
+        assert_eq!(rotate_clean(&img, 0.0, 0).unwrap(), img);
     }
 
     #[test]

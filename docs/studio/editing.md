@@ -118,3 +118,21 @@ In Studio, Ctrl+Alt and an arrow key (Cmd+Alt on macOS) shifts the active layer'
 pixels by one pixel on the marked frames, or the current frame when none are marked,
 wrapping around the canvas; with Shift as well it shifts by 8 pixels. Each press is one
 undo step. To move pixels without wrapping, use the move tool.
+
+## Turning by any angle
+
+Pixels can be turned by any angle two ways (`crates/xd-art-paint/src/scale.rs`):
+
+- **nearest**: each pixel of the result takes the source pixel its center falls on.
+  Fast and exact at quarter turns, but thin lines can break into pieces and edges grow
+  jagged at angles in between.
+- **pixel art** (`rotate_clean`), xd-art's own method: the image is enlarged four times
+  with Scale2x done twice (which rounds diagonal edges instead of making blocks), turned
+  there with nearest neighbour, and brought back to size. Each pixel of the result
+  takes the drawn value seen most often in its 4x4 block when it covers at least a
+  quarter of the block (the block's center on a tie), and stays clear otherwise. A one
+  pixel line is a four pixel band at that size, so it stays in one piece.
+
+Both give the same size, and every value in the result is one of the source's, so an
+indexed sprite gets no new colors. A test turns a one pixel line of three colors by
+several angles and checks the colors, the size, and that the line never breaks.
