@@ -148,8 +148,30 @@ pub fn apply(doc: &mut Session, op: FrameOp) -> Result<(), String> {
             if from == to {
                 return Ok(());
             }
-            s.move_frame(from, to).map_err(err)?;
-            to
+            // Dragging a frame of the marked range moves the whole range, in order.
+            if a < b && (a..=b).contains(&from) {
+                if (a..=b).contains(&to) {
+                    return Ok(());
+                }
+                let n = b - a + 1;
+                s.begin("move frames");
+                let moved = (0..n).try_for_each(|i| {
+                    if to < a {
+                        s.move_frame(a + i, to + i)
+                    } else {
+                        s.move_frame(a, to)
+                    }
+                });
+                if let Err(e) = moved {
+                    s.rollback();
+                    return Err(err(e));
+                }
+                s.commit();
+                if to < a { to } else { to + 1 - n }
+            } else {
+                s.move_frame(from, to).map_err(err)?;
+                to
+            }
         }
     };
     doc.frame = show.min(doc.sprite.frame_count() - 1);
@@ -161,9 +183,9 @@ pub fn apply(doc: &mut Session, op: FrameOp) -> Result<(), String> {
     Ok(())
 }
 
-/// A frame number being dragged.
+/// A frame number being dragged, and how many frames move with it.
 #[derive(Clone, Debug)]
-pub struct FrameDrag(usize);
+pub struct FrameDrag(usize, usize);
 
 impl Render for FrameDrag {
     fn render(&mut self, _: &mut gpui::Window, cx: &mut Context<Self>) -> impl IntoElement {
@@ -174,7 +196,11 @@ impl Render for FrameDrag {
             .border_1()
             .border_color(t.accent)
             .text_color(t.text)
-            .child(format!("{}", self.0 + 1))
+            .child(if self.1 > 1 {
+                xd_art_text::fill(xd_art_text::tr("{0} frames"), &[&self.1])
+            } else {
+                format!("{}", self.0 + 1)
+            })
     }
 }
 
@@ -292,6 +318,15 @@ impl Studio {
                     .child(tag.name.clone())
             })
         });
+        // A frame of the marked range drags the whole range along.
+        let (ma, mb) = self::marked(doc);
+        let dragged = move |f: usize| {
+            if ma < mb && (ma..=mb).contains(&f) {
+                mb - ma + 1
+            } else {
+                1
+            }
+        };
         let header = cols.clone().map(|f| {
             let ms = doc.sprite.frames()[f].duration;
             column(f)
@@ -321,7 +356,9 @@ impl Studio {
                         s.open_menu(e.position, super::menu::for_frame(), cx);
                     }),
                 )
-                .on_drag(FrameDrag(f), |d, _, _, cx| cx.new(|_| d.clone()))
+                .on_drag(FrameDrag(f, dragged(f)), |d, _, _, cx| {
+                    cx.new(|_| d.clone())
+                })
                 .drag_over::<FrameDrag>(move |st, _, _, _| st.border_l_2().border_color(t.accent))
                 .on_drop(cx.listener(move |s, d: &FrameDrag, _, cx| {
                     s.frame_op(FrameOp::Move(d.0, f), cx);
@@ -560,6 +597,33 @@ impl Studio {
 
 #[cfg(test)]
 mod tests {
+
+    #[test]
+    fn dragging_a_marked_frame_moves_the_range() {
+        use xd_art_doc::color::ColorMode;
+        let mut d = Session::blank(2, 2, ColorMode::Rgba, 1).unwrap();
+        for f in 0..5 {
+            d.sprite.add_frame(f);
+            d.sprite.set_duration(f..=f, 100 + f as u16).unwrap();
+        }
+        d.sprite.set_duration(5..=5, 105).unwrap();
+        let order = |d: &Session| {
+            d.sprite
+                .frames()
+                .iter()
+                .map(|f| f.duration - 100)
+                .collect::<Vec<_>>()
+        };
+        d.frames = Some((1, 2));
+        apply(&mut d, FrameOp::Move(2, 4)).unwrap();
+        assert_eq!(order(&d), [0, 3, 4, 1, 2, 5], "1 and 2 end at 4");
+        assert_eq!(d.frame, 3);
+        d.sprite.undo();
+        assert_eq!(order(&d), [0, 1, 2, 3, 4, 5], "one step");
+        d.frames = Some((3, 4));
+        apply(&mut d, FrameOp::Move(3, 0)).unwrap();
+        assert_eq!(order(&d), [3, 4, 0, 1, 2, 5]);
+    }
     use super::*;
     use xd_art_doc::color::ColorMode;
     use xd_art_doc::image::Rect;

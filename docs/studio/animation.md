@@ -79,3 +79,7 @@ cels with them. A property test runs random sequences of up to 40 edits (frames,
 links, tags, palette, canvas changes) and checks after every edit, and after undoing
 each, that every tag runs forward over frames that exist, every slice key and cel is on
 an existing frame, and every cel shows an image the sprite has.
+
+In the timeline, a frame number can be dragged onto another; a line shows where it
+will land. Dragging a frame that is part of the marked range moves the whole range,
+keeping its order, as one undo step, and the dragged label says how many frames move.
