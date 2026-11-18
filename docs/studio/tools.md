@@ -164,3 +164,9 @@ Freehand strokes can follow the pointer at a distance instead of sitting on it
 Tests feed a line shaking up and down by two pixels: with a lag of 80 the drawn line
 shakes by under one and a half, more lag shakes less, and a rope of four draws it
 straight.
+
+In Studio the pencil and eraser have "smoothing" (lag 0 to 90 percent, in tens) and
+"rope" (0 to 32 pixels) in their options; setting one turns the other off, and 0 draws
+on the pointer. A test drags a pencil with a rope of three through small wobbles and
+finds only the first dab drawn, and checks a smoothed stroke still reaches where it was
+let go with no gap on the way.

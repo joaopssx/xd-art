@@ -286,6 +286,37 @@ impl Studio {
             }
             self.symmetry_options(&mut items, t, cx);
         }
+        if matches!(tools.tool, Tool::Pencil | Tool::Eraser) {
+            use xd_art_paint::stabilize::Mode;
+            let (lag, rope) = match tools.steady {
+                Mode::Smooth(l) => (u32::from(l), 0),
+                Mode::Rope(r) => (0, r),
+                Mode::Off => (0, 0),
+            };
+            items.push(stepper(
+                "steady-smooth",
+                mark("smoothing"),
+                lag,
+                t,
+                cx,
+                |t, d| {
+                    let now = match t.steady {
+                        Mode::Smooth(l) => i32::from(l),
+                        _ => 0,
+                    };
+                    let v = (now + d * 10).clamp(0, 90) as u8;
+                    t.steady = if v == 0 { Mode::Off } else { Mode::Smooth(v) };
+                },
+            ));
+            items.push(stepper("steady-rope", mark("rope"), rope, t, cx, |t, d| {
+                let now = match t.steady {
+                    Mode::Rope(r) => r as i32,
+                    _ => 0,
+                };
+                let v = (now + d).clamp(0, 32) as u32;
+                t.steady = if v == 0 { Mode::Off } else { Mode::Rope(v) };
+            }));
+        }
         match tools.tool {
             Tool::Pencil => items.push(toggle(
                 "pixel-perfect",

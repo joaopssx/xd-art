@@ -88,6 +88,8 @@ pub struct Tools {
     pub erase_only: bool,
     /// The move tool brings pixels past an edge back in from the opposite one.
     pub move_wrap: bool,
+    /// How freehand strokes follow the pointer.
+    pub steady: xd_art_paint::stabilize::Mode,
     /// Where a colored brush's picture is anchored.
     pub align: xd_art_paint::brush::Align,
     /// How filled polygons that cross themselves are filled.
@@ -151,6 +153,7 @@ impl Default for Tools {
             erase_all: false,
             erase_only: false,
             move_wrap: false,
+            steady: xd_art_paint::stabilize::Mode::Off,
             align: xd_art_paint::brush::Align::Dab,
             fill_rule: xd_art_paint::polygon::Rule::EvenOdd,
             pick_seen: true,
@@ -208,8 +211,12 @@ impl Tools {
             self.kept.remove(&self.tool);
         }
         match self.tool {
-            Tool::Pencil => self.pixel_perfect = d.pixel_perfect,
+            Tool::Pencil => {
+                self.pixel_perfect = d.pixel_perfect;
+                self.steady = d.steady;
+            }
             Tool::Eraser => {
+                self.steady = d.steady;
                 self.erase_all = d.erase_all;
                 self.erase_only = d.erase_only;
             }
@@ -327,6 +334,13 @@ pub struct Input {
     pub last: Option<(i32, i32)>,
     /// What went wrong last, to show in the status bar.
     pub error: Option<String>,
+    /// The brush's place in a stabilized freehand stroke.
+    pub steady: Option<xd_art_paint::stabilize::Stabilizer>,
+}
+
+/// The whole sprite pixel at `p`.
+fn floor(p: (f32, f32)) -> (i32, i32) {
+    (p.0.floor() as i32, p.1.floor() as i32)
 }
 
 impl Input {
@@ -517,7 +531,9 @@ impl Input {
         };
         match started {
             Ok(mut st) => {
-                let at = p.pixel();
+                let mut steady = xd_art_paint::stabilize::Stabilizer::new(tools.steady);
+                let at = floor(steady.follow(p.at));
+                self.steady = Some(steady);
                 match (p.shift, self.last) {
                     (true, Some(from)) => st.line(&mut doc.sprite, from, at),
                     _ => st.to(&mut doc.sprite, at),
@@ -566,7 +582,11 @@ impl Input {
     pub fn moved(&mut self, doc: &mut Session, _: &mut Tools, p: Pointer) -> Rect {
         match &mut self.active {
             Active::Stroke(st) => {
-                st.to(&mut doc.sprite, p.pixel());
+                let q = match &mut self.steady {
+                    Some(s) => s.follow(p.at),
+                    None => p.at,
+                };
+                st.to(&mut doc.sprite, floor(q));
                 st.take_dirty()
             }
             Active::Shape(s) => {
@@ -696,9 +716,15 @@ impl Input {
     }
 
     /// The release: finishes what the press started as one undo step.
-    pub fn up(&mut self, doc: &mut Session, tools: &mut Tools, _: Pointer) -> Rect {
+    pub fn up(&mut self, doc: &mut Session, tools: &mut Tools, p: Pointer) -> Rect {
         match std::mem::take(&mut self.active) {
-            Active::Stroke(st) => {
+            Active::Stroke(mut st) => {
+                // A smoothed stroke catches up to where the pointer was let go.
+                if let Some(mut s) = self.steady.take() {
+                    for q in s.finish(p.at) {
+                        st.to(&mut doc.sprite, floor(q));
+                    }
+                }
                 self.last = st.last();
                 st.end(&mut doc.sprite)
             }
@@ -888,6 +914,37 @@ pub(crate) mod tests {
         assert_eq!(t.spray_radius, 20);
         t.select(Tool::Pencil);
         assert_eq!(t.brush.size, 1);
+    }
+
+    #[test]
+    fn a_rope_keeps_small_wobbles_off_the_canvas() {
+        use xd_art_paint::stabilize::Mode;
+        let mut d = doc();
+        let mut i = Input::default();
+        let mut t = Tools {
+            steady: Mode::Rope(3),
+            ..Tools::default()
+        };
+        i.down(&mut d, &mut t, at(8.5, 8.5));
+        for p in [(9.5, 9.5), (7.5, 9.5), (10.0, 8.0)] {
+            i.moved(&mut d, &mut t, at(p.0, p.1));
+        }
+        i.up(&mut d, &mut t, at(10.0, 8.0));
+        let drawn = (0..16)
+            .flat_map(|y| (0..16).map(move |x| (x, y)))
+            .filter(|&(x, y)| color(&d, x, y)[3] != 0)
+            .count();
+        assert_eq!(drawn, 1, "only the first dab");
+        // Smoothing still ends the stroke where the pointer is let go.
+        t.steady = Mode::Smooth(90);
+        i.down(&mut d, &mut t, at(1.5, 1.5));
+        i.moved(&mut d, &mut t, at(1.5, 12.5));
+        i.up(&mut d, &mut t, at(1.5, 12.5));
+        assert_eq!(color(&d, 1, 12)[3], 255);
+        assert!(
+            (1..=12).all(|y| color(&d, 1, y)[3] == 255),
+            "no gap on the way"
+        );
     }
 
     #[test]

@@ -939,6 +939,7 @@ pub(crate) static TABLE: &[(&str, &str)] = &[
     ("reverse frames", "inverter quadros"),
     ("rewind on stop", "voltar ao parar"),
     ("rgba", "rgba"),
+    ("rope", "corda"),
     ("rotate by any angle", "girar em qualquer ângulo"),
     (
         "round every duration to 10 ms",
@@ -1069,6 +1070,7 @@ pub(crate) static TABLE: &[(&str, &str)] = &[
     ("slices", "fatias"),
     ("smaller brush", "pincel menor"),
     ("smooth, keep edges", "suavizar mantendo bordas"),
+    ("smoothing", "suavização"),
     ("smudge", "borrar"),
     (
         "snap to guides on or off",
