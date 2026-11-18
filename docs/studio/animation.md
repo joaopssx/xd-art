@@ -91,3 +91,12 @@ timeline marks a linked cel with a ring, and fills the rings of every cel linked
 current cel (the active layer at the shown frame), so one can see where else a stroke
 will show. "unlink" gives each marked cel its own copy of the pixels, as one undo step;
 undoing links them again.
+
+## Timing
+
+- `Sprite::set_fps` gives frames the duration of one frame at a number of frames per
+  second, rounded to whole milliseconds: 12 fps is 83 ms, 24 is 42, 30 is 33.
+- `Sprite::round_durations` rounds every duration to the nearest multiple of a step,
+  never below one step; with 10 ms the timing is exactly what a GIF stores.
+- `Sprite::timing` gives the shortest and longest frame, the total, and the frames per
+  second when every frame lasts the same.

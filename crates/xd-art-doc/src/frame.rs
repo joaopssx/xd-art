@@ -74,6 +74,58 @@ impl Sprite {
         })
     }
 
+    /// Sets `frames` to the duration of one frame at `fps` frames per second, rounded
+    /// to whole milliseconds (12 fps is 83 ms, 24 is 42, 30 is 33), as one undo step.
+    ///
+    /// # Errors
+    ///
+    /// A frame index past the end, or `fps` of zero.
+    pub fn set_fps(&mut self, frames: RangeInclusive<usize>, fps: u16) -> Result<()> {
+        if fps == 0 {
+            return Err(Error::Invalid("frames per second"));
+        }
+        let ms = ((2000 + u32::from(fps)) / (2 * u32::from(fps))) as u16;
+        self.set_duration(frames, ms)
+    }
+
+    /// Rounds every frame's duration to the nearest multiple of `step` milliseconds
+    /// (never below one step), as one undo step. A step of 10 gives what GIF can store.
+    /// Returns how many frames changed.
+    pub fn round_durations(&mut self, step: u16) -> usize {
+        let step = step.max(1);
+        let mut changed = 0;
+        self.change("round durations", |this| {
+            for f in &mut this.s.frames {
+                let d = u32::from(f.duration);
+                let k = u32::from(step);
+                let rounded = ((d + k / 2) / k).max(1) * k;
+                let rounded = rounded.min(u32::from(u16::MAX) / k * k) as u16;
+                if rounded != f.duration {
+                    f.duration = rounded;
+                    changed += 1;
+                }
+            }
+        });
+        changed
+    }
+
+    /// The shortest and longest frame and, when every frame has the same duration, the
+    /// frames per second that gives (rounded to a hundredth).
+    #[must_use]
+    pub fn timing(&self) -> Timing {
+        let d: Vec<u16> = self.s.frames.iter().map(|f| f.duration).collect();
+        let (lo, hi) = (
+            d.iter().copied().min().unwrap_or(0),
+            d.iter().copied().max().unwrap_or(0),
+        );
+        Timing {
+            shortest: lo,
+            longest: hi,
+            total: self.total_duration(),
+            fps: (lo == hi && lo > 0).then(|| (100_000.0 / f64::from(lo)).round() / 100.0),
+        }
+    }
+
     /// Inserts an empty frame before `at` (at the end when past it) with the duration of
     /// the frame it follows, and returns its index. A tag around the new frame grows to
     /// include it.
@@ -255,5 +307,51 @@ mod tests {
         assert!(s.remove_frame(0).is_err());
         s.set_duration(0..=0, 0).unwrap();
         assert_eq!(durations(&s), [1]);
+    }
+}
+
+/// What [`Sprite::timing`] says.
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub struct Timing {
+    /// Shortest frame, in milliseconds.
+    pub shortest: u16,
+    /// Longest frame.
+    pub longest: u16,
+    /// All frames together.
+    pub total: u64,
+    /// Frames per second, when every frame lasts the same.
+    pub fps: Option<f64>,
+}
+
+#[cfg(test)]
+mod timing_tests {
+    use super::*;
+    use crate::color::ColorMode;
+
+    #[test]
+    fn fps_rounding_and_the_summary() {
+        let mut s = Sprite::new(2, 2, ColorMode::Rgba).unwrap();
+        s.add_frame(1);
+        s.add_frame(2);
+        s.set_fps(0..=2, 12).unwrap();
+        assert!(s.frames().iter().all(|f| f.duration == 83));
+        let t = s.timing();
+        assert_eq!((t.shortest, t.longest, t.total), (83, 83, 249));
+        assert_eq!(t.fps, Some(12.05));
+        s.set_fps(1..=1, 24).unwrap();
+        assert_eq!(s.frames()[1].duration, 42);
+        assert_eq!(s.timing().fps, None, "not constant");
+        assert_eq!(s.round_durations(10), 3);
+        let d: Vec<u16> = s.frames().iter().map(|f| f.duration).collect();
+        assert_eq!(d, [80, 40, 80]);
+        assert_eq!(s.round_durations(10), 0, "already round");
+        s.set_duration(0..=0, 3).unwrap();
+        s.round_durations(10);
+        assert_eq!(s.frames()[0].duration, 10, "never below one step");
+        assert!(s.set_fps(0..=0, 0).is_err());
+        assert_eq!(
+            (s.set_fps(0..=0, 30).map(|()| s.frames()[0].duration)).unwrap(),
+            33
+        );
     }
 }
