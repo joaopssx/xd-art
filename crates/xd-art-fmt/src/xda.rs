@@ -268,7 +268,12 @@ fn layers(s: &Sprite) -> Vec<Vec<u8>> {
             d.put_u32(id.0);
             d.put_u32(l.parent.map_or(NONE, |p| p.0));
             d.push(u8::from(l.is_group()));
-            d.push(u8::from(l.visible) | u8::from(l.locked) << 1 | u8::from(l.background) << 2);
+            d.push(
+                u8::from(l.visible)
+                    | u8::from(l.locked) << 1
+                    | u8::from(l.background) << 2
+                    | u8::from(l.pass_through) << 3,
+            );
             d.push(l.opacity);
             d.put_str(l.blend.name());
             d.put_str(&l.name);
@@ -487,6 +492,9 @@ impl Reader {
         )?;
         if flags & 4 != 0 {
             self.background = Some(new);
+        }
+        if flags & 8 != 0 && kind == 1 {
+            s.set_pass_through(new, true)?;
         }
         if self.layers.insert(id, new).is_some() {
             return Err(Error::Format(format!("layer {id} twice")));

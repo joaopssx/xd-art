@@ -41,3 +41,15 @@ and its pixels are laid over the background color, so nothing in it stays transp
 sprite had becomes a plain layer first. Making it a plain layer again only takes the
 mark away; the pixels stay as they are, now opaque. A test goes there and back and
 checks the pixels, the place in the stack and the undo step.
+
+## Groups
+
+A group normally becomes one picture first (its layers blended among themselves), and
+that picture is blended onto what is below with the group's mode and opacity. A
+**pass through** group (`Sprite::set_pass_through`) is not made into a picture: each of
+its layers blends straight onto what is below, in its own mode, as if it were not in the
+group, and the group's opacity is multiplied into each of them (the group's own mode is
+not used). A multiply layer in an ordinary group multiplies only the group's layers
+under it; in a pass through group it multiplies everything below. Groups inside a pass
+through group keep their own way. A test checks a multiply layer both ways, a nested
+ordinary group inside a pass through one, and the opacity.

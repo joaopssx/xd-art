@@ -95,6 +95,10 @@ pub enum Kind {
 
 /// One layer.
 #[derive(Clone, Debug, PartialEq, Eq)]
+#[allow(
+    clippy::struct_excessive_bools,
+    reason = "independent switches a layers panel shows one by one"
+)]
 pub struct Layer {
     /// Its id.
     pub id: LayerId,
@@ -115,6 +119,9 @@ pub struct Layer {
     /// The background: the bottom layer of the sprite, where erasing paints the
     /// sprite's background color instead of leaving transparency.
     pub background: bool,
+    /// For a group: its layers blend straight onto what is below the group, as if
+    /// they were not in it, instead of the group being blended as one picture.
+    pub pass_through: bool,
 }
 
 impl Layer {
@@ -253,6 +260,7 @@ impl Sprite {
                 opacity: 255,
                 blend: Blend::Normal,
                 background: false,
+                pass_through: false,
             },
         );
         Ok(id)
@@ -417,6 +425,22 @@ impl Sprite {
                 }
             }
             this.layer_mut(id)?.background = true;
+            Ok(())
+        })
+    }
+
+    /// Sets whether group `id` passes its layers through (see [`Layer::pass_through`]),
+    /// as one undo step.
+    ///
+    /// # Errors
+    ///
+    /// No such layer, or not a group.
+    pub fn set_pass_through(&mut self, id: LayerId, on: bool) -> Result<()> {
+        if !self.layer_ref(id)?.is_group() {
+            return Err(Error::Invalid("only groups pass through"));
+        }
+        self.change("pass through", |this| {
+            this.layer_mut(id)?.pass_through = on;
             Ok(())
         })
     }

@@ -73,13 +73,33 @@ fn group(
     out: &mut Image,
     origin: (i32, i32),
 ) {
+    group_faded(s, parent, frame, area, out, origin, 255);
+}
+
+/// [`group`] with every layer's opacity multiplied by `fade`, which is how a pass
+/// through group's own opacity reaches its layers.
+#[allow(clippy::too_many_arguments, reason = "the recursion carries its state")]
+fn group_faded(
+    s: &Sprite,
+    parent: Option<LayerId>,
+    frame: usize,
+    area: Rect,
+    out: &mut Image,
+    origin: (i32, i32),
+    fade: u8,
+) {
     for &id in s.children(parent) {
         let Some(l) = s.layer(id) else { continue };
         if !l.visible {
             continue;
         }
+        let opacity = mul(l.opacity, fade);
         match &l.kind {
-            Kind::Image => layer(s, id, frame, area, out, origin, l.blend, l.opacity),
+            Kind::Image => layer(s, id, frame, area, out, origin, l.blend, opacity),
+            // Its layers go straight onto what is below, each in its own mode.
+            Kind::Group(_) if l.pass_through => {
+                group_faded(s, Some(id), frame, area, out, origin, opacity);
+            }
             Kind::Group(_) => {
                 let Ok(mut tmp) = Image::new(area.w, area.h, ColorMode::Rgba) else {
                     continue;
@@ -91,7 +111,7 @@ fn group(
                         let src = color::unpack(tmp.at(x as u32, y as u32));
                         let (ox, oy) = (area.x + x + origin.0, area.y + y + origin.1);
                         let below = color::unpack(out.get(ox, oy).unwrap_or(0));
-                        out.set(ox, oy, color::pack(blend(l.blend, below, src, l.opacity)));
+                        out.set(ox, oy, color::pack(blend(l.blend, below, src, opacity)));
                     }
                 }
             }
@@ -388,6 +408,40 @@ mod tests {
         assert_eq!(px(&out, 3, 0), [100, 200, 50, 255]);
         s.set_layer(top, Some(false), None, None, None).unwrap();
         assert_eq!(px(&frame_image(&s, 0), 1, 0), [200, 100, 50, 255]);
+    }
+
+    #[test]
+    fn pass_through_groups_blend_their_layers_onto_what_is_below() {
+        // Blue base; in a group, a multiply layer of red. As one picture, the group is
+        // plain red (multiply over nothing) and covers the blue; passing through, the
+        // red multiplies the blue into black.
+        let mut s = Sprite::new(1, 1, ColorMode::Rgba).unwrap();
+        let base = s.image_layers()[0];
+        fill(&mut s, base, Rect::new(0, 0, 1, 1), [0, 0, 255, 255]);
+        let g = s.add_group("g", None, 1).unwrap();
+        let a = s.add_layer("a", Some(g), 0).unwrap();
+        fill(&mut s, a, Rect::new(0, 0, 1, 1), [255, 0, 0, 255]);
+        s.set_layer(a, None, None, None, Some(Blend::Multiply))
+            .unwrap();
+        assert_eq!(px(&frame_image(&s, 0), 0, 0), [255, 0, 0, 255]);
+        s.set_pass_through(g, true).unwrap();
+        assert_eq!(px(&frame_image(&s, 0), 0, 0), [0, 0, 0, 255]);
+        // Nested: an isolated group inside a pass through one still blends as one.
+        let inner = s.add_group("inner", Some(g), 1).unwrap();
+        let b = s.add_layer("b", Some(inner), 0).unwrap();
+        fill(&mut s, b, Rect::new(0, 0, 1, 1), [0, 255, 0, 255]);
+        s.set_layer(inner, None, None, Some(128), None).unwrap();
+        let c = px(&frame_image(&s, 0), 0, 0);
+        assert!((127..=129).contains(&c[1]) && c[0] == 0, "{c:?}");
+        // The group's opacity reaches each of its layers.
+        s.set_layer(inner, Some(false), None, None, None).unwrap();
+        s.set_layer(g, None, None, Some(0), None).unwrap();
+        assert_eq!(
+            px(&frame_image(&s, 0), 0, 0),
+            [0, 0, 255, 255],
+            "faded out entirely"
+        );
+        assert!(s.set_pass_through(a, true).is_err(), "only groups");
     }
 
     #[test]

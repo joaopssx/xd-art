@@ -60,7 +60,7 @@ files from earlier builds without the later chunks open the same.
 | `INFO` | width `u32`, height `u32`, color mode `u8` (0 RGBA, 1 indexed, 2 gray), then the background color (4 bytes RGBA; files from before it end after the mode and read as white) |
 | `PALT` | has transparent `u8`, transparent index `u8`, count `u16`, then per color: RGBA (4 bytes), name (string, empty for none) |
 | `FRAM` | count `u32`, then a duration in milliseconds `u16` per frame |
-| `LAYR` | one chunk per layer: id `u32`, parent id `u32` (`0xFFFFFFFF` for the top level), kind `u8` (0 image, 1 group), flags `u8` (bit 0 visible, bit 1 locked, bit 2 the background layer, only on the bottom layer of the top level), opacity `u8`, blend mode (string), name (string) |
+| `LAYR` | one chunk per layer: id `u32`, parent id `u32` (`0xFFFFFFFF` for the top level), kind `u8` (0 image, 1 group), flags `u8` (bit 0 visible, bit 1 locked, bit 2 the background layer, only on the bottom layer of the top level, bit 3 a group that passes through), opacity `u8`, blend mode (string), name (string) |
 | `IMAG` | one per image: id `u32`, width `u32`, height `u32`, mode `u8`, then the pixels row by row, 4, 1 or 2 bytes each |
 | `CELS` | count `u32`, then per cel: layer id `u32`, frame `u32`, image id `u32`, x `i32`, y `i32`, opacity `u8` |
 | `TAGS` | count `u32`, then per tag: name, first frame `u32`, last frame `u32`, color (3 bytes), direction (string: `forward`, `reverse`, `ping-pong`) |
