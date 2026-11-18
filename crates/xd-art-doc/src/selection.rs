@@ -645,6 +645,48 @@ mod tests {
         assert!(s.select(&Mask::new(2, 2), Op::Add).is_err());
     }
 
+    #[test]
+    fn modes_at_their_edges() {
+        let mut s = Sprite::new(4, 1, ColorMode::Rgba).unwrap();
+        let one = Mask::rect(4, 1, Rect::new(1, 0, 2, 1));
+        // With nothing selected: add selects, subtract and intersect leave nothing.
+        s.select(&one, Op::Intersect).unwrap();
+        assert!(s.selection().is_none());
+        s.select(&one, Op::Subtract).unwrap();
+        assert!(s.selection().is_none());
+        s.select(&one, Op::Add).unwrap();
+        assert_eq!(s.selection(), Some(&one));
+        // Taking away all of it leaves nothing, not an empty mask.
+        s.select(&Mask::full(4, 1), Op::Subtract).unwrap();
+        assert!(s.selection().is_none());
+        // Inverting nothing selects everything, and back.
+        s.invert_selection();
+        assert_eq!(s.selection().map(Mask::count), Some(4));
+        s.invert_selection();
+        assert!(s.selection().is_none());
+        // Partial values: add keeps the larger, subtract takes away as much as the new
+        // one has, intersect keeps the smaller.
+        let mut soft = Mask::new(4, 1);
+        soft.set(0, 0, 200);
+        soft.set(1, 0, 60);
+        let mut other = Mask::new(4, 1);
+        other.set(0, 0, 100);
+        other.set(1, 0, 255);
+        for (op, want) in [
+            (Op::Add, [200, 255]),
+            (Op::Subtract, [155, 0]),
+            (Op::Intersect, [100, 60]),
+        ] {
+            let mut m = soft.clone();
+            m.combine(&other, op);
+            assert_eq!([m.get(0, 0), m.get(1, 0)], want, "{op:?}");
+        }
+        // A mask of another size changes nothing.
+        let mut m = soft.clone();
+        m.combine(&Mask::full(2, 2), Op::Replace);
+        assert_eq!(m, soft);
+    }
+
     /// The distance transform against brute force, and growing and shrinking against
     /// their definitions, on random masks; a rectangle grown and shrunk comes back.
     #[test]
