@@ -49,6 +49,9 @@ pub struct Onion {
     /// Draw only the edge of each skin's drawing (a drawn pixel next to an empty one),
     /// in the tint, so skins do not cover the current frame's shapes.
     pub outline: bool,
+    /// Show only frames of the tag around the current frame (the shortest one holding
+    /// it), so the skins of another animation do not show.
+    pub in_tag: bool,
 }
 
 impl Default for Onion {
@@ -62,6 +65,7 @@ impl Default for Onion {
             after_tint: AFTER,
             decay: Decay::Even,
             outline: false,
+            in_tag: false,
         }
     }
 }
@@ -71,6 +75,18 @@ impl Onion {
     /// tint. Frames outside the animation are skipped, not wrapped around.
     #[must_use]
     pub fn frames(&self, current: usize, count: usize) -> Vec<(usize, u8, Option<[u8; 3]>)> {
+        self.frames_within(current, (0, count.saturating_sub(1)))
+    }
+
+    /// Like [`Onion::frames`], keeping only frames from `range.0` to `range.1`.
+    #[must_use]
+    pub fn frames_within(
+        &self,
+        current: usize,
+        range: (usize, usize),
+    ) -> Vec<(usize, u8, Option<[u8; 3]>)> {
+        let (lo, hi) = range;
+        let count = hi + 1;
         let mut out = Vec::new();
         let fade = |d: u8, n: u8| -> u8 {
             match self.decay {
@@ -81,7 +97,7 @@ impl Onion {
             }
         };
         for d in (1..=self.before).rev() {
-            if let Some(f) = current.checked_sub(usize::from(d)) {
+            if let Some(f) = current.checked_sub(usize::from(d)).filter(|&f| f >= lo) {
                 out.push((
                     f,
                     fade(d, self.before),
@@ -119,7 +135,17 @@ pub fn frame(s: &Sprite, frame: usize, area: Rect, out: &mut Image, onion: &Onio
     if area.is_empty() {
         return;
     }
-    let skins = onion.frames(frame, s.frame_count());
+    let all = (0, s.frame_count().saturating_sub(1));
+    let range = if onion.in_tag {
+        s.tags()
+            .iter()
+            .filter(|t| (t.from..=t.to).contains(&frame))
+            .min_by_key(|t| t.to - t.from)
+            .map_or(all, |t| (t.from, t.to))
+    } else {
+        all
+    };
+    let skins = onion.frames_within(frame, range);
     if skins.is_empty() {
         compose::frame(s, frame, area, out);
         return;
@@ -207,6 +233,19 @@ mod tests {
                 (4, 200, Some([0, 255, 0]))
             ]
         );
+    }
+
+    #[test]
+    fn skins_can_stay_inside_the_tag() {
+        let o = Onion {
+            before: 2,
+            after: 2,
+            ..Onion::default()
+        };
+        let f: Vec<usize> = o.frames_within(4, (3, 5)).iter().map(|x| x.0).collect();
+        assert_eq!(f, [3, 5], "2 and 6 are outside the tag");
+        let all: Vec<usize> = o.frames(4, 10).iter().map(|x| x.0).collect();
+        assert_eq!(all, [2, 3, 6, 5]);
     }
 
     #[test]

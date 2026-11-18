@@ -211,3 +211,7 @@ shapes of the current frame. A test checks the edge of a square, the empty middl
 and that drawing the area in strips gives the same edges as all at once.
 
 The onion row has an "outline" switch for it.
+
+**Inside the tag** shows only frames of the tag around the current frame (the shortest
+one holding it), so the last frames of a walk do not show over the first frames of a
+jump; outside every tag all frames count. The onion row's "inside the tag" switches it.
