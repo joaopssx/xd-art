@@ -82,6 +82,24 @@ pub fn save(s: &Sprite) -> Vec<u8> {
         d.put_u32(b as u32);
         w.chunk(*b"LOOP", &d, false);
     }
+    // The pivots: the sprite's (a flag, then x and y) and every frame's own.
+    let own: Vec<(usize, (i32, i32))> = (0..s.frame_count())
+        .filter_map(|i| s.frames()[i].pivot.map(|p| (i, p)))
+        .collect();
+    if s.sprite_pivot().is_some() || !own.is_empty() {
+        let mut d = Vec::new();
+        let (x, y) = s.sprite_pivot().unwrap_or_default();
+        d.push(u8::from(s.sprite_pivot().is_some()));
+        d.put_i32(x);
+        d.put_i32(y);
+        d.put_u32(own.len() as u32);
+        for (i, (x, y)) in own {
+            d.put_u32(i as u32);
+            d.put_i32(x);
+            d.put_i32(y);
+        }
+        w.chunk(*b"PIVT", &d, false);
+    }
     // Added later, in its own chunk so TAGS keeps its layout: how often each tag plays.
     if s.tags().iter().any(|t| t.repeat != 0) {
         let mut d = Vec::new();
@@ -448,7 +466,7 @@ impl Reader {
             b"INFO" | b"PALT" | b"FRAM" => 0,
             b"LAYR" | b"IMAG" => 1,
             b"CELS" => 2,
-            b"TREP" | b"LOOP" => 4,
+            b"TREP" | b"LOOP" | b"PIVT" => 4,
             _ => 3,
         };
         let mut chunks: Vec<&Chunk> = chunks.iter().collect();
@@ -465,6 +483,17 @@ impl Reader {
                 b"LOOP" => {
                     let (a, b) = (f.u32()? as usize, f.u32()? as usize);
                     s.set_loop_section(Some((a, b)))?;
+                }
+                b"PIVT" => {
+                    let has = f.u8()? != 0;
+                    let (x, y) = (f.i32()?, f.i32()?);
+                    if has {
+                        s.set_pivot(Some((x, y)));
+                    }
+                    for _ in 0..count(&mut f, c, 12)? {
+                        let (i, x, y) = (f.u32()? as usize, f.i32()?, f.i32()?);
+                        s.set_frame_pivot(i, Some((x, y)))?;
+                    }
                 }
                 b"TREP" => {
                     for i in 0..count(&mut f, c, 2)? {
@@ -871,6 +900,28 @@ pub(crate) mod tests {
         s.set_loop_section(Some((0, 1))).unwrap();
         let back = load(&save(&s), &Limits::default()).unwrap();
         assert_eq!(back.loop_section(), Some((0, 1)));
+    }
+
+    #[test]
+    fn pivots_are_kept() {
+        let mut s = busy();
+        let plain = save(&s);
+        assert!(
+            !plain.windows(4).any(|w| w == b"PIVT"),
+            "no chunk without pivots"
+        );
+        s.set_pivot(Some((3, -2)));
+        s.set_frame_pivot(1, Some((1, 9))).unwrap();
+        let back = load(&save(&s), &Limits::default()).unwrap();
+        assert_eq!(back.sprite_pivot(), Some((3, -2)));
+        assert_eq!(
+            (back.pivot(0), back.pivot(1)),
+            (Some((3, -2)), Some((1, 9)))
+        );
+        // A frame pivot alone, without the sprite's.
+        s.set_pivot(None);
+        let back = load(&save(&s), &Limits::default()).unwrap();
+        assert_eq!((back.pivot(0), back.pivot(1)), (None, Some((1, 9))));
     }
 
     #[test]

@@ -625,6 +625,18 @@ fn atlas(s: &Sprite, placed: &[Placed], size: (u32, u32), k: u32, image: &str) -
     j
 }
 
+/// The `"pivot"` field of a frame, in sprite pixels times the scale like the offset, or
+/// nothing when the frame has no pivot.
+fn pivot_field(s: &Sprite, frame: usize, k: u32) -> String {
+    s.pivot(frame).map_or_else(String::new, |(x, y)| {
+        format!(
+            ", \"pivot\": {{\"x\": {}, \"y\": {}}}",
+            x * k as i32,
+            y * k as i32
+        )
+    })
+}
+
 fn describe(
     s: &Sprite,
     placed: &[Placed],
@@ -655,13 +667,14 @@ fn describe(
         }
         let _ = write!(
             j,
-            "{{\"frame\": {}, {}, \"offset\": {{\"x\": {}, \"y\": {}}}, \"duration\": {}{}}}",
+            "{{\"frame\": {}, {}, \"offset\": {{\"x\": {}, \"y\": {}}}, \"duration\": {}{}{}}}",
             p.frame,
             rect_fields(p, k),
             p.part.x * k as i32,
             p.part.y * k as i32,
             s.frames()[p.frame].duration,
-            if p.rotated { ", \"rotated\": true" } else { "" }
+            if p.rotated { ", \"rotated\": true" } else { "" },
+            pivot_field(s, p.frame, k)
         );
     }
     j.push_str(if hash {
@@ -759,6 +772,23 @@ pub fn import_grid(
 
 #[cfg(test)]
 mod tests {
+
+    #[test]
+    fn pivots_go_in_the_data() {
+        let mut s = Sprite::new(4, 4, xd_art_doc::color::ColorMode::Rgba).unwrap();
+        s.add_frame(1);
+        let opts = Sheet {
+            scale: 2,
+            ..Sheet::default()
+        };
+        let j = export(&s, &opts, "p.png").unwrap().json;
+        assert!(!j.contains("pivot"), "no pivot, no field");
+        s.set_pivot(Some((2, 3)));
+        s.set_frame_pivot(1, Some((1, 1))).unwrap();
+        let j = export(&s, &opts, "p.png").unwrap().json;
+        assert!(j.contains("\"pivot\": {\"x\": 4, \"y\": 6}"), "{j}");
+        assert!(j.contains("\"pivot\": {\"x\": 2, \"y\": 2}"), "{j}");
+    }
     use super::*;
     use xd_art_doc::color;
     use xd_art_doc::slice::Key;
