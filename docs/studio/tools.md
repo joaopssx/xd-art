@@ -95,3 +95,19 @@ draws it, and Backspace takes back the last corner (with none left, the polygon 
 dropped). The same goes for the polygon selection. "Fill where it crosses itself"
 switches a filled polygon from the even-odd rule to the nonzero rule, so the middle of
 a star drawn in one go is filled too.
+
+## Blur and jumble
+
+Two retouching brushes work on the pixels already on the layer, one dab per pixel
+along the stroke, inside the canvas and the selection (`crates/xd-art-paint/src/retouch.rs`):
+
+- **Blur** makes every pixel under the brush the average of itself and its eight
+  neighbours, all read before the dab writes anything, weighted by alpha so a color
+  next to clear pixels keeps its color and loses alpha instead of darkening. In an
+  indexed sprite the average becomes the closest palette color.
+- **Jumble** shuffles the pixels under the brush among themselves (every order equally
+  likely). Afterwards the layer holds exactly the same values, only moved: no color is
+  added or lost in any mode, which a test checks in RGBA and indexed sprites. The same
+  seed gives the same result.
+
+Each stroke is one undo step, and a locked layer refuses to start one.

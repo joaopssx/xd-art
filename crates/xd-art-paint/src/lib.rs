@@ -30,6 +30,7 @@ pub mod ink;
 pub mod line;
 pub mod onion;
 pub mod polygon;
+pub mod retouch;
 pub mod scale;
 pub mod select;
 pub mod shape;
