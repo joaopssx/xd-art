@@ -15,6 +15,7 @@ pub(crate) static TABLE: &[(&str, &str)] = &[
     ),
     ("Add them to the palette", "Adicionar à paleta"),
     ("Animate", "Animar"),
+    ("Background", "Fundo"),
     ("Behavior", "Comportamento"),
     ("Brushes", "Pincéis"),
     ("Cancel", "Cancelar"),
@@ -181,6 +182,7 @@ pub(crate) static TABLE: &[(&str, &str)] = &[
     ("backed up {0} min ago", "cópia feita há {0} min"),
     ("background", "fundo"),
     ("background between dots", "fundo entre os pontos"),
+    ("background color set", "cor de fundo definida"),
     ("backward", "para trás"),
     ("bake", "assar"),
     ("baked into a new layer", "assada numa camada nova"),
@@ -599,6 +601,10 @@ pub(crate) static TABLE: &[(&str, &str)] = &[
     ("magic wand", "varinha mágica"),
     ("make", "fazer"),
     ("make ramp", "criar rampa"),
+    (
+        "make the bottom layer the background, or not",
+        "tornar a camada de baixo o fundo, ou não",
+    ),
     ("manage extensions", "gerenciar extensões"),
     ("margin", "margem"),
     ("mark favorite", "marcar como favorita"),
@@ -655,6 +661,7 @@ pub(crate) static TABLE: &[(&str, &str)] = &[
         "próximo tema: escuro, mais escuro, meia-noite, ameixa",
     ),
     ("no", "não"),
+    ("no background layer", "sem camada de fundo"),
     ("no cel here", "nenhum cel aqui"),
     ("no cels copied", "nenhum cel copiado"),
     ("no dither", "sem dither"),
@@ -737,6 +744,10 @@ pub(crate) static TABLE: &[(&str, &str)] = &[
     (
         "only one frame fits: the others need numbered files or a sheet",
         "só cabe um quadro: os outros precisam de arquivos numerados ou de uma folha",
+    ),
+    (
+        "only the bottom image layer can be the background",
+        "só a camada de imagem de baixo pode ser o fundo",
     ),
     ("only the selection outline", "só o contorno da seleção"),
     ("opacity", "opacidade"),
@@ -1029,6 +1040,10 @@ pub(crate) static TABLE: &[(&str, &str)] = &[
         "a animação, sem os quadros pulados",
     ),
     (
+        "the bottom layer is the background",
+        "a camada de baixo é o fundo",
+    ),
+    (
         "the conversion is not ready yet",
         "a conversão ainda não terminou",
     ),
@@ -1165,6 +1180,10 @@ pub(crate) static TABLE: &[(&str, &str)] = &[
     (
         "use either -o or --next-to-input, not both",
         "use -o ou --next-to-input, não os dois",
+    ),
+    (
+        "use the current color as the background color",
+        "usar a cor atual como cor de fundo",
     ),
     ("used by {0}", "usado por {0}"),
     ("variations side by side", "variações lado a lado"),

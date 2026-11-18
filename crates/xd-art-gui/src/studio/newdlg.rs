@@ -91,6 +91,10 @@ impl Spec {
             if let Some(img) = s.edit(id, all) {
                 img.fill(v);
             }
+            // A solid background is a background layer: erasing it gives the color back.
+            s.rename_layer(l, xd_art_text::tr("Background"))?;
+            s.set_background(c);
+            s.set_background_layer(Some(l))?;
         }
         s.clear_history();
         Ok(Session::new(s, untitled))
@@ -308,9 +312,15 @@ mod tests {
         assert_eq!(s.palette().len(), 3);
         let img = s.cel_image(s.image_layers()[0], 0).unwrap();
         assert!(img.pixels().all(|v| s.rgba(v) == [255, 255, 255, 255]));
+        assert_eq!(s.background_layer(), Some(s.image_layers()[0]));
+        assert_eq!(s.background(), [255, 255, 255, 255]);
         assert!(!doc.dirty(), "a fresh sprite has nothing to save");
         let clear = Spec::default().build(2).unwrap();
         assert!(clear.sprite.cels().next().is_none());
+        assert!(
+            clear.sprite.background_layer().is_none(),
+            "transparent has none"
+        );
         assert!(
             Spec {
                 w: 0,

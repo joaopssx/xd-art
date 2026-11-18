@@ -93,3 +93,9 @@ right above it, and the background itself cannot be moved. The color is opaque w
 unless set (`Sprite::set_background`); both are one undo step and are saved in the
 `.xda` (the color after the mode in `INFO`, the mark as bit 2 of the layer's flags), so
 older files read as no background layer and a white color.
+
+In Studio a new sprite with a white or black background starts with a background layer
+named "Background" in that color; a transparent one has none. The layers panel marks
+the background layer. "make the bottom layer the background, or not" switches it, and
+"use the current color as the background color" sets the color erasing gives back
+(both in the command palette, each one undo step).

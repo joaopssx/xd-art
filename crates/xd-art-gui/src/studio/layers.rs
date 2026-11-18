@@ -199,6 +199,8 @@ pub struct Row {
     pub active: bool,
     /// A group shown open.
     pub open: bool,
+    /// The sprite's background layer.
+    pub background: bool,
 }
 
 /// The lines of the panel, top to bottom.
@@ -219,6 +221,7 @@ pub fn rows(doc: &Session) -> Vec<Row> {
                 locked: l.locked,
                 active: doc.layer == Some(id),
                 open: !doc.collapsed.contains(&id),
+                background: l.background,
             })
         })
         .collect()
@@ -471,6 +474,15 @@ impl Studio {
                         )
                     })
                     .child(name)
+                    .when(r.background, |d| {
+                        d.child(
+                            div()
+                                .ml_1()
+                                .text_size(theme::size::small())
+                                .text_color(t.muted)
+                                .child(tr("background").to_owned()),
+                        )
+                    })
             })
             .collect();
         let menu = self.layer_menu.then(|| {

@@ -108,6 +108,10 @@ actions!(
         DuplicateSprite,
         /// Change the sprite's color mode.
         ChangeColorMode,
+        /// Make the bottom layer the background, or a plain layer again.
+        ToggleBackground,
+        /// Make the current color the background color.
+        SetBackgroundColor,
         /// Shift the layer's pixels left, wrapping around the canvas.
         ShiftLeft,
         /// Shift the layer's pixels right, wrapping around the canvas.
@@ -201,6 +205,12 @@ pub const SHORTCUTS: &[(&str, &str, &str)] = &[
     ("ctrl-alt-p", "cmd-alt-p", mark("sprite properties")),
     ("", "", mark("duplicate sprite")),
     ("", "", mark("change the color mode")),
+    ("", "", mark("make the bottom layer the background, or not")),
+    (
+        "",
+        "",
+        mark("use the current color as the background color"),
+    ),
     (
         "ctrl-alt-left",
         "cmd-alt-left",
@@ -301,6 +311,8 @@ pub fn command(i: usize) -> Option<Box<dyn Action>> {
         52 => Box::new(SpriteProperties),
         53 => Box::new(DuplicateSprite),
         54 => Box::new(ChangeColorMode),
+        55 => Box::new(ToggleBackground),
+        56 => Box::new(SetBackgroundColor),
         _ => return None,
     })
 }

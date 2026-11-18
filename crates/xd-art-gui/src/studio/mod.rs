@@ -561,6 +561,27 @@ impl Studio {
         cx.notify();
     }
 
+    /// Makes the bottom layer of the document on screen its background, or a plain
+    /// layer again.
+    fn toggle_background(&mut self, cx: &mut Context<Self>) {
+        let Some(d) = self.docs.get_mut(self.active) else {
+            return;
+        };
+        let now = d.sprite.background_layer();
+        let bottom = d.sprite.children(None).first().copied();
+        let next = if now.is_some() { None } else { bottom };
+        self.notice = Some(
+            match d.sprite.set_background_layer(next) {
+                Ok(()) if next.is_some() => tr("the bottom layer is the background"),
+                Ok(()) => tr("no background layer"),
+                Err(_) => tr("only the bottom image layer can be the background"),
+            }
+            .to_owned()
+            .into(),
+        );
+        cx.notify();
+    }
+
     /// Opens a new document holding the selection of the one on screen, every frame.
     fn sprite_from_selection(&mut self, cx: &mut Context<Self>) {
         let made = self
@@ -1214,6 +1235,15 @@ impl Render for Studio {
             .on_action(cx.listener(|s, _: &keys::SpriteProperties, _, cx| s.toggle_properties(cx)))
             .on_action(cx.listener(|s, _: &keys::DuplicateSprite, _, cx| s.duplicate_sprite(cx)))
             .on_action(cx.listener(|s, _: &keys::ChangeColorMode, _, cx| s.toggle_mode_dialog(cx)))
+            .on_action(cx.listener(|s, _: &keys::ToggleBackground, _, cx| s.toggle_background(cx)))
+            .on_action(cx.listener(|s, _: &keys::SetBackgroundColor, _, cx| {
+                let c = s.tools.fg;
+                if let Some(d) = s.docs.get_mut(s.active) {
+                    d.sprite.set_background(c);
+                    s.notice = Some(tr("background color set").to_owned().into());
+                }
+                cx.notify();
+            }))
             .on_action(cx.listener(|s, _: &keys::SpriteFromSelection, _, cx| {
                 s.sprite_from_selection(cx);
             }))
