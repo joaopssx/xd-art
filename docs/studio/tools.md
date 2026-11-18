@@ -35,3 +35,8 @@ spray puts dabs along the way, one every radius, and a quick sweep leaves no gap
 set, it keeps spraying where the pointer rests: so many dabs a second, counted in
 thousandths so short waits add up. "Same dots every time" fixes the seed, so a stroke
 gives the same dots again, which keeps scripts and tests repeatable.
+
+In Studio the spray's options are its radius, dots per dab, "dabs a second at rest"
+(0 to 100, 20 at first; 0 sprays only while moving), and "same dots every time", which
+shows a seed to step through. While the spray is down a timer every 50 ms adds what
+the rest is owed.

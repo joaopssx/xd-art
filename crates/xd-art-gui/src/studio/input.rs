@@ -107,6 +107,8 @@ pub struct Tools {
     pub spray_density: u32,
     /// Fixed spray seed, for repeatable dots.
     pub spray_seed: Option<u64>,
+    /// Spray dabs per second while the pointer rests, 0 for none.
+    pub spray_speed: u32,
     /// Smudge strength, 0 to 255.
     pub smudge: u8,
     /// What a new selection does without modifier keys.
@@ -148,6 +150,7 @@ impl Default for Tools {
             spray_radius: 6,
             spray_density: 12,
             spray_seed: None,
+            spray_speed: 20,
             smudge: 160,
             select_op: Op::Replace,
             lasso_clicks: false,
@@ -331,10 +334,11 @@ impl Input {
             }
             Tool::Spray => {
                 let mut spray =
-                    Spray::new(tools.spray_radius, tools.spray_density, tools.spray_seed);
+                    Spray::new(tools.spray_radius, tools.spray_density, tools.spray_seed)
+                        .with_speed(tools.spray_speed);
                 return match Stroke::begin(&mut doc.sprite, layer, doc.frame, &opts, tool.name()) {
                     Ok(mut st) => {
-                        st.pixels(&mut doc.sprite, &spray.dab(p.pixel()));
+                        st.pixels(&mut doc.sprite, &spray.to(p.pixel()));
                         let r = st.take_dirty();
                         self.active = Active::Spray(Box::new(st), spray);
                         r
@@ -410,6 +414,25 @@ impl Input {
         }
     }
 
+    /// Whether the spray is down.
+    #[must_use]
+    pub fn spraying(&self) -> bool {
+        matches!(self.active, Active::Spray(..))
+    }
+
+    /// Sprays where the pointer rests, for `ms` milliseconds of holding.
+    pub fn hold(&mut self, doc: &mut Session, ms: u32) -> Rect {
+        let Active::Spray(st, spray) = &mut self.active else {
+            return Rect::default();
+        };
+        let dots = spray.hold(ms);
+        if dots.is_empty() {
+            return Rect::default();
+        }
+        st.pixels(&mut doc.sprite, &dots);
+        st.take_dirty()
+    }
+
     /// A move with the button held.
     pub fn moved(&mut self, doc: &mut Session, _: &mut Tools, p: Pointer) -> Rect {
         match &mut self.active {
@@ -445,7 +468,7 @@ impl Input {
                 Rect::default()
             }
             Active::Spray(st, spray) => {
-                st.pixels(&mut doc.sprite, &spray.dab(p.pixel()));
+                st.pixels(&mut doc.sprite, &spray.to(p.pixel()));
                 st.take_dirty()
             }
             Active::Smudge(sm) => {

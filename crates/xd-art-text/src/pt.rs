@@ -379,6 +379,7 @@ pub(crate) static TABLE: &[(&str, &str)] = &[
     ("curve", "curva"),
     ("custom", "personalizado"),
     ("cut", "recortar"),
+    ("dabs a second at rest", "jatos por segundo parado"),
     ("dark", "escuro"),
     ("darken", "escurecer"),
     ("darker", "mais escuro"),
@@ -962,6 +963,7 @@ pub(crate) static TABLE: &[(&str, &str)] = &[
     ("scale: {0}x", "escala: {0}x"),
     ("scanlines", "scanlines"),
     ("screen", "tela"),
+    ("seed", "semente"),
     ("seed {0}", "semente {0}"),
     (
         "select an area by numbers",

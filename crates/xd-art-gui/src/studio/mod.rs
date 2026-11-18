@@ -177,6 +177,8 @@ pub struct Studio {
     _ants: gpui::Task<()>,
     backups: Vec<autosave::Found>,
     _autosave: Option<gpui::Task<()>>,
+    /// Sprays where the pointer rests while the spray is down.
+    _spray: Option<gpui::Task<()>>,
 }
 
 impl Studio {
@@ -288,6 +290,7 @@ impl Studio {
             _ants: ants,
             backups: Vec::new(),
             _autosave: None,
+            _spray: None,
         };
         studio.start_autosave(cx);
         studio
@@ -798,6 +801,32 @@ impl Studio {
             picker::remember(&mut self.recent, c);
         }
         self.feed(|i, d, t| i.down(d, t, p), cx);
+        if self.input.spraying() && self.tools.spray_speed > 0 {
+            self.start_spray(cx);
+        }
+    }
+
+    /// Every 50 ms while the spray is down, sprays what the time held is owed. Ends by
+    /// itself when the button comes up.
+    fn start_spray(&mut self, cx: &mut Context<Self>) {
+        const STEP: u32 = 50;
+        self._spray = Some(cx.spawn(async move |this, cx| {
+            loop {
+                cx.background_executor()
+                    .timer(std::time::Duration::from_millis(STEP.into()))
+                    .await;
+                let more = this.update(cx, |s, cx| {
+                    if !s.input.spraying() {
+                        return false;
+                    }
+                    s.feed(|i, d, _| i.hold(d, STEP), cx);
+                    true
+                });
+                if !matches!(more, Ok(true)) {
+                    break;
+                }
+            }
+        }));
     }
 
     /// Feeds a move to the input layer while a press is in progress; returns whether it

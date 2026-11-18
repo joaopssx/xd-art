@@ -407,6 +407,16 @@ impl Studio {
                         t.spray_density = (t.spray_density as i32 + d * 2).clamp(1, 200) as u32;
                     },
                 ));
+                items.push(stepper(
+                    "spray-speed",
+                    mark("dabs a second at rest"),
+                    tools.spray_speed,
+                    t,
+                    cx,
+                    |t, d| {
+                        t.spray_speed = (t.spray_speed as i32 + d * 5).clamp(0, 100) as u32;
+                    },
+                ));
                 items.push(toggle(
                     "spray-seed",
                     mark("same dots every time"),
@@ -421,6 +431,20 @@ impl Studio {
                         };
                     },
                 ));
+                if let Some(seed) = tools.spray_seed {
+                    items.push(stepper(
+                        "spray-seed-n",
+                        mark("seed"),
+                        u32::try_from(seed).unwrap_or(u32::MAX),
+                        t,
+                        cx,
+                        |t, d| {
+                            t.spray_seed = t
+                                .spray_seed
+                                .map(|v| v.saturating_add_signed(d.into()).max(1));
+                        },
+                    ));
+                }
             }
             Tool::Smudge => items.push(stepper(
                 "smudge",
