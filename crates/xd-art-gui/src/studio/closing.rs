@@ -164,7 +164,7 @@ impl Studio {
             }
             handle
                 .update(cx, |_, window, cx| {
-                    this.update(cx, |s, cx| s.write_copy(index, path, window, cx))
+                    this.update(cx, |s, cx| s.ask_copy_settings(index, path, window, cx))
                         .ok();
                 })
                 .ok();
@@ -174,7 +174,7 @@ impl Studio {
 
     /// Writes the copy, asking first when the format cannot hold everything: one frame
     /// only, no transparency, layers flattened.
-    fn write_copy(
+    pub(crate) fn write_copy(
         &mut self,
         index: usize,
         path: PathBuf,

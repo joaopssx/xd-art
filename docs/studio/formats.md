@@ -140,3 +140,12 @@ line, `scale=2;palette=local;loop=1;quality=80;background=ffffff`; reading it re
 unknown keys and bad values with a message that names them, and brings numbers out of
 range into it. A GIF that plays once is written without the loop block, which players
 read as "once".
+
+In Studio, after "save a copy" asks for the file name, a small dialog shows the
+settings of that format (scale for every format but `.xda` and FLI; one palette or a
+palette per frame and "loop" for GIF; quality in steps of 5 for JPEG) and the size the
+file will have, worked out again on every change by writing it in memory. "Save" keeps
+the settings in the document's metadata under `copy` (so they are saved with the
+`.xda`) and writes the copy. Formats without settings are written right away as before.
+The size is worked out on the interface thread; for a long GIF that can take a moment
+after each change.

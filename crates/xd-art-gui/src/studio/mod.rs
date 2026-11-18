@@ -37,6 +37,7 @@ pub mod multi;
 pub mod newdlg;
 pub mod optbar;
 
+pub mod copydlg;
 pub mod extdlg;
 pub mod griddlg;
 pub mod panels;
@@ -138,6 +139,7 @@ pub struct Studio {
     ext_dlg: Option<extdlg::ExtDialog>,
     sheet_dlg: Option<sheetdlg::SheetDialog>,
     grid_dlg: Option<griddlg::GridDialog>,
+    copy_dlg: Option<copydlg::CopyDialog>,
     /// The sheet export running in the background, if any.
     exporting: Option<std::sync::Arc<xd_art_fmt::split::Progress>>,
     gen_dlg: Option<gendlg::GenDialog>,
@@ -245,6 +247,7 @@ impl Studio {
             ext_dlg: None,
             sheet_dlg: None,
             grid_dlg: None,
+            copy_dlg: None,
             exporting: None,
             gen_dlg: None,
             ref_images: refs::Loaded::new(),
@@ -1329,6 +1332,7 @@ impl Render for Studio {
             .children(self.extensions_view(t, cx).map(gpui::deferred))
             .children(self.sheet_dialog_view(t, cx).map(gpui::deferred))
             .children(self.grid_dialog_view(t, cx).map(gpui::deferred))
+            .children(self.copy_dialog_view(t, cx).map(gpui::deferred))
             .children(self.gen_dialog_view(t, cx).map(gpui::deferred))
             .children(self.menu_view(t, cx).map(gpui::deferred))
     }

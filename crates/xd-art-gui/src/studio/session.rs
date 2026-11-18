@@ -148,7 +148,7 @@ impl Session {
     ///
     /// An extension Studio does not write, or a file cannot be written.
     pub fn save_copy(&mut self, path: &Path, numbered: bool) -> xd_art_fmt::Result<Vec<String>> {
-        use xd_art_fmt::formats::kind::{Kind, write_frame};
+        use xd_art_fmt::formats::kind::Kind;
         self.sprite.commit();
         let Some(kind) = Kind::of_path(path).filter(|k| k.caps().supported) else {
             // Not a format Studio knows: a format script may write it.
@@ -162,6 +162,15 @@ impl Session {
             return Ok(Vec::new());
         };
         let write = xd_art_fmt::file::write;
+        // The copy settings this document keeps, if any.
+        let o = self
+            .sprite
+            .meta()
+            .iter()
+            .find(|(k, _)| k == xd_art_fmt::formats::options::META_KEY)
+            .and_then(|(_, v)| xd_art_fmt::formats::options::Options::parse(v).ok())
+            .unwrap_or_default();
+        let encode = |f: usize| xd_art_fmt::formats::options::encode(kind, &self.sprite, f, &o);
         let mut notes = Vec::new();
         match kind {
             Kind::Fli => {
@@ -180,11 +189,7 @@ impl Session {
                     .collect();
             }
             Kind::Xda => write(path, &xda::save(&self.sprite))?,
-            Kind::Gif => {
-                let g =
-                    xd_art_fmt::gif::write_all(&self.sprite, xd_art_fmt::gif::Palettes::Global, 1)?;
-                write(path, &g)?;
-            }
+            Kind::Gif => write(path, &encode(0)?)?,
             _ if numbered => {
                 let n = self.sprite.frame_count();
                 let stem = path
@@ -194,13 +199,10 @@ impl Session {
                 for f in 0..n {
                     let name = xd_art_fmt::png::numbered(&stem, f, n);
                     let name = format!("{}.{ext}", name.trim_end_matches(".png"));
-                    write(
-                        &path.with_file_name(name),
-                        &write_frame(kind, &self.sprite, f)?,
-                    )?;
+                    write(&path.with_file_name(name), &encode(f)?)?;
                 }
             }
-            _ => write(path, &write_frame(kind, &self.sprite, self.frame)?)?,
+            _ => write(path, &encode(self.frame)?)?,
         }
         Ok(notes)
     }
