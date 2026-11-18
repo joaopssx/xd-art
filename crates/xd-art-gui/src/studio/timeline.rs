@@ -101,6 +101,28 @@ pub fn parse_goto(text: &str, current: usize, count: usize) -> Result<usize, Str
     Ok(n - 1)
 }
 
+/// The tag `frame` is in: the shortest one holding it, the first on a tie. `None`
+/// outside every tag.
+#[must_use]
+pub fn tag_at(s: &xd_art_doc::sprite::Sprite, frame: usize) -> Option<usize> {
+    s.tags()
+        .iter()
+        .enumerate()
+        .filter(|(_, t)| (t.from..=t.to).contains(&frame))
+        .min_by_key(|(i, t)| (t.to - t.from, *i))
+        .map(|(i, _)| i)
+}
+
+/// A step of `by` frames from `frame` inside its tag (see [`tag_at`]), wrapping at the
+/// tag's ends; outside every tag, a step over all frames like [`step`].
+#[must_use]
+pub fn step_in_tag(s: &xd_art_doc::sprite::Sprite, frame: usize, by: i64) -> usize {
+    match tag_at(s, frame).map(|i| &s.tags()[i]) {
+        Some(t) => t.from + step(frame - t.from, t.to - t.from + 1, by),
+        None => step(frame, s.frame_count(), by),
+    }
+}
+
 /// Where a step of `by` frames from `frame` lands among `count` frames: past either end
 /// it wraps around, so the frame after the last is the first.
 #[must_use]
@@ -272,6 +294,17 @@ impl Studio {
             }
         }
         cx.notify();
+    }
+
+    /// Moves `by` frames inside the tag of the frame shown (see [`step_in_tag`]).
+    /// Stops playback first.
+    pub(crate) fn move_in_tag(&mut self, by: i64, cx: &mut Context<Self>) {
+        if self.player.playing {
+            self.toggle_play(cx);
+        }
+        let Some(doc) = self.doc() else { return };
+        let to = step_in_tag(&doc.sprite, doc.frame, by);
+        self.go_to_frame(to, false, cx);
     }
 
     /// Moves `by` frames (wrapping around), or with `to_end` to the first (`by` < 0) or
@@ -665,6 +698,31 @@ impl Studio {
 
 #[cfg(test)]
 mod tests {
+
+    #[test]
+    fn steps_inside_a_tag_wrap_at_its_ends() {
+        use xd_art_doc::tag::{Direction, Tag};
+        let mut s =
+            xd_art_doc::sprite::Sprite::new(1, 1, xd_art_doc::color::ColorMode::Rgba).unwrap();
+        for f in 0..7 {
+            s.add_frame(f);
+        }
+        let tag = |name: &str, from, to| Tag {
+            name: name.into(),
+            from,
+            to,
+            color: [0; 3],
+            direction: Direction::Forward,
+        };
+        s.add_tag(tag("all", 0, 7)).unwrap();
+        s.add_tag(tag("walk", 2, 4)).unwrap();
+        assert_eq!(tag_at(&s, 3), Some(1), "the shorter tag wins");
+        assert_eq!(tag_at(&s, 6), Some(0));
+        assert_eq!(step_in_tag(&s, 4, 1), 2, "wraps inside walk");
+        assert_eq!(step_in_tag(&s, 2, -1), 4);
+        assert_eq!(step_in_tag(&s, 6, 1), 7);
+        assert_eq!(step_in_tag(&s, 7, 1), 0, "wraps inside all");
+    }
 
     #[test]
     fn go_to_frame_text_is_checked() {
