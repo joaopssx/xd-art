@@ -225,3 +225,9 @@ for them per layer.
 
 **In front** draws the skins over the current frame instead of under it, to see where
 the next pose goes while the current one is drawn; "in front" in the onion row.
+
+## Cel details
+
+Hovering a cell of the timeline tells what its cel holds: the size of its picture,
+where it sits in the sprite, its opacity when not full, and how many other cels share
+its picture. This takes the place of a small picture per cell (see `docs/decisions.md`).

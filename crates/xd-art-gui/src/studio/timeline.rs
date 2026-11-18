@@ -134,6 +134,33 @@ pub fn step(frame: usize, count: usize, by: i64) -> usize {
     (frame as i64 + by).rem_euclid(n) as usize
 }
 
+/// What the cell of `layer` at `frame` holds, in words, for its tooltip: the cel's
+/// size and place, its opacity when not full, and whether it is linked.
+#[must_use]
+pub fn cel_text(doc: &Session, layer: xd_art_doc::layer::LayerId, frame: usize) -> Option<String> {
+    let s = &doc.sprite;
+    let c = s.cel(layer, frame)?;
+    let img = s.cel_image(layer, frame)?;
+    let mut t = xd_art_text::fill(
+        xd_art_text::tr("{0} x {1} at {2}, {3}"),
+        &[&img.width(), &img.height(), &c.x, &c.y],
+    );
+    if c.opacity != 255 {
+        t.push_str(&xd_art_text::fill(
+            xd_art_text::tr(", opacity {0}"),
+            &[&c.opacity],
+        ));
+    }
+    if s.is_linked(c.image) {
+        let n = s.cels().filter(|(_, _, o)| o.image == c.image).count();
+        t.push_str(&xd_art_text::fill(
+            xd_art_text::tr(", linked to {0} cels"),
+            &[&(n - 1)],
+        ));
+    }
+    Some(t)
+}
+
 /// The frames marked by a press on `frame`: from the anchor with Shift, or just it.
 #[must_use]
 pub fn pick(anchor: Option<usize>, frame: usize, shift: bool) -> (usize, usize) {
@@ -513,8 +540,10 @@ impl Studio {
                                 .when(with_current, |d| d.bg(t.accent)),
                         ),
                     };
+                    let tip = if group { None } else { cel_text(doc, id, f) };
                     column(f)
                         .id(("cel", row * 1_000_000 + f))
+                        .when_some(tip, |d, tip| d.tooltip(Tooltip::text(tip, None, t)))
                         .border_r_1()
                         .border_color(t.border)
                         .when(r.active, |d| d.bg(t.elevated))
@@ -717,6 +746,27 @@ impl Studio {
 
 #[cfg(test)]
 mod tests {
+
+    #[test]
+    fn cel_tooltips_say_size_place_and_links() {
+        use xd_art_doc::image::Rect;
+        let mut d = Session::blank(8, 8, xd_art_doc::color::ColorMode::Rgba, 1).unwrap();
+        d.sprite.add_frame(1);
+        let l = d.layer.unwrap();
+        d.sprite.begin("x");
+        d.sprite.ensure_cel(l, 0, Rect::new(2, 3, 4, 1)).unwrap();
+        d.sprite.commit();
+        assert!(cel_text(&d, l, 1).is_none(), "no cel");
+        let t = cel_text(&d, l, 0).unwrap();
+        assert!(t.starts_with("4 x 1 at 2, 3"), "{t}");
+        d.sprite.link_cel(l, 0, 1).unwrap();
+        d.sprite.set_cel_opacity(l, 0, 100);
+        let t = cel_text(&d, l, 0).unwrap();
+        assert!(
+            t.contains("opacity 100") && t.contains("linked to 1 cels"),
+            "{t}"
+        );
+    }
 
     #[test]
     fn steps_inside_a_tag_wrap_at_its_ends() {

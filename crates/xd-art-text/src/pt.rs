@@ -2,6 +2,8 @@
 
 /// English text and its translation.
 pub(crate) static TABLE: &[(&str, &str)] = &[
+    (", linked to {0} cels", ", ligada a {0} células"),
+    (", opacity {0}", ", opacidade {0}"),
     ("1 px apart", "1 px de distância"),
     ("128 scene", "128 cena"),
     ("16 icon", "16 ícone"),
@@ -1376,6 +1378,7 @@ pub(crate) static TABLE: &[(&str, &str)] = &[
     ("{0} steps, {1} of {2} MB", "{0} passos, {1} de {2} MB"),
     ("{0} to {1} ms", "de {0} a {1} ms"),
     ("{0} wide", "{0} de largura"),
+    ("{0} x {1} at {2}, {3}", "{0} x {1} em {2}, {3}"),
     (
         "{0} x {1} pixels, {2} frames, {3} stored, {4}% covered",
         "{0} x {1} pixels, {2} quadros, {3} guardados, {4}% coberto",
