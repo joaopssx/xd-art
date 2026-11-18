@@ -89,3 +89,9 @@ While a line is dragged the status bar shows how many pixels it has, its run and
 and its angle in degrees, counterclockwise from the right; Shift snaps it to the angles
 pixel art likes (straight, diagonal, 2:1). While a rectangle or ellipse is dragged it
 shows the box's width and height.
+
+The polygon tool adds a corner per click; clicking the first corner or pressing Enter
+draws it, and Backspace takes back the last corner (with none left, the polygon is
+dropped). The same goes for the polygon selection. "Fill where it crosses itself"
+switches a filled polygon from the even-odd rule to the nonzero rule, so the middle of
+a star drawn in one go is filled too.

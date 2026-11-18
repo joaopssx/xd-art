@@ -465,6 +465,7 @@ pub(crate) static TABLE: &[(&str, &str)] = &[
         "campos: {name} {layer} {tag} {frame} {index}",
     ),
     ("fill", "balde"),
+    ("fill where it crosses itself", "preencher onde se cruza"),
     ("filled", "preenchido"),
     ("filled outline", "contorno preenchido"),
     ("finish the shape", "terminar a forma"),

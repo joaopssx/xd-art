@@ -1,7 +1,8 @@
 //! Tools that take more than one press: polygon and curve, plus the freehand outline.
 //!
 //! - Polygon: each click adds a corner; clicking the first corner again or pressing
-//!   Enter draws it. Before that, dragging an existing corner moves it.
+//!   Enter draws it. Before that, dragging an existing corner moves it, and Backspace
+//!   takes back the last corner (the last one gone, the polygon is dropped).
 //! - Curve: the first drag sets the two ends; after that, dragging near an end or a
 //!   control point moves it, and Enter draws the curve.
 //! - Outline: drawn freehand while the button is held, closed and filled on release.
@@ -10,7 +11,7 @@
 
 use xd_art_doc::image::Rect;
 use xd_art_paint::curve::bezier;
-use xd_art_paint::polygon::{hit, polygon};
+use xd_art_paint::polygon::{Rule, hit, polygon, polygon_with};
 use xd_art_paint::stroke::{Options, Stroke};
 
 use super::session::Session;
@@ -24,6 +25,8 @@ pub struct Poly {
     pub hover: Option<(i32, i32)>,
     /// Filled or outlined.
     pub filled: bool,
+    /// How a filled polygon that crosses itself is filled.
+    pub rule: Rule,
     /// The corner being dragged.
     pub moving: Option<usize>,
     /// Stroke options for drawing it.
@@ -46,9 +49,17 @@ impl Poly {
             corners: Vec::new(),
             hover: None,
             filled,
+            rule: Rule::EvenOdd,
             moving: None,
             opts,
         }
+    }
+
+    /// Takes back the last corner; returns whether any are left.
+    pub fn back(&mut self) -> bool {
+        self.corners.pop();
+        self.moving = None;
+        !self.corners.is_empty()
     }
 
     /// A press at `p`; `reach` is how close, in sprite pixels, counts as on a corner.
@@ -78,12 +89,12 @@ impl Poly {
     pub fn preview(&self) -> Vec<(i32, i32)> {
         let mut c = self.corners.clone();
         c.extend(self.hover);
-        polygon(&c, self.filled && c.len() >= 3)
+        polygon_with(&c, self.filled && c.len() >= 3, self.rule)
     }
 
     /// Draws it on `doc` as one undo step.
     pub fn commit(&self, doc: &mut Session, label: &str) -> Result<Rect, String> {
-        let px = polygon(&self.corners, self.filled);
+        let px = polygon_with(&self.corners, self.filled, self.rule);
         draw(doc, &self.opts, label, &px, !self.filled)
     }
 }
@@ -212,6 +223,20 @@ mod tests {
         p.commit(&mut d, "polygon").unwrap();
         assert_eq!(color(&d, 9, 5), [0, 0, 0, 255]);
         assert_eq!(color(&d, 2, 9), [0, 0, 0, 0]);
+    }
+
+    #[test]
+    fn backspace_takes_back_corners() {
+        let d = doc();
+        let mut p = Poly::new(true, opts(&d));
+        for c in [(1, 1), (10, 1), (10, 10)] {
+            p.press(c, 1);
+        }
+        assert!(p.back());
+        assert_eq!(p.corners, [(1, 1), (10, 1)]);
+        assert!(p.back());
+        assert!(!p.back(), "none left");
+        assert!(!p.back(), "and again is harmless");
     }
 
     #[test]

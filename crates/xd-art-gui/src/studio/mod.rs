@@ -1615,6 +1615,10 @@ impl Render for Studio {
                     s.feed(|i, d, _| i.finish(d), cx);
                     return;
                 }
+                if e.keystroke.key == "backspace" && s.input.back() {
+                    cx.notify();
+                    return;
+                }
                 if e.keystroke.key == "escape" {
                     if s.wheel.is_some() {
                         s.close_wheel(false, cx);

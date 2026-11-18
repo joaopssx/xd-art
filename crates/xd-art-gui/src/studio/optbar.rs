@@ -349,6 +349,23 @@ impl Studio {
                 items.push(toggle("filled", mark("filled"), tools.filled, t, cx, |t| {
                     t.filled = !t.filled
                 }));
+                if tools.tool == Tool::Polygon {
+                    let nonzero = tools.fill_rule == xd_art_paint::polygon::Rule::NonZero;
+                    items.push(toggle(
+                        "fill-rule",
+                        mark("fill where it crosses itself"),
+                        nonzero,
+                        t,
+                        cx,
+                        |t| {
+                            use xd_art_paint::polygon::Rule;
+                            t.fill_rule = match t.fill_rule {
+                                Rule::EvenOdd => Rule::NonZero,
+                                Rule::NonZero => Rule::EvenOdd,
+                            };
+                        },
+                    ));
+                }
                 if tools.tool == Tool::Rect {
                     items.push(stepper(
                         "radius",

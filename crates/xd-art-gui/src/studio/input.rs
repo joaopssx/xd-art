@@ -88,6 +88,8 @@ pub struct Tools {
     pub erase_only: bool,
     /// The move tool brings pixels past an edge back in from the opposite one.
     pub move_wrap: bool,
+    /// How filled polygons that cross themselves are filled.
+    pub fill_rule: xd_art_paint::polygon::Rule,
     /// The picker reads what is seen, not only the active layer.
     pub pick_seen: bool,
     /// Where the bucket spreads.
@@ -142,6 +144,7 @@ impl Default for Tools {
             erase_all: false,
             erase_only: false,
             move_wrap: false,
+            fill_rule: xd_art_paint::polygon::Rule::EvenOdd,
             pick_seen: true,
             fill: Area {
                 contiguous: true,
@@ -327,6 +330,7 @@ impl Input {
         match tool {
             Tool::Polygon => {
                 let mut poly = Poly::new(tools.filled, opts);
+                poly.rule = tools.fill_rule;
                 poly.press(p.pixel(), reach);
                 self.active = Active::Poly(Box::new(poly));
                 return Rect::default();
@@ -547,6 +551,19 @@ impl Input {
             Active::Curve(_) | Active::Idle => Rect::default(), // A press session without a button: the release was missed.
             _ => self.up(doc, tools, p),
         }
+    }
+
+    /// Backspace: takes back the last corner of a polygon being placed, dropping it when
+    /// none are left. Returns whether there was one to take.
+    pub fn back(&mut self) -> bool {
+        let left = match &mut self.active {
+            Active::Poly(p) | Active::SelectPoly(p, _) => p.back(),
+            _ => return false,
+        };
+        if !left {
+            self.active = Active::default();
+        }
+        true
     }
 
     /// Enter: draws a polygon or curve in progress.
