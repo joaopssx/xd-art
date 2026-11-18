@@ -124,3 +124,5 @@ frames (at least three).
 "." and "," go to the next and previous frame, wrapping around at the ends; Home and End
 go to the first and last. Each stops playback first. (`timeline::step` does the
 wrapping; a test checks both ends.)
+
+The playback bar has buttons for the same four moves around "play": `|<`, `<`, `>`, `>|`.

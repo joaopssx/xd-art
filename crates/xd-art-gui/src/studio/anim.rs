@@ -300,12 +300,28 @@ impl Studio {
             .items_center()
             .gap_1()
             .child(
+                button("frame-first", "|<".to_owned(), false)
+                    .on_click(cx.listener(|s, _, _, cx| s.move_frame_by(-1, true, cx))),
+            )
+            .child(
+                button("frame-back", "<".to_owned(), false)
+                    .on_click(cx.listener(|s, _, _, cx| s.move_frame_by(-1, false, cx))),
+            )
+            .child(
                 button(
                     "play",
                     tr(if p.playing { "pause" } else { "play" }).to_owned(),
                     p.playing,
                 )
                 .on_click(cx.listener(|s, _, _, cx| s.toggle_play(cx))),
+            )
+            .child(
+                button("frame-next", ">".to_owned(), false)
+                    .on_click(cx.listener(|s, _, _, cx| s.move_frame_by(1, false, cx))),
+            )
+            .child(
+                button("frame-last", ">|".to_owned(), false)
+                    .on_click(cx.listener(|s, _, _, cx| s.move_frame_by(1, true, cx))),
             )
             .child(
                 button("loop", tr("loop").to_owned(), p.looped).on_click(cx.listener(
