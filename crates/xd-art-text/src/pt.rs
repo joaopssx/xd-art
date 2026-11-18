@@ -865,6 +865,38 @@ pub(crate) static TABLE: &[(&str, &str)] = &[
         "folha desatualizada: {0} exporta de novo",
     ),
     ("shelves", "prateleiras"),
+    (
+        "shift the layer's pixels down",
+        "deslocar os pixels da camada para baixo",
+    ),
+    (
+        "shift the layer's pixels down by 8",
+        "deslocar os pixels da camada 8 para baixo",
+    ),
+    (
+        "shift the layer's pixels left",
+        "deslocar os pixels da camada para a esquerda",
+    ),
+    (
+        "shift the layer's pixels left by 8",
+        "deslocar os pixels da camada 8 para a esquerda",
+    ),
+    (
+        "shift the layer's pixels right",
+        "deslocar os pixels da camada para a direita",
+    ),
+    (
+        "shift the layer's pixels right by 8",
+        "deslocar os pixels da camada 8 para a direita",
+    ),
+    (
+        "shift the layer's pixels up",
+        "deslocar os pixels da camada para cima",
+    ),
+    (
+        "shift the layer's pixels up by 8",
+        "deslocar os pixels da camada 8 para cima",
+    ),
     ("shortcuts", "atalhos"),
     ("shorter", "mais curto"),
     (

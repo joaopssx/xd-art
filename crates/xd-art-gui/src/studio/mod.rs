@@ -552,6 +552,25 @@ impl Studio {
         cx.notify();
     }
 
+    /// Shifts the active layer's pixels on the marked frames (or the current one) by
+    /// `(dx, dy)`, wrapping around the canvas, as one undo step.
+    fn shift_layer(&mut self, dx: i32, dy: i32, cx: &mut Context<Self>) {
+        if self.input.busy() {
+            return;
+        }
+        let Some(doc) = self.docs.get_mut(self.active) else {
+            return;
+        };
+        let Some(layer) = doc.layer else { return };
+        let (a, b) = timeline::marked(doc);
+        let frames: Vec<usize> = (a..=b).collect();
+        if let Err(e) = doc.sprite.shift_pixels(&[layer], &frames, dx, dy, true) {
+            self.notice = Some(tr(&e.to_string()).to_owned().into());
+        }
+        doc.refresh();
+        cx.notify();
+    }
+
     fn undo(&mut self, redo: bool, cx: &mut Context<Self>) {
         let b = self.canvas_bounds.get();
         let Some(doc) = self.doc_mut() else { return };
@@ -1164,6 +1183,14 @@ impl Render for Studio {
             .on_action(cx.listener(|s, _: &keys::ExportAgain, _, cx| s.export_again(cx)))
             .on_action(cx.listener(|s, _: &keys::ImportSheet, _, cx| s.pick_sheet(cx)))
             .on_action(cx.listener(|s, _: &keys::DrawText, _, cx| s.toggle_text_dialog(cx)))
+            .on_action(cx.listener(|s, _: &keys::ShiftLeft, _, cx| s.shift_layer(-1, 0, cx)))
+            .on_action(cx.listener(|s, _: &keys::ShiftRight, _, cx| s.shift_layer(1, 0, cx)))
+            .on_action(cx.listener(|s, _: &keys::ShiftUp, _, cx| s.shift_layer(0, -1, cx)))
+            .on_action(cx.listener(|s, _: &keys::ShiftDown, _, cx| s.shift_layer(0, 1, cx)))
+            .on_action(cx.listener(|s, _: &keys::ShiftLeftFar, _, cx| s.shift_layer(-8, 0, cx)))
+            .on_action(cx.listener(|s, _: &keys::ShiftRightFar, _, cx| s.shift_layer(8, 0, cx)))
+            .on_action(cx.listener(|s, _: &keys::ShiftUpFar, _, cx| s.shift_layer(0, -8, cx)))
+            .on_action(cx.listener(|s, _: &keys::ShiftDownFar, _, cx| s.shift_layer(0, 8, cx)))
             .on_action(cx.listener(|_, _: &keys::FormatScripts, _, cx| {
                 if let Some(d) = scriptfmt::dir() {
                     std::fs::create_dir_all(&d).ok();

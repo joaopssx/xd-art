@@ -113,3 +113,8 @@ opposite shift gives the same pixels; that a shift by the whole canvas size with
 changes nothing; and that turning and flipping have their identities too (four
 quarter turns, a turn and its opposite, a flip done twice, both flips being a half
 turn).
+
+In Studio, Ctrl+Alt and an arrow key (Cmd+Alt on macOS) shifts the active layer's
+pixels by one pixel on the marked frames, or the current frame when none are marked,
+wrapping around the canvas; with Shift as well it shifts by 8 pixels. Each press is one
+undo step. To move pixels without wrapping, use the move tool.

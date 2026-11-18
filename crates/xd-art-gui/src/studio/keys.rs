@@ -98,6 +98,22 @@ actions!(
         ImportSheet,
         /// Open the text dialog.
         DrawText,
+        /// Shift the layer's pixels left, wrapping around the canvas.
+        ShiftLeft,
+        /// Shift the layer's pixels right, wrapping around the canvas.
+        ShiftRight,
+        /// Shift the layer's pixels up, wrapping around the canvas.
+        ShiftUp,
+        /// Shift the layer's pixels down, wrapping around the canvas.
+        ShiftDown,
+        /// Shift the layer's pixels left by 8, wrapping around the canvas.
+        ShiftLeftFar,
+        /// Shift the layer's pixels right by 8, wrapping around the canvas.
+        ShiftRightFar,
+        /// Shift the layer's pixels up by 8, wrapping around the canvas.
+        ShiftUpFar,
+        /// Shift the layer's pixels down by 8, wrapping around the canvas.
+        ShiftDownFar,
     ]
 );
 
@@ -170,6 +186,46 @@ pub const SHORTCUTS: &[(&str, &str, &str)] = &[
     ),
     ("", "", mark("import a sheet by grid")),
     ("ctrl-alt-t", "cmd-alt-t", mark("draw text")),
+    (
+        "ctrl-alt-left",
+        "cmd-alt-left",
+        mark("shift the layer's pixels left"),
+    ),
+    (
+        "ctrl-alt-right",
+        "cmd-alt-right",
+        mark("shift the layer's pixels right"),
+    ),
+    (
+        "ctrl-alt-up",
+        "cmd-alt-up",
+        mark("shift the layer's pixels up"),
+    ),
+    (
+        "ctrl-alt-down",
+        "cmd-alt-down",
+        mark("shift the layer's pixels down"),
+    ),
+    (
+        "ctrl-alt-shift-left",
+        "cmd-alt-shift-left",
+        mark("shift the layer's pixels left by 8"),
+    ),
+    (
+        "ctrl-alt-shift-right",
+        "cmd-alt-shift-right",
+        mark("shift the layer's pixels right by 8"),
+    ),
+    (
+        "ctrl-alt-shift-up",
+        "cmd-alt-shift-up",
+        mark("shift the layer's pixels up by 8"),
+    ),
+    (
+        "ctrl-alt-shift-down",
+        "cmd-alt-shift-down",
+        mark("shift the layer's pixels down by 8"),
+    ),
 ];
 
 /// The action of [`SHORTCUTS`] entry `i`.
@@ -217,6 +273,14 @@ pub fn command(i: usize) -> Option<Box<dyn Action>> {
         39 => Box::new(ExportAgain),
         40 => Box::new(ImportSheet),
         41 => Box::new(DrawText),
+        42 => Box::new(ShiftLeft),
+        43 => Box::new(ShiftRight),
+        44 => Box::new(ShiftUp),
+        45 => Box::new(ShiftDown),
+        46 => Box::new(ShiftLeftFar),
+        47 => Box::new(ShiftRightFar),
+        48 => Box::new(ShiftUpFar),
+        49 => Box::new(ShiftDownFar),
         _ => return None,
     })
 }
