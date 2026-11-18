@@ -185,3 +185,8 @@ version (`anim::FrameCache`), up to 64 MB of pixels, oldest first out, so playin
 or the loop section composites each frame once and later rounds only show what is kept.
 Any change to the document, or a new preview size, empties it. Playback follows the
 picked tag, else the loop section, else every frame.
+
+The playback bar's "loop" switch plays once when off; "rewind on stop" makes stopping
+by hand go back to the frame playback started from (stopping at the end of a single
+play leaves the last frame). A test walks the player through stopped, playing, ended,
+playing again and stopped with and without rewinding.

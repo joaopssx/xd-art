@@ -75,6 +75,10 @@ pub struct Player {
     pub played: u64,
     /// Times the tag played through so far.
     rounds: u16,
+    /// Go back to where playback started when it stops.
+    pub rewind: bool,
+    /// The frame playback started from.
+    from: usize,
 }
 
 impl Default for Player {
@@ -87,6 +91,8 @@ impl Default for Player {
             pos: 0,
             played: 0,
             rounds: 0,
+            rewind: false,
+            from: 0,
         }
     }
 }
@@ -98,7 +104,15 @@ impl Player {
         self.pos = order.iter().position(|&f| f == frame).unwrap_or(0);
         self.played = 0;
         self.rounds = 0;
+        self.from = frame;
         self.playing = true;
+    }
+
+    /// Stops; returns the frame to show, the one playback started from, when it
+    /// rewinds.
+    pub fn stop(&mut self) -> Option<usize> {
+        let was = std::mem::replace(&mut self.playing, false);
+        (was && self.rewind).then_some(self.from)
     }
 
     /// The frame to show now.
@@ -299,8 +313,12 @@ impl Studio {
     /// Starts or stops playing.
     pub(crate) fn toggle_play(&mut self, cx: &mut Context<Self>) {
         if self.player.playing {
-            self.player.playing = false;
+            let back = self.player.stop();
             self.playing = None;
+            if let (Some(f), Some(doc)) = (back, self.docs.get_mut(self.active)) {
+                doc.frame = f.min(doc.sprite.frame_count().saturating_sub(1));
+                doc.refresh();
+            }
             cx.notify();
             return;
         }
@@ -414,6 +432,14 @@ impl Studio {
                 button("loop", tr("loop").to_owned(), p.looped).on_click(cx.listener(
                     |s, _, _, cx| {
                         s.player.looped = !s.player.looped;
+                        cx.notify();
+                    },
+                )),
+            )
+            .child(
+                button("rewind", tr("rewind on stop").to_owned(), p.rewind).on_click(cx.listener(
+                    |s, _, _, cx| {
+                        s.player.rewind = !s.player.rewind;
                         cx.notify();
                     },
                 )),
@@ -635,6 +661,32 @@ mod tests {
         assert_eq!(c.next(ms(100), t0 + ms(420)), ms(0));
         // A second behind: start again from now.
         assert_eq!(c.next(ms(100), t0 + ms(1600)), ms(100));
+    }
+
+    /// Stopped, playing, stopped at the end of a single play, playing again, stopped by
+    /// hand with and without rewinding.
+    #[test]
+    fn the_player_goes_through_its_states() {
+        let s = sprite(3);
+        let mut p = Player {
+            looped: false,
+            ..Player::default()
+        };
+        assert!(!p.playing);
+        assert_eq!(p.stop(), None, "stopping a stopped player does nothing");
+        p.start(&s, 1);
+        assert!(p.playing);
+        assert!(p.advance(&s));
+        assert!(!p.advance(&s), "played once to the end");
+        assert!(!p.playing);
+        p.start(&s, 0);
+        p.advance(&s);
+        assert_eq!(p.stop(), None, "no rewind: stays where it is");
+        p.rewind = true;
+        p.start(&s, 2);
+        assert_eq!(p.frame(&s), 2);
+        assert_eq!(p.stop(), Some(2), "rewinds to where it started");
+        assert!(!p.playing);
     }
 
     #[test]

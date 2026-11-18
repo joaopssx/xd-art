@@ -922,6 +922,7 @@ pub(crate) static TABLE: &[(&str, &str)] = &[
     ),
     ("reverse", "inverter"),
     ("reverse frames", "inverter quadros"),
+    ("rewind on stop", "voltar ao parar"),
     ("rgba", "rgba"),
     ("rotate by any angle", "girar em qualquer ângulo"),
     (
