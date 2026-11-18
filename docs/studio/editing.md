@@ -44,3 +44,17 @@ step touched (`Sprite::step_area`), so it can be a little larger than the stroke
 The top of the history panel says how many steps there are and how much memory they
 take out of the limit set in the preferences ("40 steps, 3.2 of 256 MB"); branches and
 step pictures count too.
+
+## Copy and paste
+
+Copy takes the selected pixels of the active layer (or the whole cel without a
+selection); "copy merged" takes what is seen, every visible layer together. Studio keeps
+the pixels as RGBA with the place they came from, so a paste lands where the copy was
+made, and puts a PNG on the system clipboard for other programs. A paste goes on a new
+layer above the active one, onto the active layer, or into a new sprite; the pasted
+pixels end up selected, so the move tool picks them up right away.
+
+Pasting into an indexed sprite turns each color into a palette index. A color the
+palette lacks takes the nearest palette color, or is first added at the end of the
+palette while it has room (256 entries); adding the colors and placing the pixels are
+one undo step. Transparent pixels stay transparent.

@@ -4,6 +4,10 @@
 //! into a sprite of any color mode, and goes to the system clipboard as a PNG. A paste
 //! takes the system clipboard's image when it is not the one Studio put there, so
 //! images copied in other programs come in at the top left corner.
+//!
+//! Pasting into an indexed sprite turns each color into a palette index. Colors the
+//! palette lacks take its nearest color, or with [`Colors::Add`] are added at the end of
+//! the palette first, as long as it has room (256 entries); the rest take the nearest.
 
 use xd_art_doc::color::{pack, unpack};
 use xd_art_doc::image::{Image, Rect};
@@ -13,6 +17,16 @@ use xd_art_paint::compose;
 use xd_art_paint::transform::Floating;
 
 use super::session::Session;
+
+/// What happens to pasted colors an indexed palette does not have.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub enum Colors {
+    /// They take the palette's nearest color.
+    #[default]
+    Nearest,
+    /// They are added to the palette while it has room.
+    Add,
+}
 
 /// Copied pixels.
 #[derive(Clone, Debug, PartialEq)]
@@ -57,6 +71,31 @@ impl Clip {
     /// See [`Clip::from_png`].
     pub fn sprite(&self) -> Result<Sprite, String> {
         xd_art_fmt::png::sprite(&self.png, &Limits::default()).map_err(|e| e.to_string())
+    }
+
+    /// The opaque colors of the clip that `s`'s palette does not have exactly, in the
+    /// order they first appear. Empty unless `s` is indexed.
+    #[must_use]
+    pub fn missing_colors(&self, s: &Sprite) -> Vec<[u8; 4]> {
+        if s.mode() != xd_art_doc::color::ColorMode::Indexed {
+            return Vec::new();
+        }
+        let have: std::collections::HashSet<[u8; 3]> =
+            s.palette().colors().map(|c| [c[0], c[1], c[2]]).collect();
+        let mut seen = std::collections::HashSet::new();
+        let mut out = Vec::new();
+        for (i, on) in self.shape.iter().enumerate() {
+            let w = self.rgba.width();
+            let c = unpack(self.rgba.at(i as u32 % w, i as u32 / w));
+            if *on
+                && c[3] >= xd_art_doc::sprite::ALPHA_CUT
+                && !have.contains(&[c[0], c[1], c[2]])
+                && seen.insert([c[0], c[1], c[2]])
+            {
+                out.push([c[0], c[1], c[2], 255]);
+            }
+        }
+        out
     }
 
     /// The clip as pixels floating over `s`, in its mode, moved back onto the canvas
@@ -150,6 +189,40 @@ pub fn cut(doc: &mut Session) -> Result<Clip, String> {
 ///
 /// The layer cannot be drawn on.
 pub fn paste(doc: &mut Session, clip: &Clip, in_place: bool) -> Result<(), String> {
+    paste_with(doc, clip, in_place, Colors::Nearest)
+}
+
+/// [`paste`], choosing what happens to colors an indexed palette lacks. Adding them and
+/// placing the pixels are one undo step.
+///
+/// # Errors
+///
+/// See [`paste`].
+pub fn paste_with(
+    doc: &mut Session,
+    clip: &Clip,
+    in_place: bool,
+    colors: Colors,
+) -> Result<(), String> {
+    doc.sprite.begin("paste");
+    if colors == Colors::Add {
+        for c in clip.missing_colors(&doc.sprite) {
+            let n = doc.sprite.palette().len();
+            if n >= 256 || doc.sprite.palette_insert(n, c).is_err() {
+                break;
+            }
+        }
+    }
+    let done = paste_now(doc, clip, in_place);
+    match done {
+        Ok(()) => doc.sprite.commit(),
+        Err(_) => doc.sprite.rollback(),
+    }
+    doc.refresh();
+    done
+}
+
+fn paste_now(doc: &mut Session, clip: &Clip, in_place: bool) -> Result<(), String> {
     let f = clip.floating(&doc.sprite)?;
     match (in_place, doc.layer) {
         (true, Some(l)) => {
@@ -245,6 +318,51 @@ mod tests {
         assert_eq!(back.at, (0, 0));
         assert_eq!(c.sprite().unwrap().size(), (16, 16));
         assert!(Clip::from_png(b"not a png").is_err());
+    }
+
+    #[test]
+    fn indexed_pastes_take_the_nearest_or_add_colors() {
+        use xd_art_doc::color::ColorMode;
+        use xd_art_doc::palette::Palette;
+        let mut d = Session::blank(16, 16, ColorMode::Rgba, 1).unwrap();
+        // Two reds, then a blue (the paint helper fills the whole cel, so the blue is
+        // set on its own).
+        paint(&mut d, Rect::new(0, 0, 3, 1), [250, 10, 10, 255]);
+        let l = d.layer.unwrap();
+        let id = d.sprite.cel(l, 0).unwrap().image;
+        d.sprite.begin("blue");
+        d.sprite
+            .edit(id, Rect::new(2, 0, 1, 1))
+            .unwrap()
+            .set(2, 0, pack([10, 10, 250, 255]));
+        d.sprite.commit();
+        let c = copy(&mut d, true).unwrap();
+        let mut indexed = Session::blank(16, 16, ColorMode::Indexed, 2).unwrap();
+        let mut p = Palette::new([[0, 0, 0, 0], [255, 0, 0, 255]]);
+        p.set_transparent(Some(0));
+        indexed.sprite.set_palette(p).unwrap();
+        indexed.sprite.clear_history();
+        assert_eq!(
+            c.missing_colors(&indexed.sprite),
+            [[250, 10, 10, 255], [10, 10, 250, 255]]
+        );
+        // Nearest: everything becomes the red entry.
+        paste_with(&mut indexed, &c, false, Colors::Nearest).unwrap();
+        assert_eq!(indexed.sprite.palette().len(), 2);
+        assert_eq!(color(&indexed, 2, 0), [255, 0, 0, 255]);
+        indexed.sprite.undo();
+        indexed.refresh();
+        // Add: the two colors join the palette, exact, in one undo step.
+        paste_with(&mut indexed, &c, false, Colors::Add).unwrap();
+        assert_eq!(indexed.sprite.palette().len(), 4);
+        assert_eq!(color(&indexed, 2, 0), [10, 10, 250, 255]);
+        assert_eq!(color(&indexed, 5, 5)[3], 0, "transparent stays transparent");
+        indexed.sprite.undo();
+        assert_eq!(indexed.sprite.palette().len(), 2, "one step");
+        assert!(
+            c.missing_colors(&d.sprite).is_empty(),
+            "rgba sprites miss nothing"
+        );
     }
 
     #[test]
