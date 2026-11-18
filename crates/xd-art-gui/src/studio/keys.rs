@@ -136,6 +136,8 @@ actions!(
         FirstFrame,
         /// Last frame, stopping playback.
         LastFrame,
+        /// Type a frame to go to.
+        GoToFrame,
         /// Shift the layer's pixels left, wrapping around the canvas.
         ShiftLeft,
         /// Shift the layer's pixels right, wrapping around the canvas.
@@ -299,6 +301,7 @@ pub const SHORTCUTS: &[(&str, &str, &str)] = &[
     (",", ",", mark("previous frame")),
     ("home", "home", mark("first frame")),
     ("end", "end", mark("last frame")),
+    ("ctrl-j", "cmd-j", mark("go to frame")),
 ];
 
 /// The action of [`SHORTCUTS`] entry `i`.
@@ -373,6 +376,7 @@ pub fn command(i: usize) -> Option<Box<dyn Action>> {
         66 => Box::new(PreviousFrame),
         67 => Box::new(FirstFrame),
         68 => Box::new(LastFrame),
+        69 => Box::new(GoToFrame),
         _ => return None,
     })
 }
@@ -582,6 +586,7 @@ mod tests {
             ("PreviousFrame", "previous frame"),
             ("FirstFrame", "first frame"),
             ("LastFrame", "last frame"),
+            ("GoToFrame", "go to frame"),
         ];
         assert_eq!(pairs.len(), SHORTCUTS.len());
         for (i, (action, label)) in pairs.iter().enumerate() {

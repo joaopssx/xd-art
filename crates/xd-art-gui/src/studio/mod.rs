@@ -1298,6 +1298,9 @@ impl Render for Studio {
             )
             .on_action(cx.listener(|s, _: &keys::FirstFrame, _, cx| s.move_frame_by(-1, true, cx)))
             .on_action(cx.listener(|s, _: &keys::LastFrame, _, cx| s.move_frame_by(1, true, cx)))
+            .on_action(cx.listener(|s, _: &keys::GoToFrame, _, cx| {
+                s.open_field(field::Target::GoToFrame, "", cx);
+            }))
             .on_action(cx.listener(|s, _: &keys::BakePingPong, _, cx| {
                 if let Some(d) = s.docs.get_mut(s.active) {
                     let (a, b) = timeline::marked(d);

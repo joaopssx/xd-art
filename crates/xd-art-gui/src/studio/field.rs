@@ -28,6 +28,8 @@ pub enum Target {
     BranchName(usize),
     /// The text of the text dialog.
     Text,
+    /// A frame to go to: a number, or +N or -N.
+    GoToFrame,
 }
 
 /// An open field.
@@ -118,6 +120,19 @@ impl Studio {
                 }
             }
             Target::RecipeName => self.save_recipe(&f.text, cx),
+            Target::GoToFrame => {
+                if let Some(d) = self.doc() {
+                    match super::timeline::parse_goto(&f.text, d.frame, d.sprite.frame_count()) {
+                        Ok(to) => {
+                            if self.player.playing {
+                                self.toggle_play(cx);
+                            }
+                            self.go_to_frame(to, false, cx);
+                        }
+                        Err(e) => self.notice = Some(e.into()),
+                    }
+                }
+            }
             Target::Text => {
                 if let Some(d) = self.text_dlg.as_mut() {
                     d.text.clone_from(&f.text);

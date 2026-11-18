@@ -126,3 +126,8 @@ go to the first and last. Each stops playback first. (`timeline::step` does the
 wrapping; a test checks both ends.)
 
 The playback bar has buttons for the same four moves around "play": `|<`, `<`, `>`, `>|`.
+
+Ctrl+J (Cmd+J on macOS) opens a "go to frame" field in the status bar: type a frame
+number from 1, or `+3` / `-2` to move from the frame shown (wrapping around), and Enter.
+A number outside the frames, or text that is not one, is refused with a message saying
+what is allowed; Escape leaves the frame as it was.

@@ -515,6 +515,7 @@ pub(crate) static TABLE: &[(&str, &str)] = &[
         "gif-palette: {0} não é shared nem per-frame",
     ),
     ("go", "ir"),
+    ("go to frame", "ir para o quadro"),
     ("gradient", "degradê"),
     ("gray", "cinza"),
     ("grid", "grade"),

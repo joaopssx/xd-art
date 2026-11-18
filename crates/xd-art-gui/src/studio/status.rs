@@ -145,6 +145,17 @@ impl Studio {
             .border_color(t.border)
             .text_size(theme::size::small())
             .text_color(t.muted)
+            .children(
+                self.field_view(super::field::Target::GoToFrame, t)
+                    .map(|f| {
+                        div()
+                            .flex()
+                            .items_center()
+                            .gap_1()
+                            .child(tr("go to frame").to_owned())
+                            .child(div().w(px(60.0)).child(f))
+                    }),
+            )
             .child(div().flex_1().overflow_hidden().child(notice))
             .children(exporting)
             .children(stale)
