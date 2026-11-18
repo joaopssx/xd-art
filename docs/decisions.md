@@ -685,3 +685,15 @@ Instead, groups nest at most 64 levels (`layer::MAX_DEPTH`): adding a layer deep
 moving a group so its contents would go deeper, is refused, and a file that does it is
 refused with an error when read. 64 levels is far beyond what drawings use, and the
 recursive code stays as simple as it is.
+
+## 2026-11-18: the timeline stays horizontal, without cel thumbnails
+
+A vertical timeline (frames as rows) and small pictures in every cel were considered.
+Both mean a second layout for every timeline interaction (marking, dragging cels and
+frames, tag bands, the ruler) and, for thumbnails, compositing a picture per cel and
+keeping it up to date on every stroke, which costs memory and time in proportion to
+layers times frames. The timeline keeps one horizontal layout: only the frame columns
+in view are built (a test checks the window at frame 500 of 10,000), rows are built for
+every layer, which stays quick for the few hundred layers a sprite has, and cells show a
+dot, a ring for linked cels and a filled ring for cels linked to the current one. What a
+cel holds is shown on hover instead of as a picture.
