@@ -28,20 +28,20 @@ This is a real file, an 8x8 indexed sprite with two frames and one tag, as print
 `cargo run -p xd-art-fmt --example anatomy`:
 
 ```text
-374 bytes
+378 bytes
 header: 89 58 44 41 0d 0a 1a 0a 01 00 00 00
-  12  INFO  raw   9 bytes
-  34  PALT  raw   25 bytes
-  72  FRAM  raw   8 bytes
-  93  LAYR  raw   28 bytes
- 134  IMAG  zlib  18 bytes
- 165  IMAG  zlib  18 bytes
- 196  CELS  zlib  22 bytes
- 231  TAGS  raw   32 bytes
- 276  SLIC  raw   4 bytes
- 293  META  raw   4 bytes
- 310  THMB  zlib  38 bytes
- 361  END   raw   0 bytes
+  12  INFO  raw   13 bytes
+  38  PALT  raw   25 bytes
+  76  FRAM  raw   8 bytes
+  97  LAYR  raw   28 bytes
+ 138  IMAG  zlib  18 bytes
+ 169  IMAG  zlib  18 bytes
+ 200  CELS  zlib  22 bytes
+ 235  TAGS  raw   32 bytes
+ 280  SLIC  raw   4 bytes
+ 297  META  raw   4 bytes
+ 314  THMB  zlib  38 bytes
+ 365  END   raw   0 bytes
 ```
 
 The writer compresses a chunk only when that makes it smaller, which is why the small
@@ -57,10 +57,10 @@ files from earlier builds without the later chunks open the same.
 
 | chunk | payload |
 |---|---|
-| `INFO` | width `u32`, height `u32`, color mode `u8` (0 RGBA, 1 indexed, 2 gray) |
+| `INFO` | width `u32`, height `u32`, color mode `u8` (0 RGBA, 1 indexed, 2 gray), then the background color (4 bytes RGBA; files from before it end after the mode and read as white) |
 | `PALT` | has transparent `u8`, transparent index `u8`, count `u16`, then per color: RGBA (4 bytes), name (string, empty for none) |
 | `FRAM` | count `u32`, then a duration in milliseconds `u16` per frame |
-| `LAYR` | one chunk per layer: id `u32`, parent id `u32` (`0xFFFFFFFF` for the top level), kind `u8` (0 image, 1 group), flags `u8` (bit 0 visible, bit 1 locked), opacity `u8`, blend mode (string), name (string) |
+| `LAYR` | one chunk per layer: id `u32`, parent id `u32` (`0xFFFFFFFF` for the top level), kind `u8` (0 image, 1 group), flags `u8` (bit 0 visible, bit 1 locked, bit 2 the background layer, only on the bottom layer of the top level), opacity `u8`, blend mode (string), name (string) |
 | `IMAG` | one per image: id `u32`, width `u32`, height `u32`, mode `u8`, then the pixels row by row, 4, 1 or 2 bytes each |
 | `CELS` | count `u32`, then per cel: layer id `u32`, frame `u32`, image id `u32`, x `i32`, y `i32`, opacity `u8` |
 | `TAGS` | count `u32`, then per tag: name, first frame `u32`, last frame `u32`, color (3 bytes), direction (string: `forward`, `reverse`, `ping-pong`) |

@@ -41,6 +41,8 @@ pub(crate) struct Structure {
     pub slices: Vec<Slice>,
     pub meta: Vec<(String, String)>,
     pub references: Vec<crate::reference::Reference>,
+    /// What a background layer is erased to.
+    pub background: Rgba,
 }
 
 impl Structure {
@@ -167,6 +169,7 @@ impl Sprite {
                 slices: Vec::new(),
                 meta: Vec::new(),
                 references: Vec::new(),
+                background: [255, 255, 255, 255],
             },
             images: BTreeMap::new(),
             next_image: 0,
@@ -253,6 +256,47 @@ impl Sprite {
             tags: self.s.tags.len(),
             slices: self.s.slices.len(),
         }
+    }
+
+    /// The color the background layer is erased to; opaque white unless set.
+    #[must_use]
+    pub fn background(&self) -> Rgba {
+        self.s.background
+    }
+
+    /// Sets the color the background layer is erased to.
+    pub fn set_background(&mut self, c: Rgba) {
+        self.change("background color", |this| this.s.background = c);
+    }
+
+    /// The background layer, if the sprite has one.
+    #[must_use]
+    pub fn background_layer(&self) -> Option<LayerId> {
+        self.s.layers.values().find(|l| l.background).map(|l| l.id)
+    }
+
+    /// Makes `layer` the background, or with `None` stops having one. Only the bottom
+    /// layer of the top level, an image layer, can be the background.
+    ///
+    /// # Errors
+    ///
+    /// `layer` is not that layer.
+    pub fn set_background_layer(&mut self, layer: Option<LayerId>) -> Result<()> {
+        if let Some(l) = layer {
+            let bottom = self.s.root.first().copied();
+            let image = self.s.layers.get(&l).is_some_and(|x| !x.is_group());
+            if bottom != Some(l) || !image {
+                return Err(Error::Invalid(
+                    "only the bottom image layer can be the background",
+                ));
+            }
+        }
+        self.change("background layer", |this| {
+            for x in this.s.layers.values_mut() {
+                x.background = Some(x.id) == layer;
+            }
+        });
+        Ok(())
     }
 
     /// Free form `(key, value)` pairs saved with the sprite.

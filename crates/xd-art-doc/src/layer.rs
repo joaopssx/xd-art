@@ -112,6 +112,9 @@ pub struct Layer {
     pub opacity: u8,
     /// How it combines with what is below.
     pub blend: Blend,
+    /// The background: the bottom layer of the sprite, where erasing paints the
+    /// sprite's background color instead of leaving transparency.
+    pub background: bool,
 }
 
 impl Layer {
@@ -217,6 +220,13 @@ impl Sprite {
         true
     }
 
+    /// The lowest place a layer can take in `parent`: above the background, if this is
+    /// the top level and the sprite has one.
+    fn floor(&self, parent: Option<LayerId>) -> usize {
+        let bottom = self.s.root.first();
+        usize::from(parent.is_none() && bottom.is_some_and(|b| self.s.layers[b].background))
+    }
+
     fn insert_layer(
         &mut self,
         kind: Kind,
@@ -227,8 +237,9 @@ impl Sprite {
         self.children_mut(parent)?;
         let id = LayerId(self.next_layer);
         self.next_layer += 1;
+        let floor = self.floor(parent);
         let list = self.children_mut(parent)?;
-        let at = at.min(list.len());
+        let at = at.clamp(floor, list.len());
         list.insert(at, id);
         self.s.layers.insert(
             id,
@@ -241,6 +252,7 @@ impl Sprite {
                 locked: false,
                 opacity: 255,
                 blend: Blend::Normal,
+                background: false,
             },
         );
         Ok(id)
@@ -341,10 +353,14 @@ impl Sprite {
             if parent.is_some_and(|p| this.is_inside(p, id)) {
                 return Err(Error::Invalid("group inside itself"));
             }
+            if this.layer_ref(id)?.background {
+                return Err(Error::Invalid("the background stays at the bottom"));
+            }
             this.children_mut(parent)?;
             this.children_mut(old)?.retain(|&c| c != id);
+            let floor = this.floor(parent);
             let list = this.children_mut(parent)?;
-            let at = at.min(list.len());
+            let at = at.clamp(floor, list.len());
             list.insert(at, id);
             this.layer_mut(id)?.parent = parent;
             Ok(())
@@ -412,6 +428,41 @@ impl Sprite {
 
 #[cfg(test)]
 mod tests {
+
+    #[test]
+    fn the_background_stays_at_the_bottom() {
+        let mut s = Sprite::new(4, 4, crate::color::ColorMode::Rgba).unwrap();
+        let bottom = s.image_layers()[0];
+        let top = s.add_layer("top", None, 1).unwrap();
+        assert!(
+            s.set_background_layer(Some(top)).is_err(),
+            "only the bottom layer"
+        );
+        s.set_background_layer(Some(bottom)).unwrap();
+        assert_eq!(s.background_layer(), Some(bottom));
+        // Nothing goes under it, and it does not move.
+        let under = s.add_layer("under", None, 0).unwrap();
+        assert_eq!(s.children(None)[0], bottom);
+        s.move_layer(under, None, 0).unwrap();
+        assert_eq!(s.children(None)[0], bottom);
+        assert!(s.move_layer(bottom, None, 2).is_err());
+        let g = s.add_group("g", None, 3).unwrap();
+        assert!(s.set_background_layer(Some(g)).is_err(), "not a group");
+        s.set_background_layer(None).unwrap();
+        assert_eq!(s.background_layer(), None);
+        s.move_layer(under, None, 0).unwrap();
+        assert_eq!(
+            s.children(None)[0],
+            under,
+            "a plain layer can go first again"
+        );
+        assert_eq!(s.background(), [255, 255, 255, 255], "white unless set");
+        s.set_background([10, 20, 30, 255]);
+        assert_eq!(s.background(), [10, 20, 30, 255]);
+        s.undo();
+        assert_eq!(s.background(), [255, 255, 255, 255]);
+    }
+
     use super::*;
     use crate::color::ColorMode;
     use crate::image::Rect;

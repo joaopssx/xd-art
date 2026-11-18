@@ -82,3 +82,14 @@ it was.
 The Canvas dialog has "trim empty borders", "trim, keep 1 pixel" (a margin of one) and
 "trim cels" next to each other; each says so in the status bar when there was nothing
 to trim.
+
+## Background
+
+A sprite can have a **background layer**: the bottom layer of the top level, an image
+layer, marked as such (`Sprite::set_background_layer`). Erasing on it paints the
+sprite's **background color** instead of leaving transparency; erasing anywhere else
+works as before. The background stays at the bottom: a layer added or moved there goes
+right above it, and the background itself cannot be moved. The color is opaque white
+unless set (`Sprite::set_background`); both are one undo step and are saved in the
+`.xda` (the color after the mode in `INFO`, the mark as bit 2 of the layer's flags), so
+older files read as no background layer and a white color.

@@ -362,10 +362,21 @@ impl Stroke {
                 .map(|&(x, y)| img.get(x - cel.x, y - cel.y))
                 .collect()
         };
+        // Erasing the background layer paints the sprite's background color.
+        let background = self.ink.erases() && s.layer(layer).is_some_and(|l| l.background);
+        let paper = s.value(s.background());
         let values: Vec<Option<u32>> = todo
             .iter()
             .zip(&olds)
-            .map(|(&at, o)| o.map(|old| self.ink.apply(s, at, old, color(at.0, at.1), self.bg)))
+            .map(|(&at, o)| {
+                o.map(|old| {
+                    if background {
+                        paper
+                    } else {
+                        self.ink.apply(s, at, old, color(at.0, at.1), self.bg)
+                    }
+                })
+            })
             .collect();
         let keep = self.path.is_some();
         if let Some(img) = s.edit(cel.image, bounds.shift(-cel.x, -cel.y)) {
@@ -434,6 +445,44 @@ pub(crate) mod tests {
             color,
             ..Options::default()
         }
+    }
+
+    #[test]
+    fn erasing_the_background_paints_its_color() {
+        let mut s = Sprite::new(4, 1, ColorMode::Rgba).unwrap();
+        let bg = s.image_layers()[0];
+        let top = s.add_layer("top", None, 1).unwrap();
+        s.set_background_layer(Some(bg)).unwrap();
+        s.set_background([1, 2, 3, 255]);
+        let red = xd_art_doc::color::pack([255, 0, 0, 255]);
+        for l in [bg, top] {
+            let mut st = Stroke::begin(&mut s, l, 0, &pencil(red), "x").unwrap();
+            st.to(&mut s, (0, 0));
+            st.end(&mut s);
+        }
+        let eraser = Options {
+            ink: Ink::Erase,
+            ..pencil(red)
+        };
+        for l in [bg, top] {
+            let mut st = Stroke::begin(&mut s, l, 0, &eraser, "x").unwrap();
+            st.to(&mut s, (0, 0));
+            st.end(&mut s);
+        }
+        let px = |l| {
+            xd_art_doc::color::unpack(
+                s.cel_image(l, 0)
+                    .unwrap()
+                    .get(0 - s.cel(l, 0).unwrap().x, 0)
+                    .unwrap(),
+            )
+        };
+        assert_eq!(
+            px(bg),
+            [1, 2, 3, 255],
+            "the background layer gets its color"
+        );
+        assert_eq!(px(top)[3], 0, "other layers become transparent");
     }
 
     #[test]

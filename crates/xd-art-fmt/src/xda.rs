@@ -61,6 +61,8 @@ pub fn save(s: &Sprite) -> Vec<u8> {
     info.put_u32(width);
     info.put_u32(height);
     info.push(mode_byte(s.mode()));
+    // Added later: readers that stop after the mode skip it.
+    info.extend_from_slice(&s.background());
     w.chunk(*b"INFO", &info, false);
     w.chunk(*b"PALT", &palette(s), true);
     let mut frames = Vec::new();
@@ -266,7 +268,7 @@ fn layers(s: &Sprite) -> Vec<Vec<u8>> {
             d.put_u32(id.0);
             d.put_u32(l.parent.map_or(NONE, |p| p.0));
             d.push(u8::from(l.is_group()));
-            d.push(u8::from(l.visible) | u8::from(l.locked) << 1);
+            d.push(u8::from(l.visible) | u8::from(l.locked) << 1 | u8::from(l.background) << 2);
             d.push(l.opacity);
             d.put_str(l.blend.name());
             d.put_str(&l.name);
@@ -382,12 +384,26 @@ pub fn load(file: &[u8], limits: &Limits) -> Result<Sprite> {
         .ok_or_else(|| Error::Format("no INFO chunk".into()))?;
     let mut f = Fields::new(info);
     let (width, height, mode) = (f.u32()?, f.u32()?, mode_of(f.u8()?)?);
+    // Files from before the background color have none: white.
+    let paper = f.bytes(4).map(|b| [b[0], b[1], b[2], b[3]]).ok();
     if width > limits.side || height > limits.side {
         return Err(Error::TooLarge);
     }
     let mut s = Sprite::bare(width, height, mode, limits.side)?;
     s.begin("load");
-    let result = Reader::default().read(&mut s, &chunks, limits);
+    if let Some(c) = paper {
+        s.set_background(c);
+    }
+    let mut reader = Reader::default();
+    let result = reader.read(&mut s, &chunks, limits).and_then(|()| {
+        // Marked last, once every layer is in place under it.
+        match reader.background {
+            Some(l) => s
+                .set_background_layer(Some(l))
+                .map_err(|_| Error::Format("the background layer is not at the bottom".into())),
+            None => Ok(()),
+        }
+    });
     s.commit();
     s.clear_history();
     result?;
@@ -400,6 +416,7 @@ struct Reader {
     layers: HashMap<u32, LayerId>,
     images: HashMap<u32, Image>,
     placed: HashMap<u32, ImageId>,
+    background: Option<LayerId>,
 }
 
 impl Reader {
@@ -468,6 +485,9 @@ impl Reader {
             Some(opacity),
             Some(blend),
         )?;
+        if flags & 4 != 0 {
+            self.background = Some(new);
+        }
         if self.layers.insert(id, new).is_some() {
             return Err(Error::Format(format!("layer {id} twice")));
         }
@@ -773,6 +793,37 @@ pub(crate) mod tests {
         assert_eq!(snapshot(&back), snapshot(&s));
         // A file without references has no REFS chunk at all.
         assert!(!save(&busy()).windows(4).any(|w| w == b"REFS"));
+    }
+
+    #[test]
+    fn the_background_layer_and_color_are_kept() {
+        let mut s = busy();
+        let bottom = s.children(None)[0];
+        if s.layer(bottom).is_some_and(|l| !l.is_group()) {
+            s.set_background_layer(Some(bottom)).unwrap();
+        }
+        s.set_background([9, 8, 7, 255]);
+        let back = load(&save(&s), &Limits::default()).unwrap();
+        assert_eq!(back.background(), [9, 8, 7, 255]);
+        assert_eq!(
+            back.background_layer().is_some(),
+            s.background_layer().is_some()
+        );
+        // A file without the color reads as white.
+        let full = container::read(&save(&s), &Limits::default()).unwrap().1;
+        let mut w = Writer::default();
+        for c in &full {
+            let data = if &c.kind == b"INFO" {
+                c.data[..9].to_vec()
+            } else {
+                c.data.clone()
+            };
+            w.chunk(c.kind, &data, false);
+        }
+        assert_eq!(
+            load(&w.finish(), &Limits::default()).unwrap().background(),
+            [255; 4]
+        );
     }
 
     #[test]
