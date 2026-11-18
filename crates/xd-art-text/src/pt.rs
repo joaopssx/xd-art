@@ -538,6 +538,7 @@ pub(crate) static TABLE: &[(&str, &str)] = &[
     ),
     ("import", "importar"),
     ("import a sheet by grid", "importar uma folha por grade"),
+    ("in front", "na frente"),
     ("indexed", "indexado"),
     (
         "indexed PNG, .gpl, .hex and JSON",

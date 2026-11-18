@@ -253,6 +253,10 @@ impl Studio {
                             ..o
                         },
                     ))
+                    .child(flag(5, mark("in front"), o.front, |o, _| Onion {
+                        front: !o.front,
+                        ..o
+                    }))
                     .child(flag(3, mark("inside the tag"), o.in_tag, |o, _| Onion {
                         in_tag: !o.in_tag,
                         ..o
