@@ -110,3 +110,11 @@ outside the canvas. A new frame copied from another takes its pivot along, and c
 resizing the canvas, scaling, turning and flipping the sprite move every pivot with the
 pixels. Nine presets name the corners, the middles of the sides and the center: 0, the
 middle (`width / 2`) or the last pixel across, and the same down.
+
+In Studio, "set the pivot" (command list) opens a small dialog: a three by three grid
+of the presets, the pivot's place, "this frame only" (set the shown frame's own pivot
+instead of the sprite's), "place with a click" (the next press on the canvas puts it
+there) and "clear". A cross marks the shown frame's pivot on the canvas whenever there
+is one. Sheet exports write it in the frame data (`docs/studio/format-xda.md`). The
+pivot is the sprite's and its frames'; the move tool still turns a selection about the
+middle of its box.

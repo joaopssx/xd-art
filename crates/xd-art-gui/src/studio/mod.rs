@@ -44,6 +44,7 @@ pub mod griddlg;
 pub mod modedlg;
 pub mod panels;
 pub mod picker;
+pub mod pivotdlg;
 pub mod prefs;
 pub mod procpanel;
 pub mod propdlg;
@@ -157,6 +158,7 @@ pub struct Studio {
     rotate_dlg: Option<rotdlg::RotateDialog>,
     range_dlg: Option<rangedlg::RangeDialog>,
     mask_fit: Option<xd_art_fmt::maskfile::Picture>,
+    pivot_dlg: Option<pivotdlg::PivotDialog>,
     props_open: bool,
     mode_dlg: Option<modedlg::ModeDialog>,
     /// Crash reports from earlier runs, looked for when the welcome screen first shows.
@@ -281,6 +283,7 @@ impl Studio {
             rotate_dlg: None,
             range_dlg: None,
             mask_fit: None,
+            pivot_dlg: None,
             props_open: false,
             mode_dlg: None,
             crashes: None,
@@ -828,6 +831,9 @@ impl Studio {
         if self.place_pivot((p.at.0.floor() as i32, p.at.1.floor() as i32), cx) {
             return;
         }
+        if self.place_sprite_pivot((p.at.0.floor() as i32, p.at.1.floor() as i32), cx) {
+            return;
+        }
         if self.tools.tool.uses_brush() || self.tools.tool == tool::Tool::Bucket {
             let c = match button {
                 input::Button::Primary => self.tools.fg,
@@ -1099,6 +1105,7 @@ impl Studio {
         let loupe = self.loupe_view(t);
         let numbers = self.cell_numbers(t);
         let mode = self.mode_mark(t);
+        let pivot = self.pivot_marker(t);
         let zoom_box = self.zoom_box_view(t);
         let brush = self.brush_outline();
         let ref_draws = self.ref_draws(cx);
@@ -1341,6 +1348,7 @@ impl Studio {
             .child(canvas::element(tiles, retired, seen, overlay))
             .children(numbers)
             .children(mode)
+            .children(pivot)
             .children(loupe)
             .children(zoom_box)
             .into_any_element()
@@ -1459,6 +1467,7 @@ impl Render for Studio {
             .on_action(cx.listener(|s, _: &keys::PreviousInTag, _, cx| s.move_in_tag(-1, cx)))
             .on_action(cx.listener(|s, _: &keys::SelectByColor, _, cx| s.toggle_range_dialog(cx)))
             .on_action(cx.listener(|s, _: &keys::SaveSelectionImage, _, cx| s.save_mask(cx)))
+            .on_action(cx.listener(|s, _: &keys::SetPivot, _, cx| s.toggle_pivot_dialog(cx)))
             .on_action(cx.listener(|s, _: &keys::LoadSelectionImage, _, cx| s.load_mask(cx)))
             .on_action(cx.listener(|s, _: &keys::GrowSelection, _, cx| {
                 s.reshape(|m| m.expand(1), cx);
@@ -1801,6 +1810,7 @@ impl Render for Studio {
             .children(self.rotate_dialog_view(t, cx).map(gpui::deferred))
             .children(self.range_dialog_view(t, cx).map(gpui::deferred))
             .children(self.mask_fit_view(t, cx).map(gpui::deferred))
+            .children(self.pivot_dialog_view(t, cx).map(gpui::deferred))
             .children(self.properties_view(t, cx).map(gpui::deferred))
             .children(self.mode_dialog_view(t, cx).map(gpui::deferred))
             .children(self.gen_dialog_view(t, cx).map(gpui::deferred))
