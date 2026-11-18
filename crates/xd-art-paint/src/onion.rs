@@ -1,9 +1,10 @@
 //! Onion skin: neighbouring frames shown faintly under the current one.
 //!
-//! Frames before the current one are tinted red, frames after it blue, so it is clear
-//! which way the motion goes. The nearest neighbour is the most visible; each step
-//! further away fades by the same amount. Everything happens inside the area being
-//! recomposited, so the cost is the dirty area times the number of frames shown.
+//! Frames before the current one are tinted one color (red unless set), frames after it
+//! another (blue), so it is clear which way the motion goes. The nearest neighbour is
+//! the most visible; further ones fade, by the same amount each step or by half each
+//! step ([`Decay`]). Everything happens inside the area being recomposited, so the cost
+//! is the dirty area times the number of frames shown.
 
 use xd_art_doc::color::{self, ColorMode, Rgba};
 use xd_art_doc::image::{Image, Rect};
@@ -18,6 +19,16 @@ pub const BEFORE: [u8; 3] = [255, 70, 70];
 /// Tint of the frames after the current one.
 pub const AFTER: [u8; 3] = [70, 140, 255];
 
+/// How skins further from the current frame fade.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Hash)]
+pub enum Decay {
+    /// The same amount each step, down to a share of the nearest at the farthest.
+    #[default]
+    Even,
+    /// Half as visible as the one before, each step.
+    Halving,
+}
+
 /// Onion skin settings.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
 pub struct Onion {
@@ -27,8 +38,14 @@ pub struct Onion {
     pub after: u8,
     /// Opacity of the nearest neighbour.
     pub opacity: u8,
-    /// Whether to tint them red and blue, or show their own colors.
+    /// Whether to tint them, or show their own colors.
     pub tint: bool,
+    /// Tint of the frames before the current one.
+    pub before_tint: [u8; 3],
+    /// Tint of the frames after it.
+    pub after_tint: [u8; 3],
+    /// How further skins fade.
+    pub decay: Decay,
 }
 
 impl Default for Onion {
@@ -38,6 +55,9 @@ impl Default for Onion {
             after: 1,
             opacity: 100,
             tint: true,
+            before_tint: BEFORE,
+            after_tint: AFTER,
+            decay: Decay::Even,
         }
     }
 }
@@ -49,17 +69,26 @@ impl Onion {
     pub fn frames(&self, current: usize, count: usize) -> Vec<(usize, u8, Option<[u8; 3]>)> {
         let mut out = Vec::new();
         let fade = |d: u8, n: u8| -> u8 {
-            (u32::from(self.opacity) * u32::from(n + 1 - d) / u32::from(n)) as u8
+            match self.decay {
+                Decay::Even => {
+                    (u32::from(self.opacity) * u32::from(n + 1 - d) / u32::from(n)) as u8
+                }
+                Decay::Halving => (u32::from(self.opacity) >> (d - 1).min(31)) as u8,
+            }
         };
         for d in (1..=self.before).rev() {
             if let Some(f) = current.checked_sub(usize::from(d)) {
-                out.push((f, fade(d, self.before), self.tint.then_some(BEFORE)));
+                out.push((
+                    f,
+                    fade(d, self.before),
+                    self.tint.then_some(self.before_tint),
+                ));
             }
         }
         for d in (1..=self.after).rev() {
             let f = current + usize::from(d);
             if f < count {
-                out.push((f, fade(d, self.after), self.tint.then_some(AFTER)));
+                out.push((f, fade(d, self.after), self.tint.then_some(self.after_tint)));
             }
         }
         out
@@ -125,7 +154,7 @@ mod tests {
             before: 2,
             after: 1,
             opacity: 120,
-            tint: true,
+            ..Onion::default()
         };
         assert_eq!(
             o.frames(5, 10),
@@ -137,6 +166,23 @@ mod tests {
         );
         assert_eq!(o.frames(0, 1), []);
         assert_eq!(o.frames(1, 2), [(0, 120, Some(BEFORE))]);
+        // Halving, and tints of one's own.
+        let h = Onion {
+            before: 3,
+            after: 0,
+            opacity: 200,
+            decay: Decay::Halving,
+            before_tint: [0, 255, 0],
+            ..Onion::default()
+        };
+        assert_eq!(
+            h.frames(5, 10),
+            [
+                (2, 50, Some([0, 255, 0])),
+                (3, 100, Some([0, 255, 0])),
+                (4, 200, Some([0, 255, 0]))
+            ]
+        );
     }
 
     #[test]
@@ -160,7 +206,7 @@ mod tests {
             before: 1,
             after: 0,
             opacity: 128,
-            tint: true,
+            ..Onion::default()
         };
         frame(&s, 1, out.rect(), &mut out, &o);
         // Left: only the tinted white of frame 0 at half opacity. Right: frame 1 covers it.

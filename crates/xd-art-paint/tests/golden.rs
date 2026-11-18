@@ -178,7 +178,7 @@ fn onion_skin() {
         before: 2,
         after: 2,
         opacity: 140,
-        tint: true,
+        ..Onion::default()
     };
     onion::frame(&s, 2, all, &mut out, &o);
     check("onion", &out);

@@ -190,3 +190,13 @@ The playback bar's "loop" switch plays once when off; "rewind on stop" makes sto
 by hand go back to the frame playback started from (stopping at the end of a single
 play leaves the last frame). A test walks the player through stopped, playing, ended,
 playing again and stopped with and without rewinding.
+
+## Onion skin
+
+Onion skin shows neighbouring frames faintly under the current one: how many before
+and after, how visible the nearest is, and whether they are tinted. Frames before are
+tinted one color and frames after another (red and blue unless set), halfway between
+their own color and the tint, so the shape stays readable and the direction is clear.
+Further frames fade either **evenly** (the same amount each step, so with three
+frames the farthest is a third as visible as the nearest) or by **halving** (each one
+half as visible as the one nearer).
