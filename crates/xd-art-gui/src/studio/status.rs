@@ -24,6 +24,8 @@ pub struct Info {
     pub frame: (usize, usize),
     /// The active layer's name.
     pub layer: Option<String>,
+    /// The tag of the frame shown, the frame's place in it from 1, and its length.
+    pub tag: Option<(String, usize, usize)>,
 }
 
 impl Info {
@@ -43,6 +45,10 @@ impl Info {
             zoom: (doc.camera.zoom * 100.0).round() as u32,
             frame: (doc.frame + 1, s.frame_count()),
             layer: doc.layer.and_then(|l| s.layer(l)).map(|l| l.name.clone()),
+            tag: super::timeline::tag_at(s, doc.frame).map(|i| {
+                let t = &s.tags()[i];
+                (t.name.clone(), doc.frame - t.from + 1, t.to - t.from + 1)
+            }),
         }
     }
 
@@ -65,6 +71,9 @@ impl Info {
         }
         out.push(format!("{}%", self.zoom));
         out.push(fill(tr("frame {0}/{1}"), &[&self.frame.0, &self.frame.1]));
+        if let Some((name, at, len)) = &self.tag {
+            out.push(fill(tr("{0} {1}/{2}"), &[name, at, len]));
+        }
         if let Some(l) = &self.layer {
             out.push(l.clone());
         }

@@ -138,6 +138,10 @@ actions!(
         LastFrame,
         /// Type a frame to go to.
         GoToFrame,
+        /// The next frame in the tag of the frame shown.
+        NextInTag,
+        /// The previous frame in the tag of the frame shown.
+        PreviousInTag,
         /// Shift the layer's pixels left, wrapping around the canvas.
         ShiftLeft,
         /// Shift the layer's pixels right, wrapping around the canvas.
@@ -302,6 +306,8 @@ pub const SHORTCUTS: &[(&str, &str, &str)] = &[
     ("home", "home", mark("first frame")),
     ("end", "end", mark("last frame")),
     ("ctrl-j", "cmd-j", mark("go to frame")),
+    ("alt-.", "alt-.", mark("next frame in the tag")),
+    ("alt-,", "alt-,", mark("previous frame in the tag")),
 ];
 
 /// The action of [`SHORTCUTS`] entry `i`.
@@ -377,6 +383,8 @@ pub fn command(i: usize) -> Option<Box<dyn Action>> {
         67 => Box::new(FirstFrame),
         68 => Box::new(LastFrame),
         69 => Box::new(GoToFrame),
+        70 => Box::new(NextInTag),
+        71 => Box::new(PreviousInTag),
         _ => return None,
     })
 }
@@ -587,6 +595,8 @@ mod tests {
             ("FirstFrame", "first frame"),
             ("LastFrame", "last frame"),
             ("GoToFrame", "go to frame"),
+            ("NextInTag", "next frame in the tag"),
+            ("PreviousInTag", "previous frame in the tag"),
         ];
         assert_eq!(pairs.len(), SHORTCUTS.len());
         for (i, (action, label)) in pairs.iter().enumerate() {

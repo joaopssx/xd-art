@@ -694,6 +694,7 @@ pub(crate) static TABLE: &[(&str, &str)] = &[
     ("next color", "próxima cor"),
     ("next direction", "próxima direção"),
     ("next frame", "próximo quadro"),
+    ("next frame in the tag", "próximo quadro na etiqueta"),
     (
         "next layer down, skipping hidden and locked",
         "próxima camada abaixo, pulando ocultas e travadas",
@@ -870,6 +871,7 @@ pub(crate) static TABLE: &[(&str, &str)] = &[
     ("preview", "prévia"),
     ("preview, click for exact", "prévia, clique para o exato"),
     ("previous frame", "quadro anterior"),
+    ("previous frame in the tag", "quadro anterior na etiqueta"),
     (
         "put the pixel art on a new layer",
         "pôr a pixel art numa camada nova",
@@ -1360,6 +1362,7 @@ pub(crate) static TABLE: &[(&str, &str)] = &[
         "{0} x {1}, {2} frames, {3} layers",
         "{0} x {1}, {2} quadros, {3} camadas",
     ),
+    ("{0} {1}/{2}", "{0} {1}/{2}"),
     ("{0}%", "{0}%"),
     ("{0}, in {1} groups", "{0}, em {1} grupos"),
     ("{0}, recovered", "{0}, recuperado"),

@@ -131,3 +131,10 @@ Ctrl+J (Cmd+J on macOS) opens a "go to frame" field in the status bar: type a fr
 number from 1, or `+3` / `-2` to move from the frame shown (wrapping around), and Enter.
 A number outside the frames, or text that is not one, is refused with a message saying
 what is allowed; Escape leaves the frame as it was.
+
+## Inside a tag
+
+Alt+. and Alt+, go to the next and previous frame inside the tag of the frame shown,
+wrapping at the tag's ends; outside every tag they move over all frames. When tags
+overlap, the shortest one holding the frame counts. The status bar shows the tag and
+the frame's place in it, such as "walk 2/4".
