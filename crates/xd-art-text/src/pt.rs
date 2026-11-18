@@ -860,6 +860,7 @@ pub(crate) static TABLE: &[(&str, &str)] = &[
     ("paste on a new layer", "colar numa nova camada"),
     ("paste onto the layer", "colar na camada"),
     ("pattern", "padrão"),
+    ("pattern from the canvas", "padrão a partir da tela"),
     ("pause", "pausar"),
     ("pencil", "lápis"),
     ("per row", "por linha"),

@@ -143,3 +143,7 @@ to the canvas, overlapping dabs and separate strokes join without seams, like pa
 with a pattern; a pixel where the picture has a hole is left as it is. A test paints a
 two by two checker in overlapping dabs at two spacings and finds an unbroken checker,
 while anchored to each dab the overlaps break it.
+
+In Studio, "pattern from the canvas" appears in the option bar while a colored brush is
+in hand and switches its anchor; a brush from the selection of a seamless tile then
+paints that tile as a pattern.

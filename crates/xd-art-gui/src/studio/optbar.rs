@@ -245,6 +245,26 @@ impl Studio {
                     .child(tr(shape_name(&tools.brush.shape)).to_owned())
                     .into_any_element(),
             );
+            let colored = matches!(
+                &tools.brush.shape,
+                xd_art_paint::brush::Shape::Custom(m) if !m.colors.is_empty()
+            );
+            if colored {
+                use xd_art_paint::brush::Align;
+                items.push(toggle(
+                    "brush-align",
+                    mark("pattern from the canvas"),
+                    tools.align == Align::Canvas,
+                    t,
+                    cx,
+                    |t| {
+                        t.align = match t.align {
+                            Align::Dab => Align::Canvas,
+                            Align::Canvas => Align::Dab,
+                        };
+                    },
+                ));
+            }
         }
         if tools.tool.uses_brush() || matches!(tools.tool, Tool::Spray | Tool::Bucket) {
             if tools.tool != Tool::Eraser {
