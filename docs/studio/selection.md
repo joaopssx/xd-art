@@ -166,3 +166,11 @@ turning each move it.
 "Still selection outline" (command list) stops the dashes moving, as reduced motion
 does, and "selection outline width" cycles its width through 1, 2 and 3 screen pixels
 (horizontal dashes grow down, vertical ones right). Both last while Studio is open.
+
+## Skewing
+
+`scale::skew` slants pixels: each row moves right by a set number of pixels for every
+row below the middle (left above it), then each column moves down for every column
+right of the middle. Rows and columns move by whole pixels, so pixels stay sharp and
+none are made up or lost; the picture grows to hold the result. `Floating::skew_by`
+does it to floating pixels, keeping their center in place.

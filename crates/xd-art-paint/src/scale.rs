@@ -250,7 +250,71 @@ pub fn rotate_clean(img: &Image, degrees: f64, clear: u32) -> Result<Image> {
     Ok(out)
 }
 
+/// Skews `img`: each row moves right by `kx` pixels for every row below the middle
+/// (left above it), then each column moves down by `ky` for every column right of the
+/// middle. Rows and columns move by whole pixels, so pixels stay sharp and none are
+/// made up. The image grows to hold the result; uncovered pixels are clear (value 0).
+///
+/// # Errors
+///
+/// The result is too large.
+pub fn skew(img: &Image, kx: f64, ky: f64) -> Result<Image> {
+    let rows = skew_rows(img, kx)?;
+    let turned = transpose(&rows)?;
+    transpose(&skew_rows(&turned, ky)?)
+}
+
+/// Each row of `img` moved right by `k` per row below the middle.
+fn skew_rows(img: &Image, k: f64) -> Result<Image> {
+    let (w, h) = (img.width(), img.height());
+    let mid = (f64::from(h) - 1.0) / 2.0;
+    let shift = |y: u32| ((f64::from(y) - mid) * k).round() as i64;
+    let (lo, hi) = (0..h).fold((0i64, 0i64), |(lo, hi), y| {
+        (lo.min(shift(y)), hi.max(shift(y)))
+    });
+    let nw = u32::try_from(i64::from(w) + hi - lo)
+        .map_err(|_| Error::Doc(xd_art_doc::Error::Invalid("skew size")))?;
+    let mut out = Image::new(nw, h, img.mode())?;
+    for y in 0..h {
+        let d = shift(y) - lo;
+        for x in 0..w {
+            if let Some(v) = img.get(x as i32, y as i32) {
+                out.set((i64::from(x) + d) as i32, y as i32, v);
+            }
+        }
+    }
+    Ok(out)
+}
+
+/// `img` with rows and columns swapped.
+fn transpose(img: &Image) -> Result<Image> {
+    let mut out = Image::new(img.height(), img.width(), img.mode())?;
+    for y in 0..img.height() as i32 {
+        for x in 0..img.width() as i32 {
+            if let Some(v) = img.get(x, y) {
+                out.set(y, x, v);
+            }
+        }
+    }
+    Ok(out)
+}
+
 impl Floating {
+    /// Skews the floating pixels (see [`skew`]), keeping their center where it was.
+    ///
+    /// # Errors
+    ///
+    /// The result is too large.
+    pub fn skew_by(&mut self, kx: f64, ky: f64) -> Result<()> {
+        let (w, h) = (self.image.width() as i32, self.image.height() as i32);
+        let shape = skew(&self.shape_image(), kx, ky)?;
+        self.image = skew(&self.image, kx, ky)?;
+        self.set_shape(&shape);
+        let (nw, nh) = (self.image.width() as i32, self.image.height() as i32);
+        self.at = (self.at.0 + (w - nw) / 2, self.at.1 + (h - nh) / 2);
+        Ok(())
+    }
+
     /// Resizes the floating pixels to `w` by `h` with nearest neighbour, keeping their
     /// top left corner.
     ///
@@ -340,6 +404,33 @@ pub fn scale_sprite(s: &mut Sprite, factor: u32, method: Method) -> Result<()> {
 
 #[cfg(test)]
 mod tests {
+
+    #[test]
+    fn skewing_moves_whole_rows_and_columns() {
+        let mut img = Image::new(3, 3, ColorMode::Indexed).unwrap();
+        for y in 0..3 {
+            for x in 0..3 {
+                img.set(x, y, 1);
+            }
+        }
+        let draw = |i: &Image| -> Vec<String> {
+            (0..i.height() as i32)
+                .map(|y| {
+                    (0..i.width() as i32)
+                        .map(|x| if i.get(x, y) == Some(1) { '#' } else { '.' })
+                        .collect()
+                })
+                .collect()
+        };
+        let s = skew(&img, 1.0, 0.0).unwrap();
+        assert_eq!(draw(&s), ["###..", ".###.", "..###"]);
+        let s = skew(&img, 0.0, -1.0).unwrap();
+        assert_eq!(draw(&s), ["..#", ".##", "###", "##.", "#.."]);
+        // Every value is kept: nothing made up, nothing lost.
+        let both = skew(&img, 0.5, 0.5).unwrap();
+        assert_eq!(both.pixels().filter(|&v| v == 1).count(), 9);
+        assert_eq!(skew(&img, 0.0, 0.0).unwrap(), img);
+    }
     use super::*;
     use xd_art_doc::color::ColorMode;
 
