@@ -1,0 +1,23 @@
+# Selection
+
+Selections are made as rectangles, ellipses, lassos and polygons, with the magic wand,
+or by color (`crates/xd-art-paint/src/select.rs`). Shift adds to the selection, Alt
+takes away, both keep only the overlap; without them the tool's own setting applies,
+replace by default.
+
+## Magic wand
+
+The wand uses the fill's search: from the clicked pixel it takes the whole run of
+matching pixels on that row, then looks for new runs on the rows above and below, so
+every pixel is visited once and the stack holds runs rather than pixels. It compares on
+the layer or on the visible image, with a tolerance per channel, connected pixels only
+or everywhere, and ignores the current selection. A test checks the search against a
+plain one-pixel-at-a-time flood on 300 random pictures: the same pixels, each once.
+
+## Typing an area
+
+"Select an area by numbers" (Ctrl+Alt+A) opens a field in the status bar holding the
+current selection's bounds, if any. Type `x y width height` (commas also separate) and
+press Enter: the area replaces the selection. An area partly outside the sprite is cut
+to it; one entirely outside, a zero width or height, or anything but four whole numbers
+is refused with a message.

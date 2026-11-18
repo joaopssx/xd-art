@@ -30,6 +30,8 @@ pub enum Target {
     Text,
     /// A frame to go to: a number, or +N or -N.
     GoToFrame,
+    /// An area to select: x y width height.
+    SelectArea,
 }
 
 /// An open field.
@@ -130,6 +132,18 @@ impl Studio {
                             self.go_to_frame(to, false, cx);
                         }
                         Err(e) => self.notice = Some(e.into()),
+                    }
+                }
+            }
+            Target::SelectArea => {
+                if let Some(d) = self.docs.get_mut(self.active) {
+                    match super::selecting::parse_area(&f.text, d.sprite.size()) {
+                        Ok(r) => {
+                            let (w, h) = d.sprite.size();
+                            let m = xd_art_doc::selection::Mask::rect(w, h, r);
+                            super::selecting::apply(d, &m, xd_art_doc::selection::Op::Replace);
+                        }
+                        Err(e) => self.notice = Some(xd_art_text::tr(e).to_owned().into()),
                     }
                 }
             }

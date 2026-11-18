@@ -1325,6 +1325,16 @@ impl Render for Studio {
                 cx.notify();
             }))
             .on_action(cx.listener(|s, _: &keys::PreviousInTag, _, cx| s.move_in_tag(-1, cx)))
+            .on_action(cx.listener(|s, _: &keys::SelectArea, _, cx| {
+                let now = s.doc().and_then(|d| {
+                    d.sprite
+                        .selection()
+                        .and_then(xd_art_doc::selection::Mask::bounds)
+                });
+                let text =
+                    now.map_or_else(String::new, |r| format!("{} {} {} {}", r.x, r.y, r.w, r.h));
+                s.open_field(field::Target::SelectArea, &text, cx);
+            }))
             .on_action(cx.listener(|s, _: &keys::GoToFrame, _, cx| {
                 s.open_field(field::Target::GoToFrame, "", cx);
             }))

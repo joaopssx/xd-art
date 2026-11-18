@@ -963,11 +963,16 @@ pub(crate) static TABLE: &[(&str, &str)] = &[
     ("scanlines", "scanlines"),
     ("screen", "tela"),
     ("seed {0}", "semente {0}"),
+    (
+        "select an area by numbers",
+        "selecionar uma área por números",
+    ),
     ("select box", "seleção retangular"),
     ("select ellipse", "seleção elíptica"),
     ("select everything", "selecionar tudo"),
     ("select nothing", "não selecionar nada"),
     ("select something first", "selecione algo primeiro"),
+    ("select x y width height", "selecionar x y largura altura"),
     ("selection {0} x {1}", "seleção {0} x {1}"),
     ("set metadata", "definir metadados"),
     ("settings", "configurações"),
@@ -1117,6 +1122,10 @@ pub(crate) static TABLE: &[(&str, &str)] = &[
     ("target colors", "cores-alvo"),
     ("tetrad", "tétrade"),
     (
+        "that area is outside the sprite",
+        "essa área fica fora do sprite",
+    ),
+    (
         "the animation, skipped frames left out",
         "a animação, sem os quadros pulados",
     ),
@@ -1225,6 +1234,7 @@ pub(crate) static TABLE: &[(&str, &str)] = &[
         "type a name or link, enter",
         "digite um nome ou link e tecle enter",
     ),
+    ("type x y width height", "digite x y largura altura"),
     ("undo", "desfazer"),
     ("undo memory", "memória do desfazer"),
     (

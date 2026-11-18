@@ -79,6 +79,41 @@ pub fn apply(doc: &mut Session, mask: &Mask, op: Op) -> Rect {
     Rect::new(0, 0, w, h)
 }
 
+/// Reads an area typed as `x y w h` (commas also separate), the part inside a sprite
+/// of `size`. Width and height must be at least 1, and the area must touch the sprite.
+///
+/// # Errors
+///
+/// A message to show when the text is not four whole numbers or the area misses the
+/// sprite.
+pub fn parse_area(text: &str, size: (u32, u32)) -> Result<Rect, &'static str> {
+    let n: Vec<i64> = text
+        .split(|c: char| c == ',' || c.is_whitespace())
+        .filter(|p| !p.is_empty())
+        .map(str::parse)
+        .collect::<Result<_, _>>()
+        .map_err(|_| xd_art_text::mark("type x y width height"))?;
+    let [x, y, w, h] = n[..] else {
+        return Err(xd_art_text::mark("type x y width height"));
+    };
+    if w < 1 || h < 1 {
+        return Err(xd_art_text::mark("type x y width height"));
+    }
+    let (sw, sh) = (i64::from(size.0), i64::from(size.1));
+    let (x0, y0) = (x.max(0), y.max(0));
+    let (x1, y1) = ((x + w).min(sw), (y + h).min(sh));
+    if x0 >= x1 || y0 >= y1 {
+        return Err(xd_art_text::mark("that area is outside the sprite"));
+    }
+    // All four fit in i32 and u32: they lie inside the sprite.
+    Ok(Rect::new(
+        x0 as i32,
+        y0 as i32,
+        (x1 - x0) as u32,
+        (y1 - y0) as u32,
+    ))
+}
+
 /// The magic wand at `p`.
 pub fn wand_at(doc: &mut Session, layer: LayerId, area: Area, p: (i32, i32), op: Op) -> Rect {
     let m = wand(&doc.sprite, layer, doc.frame, p, area);
@@ -125,6 +160,21 @@ pub fn ants(
 
 #[cfg(test)]
 mod tests {
+
+    #[test]
+    fn areas_typed_as_numbers() {
+        assert_eq!(parse_area("1 2 3 4", (10, 10)), Ok(Rect::new(1, 2, 3, 4)));
+        assert_eq!(
+            parse_area(" 1, 2,3 ,4 ", (10, 10)),
+            Ok(Rect::new(1, 2, 3, 4))
+        );
+        // Cut to the sprite.
+        assert_eq!(parse_area("-2 8 5 5", (10, 10)), Ok(Rect::new(0, 8, 3, 2)));
+        assert!(parse_area("1 2 3", (10, 10)).is_err());
+        assert!(parse_area("1 2 0 4", (10, 10)).is_err());
+        assert!(parse_area("a b c d", (10, 10)).is_err());
+        assert!(parse_area("20 20 2 2", (10, 10)).is_err());
+    }
     use super::*;
     use crate::studio::input::tests::{at, doc};
 

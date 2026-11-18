@@ -165,6 +165,17 @@ impl Studio {
                             .child(div().w(px(60.0)).child(f))
                     }),
             )
+            .children(
+                self.field_view(super::field::Target::SelectArea, t)
+                    .map(|f| {
+                        div()
+                            .flex()
+                            .items_center()
+                            .gap_1()
+                            .child(tr("select x y width height").to_owned())
+                            .child(div().w(px(110.0)).child(f))
+                    }),
+            )
             .child(div().flex_1().overflow_hidden().child(notice))
             .children(exporting)
             .children(stale)
