@@ -285,6 +285,10 @@ pub(crate) static TABLE: &[(&str, &str)] = &[
         "click the image to take a color",
         "clique na imagem para pegar uma cor",
     ),
+    (
+        "click to change for this tool, Shift and click for every tool",
+        "clique para mudar nesta ferramenta, Shift e clique para todas",
+    ),
     ("click to type", "clique para digitar"),
     (
         "click to use, drag onto another slot to swap, Shift and the number keeps the brush in hand",
@@ -947,6 +951,9 @@ pub(crate) static TABLE: &[(&str, &str)] = &[
     ("reverse frames", "inverter quadros"),
     ("rewind on stop", "voltar ao parar"),
     ("rgba", "rgba"),
+    ("right: background color", "direito: cor de fundo"),
+    ("right: erase", "direito: apagar"),
+    ("right: pick", "direito: capturar cor"),
     ("rope", "corda"),
     ("rotate by any angle", "girar em qualquer ângulo"),
     (

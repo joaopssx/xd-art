@@ -638,6 +638,42 @@ impl Studio {
             )),
             _ => {}
         }
+        // What the right button does here; Shift and a click sets it for every tool.
+        if tools.tool.picks_with_alt() {
+            let right = tools.right_for(tools.tool);
+            let tool = tools.tool;
+            items.push(
+                div()
+                    .id("right-button")
+                    .px_2()
+                    .text_color(if tools.right.contains_key(&tool) {
+                        t.text
+                    } else {
+                        t.muted
+                    })
+                    .hover(|d| d.text_color(t.text))
+                    .on_click(cx.listener(move |s, e: &gpui::ClickEvent, _, cx| {
+                        let next = s.tools.right_for(tool).next();
+                        if e.modifiers().shift {
+                            s.tools.right_default = next;
+                            s.tools.right.clear();
+                        } else {
+                            s.tools.right.insert(tool, next);
+                        }
+                        cx.notify();
+                    }))
+                    .tooltip(xd_art_ui::widgets::Tooltip::text(
+                        tr(mark(
+                            "click to change for this tool, Shift and click for every tool",
+                        ))
+                        .to_owned(),
+                        None,
+                        t,
+                    ))
+                    .child(tr(right.name()).to_owned())
+                    .into_any_element(),
+            );
+        }
         // Back to this tool's defaults; shown only when something differs from them.
         let mut fresh = tools.clone();
         fresh.reset_tool();

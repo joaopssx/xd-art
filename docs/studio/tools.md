@@ -196,3 +196,14 @@ that slot, unless the slot is locked. The option bar of tools that draw with the
 shows the slots: a click on one uses it, pressing on one and letting go on another
 swaps them (locks move with them), and the mark at each slot's end locks or unlocks
 it. The slot holding the brush in hand is outlined. Slots last while Studio is open.
+
+## The right button
+
+With the pencil, eraser, spray, bucket and smudge, the right button does one of three
+things: draws with the **background color** (the default), **erases** with the tool's
+brush (the pencil becomes the eraser for that press; other tools erase with their own
+shape), or **picks** the color under the pointer into the background color. The option
+bar shows the current choice, "right: ..."; a click changes it for this tool only, and
+Shift with a click changes it for every tool, clearing the per tool choices. A tool set
+apart from the default shows its choice brighter. "Reset this tool" puts the tool back
+on the default.

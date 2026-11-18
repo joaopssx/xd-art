@@ -63,6 +63,40 @@ impl Pointer {
     }
 }
 
+/// What the second (right) button does with a drawing tool.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Hash)]
+pub enum Right {
+    /// Draws with the background color.
+    #[default]
+    Background,
+    /// Erases, with the tool's brush.
+    Erase,
+    /// Picks the color under the pointer into the background color.
+    Pick,
+}
+
+impl Right {
+    /// The next one, for the switch in the option bar.
+    #[must_use]
+    pub fn next(self) -> Self {
+        match self {
+            Self::Background => Self::Erase,
+            Self::Erase => Self::Pick,
+            Self::Pick => Self::Background,
+        }
+    }
+
+    /// Its name in the option bar.
+    #[must_use]
+    pub fn name(self) -> &'static str {
+        match self {
+            Self::Background => xd_art_text::mark("right: background color"),
+            Self::Erase => xd_art_text::mark("right: erase"),
+            Self::Pick => xd_art_text::mark("right: pick"),
+        }
+    }
+}
+
 /// Everything the tools draw with.
 #[derive(Clone, Debug, PartialEq)]
 pub struct Tools {
@@ -88,6 +122,10 @@ pub struct Tools {
     pub erase_only: bool,
     /// The move tool brings pixels past an edge back in from the opposite one.
     pub move_wrap: bool,
+    /// What the right button does, for tools set apart from the default.
+    pub right: std::collections::HashMap<Tool, Right>,
+    /// What the right button does in every other tool.
+    pub right_default: Right,
     /// How freehand strokes follow the pointer.
     pub steady: xd_art_paint::stabilize::Mode,
     /// Where a colored brush's picture is anchored.
@@ -153,6 +191,8 @@ impl Default for Tools {
             erase_all: false,
             erase_only: false,
             move_wrap: false,
+            right: std::collections::HashMap::new(),
+            right_default: Right::Background,
             steady: xd_art_paint::stabilize::Mode::Off,
             align: xd_art_paint::brush::Align::Dab,
             fill_rule: xd_art_paint::polygon::Rule::EvenOdd,
@@ -187,6 +227,12 @@ impl Default for Tools {
 }
 
 impl Tools {
+    /// What the right button does in tool `t`.
+    #[must_use]
+    pub fn right_for(&self, t: Tool) -> Right {
+        self.right.get(&t).copied().unwrap_or(self.right_default)
+    }
+
     /// Switches to tool `t`. A tool that draws with the brush keeps its own brush:
     /// leaving it remembers the brush, coming back brings it back.
     pub fn select(&mut self, t: Tool) {
@@ -206,6 +252,7 @@ impl Tools {
     /// symmetry and the other tools' options stay.
     pub fn reset_tool(&mut self) {
         let d = Self::default();
+        self.right.remove(&self.tool);
         if self.tool.uses_brush() {
             self.brush = d.brush.clone();
             self.kept.remove(&self.tool);
@@ -396,15 +443,25 @@ impl Input {
             return Rect::default();
         };
         // Alt while drawing picks a color without changing the tool.
+        let right = if p.button == Button::Secondary && tools.tool.picks_with_alt() {
+            tools.right_for(tools.tool)
+        } else {
+            Right::Background
+        };
         let tool = match tools.tool {
             t if p.alt && t.picks_with_alt() => Tool::Picker,
+            _ if right == Right::Pick => Tool::Picker,
+            Tool::Pencil if right == Right::Erase => Tool::Eraser,
             t => t,
         };
         if tool == Tool::Picker {
             pick(doc, tools, p);
             return Rect::default();
         }
-        let opts = tools.options(doc, p.button);
+        let mut opts = tools.options(doc, p.button);
+        if right == Right::Erase {
+            opts.ink = xd_art_paint::ink::Ink::Erase;
+        }
         let shape = match tool {
             Tool::Line => Some(Kind::Line),
             Tool::Rect => Some(Kind::Rect),
@@ -945,6 +1002,35 @@ pub(crate) mod tests {
             (1..=12).all(|y| color(&d, 1, y)[3] == 255),
             "no gap on the way"
         );
+    }
+
+    #[test]
+    fn the_right_button_draws_erases_or_picks_per_tool() {
+        let mut d = doc();
+        let mut i = Input::default();
+        let mut t = Tools {
+            bg: [9, 9, 9, 255],
+            ..Tools::default()
+        };
+        let right = |x: f32, y: f32| Pointer {
+            button: Button::Secondary,
+            ..at(x, y)
+        };
+        // By default the right button draws with the background color.
+        i.down(&mut d, &mut t, right(2.0, 2.0));
+        i.up(&mut d, &mut t, right(2.0, 2.0));
+        assert_eq!(color(&d, 2, 2), [9, 9, 9, 255]);
+        // Set to erase for the pencil only: it erases there, the spray still paints.
+        t.right.insert(Tool::Pencil, Right::Erase);
+        i.down(&mut d, &mut t, right(2.0, 2.0));
+        i.up(&mut d, &mut t, right(2.0, 2.0));
+        assert_eq!(color(&d, 2, 2)[3], 0);
+        assert_eq!(t.right_for(Tool::Spray), Right::Background);
+        // A default of picking applies to the tools not set apart.
+        t.right_default = Right::Pick;
+        assert_eq!(t.right_for(Tool::Bucket), Right::Pick);
+        assert_eq!(t.right_for(Tool::Pencil), Right::Erase);
+        assert_eq!(Right::Background.next().next().next(), Right::Background);
     }
 
     #[test]
