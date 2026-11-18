@@ -97,6 +97,21 @@ The history keeps 500 steps and about 256 MB by default (both can be changed). P
 either limit the oldest steps go, and the count is kept so the interface can say so.
 `undo_to(n)` jumps straight to any point of the list.
 
+### Branches
+
+Off by default (`Sprite::set_history_tree`). When on, a new change made after undoing
+does not drop the steps that could have been redone: they become a branch that forks
+where the change was made, named after its first step. `switch_branch` goes back to
+where a branch forks, keeps the steps that could be redone there as a branch of their
+own, and redoes the branch's steps, so nothing is lost by moving between them. A branch
+that forked from a point inside the steps being stashed is copied to fork at the new
+point, with the steps between in front, so it stays reachable.
+
+Branches count against the memory limit. When it is passed, unpinned branches go first,
+oldest first, before any old step. Old steps a pinned branch forks after are never
+dropped, even past the limits; a branch whose fork point was dropped by the step limit
+goes with it. Turning branches off drops them all.
+
 `docs/decisions.md` has the reasons for this design and the alternatives.
 
 ## Canvas operations

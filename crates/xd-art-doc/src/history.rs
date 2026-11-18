@@ -106,11 +106,42 @@ struct Open {
     structure: Option<Box<Structure>>,
 }
 
+/// Steps that were undone and then left for a new change, kept instead of dropped when
+/// the history keeps branches.
+#[derive(Clone, Debug)]
+struct Branch {
+    name: String,
+    /// How many steps were done where it forks off.
+    base: usize,
+    /// Its steps, first to redo first.
+    steps: Vec<Entry>,
+    pinned: bool,
+    /// Order of making, to prune the oldest first.
+    made: u64,
+}
+
+/// What the interface shows of a branch.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct BranchInfo {
+    /// Its name: the label of its first step until renamed.
+    pub name: String,
+    /// How many steps are done where it forks off.
+    pub base: usize,
+    /// How many steps it has.
+    pub len: usize,
+    /// Pinned branches are not pruned to save memory.
+    pub pinned: bool,
+}
+
 /// The undo and redo lists of a sprite.
 #[derive(Clone, Debug)]
 pub struct History {
     done: Vec<Entry>,
     undone: Vec<Entry>,
+    /// Only used when `tree` is on.
+    branches: Vec<Branch>,
+    tree: bool,
+    made: u64,
     open: Option<Open>,
     steps: usize,
     max_bytes: usize,
@@ -123,6 +154,9 @@ impl Default for History {
         Self {
             done: Vec::new(),
             undone: Vec::new(),
+            branches: Vec::new(),
+            tree: false,
+            made: 0,
             open: None,
             steps: DEFAULT_STEPS,
             max_bytes: DEFAULT_BYTES,
@@ -138,6 +172,7 @@ impl History {
         Self {
             steps: self.steps,
             max_bytes: self.max_bytes,
+            tree: self.tree,
             ..Self::default()
         }
     }
@@ -145,7 +180,76 @@ impl History {
     /// Bytes the steps take, an estimate that counts pixel data exactly.
     #[must_use]
     pub fn bytes(&self) -> usize {
-        self.done.iter().chain(&self.undone).map(|e| e.bytes).sum()
+        self.done
+            .iter()
+            .chain(&self.undone)
+            .chain(self.branches.iter().flat_map(|b| &b.steps))
+            .map(|e| e.bytes)
+            .sum()
+    }
+
+    /// Whether undone steps are kept as branches when a new change is made.
+    #[must_use]
+    pub fn tree(&self) -> bool {
+        self.tree
+    }
+
+    /// The kept branches, oldest first.
+    pub fn branches(&self) -> impl Iterator<Item = BranchInfo> + '_ {
+        self.branches.iter().map(|b| BranchInfo {
+            name: b.name.clone(),
+            base: b.base,
+            len: b.steps.len(),
+            pinned: b.pinned,
+        })
+    }
+
+    /// Renames branch `i`.
+    pub fn rename_branch(&mut self, i: usize, name: &str) {
+        if let Some(b) = self.branches.get_mut(i) {
+            name.trim().clone_into(&mut b.name);
+        }
+    }
+
+    /// Pins or unpins branch `i`.
+    pub fn pin_branch(&mut self, i: usize, on: bool) {
+        if let Some(b) = self.branches.get_mut(i) {
+            b.pinned = on;
+        }
+    }
+
+    /// Turns the undone steps into a branch forking at the current point. Branches that
+    /// forked from a point inside them are copied to fork here, with the steps between.
+    fn stash_undone(&mut self) {
+        if !self.tree || self.undone.is_empty() {
+            self.undone.clear();
+            return;
+        }
+        let base = self.done.len();
+        let steps: Vec<Entry> = self.undone.drain(..).rev().collect();
+        let mut kept = Vec::with_capacity(self.branches.len() + 1);
+        for b in self.branches.drain(..) {
+            if b.base > base && b.base - base <= steps.len() {
+                let mut chained = steps[..b.base - base].to_vec();
+                chained.extend(b.steps);
+                kept.push(Branch {
+                    base,
+                    steps: chained,
+                    ..b
+                });
+            } else if b.base <= base {
+                kept.push(b);
+            }
+        }
+        self.made += 1;
+        kept.push(Branch {
+            name: steps[0].label.clone(),
+            base,
+            steps,
+            pinned: false,
+            made: self.made,
+        });
+        self.branches = kept;
     }
 
     /// How many old steps were dropped to stay within the limits since the last call,
@@ -157,8 +261,32 @@ impl History {
     /// Drops the oldest steps until both limits hold. The newest step always stays.
     fn trim(&mut self) {
         let mut bytes = self.bytes();
+        // Unpinned branches go first, oldest first, when memory runs short.
+        while bytes > self.max_bytes {
+            let Some(i) = (0..self.branches.len())
+                .filter(|&i| !self.branches[i].pinned)
+                .min_by_key(|&i| self.branches[i].made)
+            else {
+                break;
+            };
+            bytes -= self.branches[i]
+                .steps
+                .iter()
+                .map(|e| e.bytes)
+                .sum::<usize>();
+            self.branches.remove(i);
+        }
+        // Old steps go next, but never the ones a pinned branch forks after.
+        let floor = self
+            .branches
+            .iter()
+            .filter(|b| b.pinned)
+            .map(|b| b.base)
+            .min()
+            .unwrap_or(usize::MAX);
         let mut n = 0;
         while self.done.len() - n > 1
+            && n < floor
             && (self.done.len() - n > self.steps || bytes > self.max_bytes)
         {
             bytes -= self.done[n].bytes;
@@ -166,6 +294,11 @@ impl History {
         }
         self.done.drain(..n);
         self.dropped += n;
+        // Branches that forked from a dropped step cannot be reached any more.
+        self.branches.retain(|b| b.base >= n);
+        for b in &mut self.branches {
+            b.base -= n;
+        }
     }
 
     /// A number that changes whenever a step is added, undone or redone, so views
@@ -216,7 +349,11 @@ impl History {
     }
 
     fn images(&self) -> impl Iterator<Item = ImageId> + '_ {
-        let entries = self.done.iter().chain(&self.undone);
+        let entries = self
+            .done
+            .iter()
+            .chain(&self.undone)
+            .chain(self.branches.iter().flat_map(|b| &b.steps));
         let pixels = entries
             .clone()
             .flat_map(|e| e.pixels.iter().map(|d| d.image));
@@ -378,10 +515,10 @@ impl Sprite {
             .filter(|before| **before != self.s)
             .map(|before| Box::new((*before, self.s.clone())));
         if !pixels.is_empty() || structure.is_some() {
+            self.history.stash_undone();
             self.history
                 .done
                 .push(Entry::new(open.label, pixels, structure));
-            self.history.undone.clear();
             self.history.trim();
             self.history.version += 1;
         }
@@ -440,6 +577,38 @@ impl Sprite {
         Some(label)
     }
 
+    /// Keeps undone steps as branches when a new change is made (off by default), or
+    /// stops, dropping the branches kept so far.
+    pub fn set_history_tree(&mut self, on: bool) {
+        self.history.tree = on;
+        if !on {
+            self.history.branches.clear();
+            self.drop_unused_images();
+        }
+    }
+
+    /// Goes to the end of branch `i`: back to where it forks, the steps that could be
+    /// redone there become a branch of their own, and the branch's steps are redone.
+    /// Returns false when there is no such branch.
+    pub fn switch_branch(&mut self, i: usize) -> bool {
+        self.commit();
+        let Some(base) = self.history.branches.get(i).map(|b| b.base) else {
+            return false;
+        };
+        self.undo_to(base);
+        // undo_to keeps the branch list as it is; the one to take may have moved if it
+        // was rebuilt, so find it again by its order of making.
+        let made = self.history.branches[i].made;
+        self.history.stash_undone();
+        let Some(at) = self.history.branches.iter().position(|b| b.made == made) else {
+            return false;
+        };
+        let b = self.history.branches.remove(at);
+        self.history.undone = b.steps.into_iter().rev().collect();
+        while self.redo().is_some() {}
+        true
+    }
+
     /// Sets how many steps the history keeps and roughly how many bytes it may use,
     /// dropping old steps now if needed.
     pub fn set_history_limits(&mut self, steps: usize, bytes: usize) {
@@ -473,6 +642,7 @@ impl Sprite {
         self.commit();
         self.history.done.clear();
         self.history.undone.clear();
+        self.history.branches.clear();
         self.drop_unused_images();
     }
 
@@ -530,6 +700,7 @@ impl Sprite {
 mod tests {
     use super::*;
     use crate::color::ColorMode;
+    use crate::image::Rect;
 
     fn snapshot(s: &Sprite) -> (Structure, Vec<(ImageId, Vec<u8>)>) {
         let used: Vec<ImageId> = s.s.cels.values().map(|c| c.image).collect();
@@ -699,6 +870,99 @@ mod tests {
         s.add_frame(0);
         assert_eq!(s.history().undone_notes().count(), 0);
         assert!(s.history().done_notes().last().unwrap().is_none());
+    }
+
+    #[test]
+    fn branches_keep_what_a_new_change_would_drop() {
+        let mut s = Sprite::new(4, 4, ColorMode::Indexed).unwrap();
+        s.set_history_tree(true);
+        s.add_frame(0); // a
+        s.add_frame(0); // b
+        s.add_frame(0); // c: four frames
+        s.undo();
+        s.undo(); // two frames, b and c can be redone
+        s.add_layer("x", None, 1).unwrap(); // a new change
+        let b: Vec<BranchInfo> = s.history().branches().collect();
+        assert_eq!(b.len(), 1);
+        assert_eq!(
+            (b[0].base, b[0].len, b[0].name.as_str()),
+            (1, 2, "new frame")
+        );
+        let with_layer = snapshot(&s);
+        assert!(s.switch_branch(0));
+        assert_eq!(s.frame_count(), 4, "back at the end of the branch");
+        assert_eq!(s.image_layers().len(), 1);
+        // The layer is a branch now, and switching back brings it.
+        let b: Vec<BranchInfo> = s.history().branches().collect();
+        assert_eq!((b.len(), b[0].len, b[0].name.as_str()), (1, 1, "new layer"));
+        assert!(s.switch_branch(0));
+        assert!(snapshot(&s) == with_layer);
+        assert!(!s.switch_branch(5));
+        s.history_mut().rename_branch(0, " frames ");
+        assert_eq!(s.history().branches().next().unwrap().name, "frames");
+        // Off by default, and turning it off drops the branches.
+        assert!(
+            !Sprite::new(4, 4, ColorMode::Indexed)
+                .unwrap()
+                .history()
+                .tree()
+        );
+        s.set_history_tree(false);
+        assert_eq!(s.history().branches().count(), 0);
+    }
+
+    #[test]
+    fn a_branch_forking_inside_another_is_kept() {
+        let mut s = Sprite::new(4, 4, ColorMode::Indexed).unwrap();
+        s.set_history_tree(true);
+        for i in 0..3 {
+            s.add_frame(i); // 2, 3, 4 frames
+        }
+        s.undo(); // 3 frames
+        s.add_layer("y", None, 1).unwrap(); // branch A: the fourth frame
+        s.undo();
+        s.undo();
+        s.undo(); // 1 frame: three frame steps... now done = 0
+        assert_eq!(s.frame_count(), 1);
+        s.add_layer("z", None, 1).unwrap(); // branch B forks at 0
+        // A forked at 2, inside B's steps: it is copied to fork at 0 too.
+        let all: Vec<BranchInfo> = s.history().branches().collect();
+        assert_eq!(all.len(), 2);
+        assert!(all.iter().all(|b| b.base == 0));
+        let a = all.iter().position(|b| b.len == 3).unwrap();
+        assert!(s.switch_branch(a));
+        assert_eq!(s.frame_count(), 4);
+    }
+
+    #[test]
+    fn memory_prunes_branches_before_steps_but_not_pinned_ones() {
+        let mut s = Sprite::new(64, 64, ColorMode::Rgba).unwrap();
+        s.set_history_tree(true);
+        let l = s.image_layers()[0];
+        let stroke = |s: &mut Sprite, v: u32| {
+            s.begin("pencil");
+            let id = s.ensure_cel(l, 0, Rect::new(0, 0, 64, 64)).unwrap();
+            s.edit(id, Rect::new(0, 0, 64, 64)).unwrap().fill(v);
+            s.commit();
+        };
+        for v in 1..4 {
+            stroke(&mut s, 0xff00_0000 | v);
+        }
+        s.undo();
+        stroke(&mut s, 0xff00_00aa); // branch 1
+        s.undo();
+        stroke(&mut s, 0xff00_00bb); // branch 2
+        assert_eq!(s.history().branches().count(), 2);
+        s.history_mut().pin_branch(0, true);
+        let step = s.history().bytes() / 6;
+        s.set_history_limits(100, step * 4);
+        let left: Vec<BranchInfo> = s.history().branches().collect();
+        assert_eq!(left.len(), 1, "the unpinned branch went first");
+        assert!(left[0].pinned);
+        // Steps a pinned branch forks after stay even past the limit.
+        s.set_history_limits(100, 1);
+        assert_eq!(s.history().branches().count(), 1);
+        assert!(s.switch_branch(0));
     }
 
     #[test]
