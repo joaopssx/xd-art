@@ -31,6 +31,10 @@ pub enum Decay {
 
 /// Onion skin settings.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
+#[allow(
+    clippy::struct_excessive_bools,
+    reason = "independent switches of the onion row"
+)]
 pub struct Onion {
     /// How many frames before the current one to show.
     pub before: u8,
@@ -54,6 +58,8 @@ pub struct Onion {
     pub in_tag: bool,
     /// Show only this layer in the skins (the current frame still shows everything).
     pub layer: Option<xd_art_doc::layer::LayerId>,
+    /// Draw the skins over the current frame instead of under it.
+    pub front: bool,
 }
 
 impl Default for Onion {
@@ -69,6 +75,7 @@ impl Default for Onion {
             outline: false,
             in_tag: false,
             layer: None,
+            front: false,
         }
     }
 }
@@ -159,7 +166,14 @@ pub fn frame(s: &Sprite, frame: usize, area: Rect, out: &mut Image, onion: &Onio
     let mut acc = vec![0u32; area.w as usize * area.h as usize];
     // Outlines look one pixel around each pixel, so skins are composited a little wider.
     let wide = Rect::new(area.x - 1, area.y - 1, area.w + 2, area.h + 2).intersect(out.rect());
-    for (f, opacity, tint) in skins.into_iter().chain([(frame, 255, None)]) {
+    // Behind: skins first, the current frame over them. In front: the other way round.
+    let current = [(frame, 255, None)];
+    let order: Vec<(usize, u8, Option<[u8; 3]>)> = if onion.front {
+        current.into_iter().chain(skins).collect()
+    } else {
+        skins.into_iter().chain(current).collect()
+    };
+    for (f, opacity, tint) in order {
         let skin = f != frame;
         let at = if skin && onion.outline { wide } else { area };
         match onion.layer.filter(|_| skin) {
@@ -234,6 +248,41 @@ mod tests {
                 (3, 100, Some([0, 255, 0])),
                 (4, 200, Some([0, 255, 0]))
             ]
+        );
+    }
+
+    #[test]
+    fn skins_can_go_in_front() {
+        let mut s = Sprite::new(1, 1, ColorMode::Rgba).unwrap();
+        s.add_frame(1);
+        let l = s.image_layers()[0];
+        for (f, c) in [(0, [255, 255, 255, 255]), (1, [0, 0, 0, 255])] {
+            s.begin("draw");
+            let id = s.ensure_cel(l, f, Rect::new(0, 0, 1, 1)).unwrap();
+            s.edit(id, Rect::new(0, 0, 1, 1))
+                .unwrap()
+                .fill(color::pack(c));
+            s.commit();
+        }
+        let o = Onion {
+            before: 1,
+            after: 0,
+            opacity: 128,
+            tint: false,
+            ..Onion::default()
+        };
+        let mut out = compose::canvas(&s);
+        frame(&s, 1, out.rect(), &mut out, &o);
+        assert_eq!(
+            color::unpack(out.at(0, 0)),
+            [0, 0, 0, 255],
+            "behind: covered"
+        );
+        frame(&s, 1, out.rect(), &mut out, &Onion { front: true, ..o });
+        let c = color::unpack(out.at(0, 0));
+        assert!(
+            (120..=136).contains(&c[0]),
+            "in front: the white shows at half {c:?}"
         );
     }
 

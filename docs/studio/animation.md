@@ -222,3 +222,6 @@ follows the active layer as it changes. The onion row's "this layer only" switch
 Skins are not kept between frames: they are composited for the area being redrawn, so
 their cost follows the dirty area and the number of skins, and no extra memory is held
 for them per layer.
+
+**In front** draws the skins over the current frame instead of under it, to see where
+the next pose goes while the current one is drawn; "in front" in the onion row.
