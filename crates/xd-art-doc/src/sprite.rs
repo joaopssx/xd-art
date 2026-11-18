@@ -462,6 +462,26 @@ impl Sprite {
         });
     }
 
+    /// Replaces the palette as it is: in an indexed sprite every pixel keeps its number,
+    /// so it shows the new palette's color at that place (a number past the new
+    /// palette's end takes its last color). For swapping in a recolored palette.
+    ///
+    /// # Errors
+    ///
+    /// The new palette is empty.
+    pub fn set_palette_as_is(&mut self, palette: Palette) -> Result<()> {
+        if palette.is_empty() {
+            return Err(Error::Invalid("empty palette"));
+        }
+        self.change("replace palette", |this| {
+            let last = (palette.len() - 1).min(255) as u8;
+            this.s.palette = palette;
+            let map: Vec<u8> = (0..=255u8).map(|i| i.min(last)).collect();
+            this.remap(&map);
+        });
+        Ok(())
+    }
+
     /// Replaces the palette. In an indexed sprite each pixel takes the closest color of
     /// the new palette, and transparent pixels stay transparent when the new palette has
     /// a transparent index.
@@ -802,6 +822,36 @@ fn quantize(_: &[&Image], _: &dyn Fn(u32) -> Rgba, _: usize) -> Result<Vec<[u8; 
 
 #[cfg(test)]
 mod tests {
+
+    #[test]
+    fn a_palette_as_is_keeps_pixel_numbers() {
+        use crate::image::Rect;
+        let mut s = Sprite::new(3, 1, ColorMode::Indexed).unwrap();
+        s.set_palette(Palette::new([
+            [0, 0, 0, 255],
+            [10, 10, 10, 255],
+            [20, 20, 20, 255],
+        ]))
+        .unwrap();
+        let l = s.image_layers()[0];
+        s.begin("x");
+        let id = s.ensure_cel(l, 0, Rect::new(0, 0, 3, 1)).unwrap();
+        let img = s.edit(id, Rect::new(0, 0, 3, 1)).unwrap();
+        for x in 0..3 {
+            img.set(x, 0, x as u32);
+        }
+        s.commit();
+        s.set_palette_as_is(Palette::new([[200, 0, 0, 255], [0, 200, 0, 255]]))
+            .unwrap();
+        let px: Vec<u32> = s.cel_image(l, 0).unwrap().pixels().collect();
+        assert_eq!(
+            px,
+            [0, 1, 1],
+            "numbers kept, the one past the end on the last"
+        );
+        assert_eq!(s.rgba(0), [200, 0, 0, 255]);
+        assert!(s.set_palette_as_is(Palette::new([])).is_err());
+    }
 
     /// Random moves, swaps and insertions of palette entries on an indexed sprite: what
     /// is seen never changes, the transparent index follows its entry, and undoing every
