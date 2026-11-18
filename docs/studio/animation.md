@@ -29,3 +29,5 @@ group at half, flatten the same sprite, and check every pixel looks as before (w
 one level of rounding); and that keeping hidden layers keeps them and the background.
 Merging into a lower layer that is itself not opaque or not normal can change what is
 seen, since the merged pixels then take that layer's settings too.
+
+The layers panel menu has "merge down", "flatten" and "flatten, keep hidden layers".

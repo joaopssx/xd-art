@@ -50,6 +50,8 @@ pub enum Op {
     MergeDown,
     /// One layer with what is seen.
     Flatten,
+    /// One layer with what is seen, hidden layers kept as they are.
+    FlattenKeepHidden,
 }
 
 /// Shows only image layer `id` and the groups around it, hiding the other image layers,
@@ -213,6 +215,12 @@ pub fn apply(doc: &mut Session, op: Op) -> Result<bool, String> {
             doc.collapsed.clear();
             Ok(true)
         }
+        Op::FlattenKeepHidden => {
+            doc.layer =
+                Some(xd_art_paint::compose::flatten_keep_hidden(&mut doc.sprite).map_err(err)?);
+            doc.collapsed.clear();
+            Ok(true)
+        }
         Op::Drop(id, onto) => {
             if id == onto {
                 return Ok(false);
@@ -311,12 +319,13 @@ impl Render for LayerDrag {
 
 /// The operations menu: labels and what they do.
 #[must_use]
-pub fn menu_items() -> [(&'static str, Op); 4] {
+pub fn menu_items() -> [(&'static str, Op); 5] {
     [
         (mark("duplicate layer"), Op::Duplicate),
         (mark("remove layer"), Op::Remove),
         (mark("merge down"), Op::MergeDown),
         (mark("flatten"), Op::Flatten),
+        (mark("flatten, keep hidden layers"), Op::FlattenKeepHidden),
     ]
 }
 

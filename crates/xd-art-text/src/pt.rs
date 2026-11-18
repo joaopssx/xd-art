@@ -465,6 +465,10 @@ pub(crate) static TABLE: &[(&str, &str)] = &[
     ("fixed width", "largura fixa"),
     ("flatten", "achatar"),
     (
+        "flatten, keep hidden layers",
+        "achatar, manter camadas ocultas",
+    ),
+    (
         "fli counts time in 70ths of a second: {0} ms becomes {1} ms",
         "fli conta o tempo em 70 avos de segundo: {0} ms vira {1} ms",
     ),
