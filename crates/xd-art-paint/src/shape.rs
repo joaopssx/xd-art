@@ -234,6 +234,52 @@ mod tests {
         }
     }
 
+    /// Whether every pixel of an outline touches two others (sides or corners), so
+    /// it closes with no gap.
+    fn closed(px: &[(i32, i32)]) -> bool {
+        px.iter().all(|&(x, y)| {
+            px.iter()
+                .filter(|&&(u, v)| (u, v) != (x, y) && (u - x).abs() <= 1 && (v - y).abs() <= 1)
+                .count()
+                >= 2
+        })
+    }
+
+    #[test]
+    fn circles_match_across_the_diagonal_and_outlines_close() {
+        let mut lopsided = Vec::new();
+        let mut open = Vec::new();
+        for d in 3..40 {
+            let r = Rect::new(0, 0, d, d);
+            for filled in [false, true] {
+                let px = ellipse(r, filled);
+                if !px.iter().all(|&(x, y)| px.contains(&(y, x))) {
+                    lopsided.push((d, filled));
+                }
+            }
+            if !closed(&ellipse(r, false)) {
+                open.push(("circle", d, 0));
+            }
+            for radius in 0..=d / 2 {
+                let px = rect(r, false, radius);
+                assert!(symmetric(&px, r), "rect {d} r{radius}");
+                if !px.iter().all(|&(x, y)| px.contains(&(y, x))) {
+                    lopsided.push((d, radius > 0));
+                }
+                if !closed(&px) {
+                    open.push(("rect", d, radius));
+                }
+            }
+        }
+        for (w, h) in [(9, 5), (17, 6), (30, 11), (5, 23)] {
+            if !closed(&ellipse(Rect::new(0, 0, w, h), false)) {
+                open.push(("ellipse", w, h));
+            }
+        }
+        assert!(lopsided.is_empty(), "not diagonal-symmetric: {lopsided:?}");
+        assert!(open.is_empty(), "gaps: {open:?}");
+    }
+
     #[test]
     fn drags() {
         assert_eq!(drag((2, 2), (5, 3), false, false), Rect::new(2, 2, 4, 2));
