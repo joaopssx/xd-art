@@ -214,3 +214,10 @@ the line, so clicking drew the two pixels beside it; such a pen is now anchored 
 nearest drawn pixel. A test draws a real dab for the circle, the square and pens at 0
 and 45 degrees at every size from 1 to 16, and checks that it covers the clicked pixel
 and that its edge is exactly the cursor outline.
+
+## Inks in Studio
+
+The ink picker lists simple, blend by alpha, keep alpha, "keep color, copy alpha",
+shade, replace color and pattern. With shade, the ramp is set by its first and last
+palette entries, or with "from the current to the background color", which takes the
+palette entries nearest those two colors.

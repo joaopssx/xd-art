@@ -19,6 +19,8 @@ pub enum Kind {
     Alpha,
     /// Only on drawn pixels, keeping their alpha.
     LockAlpha,
+    /// Keeping each pixel's color, taking the color's alpha.
+    CopyAlpha,
     /// A step along a palette range.
     Shade,
     /// Only pixels of the background color change.
@@ -29,10 +31,11 @@ pub enum Kind {
 
 impl Kind {
     /// Every kind, in menu order.
-    pub const ALL: [Self; 6] = [
+    pub const ALL: [Self; 7] = [
         Self::Simple,
         Self::Alpha,
         Self::LockAlpha,
+        Self::CopyAlpha,
         Self::Shade,
         Self::Replace,
         Self::Pattern,
@@ -44,6 +47,7 @@ impl Kind {
             Self::Simple => mark("simple"),
             Self::Alpha => mark("blend by alpha"),
             Self::LockAlpha => mark("keep alpha"),
+            Self::CopyAlpha => mark("keep color, copy alpha"),
             Self::Shade => mark("shade"),
             Self::Replace => mark("replace color"),
             Self::Pattern => mark("pattern"),
@@ -99,6 +103,7 @@ impl InkSettings {
             Kind::Simple => Ink::Simple,
             Kind::Alpha => Ink::Alpha,
             Kind::LockAlpha => Ink::LockAlpha,
+            Kind::CopyAlpha => Ink::CopyAlpha,
             Kind::Shade => {
                 let last = doc.sprite.palette().len().saturating_sub(1).min(255) as u8;
                 Ink::Shade {
@@ -114,6 +119,21 @@ impl InkSettings {
             },
         }
     }
+}
+
+/// A shading ramp from the palette entry nearest the current color to the one nearest
+/// the background color.
+#[must_use]
+pub fn ramp_from_colors(
+    doc: &Session,
+    fg: xd_art_doc::color::Rgba,
+    bg: xd_art_doc::color::Rgba,
+) -> (u8, u8) {
+    let p = doc.sprite.palette();
+    let near = |c| {
+        xd_art_doc::sprite::from_rgba(xd_art_doc::color::ColorMode::Indexed, p, c).min(255) as u8
+    };
+    (near(fg), near(bg))
 }
 
 /// The pattern's on and off cells over 8x8 pixels.
@@ -188,6 +208,19 @@ impl Studio {
                             t.inks.ramp.1 = (i32::from(t.inks.ramp.1) + d).clamp(0, 255) as u8;
                         },
                     ))
+                    .child(
+                        div()
+                            .id("ramp-from-colors")
+                            .text_color(t.muted)
+                            .hover(|d| d.text_color(t.text))
+                            .on_click(cx.listener(|s, _, _, cx| {
+                                if let Some(d) = s.doc() {
+                                    s.tools.inks.ramp = ramp_from_colors(d, s.tools.fg, s.tools.bg);
+                                }
+                                cx.notify();
+                            }))
+                            .child(tr(mark("from the current to the background color")).to_owned()),
+                    )
                     .child(super::optbar::toggle(
                         "shade-lighter",
                         mark("toward the last color"),
@@ -296,6 +329,31 @@ impl Studio {
 
 #[cfg(test)]
 mod tests {
+
+    #[test]
+    fn ramps_come_from_the_nearest_palette_entries() {
+        let mut d = Session::blank(2, 2, xd_art_doc::color::ColorMode::Indexed, 1).unwrap();
+        d.sprite
+            .set_palette(xd_art_doc::palette::Palette::new([
+                [0, 0, 0, 255],
+                [80, 80, 80, 255],
+                [160, 160, 160, 255],
+                [250, 250, 250, 255],
+            ]))
+            .unwrap();
+        assert_eq!(
+            ramp_from_colors(&d, [90, 85, 80, 255], [255, 255, 255, 255]),
+            (1, 3)
+        );
+        assert_eq!(
+            InkSettings {
+                kind: Kind::CopyAlpha,
+                ..InkSettings::default()
+            }
+            .ink(&d, 0),
+            Ink::CopyAlpha
+        );
+    }
     use super::*;
     use crate::studio::input::tests::doc;
 

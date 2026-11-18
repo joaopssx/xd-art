@@ -522,6 +522,10 @@ pub(crate) static TABLE: &[(&str, &str)] = &[
     ("frames {0} to {1}", "quadros {0} a {1}"),
     ("free height", "altura livre"),
     ("from color", "da cor"),
+    (
+        "from the current to the background color",
+        "da cor atual até a cor de fundo",
+    ),
     ("from the image", "da imagem"),
     ("from the selection", "a partir da seleção"),
     ("from the sprite", "do sprite"),
@@ -588,6 +592,7 @@ pub(crate) static TABLE: &[(&str, &str)] = &[
         "keep cells cut by the edge",
         "manter células cortadas pela borda",
     ),
+    ("keep color, copy alpha", "manter cor, copiar alfa"),
     ("keep current settings", "guardar as configurações atuais"),
     (
         "keep current settings as a variation",
