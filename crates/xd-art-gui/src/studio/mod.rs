@@ -982,7 +982,15 @@ impl Studio {
         if doc.fitted && area.0 > 0.0 {
             doc.camera = canvas::Camera::fit(w, h, area);
         }
-        doc.view.set_onion(&doc.sprite, self.onion);
+        // "This layer only" follows the active layer.
+        let onion = self.onion.map(|o| match o.layer {
+            Some(_) => xd_art_paint::onion::Onion {
+                layer: doc.layer,
+                ..o
+            },
+            None => o,
+        });
+        doc.view.set_onion(&doc.sprite, onion);
         let dirty = doc.view.update(&doc.sprite);
         doc.tiles.set_refs(ref_draws);
         doc.tiles

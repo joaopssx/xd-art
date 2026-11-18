@@ -1175,6 +1175,7 @@ pub(crate) static TABLE: &[(&str, &str)] = &[
     ),
     ("this cel", "este cel"),
     ("this layer has no cels", "esta camada não tem cels"),
+    ("this layer only", "só esta camada"),
     ("threads for conversions", "threads para conversões"),
     ("through pixel centers", "pelo centro dos pixels"),
     ("tile", "ladrilho"),

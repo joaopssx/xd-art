@@ -241,6 +241,18 @@ impl Studio {
                             }),
                         ),
                     )
+                    .child(flag(
+                        4,
+                        mark("this layer only"),
+                        o.layer.is_some(),
+                        |o, s| Onion {
+                            layer: match o.layer {
+                                Some(_) => None,
+                                None => s.doc().and_then(|d| d.layer),
+                            },
+                            ..o
+                        },
+                    ))
                     .child(flag(3, mark("inside the tag"), o.in_tag, |o, _| Onion {
                         in_tag: !o.in_tag,
                         ..o
