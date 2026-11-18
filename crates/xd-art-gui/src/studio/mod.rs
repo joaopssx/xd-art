@@ -1292,6 +1292,21 @@ impl Render for Studio {
             .on_action(cx.listener(|s, _: &keys::Fps12, _, cx| s.frames_at_fps(12, cx)))
             .on_action(cx.listener(|s, _: &keys::Fps24, _, cx| s.frames_at_fps(24, cx)))
             .on_action(cx.listener(|s, _: &keys::Fps30, _, cx| s.frames_at_fps(30, cx)))
+            .on_action(cx.listener(|s, _: &keys::BakePingPong, _, cx| {
+                if let Some(d) = s.docs.get_mut(s.active) {
+                    let (a, b) = timeline::marked(d);
+                    let n = d.sprite.bake_ping_pong(a..=b).unwrap_or(0);
+                    d.refresh();
+                    s.notice = Some(if n == 0 {
+                        tr("mark at least three frames to ping-pong")
+                            .to_owned()
+                            .into()
+                    } else {
+                        fill(tr("{0} frames added going back"), &[&n]).into()
+                    });
+                }
+                cx.notify();
+            }))
             .on_action(cx.listener(|s, _: &keys::RoundDurations, _, cx| {
                 if let Some(d) = s.docs.get_mut(s.active) {
                     let n = d.sprite.round_durations(10);

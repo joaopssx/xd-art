@@ -126,6 +126,8 @@ actions!(
         Fps30,
         /// Every duration rounded to 10 ms, as GIF stores them.
         RoundDurations,
+        /// Write a ping-pong of the marked frames into the timeline.
+        BakePingPong,
         /// Shift the layer's pixels left, wrapping around the canvas.
         ShiftLeft,
         /// Shift the layer's pixels right, wrapping around the canvas.
@@ -241,6 +243,11 @@ pub const SHORTCUTS: &[(&str, &str, &str)] = &[
     ("", "", mark("marked frames at 30 frames per second")),
     ("", "", mark("round every duration to 10 ms")),
     (
+        "",
+        "",
+        mark("ping-pong the marked frames into the timeline"),
+    ),
+    (
         "ctrl-alt-left",
         "cmd-alt-left",
         mark("shift the layer's pixels left"),
@@ -349,6 +356,7 @@ pub fn command(i: usize) -> Option<Box<dyn Action>> {
         61 => Box::new(Fps24),
         62 => Box::new(Fps30),
         63 => Box::new(RoundDurations),
+        64 => Box::new(BakePingPong),
         _ => return None,
     })
 }

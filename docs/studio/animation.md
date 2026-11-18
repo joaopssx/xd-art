@@ -115,3 +115,6 @@ such as GIF, `Sprite::bake_ping_pong` writes it into the timeline: after the las
 of the range, the frames from the one before it back to the second come again (a, b,
 c, d becomes a, b, c, d, c, b), linked to the originals and with their durations, as
 one undo step.
+
+In Studio, "ping-pong the marked frames into the timeline" does it for the marked
+frames (at least three).

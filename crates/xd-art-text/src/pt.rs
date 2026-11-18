@@ -624,6 +624,10 @@ pub(crate) static TABLE: &[(&str, &str)] = &[
     ),
     ("manage extensions", "gerenciar extensões"),
     ("margin", "margem"),
+    (
+        "mark at least three frames to ping-pong",
+        "marque pelo menos três quadros para o vaivém",
+    ),
     ("mark favorite", "marcar como favorita"),
     (
         "marked frames at 12 frames per second",
@@ -842,6 +846,10 @@ pub(crate) static TABLE: &[(&str, &str)] = &[
     ("picker", "conta-gotas"),
     ("pin", "fixar"),
     ("ping-pong", "vai e volta"),
+    (
+        "ping-pong the marked frames into the timeline",
+        "fazer vaivém dos quadros marcados na linha do tempo",
+    ),
     ("pixel art", "pixel art"),
     ("pixel memory", "memória dos pixels"),
     ("pixel perfect", "pixel perfeito"),
@@ -1294,6 +1302,10 @@ pub(crate) static TABLE: &[(&str, &str)] = &[
     ),
     ("{0} formats, {1} palettes", "{0} formatos, {1} paletas"),
     ("{0} frames", "{0} quadros"),
+    (
+        "{0} frames added going back",
+        "{0} quadros adicionados na volta",
+    ),
     (
         "{0} frames at {1} fps ({2} ms)",
         "{0} quadros a {1} qps ({2} ms)",
