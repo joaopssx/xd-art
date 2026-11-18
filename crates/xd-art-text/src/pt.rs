@@ -673,6 +673,14 @@ pub(crate) static TABLE: &[(&str, &str)] = &[
     ("next color", "próxima cor"),
     ("next direction", "próxima direção"),
     (
+        "next layer down, skipping hidden and locked",
+        "próxima camada abaixo, pulando ocultas e travadas",
+    ),
+    (
+        "next layer up, skipping hidden and locked",
+        "próxima camada acima, pulando ocultas e travadas",
+    ),
+    (
         "next theme: dark, darker, midnight, plum",
         "próximo tema: escuro, mais escuro, meia-noite, ameixa",
     ),
@@ -693,6 +701,7 @@ pub(crate) static TABLE: &[(&str, &str)] = &[
     ("no image yet", "nenhuma imagem ainda"),
     ("no keys", "sem teclas"),
     ("no layer", "nenhuma camada"),
+    ("no other layer there", "nenhuma outra camada ali"),
     (
         "no preset named {0}, see `xd-art-cli list presets`",
         "não existe preset chamado {0}, veja `xd-art-cli list presets`",
@@ -1087,6 +1096,7 @@ pub(crate) static TABLE: &[(&str, &str)] = &[
         "the layer is the background now",
         "a camada agora é o fundo",
     ),
+    ("the layer under the pointer", "a camada sob o ponteiro"),
     ("the palette is full", "a paleta está cheia"),
     ("the reference is locked", "a referência está travada"),
     (

@@ -67,3 +67,7 @@ drawn on: shown (with every group around it) and not locked; hidden and locked l
 are stepped over, and the top and bottom of the stack are ends, not wrapped.
 `layers::layer_at` gives the topmost shown image layer with a pixel that is not fully
 transparent at a point, locked or not, which is the layer one sees there.
+
+In Studio, Alt+Up and Alt+Down go to the next drawable layer up or down, and Alt+L
+makes the layer seen under the pointer the active one; the status bar names the layer,
+or says there is none.

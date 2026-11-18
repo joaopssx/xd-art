@@ -561,6 +561,32 @@ impl Studio {
         cx.notify();
     }
 
+    /// Makes the next drawable layer up or down the active one, or with `None` the layer
+    /// seen under the pointer.
+    fn step_layer(&mut self, up: Option<bool>, cx: &mut Context<Self>) {
+        let hover = self.hover;
+        let Some(d) = self.docs.get_mut(self.active) else {
+            return;
+        };
+        let found = match up {
+            Some(up) => layers::next_layer(d, up),
+            None => hover.and_then(|p| layers::layer_at(&d.sprite, d.frame, p)),
+        };
+        match found {
+            Some(l) => {
+                d.layer = Some(l);
+                let name = d
+                    .sprite
+                    .layer(l)
+                    .map(|x| x.name.clone())
+                    .unwrap_or_default();
+                self.notice = Some(fill(tr("layer {0}"), &[&name]).into());
+            }
+            None => self.notice = Some(tr("no other layer there").to_owned().into()),
+        }
+        cx.notify();
+    }
+
     /// Makes the active layer of the document on screen its background (moved to the
     /// bottom, over the background color), or the background a plain layer again.
     fn toggle_background(&mut self, cx: &mut Context<Self>) {
@@ -1243,6 +1269,9 @@ impl Render for Studio {
             .on_action(cx.listener(|s, _: &keys::DuplicateSprite, _, cx| s.duplicate_sprite(cx)))
             .on_action(cx.listener(|s, _: &keys::ChangeColorMode, _, cx| s.toggle_mode_dialog(cx)))
             .on_action(cx.listener(|s, _: &keys::ToggleBackground, _, cx| s.toggle_background(cx)))
+            .on_action(cx.listener(|s, _: &keys::LayerUp, _, cx| s.step_layer(Some(true), cx)))
+            .on_action(cx.listener(|s, _: &keys::LayerDown, _, cx| s.step_layer(Some(false), cx)))
+            .on_action(cx.listener(|s, _: &keys::LayerUnderPointer, _, cx| s.step_layer(None, cx)))
             .on_action(cx.listener(|s, _: &keys::SetBackgroundColor, _, cx| {
                 let c = s.tools.fg;
                 if let Some(d) = s.docs.get_mut(s.active) {

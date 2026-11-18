@@ -112,6 +112,12 @@ actions!(
         ToggleBackground,
         /// Make the current color the background color.
         SetBackgroundColor,
+        /// The next drawable layer up.
+        LayerUp,
+        /// The next drawable layer down.
+        LayerDown,
+        /// The layer seen under the pointer.
+        LayerUnderPointer,
         /// Shift the layer's pixels left, wrapping around the canvas.
         ShiftLeft,
         /// Shift the layer's pixels right, wrapping around the canvas.
@@ -211,6 +217,17 @@ pub const SHORTCUTS: &[(&str, &str, &str)] = &[
         "",
         mark("use the current color as the background color"),
     ),
+    (
+        "alt-up",
+        "alt-up",
+        mark("next layer up, skipping hidden and locked"),
+    ),
+    (
+        "alt-down",
+        "alt-down",
+        mark("next layer down, skipping hidden and locked"),
+    ),
+    ("alt-l", "alt-l", mark("the layer under the pointer")),
     (
         "ctrl-alt-left",
         "cmd-alt-left",
@@ -313,6 +330,9 @@ pub fn command(i: usize) -> Option<Box<dyn Action>> {
         54 => Box::new(ChangeColorMode),
         55 => Box::new(ToggleBackground),
         56 => Box::new(SetBackgroundColor),
+        57 => Box::new(LayerUp),
+        58 => Box::new(LayerDown),
+        59 => Box::new(LayerUnderPointer),
         _ => return None,
     })
 }
