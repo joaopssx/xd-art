@@ -204,3 +204,8 @@ half as visible as the one nearer).
 In the timeline's onion row, "halving" switches the fade, and "tints from the colors"
 tints the frames before with the current color and the frames after with the
 background color (click again for red and blue).
+
+**Outline** draws each skin as the edge of its drawing only (a drawn pixel next to an
+empty one), in its tint, or its own color when untinted, so skins never cover the
+shapes of the current frame. A test checks the edge of a square, the empty middle,
+and that drawing the area in strips gives the same edges as all at once.

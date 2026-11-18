@@ -46,6 +46,9 @@ pub struct Onion {
     pub after_tint: [u8; 3],
     /// How further skins fade.
     pub decay: Decay,
+    /// Draw only the edge of each skin's drawing (a drawn pixel next to an empty one),
+    /// in the tint, so skins do not cover the current frame's shapes.
+    pub outline: bool,
 }
 
 impl Default for Onion {
@@ -58,6 +61,7 @@ impl Default for Onion {
             before_tint: BEFORE,
             after_tint: AFTER,
             decay: Decay::Even,
+            outline: false,
         }
     }
 }
@@ -124,14 +128,34 @@ pub fn frame(s: &Sprite, frame: usize, area: Rect, out: &mut Image, onion: &Onio
         return;
     };
     let mut acc = vec![0u32; area.w as usize * area.h as usize];
+    // Outlines look one pixel around each pixel, so skins are composited a little wider.
+    let wide = Rect::new(area.x - 1, area.y - 1, area.w + 2, area.h + 2).intersect(out.rect());
     for (f, opacity, tint) in skins.into_iter().chain([(frame, 255, None)]) {
-        compose::frame(s, f, area, &mut tmp);
+        let skin = f != frame;
+        compose::frame(
+            s,
+            f,
+            if skin && onion.outline { wide } else { area },
+            &mut tmp,
+        );
+        let drawn = |x: i32, y: i32| tmp.get(x, y).is_some_and(|v| color::unpack(v)[3] != 0);
         for (i, a) in acc.iter_mut().enumerate() {
             let (x, y) = (
                 area.x + (i as u32 % area.w) as i32,
                 area.y + (i as u32 / area.w) as i32,
             );
-            let src = tinted(color::unpack(tmp.at(x as u32, y as u32)), tint);
+            let mut src = tinted(color::unpack(tmp.at(x as u32, y as u32)), tint);
+            if skin && onion.outline {
+                let edge = drawn(x, y)
+                    && [(x - 1, y), (x + 1, y), (x, y - 1), (x, y + 1)]
+                        .iter()
+                        .any(|&(nx, ny)| !wide.contains(nx, ny) || !drawn(nx, ny));
+                src = match (edge, tint) {
+                    (false, _) => [0; 4],
+                    (true, Some(t)) => [t[0], t[1], t[2], 255],
+                    (true, None) => [src[0], src[1], src[2], 255],
+                };
+            }
             *a = color::pack(blend(Blend::Normal, color::unpack(*a), src, opacity));
         }
     }
@@ -183,6 +207,42 @@ mod tests {
                 (4, 200, Some([0, 255, 0]))
             ]
         );
+    }
+
+    #[test]
+    fn outlines_show_only_the_edge_of_a_skin() {
+        let mut s = Sprite::new(5, 5, ColorMode::Rgba).unwrap();
+        s.add_frame(1);
+        let l = s.image_layers()[0];
+        s.begin("draw");
+        let id = s.ensure_cel(l, 0, Rect::new(1, 1, 3, 3)).unwrap();
+        s.edit(id, Rect::new(0, 0, 3, 3))
+            .unwrap()
+            .fill(color::pack([255, 255, 255, 255]));
+        s.commit();
+        let o = Onion {
+            before: 1,
+            after: 0,
+            opacity: 255,
+            outline: true,
+            ..Onion::default()
+        };
+        let mut out = compose::canvas(&s);
+        frame(&s, 1, out.rect(), &mut out, &o);
+        let a = |x, y| color::unpack(out.at(x, y));
+        assert_eq!(
+            a(1, 1),
+            [BEFORE[0], BEFORE[1], BEFORE[2], 255],
+            "an edge, in the tint"
+        );
+        assert_eq!(a(2, 2)[3], 0, "the middle of the square is left out");
+        assert_eq!(a(0, 0)[3], 0, "outside stays clear");
+        // Drawn in small pieces, the edges are the same as all at once.
+        let mut pieces = compose::canvas(&s);
+        for y in 0..5 {
+            frame(&s, 1, Rect::new(0, y, 5, 1), &mut pieces, &o);
+        }
+        assert_eq!(pieces, out);
     }
 
     #[test]
