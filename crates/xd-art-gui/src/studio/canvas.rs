@@ -50,6 +50,32 @@ impl Camera {
         )
     }
 
+    /// When sprite area `r` is not wholly inside a canvas of `view` logical pixels, the
+    /// camera moved (same zoom) so that `r`'s center is in the middle; `None` when it is
+    /// already in view.
+    #[must_use]
+    pub fn reveal(&self, r: xd_art_doc::image::Rect, view: (f32, f32)) -> Option<Self> {
+        let (x0, y0) = (
+            self.origin.0 + r.x as f32 * self.zoom,
+            self.origin.1 + r.y as f32 * self.zoom,
+        );
+        let (x1, y1) = (x0 + r.w as f32 * self.zoom, y0 + r.h as f32 * self.zoom);
+        if x0 >= 0.0 && y0 >= 0.0 && x1 <= view.0 && y1 <= view.1 {
+            return None;
+        }
+        let center = (
+            (r.x as f32 + r.w as f32 / 2.0) * self.zoom,
+            (r.y as f32 + r.h as f32 / 2.0) * self.zoom,
+        );
+        Some(Self {
+            zoom: self.zoom,
+            origin: (
+                (view.0 / 2.0 - center.0).round(),
+                (view.1 / 2.0 - center.1).round(),
+            ),
+        })
+    }
+
     /// The whole sprite pixel under `p`.
     pub fn pixel(&self, p: (f32, f32)) -> (i32, i32) {
         let s = self.to_sprite(p);
@@ -395,6 +421,28 @@ pub fn element(
 
 #[cfg(test)]
 mod tests {
+
+    #[test]
+    fn reveal_moves_only_when_needed() {
+        use xd_art_doc::image::Rect;
+        let c = Camera {
+            zoom: 4.0,
+            origin: (0.0, 0.0),
+        };
+        assert!(c.reveal(Rect::new(1, 1, 10, 10), (200.0, 200.0)).is_none());
+        let moved = c
+            .reveal(Rect::new(100, 100, 10, 10), (200.0, 200.0))
+            .unwrap();
+        // The center (105, 105) lands in the middle of the canvas.
+        assert_eq!(moved.zoom, 4.0);
+        assert_eq!(moved.origin, (100.0 - 420.0, 100.0 - 420.0));
+        assert!(
+            moved
+                .reveal(Rect::new(100, 100, 10, 10), (200.0, 200.0))
+                .is_none()
+        );
+    }
+
     use super::*;
     use xd_art_doc::color::{ColorMode, pack};
 

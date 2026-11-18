@@ -501,6 +501,7 @@ impl Studio {
     }
 
     fn undo(&mut self, redo: bool, cx: &mut Context<Self>) {
+        let b = self.canvas_bounds.get();
         let Some(doc) = self.doc_mut() else { return };
         let label = if redo {
             doc.sprite.redo()
@@ -508,6 +509,18 @@ impl Studio {
             doc.sprite.undo()
         };
         if let Some(l) = label {
+            // Go where the step changed pixels: its frame, and the canvas moves when the
+            // area is out of sight.
+            if let Some((f, r)) = doc.sprite.step_area(redo) {
+                doc.frame = f;
+                let view = (f32::from(b.size.width), f32::from(b.size.height));
+                if view.0 > 0.0
+                    && let Some(c) = doc.camera.reveal(r, view)
+                {
+                    doc.camera = c;
+                    doc.fitted = false;
+                }
+            }
             doc.refresh();
             self.notice = Some(
                 fill(

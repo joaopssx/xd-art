@@ -32,3 +32,15 @@ Branches share the history's memory limit. Past it, unpinned branches go first, 
 first, before any old step; old steps a pinned branch forks after are never dropped.
 Branch names and pins last while the document is open; branches are not saved in the
 `.xda`, like the rest of the history.
+
+## Where undo goes
+
+Undo and redo go to where the step changed pixels: the frame showing them becomes the
+current frame, and when the changed area is not wholly on screen the canvas moves (at
+the same zoom) to center it. Steps that changed no pixels, such as a new frame or a
+palette edit, leave the view as it is. The area is the bounds of the 64 pixel tiles the
+step touched (`Sprite::step_area`), so it can be a little larger than the stroke.
+
+The top of the history panel says how many steps there are and how much memory they
+take out of the limit set in the preferences ("40 steps, 3.2 of 256 MB"); branches and
+step pictures count too.

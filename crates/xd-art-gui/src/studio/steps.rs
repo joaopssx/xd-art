@@ -225,11 +225,21 @@ impl Studio {
                         .on_click(cx.listener(move |s, _, _, cx| s.go_to_branch(i, cx))),
                 )
         });
+        let h = doc.sprite.history();
+        let memory = fill(
+            tr("{0} steps, {1} of {2} MB"),
+            &[
+                &h.done().count(),
+                &format!("{:.1}", h.bytes() as f64 / f64::from(1 << 20)),
+                &self.prefs.settings.undo_mib,
+            ],
+        );
         div()
             .id("steps")
             .size_full()
             .overflow_y_scroll()
             .text_size(theme::size::small())
+            .child(div().px_2().pb_1().text_color(t.muted).child(memory))
             .children(rows)
             .when(!branches.is_empty(), |d| {
                 d.child(
