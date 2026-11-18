@@ -187,12 +187,62 @@ pub fn fit_scale(w: u32, h: u32, want: u32) -> u32 {
     k
 }
 
-/// The preview image, made again only when the frame, the scale or the sprite changed.
+/// Recent preview pictures of one document version, so playing a loop composites each
+/// frame once. Kept up to [`CACHE_BYTES`] of pixels; the oldest go first, and they all
+/// go when the document, its version or the picture size change.
+pub struct FrameCache<T> {
+    /// Document, version and size the entries were made for.
+    of: Option<(usize, u64, (u32, u32))>,
+    entries: std::collections::VecDeque<(usize, T)>,
+}
+
+impl<T> Default for FrameCache<T> {
+    fn default() -> Self {
+        Self {
+            of: None,
+            entries: std::collections::VecDeque::new(),
+        }
+    }
+}
+
+/// Pixel memory the preview cache may hold.
+pub const CACHE_BYTES: u64 = 64 << 20;
+
+impl<T: Clone> FrameCache<T> {
+    /// The entry for `frame`, made with `make` when missing; also returns what was
+    /// dropped to make room or because it went out of date.
+    pub fn get(
+        &mut self,
+        of: (usize, u64, (u32, u32)),
+        frame: usize,
+        make: impl FnOnce() -> T,
+    ) -> (T, Vec<T>) {
+        let mut dropped = Vec::new();
+        if self.of != Some(of) {
+            dropped.extend(self.entries.drain(..).map(|(_, v)| v));
+            self.of = Some(of);
+        }
+        if let Some(i) = self.entries.iter().position(|(f, _)| *f == frame) {
+            return (self.entries[i].1.clone(), dropped);
+        }
+        let (w, h) = of.2;
+        let cap = (CACHE_BYTES / (u64::from(w.max(1)) * u64::from(h.max(1)) * 4)).clamp(1, 512);
+        while self.entries.len() as u64 >= cap {
+            if let Some((_, v)) = self.entries.pop_front() {
+                dropped.push(v);
+            }
+        }
+        let v = make();
+        self.entries.push_back((frame, v.clone()));
+        (v, dropped)
+    }
+}
+
+/// The preview image, made again only when the frame, the scale or the sprite changed;
+/// recent frames are kept (see [`FrameCache`]).
 #[derive(Default)]
 pub struct Shown {
-    key: Option<(usize, usize, u64, (u32, u32))>,
-    image: Option<Arc<RenderImage>>,
-    retired: Vec<Arc<RenderImage>>,
+    cache: FrameCache<Arc<RenderImage>>,
 }
 
 impl Shown {
@@ -206,22 +256,13 @@ impl Shown {
         size: (u32, u32),
         checker: [[u8; 3]; 2],
     ) -> (Arc<RenderImage>, Vec<Arc<RenderImage>>) {
-        let key = (doc, frame, s.history().version(), size);
-        let image = match &self.image {
-            Some(img) if self.key == Some(key) => img.clone(),
-            _ => {
+        self.cache
+            .get((doc, s.history().version(), size), frame, || {
                 let img = xd_art_paint::compose::frame_image(s, frame);
-                let fresh = Arc::new(RenderImage::new(vec![Frame::new(sample(
+                Arc::new(RenderImage::new(vec![Frame::new(sample(
                     &img, size, checker,
-                ))]));
-                if let Some(old) = self.image.replace(fresh.clone()) {
-                    self.retired.push(old);
-                }
-                self.key = Some(key);
-                fresh
-            }
-        };
-        (image, std::mem::take(&mut self.retired))
+                ))]))
+            })
     }
 }
 
@@ -549,6 +590,36 @@ mod tests {
             s.set_duration(f..=f, 100 * (f as u16 + 1)).unwrap();
         }
         s
+    }
+
+    #[test]
+    fn the_frame_cache_keeps_recent_frames_of_one_version() {
+        let mut c: FrameCache<usize> = FrameCache::default();
+        let mut made = 0;
+        let mut get = |c: &mut FrameCache<usize>, of, f| {
+            c.get(of, f, || {
+                made += 1;
+                f * 10
+            })
+        };
+        let small = (0, 1, (4, 4));
+        for f in [0, 1, 2, 0, 1, 2] {
+            assert_eq!(get(&mut c, small, f).0, f * 10);
+        }
+        assert_eq!(made, 3, "a second loop composites nothing");
+        // A new version drops everything.
+        let (_, dropped) = c.get((0, 2, (4, 4)), 0, || 0);
+        assert_eq!(dropped.len(), 3);
+        // Large pictures leave room for few.
+        let big = (0, 3, (4096, 4096));
+        let mut dropped = 0;
+        for f in 0..4 {
+            dropped += c.get(big, f, || f).1.len();
+        }
+        assert!(
+            c.entries.len() <= 1 && dropped >= 3,
+            "64 MB holds one 4096 square"
+        );
     }
 
     #[test]

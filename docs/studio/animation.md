@@ -177,3 +177,11 @@ In Studio, "loop the marked frames, or stop" (command palette) makes the marked 
 the loop section, or clears it when it already is that; the frame ruler underlines the
 section. The section is set from the marked frames: there is no handle to drag on the
 ruler itself.
+
+## Preview
+
+The preview and the minimap keep the pictures of recent frames of the current document
+version (`anim::FrameCache`), up to 64 MB of pixels, oldest first out, so playing a tag
+or the loop section composites each frame once and later rounds only show what is kept.
+Any change to the document, or a new preview size, empties it. Playback follows the
+picked tag, else the loop section, else every frame.
