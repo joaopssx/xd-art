@@ -33,6 +33,20 @@ pub struct Area {
     pub contiguous: bool,
     /// What is compared.
     pub source: Source,
+    /// Cells of this width and height from the sprite's corner: the fill stays inside
+    /// the cell it starts in, as if the grid lines were walls.
+    pub cell: Option<(u32, u32)>,
+}
+
+impl Area {
+    /// Whether `a` and `b` are in the same grid cell (always, without a grid).
+    #[must_use]
+    pub fn same_cell(&self, a: (i32, i32), b: (i32, i32)) -> bool {
+        self.cell.is_none_or(|(w, h)| {
+            let (w, h) = (w.max(1) as i32, h.max(1) as i32);
+            a.0.div_euclid(w) == b.0.div_euclid(w) && a.1.div_euclid(h) == b.1.div_euclid(h)
+        })
+    }
 }
 
 /// What `(x, y)` looks like to the fill: an index or value compared exactly at
@@ -124,7 +138,9 @@ pub fn region_in(
     }
     let seed = probe.index(at.0, at.1);
     let ok = |x: i32, y: i32| {
-        sel.is_none_or(|m| m.contains(x, y)) && probe.same(seed, probe.index(x, y), area.tolerance)
+        sel.is_none_or(|m| m.contains(x, y))
+            && area.same_cell(at, (x, y))
+            && probe.same(seed, probe.index(x, y), area.tolerance)
     };
     if !area.contiguous {
         return (0..h)
@@ -268,6 +284,30 @@ mod tests {
     }
 
     #[test]
+    fn fills_stay_inside_their_grid_cell() {
+        let (mut s, l) = blank(6, 4);
+        let area = Area {
+            contiguous: true,
+            cell: Some((3, 2)),
+            ..Area::default()
+        };
+        fill(&mut s, l, 0, (4, 3), area, &pencil(2)).unwrap();
+        assert_eq!(text(&s, l), ["......", "......", "...222", "...222"]);
+        // Over the whole canvas, the cell still limits it.
+        let global = Area {
+            contiguous: false,
+            ..area
+        };
+        fill(&mut s, l, 0, (0, 0), global, &pencil(3)).unwrap();
+        assert_eq!(text(&s, l), ["333...", "333...", "...222", "...222"]);
+        assert!(
+            area.same_cell((-1, 0), (-3, 1)),
+            "cells continue past the corner"
+        );
+        assert!(!area.same_cell((-1, 0), (0, 0)));
+    }
+
+    #[test]
     fn contiguous_fill_stops_at_walls() {
         let (mut s, l) = walled();
         let area = Area {
@@ -328,12 +368,14 @@ mod tests {
             tolerance: 5,
             contiguous: true,
             source: Source::Composite,
+            cell: None,
         };
         assert_eq!(region(&s, l, 0, (0, 0), area), [(0, 0), (1, 0)]);
         let exact = Area {
             tolerance: 0,
             contiguous: false,
             source: Source::Layer,
+            cell: None,
         };
         assert_eq!(region(&s, l, 0, (0, 0), exact), [(0, 0), (3, 0)]);
     }

@@ -101,7 +101,9 @@ The bucket is a scanline fill: the whole run of matching pixels on a row, then t
 above and below. It is four-connected, or global (every matching pixel). It compares the
 layer, where tolerance 0 compares exact values so duplicate palette colors stay apart,
 or the visible image. Fills stay inside the selection and use the ink, so a pattern ink
-fills with a dither pattern.
+fills with a dither pattern. With a cell size set, a fill also stays inside the grid cell it
+starts in, cells counted from the sprite's corner, as if the grid lines were walls;
+this holds for global fills too.
 
 ## Shapes
 
