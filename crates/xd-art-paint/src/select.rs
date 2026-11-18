@@ -5,6 +5,7 @@
 //! the interface can draw the moving dashed border without walking every pixel of the
 //! mask each frame.
 
+use xd_art_doc::color::Rgba;
 use xd_art_doc::image::Rect;
 use xd_art_doc::layer::LayerId;
 use xd_art_doc::selection::Mask;
@@ -70,6 +71,89 @@ pub fn by_color(s: &Sprite, layer: LayerId, frame: usize, v: u32) -> Mask {
     m
 }
 
+/// How [`range`] compares colors.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Hash)]
+pub enum By {
+    /// Each channel, alpha included, within the tolerance.
+    #[default]
+    Channels,
+    /// The hue within the tolerance in degrees, whatever the lightness and
+    /// saturation, so every shade of one color comes along. Grays have no hue: a gray
+    /// target takes the grays, a colored one leaves them.
+    Hue,
+}
+
+/// Hue in degrees and saturation 0 to 1 of `c`.
+fn hue_sat(c: Rgba) -> (f32, f32) {
+    let [r, g, b] = [c[0], c[1], c[2]].map(|v| f32::from(v) / 255.0);
+    let (mx, mn) = (r.max(g).max(b), r.min(g).min(b));
+    let d = mx - mn;
+    if d <= f32::EPSILON {
+        return (0.0, 0.0);
+    }
+    let h = if (mx - r).abs() <= f32::EPSILON {
+        60.0 * ((g - b) / d).rem_euclid(6.0)
+    } else if (mx - g).abs() <= f32::EPSILON {
+        60.0 * ((b - r) / d + 2.0)
+    } else {
+        60.0 * ((r - g) / d + 4.0)
+    };
+    (h, d / mx)
+}
+
+/// Saturation under which a color counts as gray for [`By::Hue`].
+const GRAY: f32 = 0.12;
+
+/// Whether `c` is close enough to `target`.
+#[must_use]
+pub fn matches(target: Rgba, c: Rgba, by: By, tolerance: u8) -> bool {
+    match by {
+        By::Channels => (0..4).all(|i| target[i].abs_diff(c[i]) <= tolerance),
+        By::Hue => {
+            if c[3] == 0 {
+                return target[3] == 0;
+            }
+            let ((th, ts), (h, s)) = (hue_sat(target), hue_sat(c));
+            match (ts < GRAY, s < GRAY) {
+                (true, true) => true,
+                (true, false) | (false, true) => false,
+                (false, false) => {
+                    let d = (th - h).abs();
+                    d.min(360.0 - d) <= f32::from(tolerance.min(180))
+                }
+            }
+        }
+    }
+}
+
+/// Every pixel of `layer` in `frame` whose color is close to `target`: channel by
+/// channel, or by hue (the tolerance then in degrees, up to 180).
+#[must_use]
+pub fn range(
+    s: &Sprite,
+    layer: LayerId,
+    frame: usize,
+    target: Rgba,
+    by: By,
+    tolerance: u8,
+) -> Mask {
+    let (w, h) = s.size();
+    let mut m = Mask::new(w, h);
+    let cel = s.cel(layer, frame).copied().zip(s.cel_image(layer, frame));
+    let clear = s.rgba(s.clear());
+    for y in 0..h as i32 {
+        for x in 0..w as i32 {
+            let c = cel
+                .and_then(|(c, img)| img.get(x - c.x, y - c.y))
+                .map_or(clear, |v| s.rgba(v));
+            if matches(target, c, by, tolerance) {
+                m.set(x, y, 255);
+            }
+        }
+    }
+    m
+}
+
 /// The border of the selection as segments between pixel corners, each `(from, to)`.
 /// Neighbouring unit edges on the same line are joined, so a rectangle gives four
 /// segments.
@@ -116,6 +200,51 @@ mod tests {
     use super::*;
     use crate::stroke::Stroke;
     use crate::stroke::tests::{blank, pencil};
+
+    #[test]
+    fn color_ranges_by_channels_and_by_hue() {
+        let mut s = Sprite::new(5, 1, xd_art_doc::color::ColorMode::Rgba).unwrap();
+        let l = s.image_layers()[0];
+        let colors = [
+            [200, 30, 30, 255],   // red
+            [90, 10, 10, 255],    // dark red: same hue
+            [205, 35, 28, 255],   // red, a little off
+            [30, 200, 30, 255],   // green
+            [128, 128, 128, 255], // gray
+        ];
+        s.begin("x");
+        let id = s.ensure_cel(l, 0, Rect::new(0, 0, 5, 1)).unwrap();
+        let img = s.edit(id, Rect::new(0, 0, 5, 1)).unwrap();
+        for (x, c) in colors.iter().enumerate() {
+            img.set(x as i32, 0, xd_art_doc::color::pack(*c));
+        }
+        s.commit();
+        let row = |m: &Mask| {
+            (0..5)
+                .map(|x| if m.contains(x, 0) { '#' } else { '.' })
+                .collect::<String>()
+        };
+        let red = colors[0];
+        assert_eq!(row(&range(&s, l, 0, red, By::Channels, 0)), "#....");
+        assert_eq!(row(&range(&s, l, 0, red, By::Channels, 8)), "#.#..");
+        assert_eq!(
+            row(&range(&s, l, 0, red, By::Hue, 10)),
+            "###..",
+            "every red, light or dark"
+        );
+        assert_eq!(
+            row(&range(&s, l, 0, red, By::Hue, 180)),
+            "####.",
+            "every hue, but not the gray"
+        );
+        assert_eq!(
+            row(&range(&s, l, 0, [40, 40, 40, 255], By::Hue, 0)),
+            "....#",
+            "a gray takes grays"
+        );
+        // Hue wraps around: 355 and 5 degrees are 10 apart.
+        assert!(matches([255, 0, 21, 255], [255, 21, 0, 255], By::Hue, 10));
+    }
 
     fn shape(m: &Mask) -> Vec<String> {
         let (w, h) = m.size();

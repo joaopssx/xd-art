@@ -54,3 +54,11 @@ under a thousand bytes instead of twenty thousand. It is not saved with the file
 
 In Studio, "select again" (Ctrl+Shift+D) reselects; with nothing to bring back the
 status bar says so.
+
+## By color
+
+`select::range` selects every pixel of the active layer close to a color, compared one
+of two ways: **channels**, each of red, green, blue and alpha within the tolerance; or
+**hue**, the hue within the tolerance in degrees (up to 180, going round past 360), so
+every lighter and darker shade of one color comes along. Grays (saturation under 0.12)
+have no hue: a gray color selects the grays, and a colored one leaves them out.
