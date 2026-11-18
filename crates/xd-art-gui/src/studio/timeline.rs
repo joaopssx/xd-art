@@ -63,6 +63,20 @@ pub fn mark(doc: &Session, layer: xd_art_doc::layer::LayerId, frame: usize) -> M
     }
 }
 
+/// Whether the cel of `layer` at `frame` shares its pixels with the current cel (the
+/// active layer at the shown frame), which is then linked; the current cel itself too.
+#[must_use]
+pub fn linked_to_current(doc: &Session, layer: xd_art_doc::layer::LayerId, frame: usize) -> bool {
+    let Some(current) = doc.layer.and_then(|l| doc.sprite.cel(l, doc.frame)) else {
+        return false;
+    };
+    doc.sprite.is_linked(current.image)
+        && doc
+            .sprite
+            .cel(layer, frame)
+            .is_some_and(|c| c.image == current.image)
+}
+
 /// The frames marked by a press on `frame`: from the anchor with Shift, or just it.
 #[must_use]
 pub fn pick(anchor: Option<usize>, frame: usize, shift: bool) -> (usize, usize) {
@@ -388,15 +402,18 @@ impl Studio {
                 .border_color(t.border)
                 .children(cols.clone().map(|f| {
                     let m = if group { Mark::Empty } else { mark(doc, id, f) };
+                    let with_current = !group && linked_to_current(doc, id, f);
                     let dot = match m {
                         Mark::Empty => None,
                         Mark::Cel => Some(div().size(px(7.0)).rounded_full().bg(t.text)),
+                        // Cels sharing the current cel's pixels are filled in.
                         Mark::Linked => Some(
                             div()
                                 .size(px(9.0))
                                 .rounded_full()
                                 .border_2()
-                                .border_color(t.accent),
+                                .border_color(t.accent)
+                                .when(with_current, |d| d.bg(t.accent)),
                         ),
                     };
                     column(f)
@@ -649,6 +666,15 @@ mod tests {
         d.sprite.commit();
         d.sprite.link_cel(l, 0, 2).unwrap();
         assert_eq!(mark(&d, l, 0), Mark::Linked);
+        d.layer = Some(l);
+        d.frame = 0;
+        assert!(linked_to_current(&d, l, 0), "the current cel itself");
+        assert!(
+            (0..d.sprite.frame_count())
+                .filter(|&f| linked_to_current(&d, l, f))
+                .count()
+                >= 2
+        );
         assert_eq!(mark(&d, l, 1), Mark::Empty);
         assert_eq!(mark(&d, l, 2), Mark::Linked);
         d.sprite.unlink_cel(l, 2).unwrap();

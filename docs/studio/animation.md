@@ -83,3 +83,11 @@ an existing frame, and every cel shows an image the sprite has.
 In the timeline, a frame number can be dragged onto another; a line shows where it
 will land. Dragging a frame that is part of the marked range moves the whole range,
 keeping its order, as one undo step, and the dragged label says how many frames move.
+
+## Linked cels
+
+Cels that show the same pixels are linked: drawing on one changes all of them. The
+timeline marks a linked cel with a ring, and fills the rings of every cel linked to the
+current cel (the active layer at the shown frame), so one can see where else a stroke
+will show. "unlink" gives each marked cel its own copy of the pixels, as one undo step;
+undoing links them again.
