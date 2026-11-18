@@ -24,3 +24,8 @@ amounts is turned and the result brought back to RGB.
 
 `mixes` gives steps from a color toward white (tints), black (shades) or middle gray
 (tones), the color itself first and the last step most of the way, never all of it.
+
+In Studio the color panel shows the harmonies of the color being edited, with
+"painter's wheel" to turn them on the RYB wheel instead of the RGB one, and three rows
+of six: tints, shades and tones of it. A click on any of them makes it the color being
+edited.

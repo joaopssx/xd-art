@@ -179,6 +179,8 @@ pub struct Studio {
     pub(crate) reduced_motion: bool,
     /// The selection outline stands still.
     outline_still: bool,
+    /// Harmonies turn on the painter's wheel.
+    ryb_wheel: bool,
     /// The selection outline's width in screen pixels, 1 to 3.
     outline_width: u8,
     snap: bool,
@@ -309,6 +311,7 @@ impl Studio {
             recipe_settings: None,
             reduced_motion: false,
             outline_still: false,
+            ryb_wheel: false,
             outline_width: 1,
             snap: true,
             pan: None,

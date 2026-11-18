@@ -62,6 +62,21 @@ pub fn harmonies(hsv: Hsv) -> [(&'static str, [u8; 3]); 5] {
     ]
 }
 
+/// [`harmonies`] of `rgb` on `wheel`: on the painter's wheel the hue of its red, yellow
+/// and blue amounts turns, so red's complement is green.
+#[must_use]
+pub fn harmonies_on(
+    rgb: [u8; 3],
+    hsv: Hsv,
+    wheel: xd_art_gen::palettes::Wheel,
+) -> [(&'static str, [u8; 3]); 5] {
+    use xd_art_gen::palettes::{Wheel, from_ryb, to_ryb};
+    match wheel {
+        Wheel::Rgb => harmonies(hsv),
+        Wheel::Ryb => harmonies(to_hsv(to_ryb(rgb))).map(|(n, c)| (n, from_ryb(c))),
+    }
+}
+
 /// How many recent colors are kept.
 pub const RECENT: usize = 12;
 
@@ -406,12 +421,49 @@ impl Studio {
                     .child(tr(label).to_owned()),
             )
         };
-        let harmony = row(mark("harmony")).children(
-            harmonies(e.hsv)
-                .into_iter()
-                .enumerate()
-                .map(|(i, (tip, c))| chip(("harmony", i), c, tip)),
-        );
+        let wheel = if self.ryb_wheel {
+            xd_art_gen::palettes::Wheel::Ryb
+        } else {
+            xd_art_gen::palettes::Wheel::Rgb
+        };
+        let harmony = row(mark("harmony"))
+            .children(
+                harmonies_on(e.rgb, e.hsv, wheel)
+                    .into_iter()
+                    .enumerate()
+                    .map(|(i, (tip, c))| chip(("harmony", i), c, tip)),
+            )
+            .child(
+                div()
+                    .id("ryb-wheel")
+                    .ml_1()
+                    .px_1()
+                    .rounded(px(3.0))
+                    .border_1()
+                    .border_color(if self.ryb_wheel { t.accent } else { t.border })
+                    .text_color(if self.ryb_wheel { t.text } else { t.muted })
+                    .on_click(cx.listener(|s, _, _, cx| {
+                        s.ryb_wheel = !s.ryb_wheel;
+                        cx.notify();
+                    }))
+                    .child(tr(mark("painter's wheel")).to_owned()),
+            );
+        let mixes = [
+            (mark("tints"), xd_art_gen::palettes::Toward::White, "tint"),
+            (mark("shades"), xd_art_gen::palettes::Toward::Black, "shade"),
+            (mark("tones"), xd_art_gen::palettes::Toward::Gray, "tone"),
+        ]
+        .into_iter()
+        .map(|(label, toward, id)| {
+            row(label).children(
+                xd_art_gen::palettes::mixes(e.rgb, toward, 7)
+                    .into_iter()
+                    .skip(1)
+                    .enumerate()
+                    .map(move |(i, c)| chip((id, i), c, label)),
+            )
+        })
+        .collect::<Vec<_>>();
         let recent = (!self.recent.is_empty()).then(|| {
             row(mark("recent")).flex_wrap().children(
                 self.recent
@@ -452,6 +504,7 @@ impl Studio {
                     .child(hex_field),
             )
             .child(harmony)
+            .children(mixes)
             .children(recent)
             .into_any_element()
     }
@@ -491,6 +544,18 @@ mod tests {
                 .iter()
                 .all(|(_, c)| *c == [90, 90, 90])
         );
+    }
+
+    #[test]
+    fn the_painters_wheel_turns_red_to_green() {
+        use xd_art_gen::palettes::Wheel;
+        let red = [255, 0, 0];
+        assert_eq!(
+            harmonies_on(red, to_hsv(red), Wheel::Rgb)[0].1,
+            [0, 255, 255]
+        );
+        let c = harmonies_on(red, to_hsv(red), Wheel::Ryb)[0].1;
+        assert!(c[1] > c[0] && c[1] > c[2], "{c:?}");
     }
 
     #[test]
