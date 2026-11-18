@@ -124,6 +124,7 @@ pub fn for_canvas() -> Vec<(&'static str, Item)> {
     [
         "copy",
         "cut",
+        "clear the selected pixels",
         "paste on a new layer",
         "select everything",
         "select nothing",
@@ -286,7 +287,7 @@ mod tests {
     #[test]
     fn canvas_commands_are_real_actions() {
         let m = for_canvas();
-        assert_eq!(m.len(), 10);
+        assert_eq!(m.len(), 11);
         for (label, item) in m {
             let Item::Command(i) = item else {
                 panic!("{label}")

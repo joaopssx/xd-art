@@ -162,6 +162,8 @@ actions!(
         LoadSelectionImage,
         /// Open the pivot dialog.
         SetPivot,
+        /// Clear the selected pixels, keeping the selection.
+        ClearSelected,
         /// Shift the layer's pixels left, wrapping around the canvas.
         ShiftLeft,
         /// Shift the layer's pixels right, wrapping around the canvas.
@@ -338,6 +340,7 @@ pub const SHORTCUTS: &[(&str, &str, &str)] = &[
     ("", "", mark("save the selection as a picture")),
     ("", "", mark("load a selection from a picture")),
     ("", "", mark("set the pivot")),
+    ("delete", "delete", mark("clear the selected pixels")),
 ];
 
 /// The action of [`SHORTCUTS`] entry `i`.
@@ -425,6 +428,7 @@ pub fn command(i: usize) -> Option<Box<dyn Action>> {
         79 => Box::new(SaveSelectionImage),
         80 => Box::new(LoadSelectionImage),
         81 => Box::new(SetPivot),
+        82 => Box::new(ClearSelected),
         _ => return None,
     })
 }
@@ -647,6 +651,7 @@ mod tests {
             ("SaveSelectionImage", "save the selection as a picture"),
             ("LoadSelectionImage", "load a selection from a picture"),
             ("SetPivot", "set the pivot"),
+            ("ClearSelected", "clear the selected pixels"),
         ];
         assert_eq!(pairs.len(), SHORTCUTS.len());
         for (i, (action, label)) in pairs.iter().enumerate() {

@@ -1468,6 +1468,14 @@ impl Render for Studio {
             .on_action(cx.listener(|s, _: &keys::SelectByColor, _, cx| s.toggle_range_dialog(cx)))
             .on_action(cx.listener(|s, _: &keys::SaveSelectionImage, _, cx| s.save_mask(cx)))
             .on_action(cx.listener(|s, _: &keys::SetPivot, _, cx| s.toggle_pivot_dialog(cx)))
+            .on_action(cx.listener(|s, _: &keys::ClearSelected, _, cx| {
+                if let Some(d) = s.docs.get_mut(s.active)
+                    && let Err(e) = clip::clear(d)
+                {
+                    s.notice = Some(tr(&e).to_owned().into());
+                }
+                cx.notify();
+            }))
             .on_action(cx.listener(|s, _: &keys::LoadSelectionImage, _, cx| s.load_mask(cx)))
             .on_action(cx.listener(|s, _: &keys::GrowSelection, _, cx| {
                 s.reshape(|m| m.expand(1), cx);

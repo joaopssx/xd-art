@@ -290,6 +290,7 @@ pub(crate) static TABLE: &[(&str, &str)] = &[
     ("clear mask", "limpar máscara"),
     ("clear retouches", "limpar retoques"),
     ("clear shows through", "transparente deixa ver"),
+    ("clear the selected pixels", "limpar os pixels selecionados"),
     (
         "click a palette color below to paint with it",
         "clique numa cor da paleta abaixo para pintar com ela",

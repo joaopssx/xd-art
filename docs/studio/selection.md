@@ -145,3 +145,10 @@ In Studio the move tool's option bar has the three ways: "clear shows through",
 "opaque", and "background color shows through" (the key is the background color).
 They apply when the moved pixels go down; there is no automatic choice between them,
 and pasting from the clipboard always lets clear pixels show through.
+
+## Clearing
+
+"Clear the selected pixels" (Delete, also in the canvas menu) empties the selected
+pixels of the active layer, or its whole cel without a selection, as one undo step.
+The selection stays, so the same place can be painted again at once; one undo brings
+the pixels back with the selection unchanged. A test checks all three.

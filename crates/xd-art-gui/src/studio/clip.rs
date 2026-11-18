@@ -192,6 +192,26 @@ pub fn cut(doc: &mut Session) -> Result<Clip, String> {
     Ok(clip)
 }
 
+/// Clears the selected pixels of the active layer (the whole cel without a selection)
+/// as one undo step. The selection stays, so the same place can be painted again.
+///
+/// # Errors
+///
+/// No layer, nothing there, or the layer cannot be drawn on.
+pub fn clear(doc: &mut Session) -> Result<(), String> {
+    let layer = doc.layer.ok_or(xd_art_text::mark("no layer"))?;
+    doc.sprite.begin("clear");
+    match Floating::lift(&mut doc.sprite, layer, doc.frame, true) {
+        Ok(_) => doc.sprite.commit(),
+        Err(e) => {
+            doc.sprite.rollback();
+            return Err(e.to_string());
+        }
+    }
+    doc.refresh();
+    Ok(())
+}
+
 /// Pastes `clip` on a new layer above the active one, or with `in_place` onto the
 /// active layer, at the place it was copied from. The pasted pixels end up selected.
 ///
@@ -268,6 +288,34 @@ fn blank_unselected(rgba: &mut Image, shape: &[bool]) {
 
 #[cfg(test)]
 mod tests {
+
+    #[test]
+    fn clearing_keeps_the_selection_and_undoes_in_one_step() {
+        use xd_art_doc::image::Rect;
+        use xd_art_doc::selection::{Mask, Op};
+        let mut d = Session::blank(6, 6, xd_art_doc::color::ColorMode::Rgba, 1).unwrap();
+        let l = d.layer.unwrap();
+        d.sprite.begin("x");
+        let id = d.sprite.ensure_cel(l, 0, Rect::new(0, 0, 6, 6)).unwrap();
+        d.sprite
+            .edit(id, Rect::new(0, 0, 6, 6))
+            .unwrap()
+            .fill(xd_art_doc::color::pack([9, 9, 9, 255]));
+        d.sprite.commit();
+        let sel = Mask::rect(6, 6, Rect::new(1, 1, 2, 2));
+        d.sprite.select(&sel, Op::Replace).unwrap();
+        let px = |d: &Session, x, y| {
+            xd_art_doc::color::unpack(d.sprite.cel_image(l, 0).unwrap().get(x, y).unwrap())
+        };
+        clear(&mut d).unwrap();
+        assert_eq!(px(&d, 1, 1)[3], 0, "cleared");
+        assert_eq!(px(&d, 0, 0)[3], 255, "outside the selection kept");
+        assert_eq!(d.sprite.selection(), Some(&sel), "the selection stays");
+        assert_eq!(d.sprite.history().done().last(), Some("clear"));
+        d.sprite.undo();
+        assert_eq!(px(&d, 1, 1)[3], 255, "one undo brings it back");
+        assert_eq!(d.sprite.selection(), Some(&sel));
+    }
     use super::*;
     use crate::studio::input::tests::{color, doc};
     use xd_art_doc::selection::{Mask, Op};
