@@ -370,7 +370,8 @@ impl Stroke {
             .zip(&olds)
             .map(|(&at, o)| {
                 o.map(|old| {
-                    if background {
+                    let only = self.ink == Ink::EraseOnly && old != color(at.0, at.1);
+                    if background && !only {
                         paper
                     } else {
                         self.ink.apply(s, at, old, color(at.0, at.1), self.bg)
@@ -540,6 +541,51 @@ pub(crate) mod tests {
         assert_eq!(s.history().done().collect::<Vec<_>>(), ["pencil"]);
         s.undo();
         assert_eq!(text(&s, l), ["........", "........", "........"]);
+    }
+
+    #[test]
+    fn erasing_one_color_keeps_the_others() {
+        let (mut s, l) = blank(4, 1);
+        let mut st = Stroke::begin(&mut s, l, 0, &pencil(1), "a").unwrap();
+        st.line(&mut s, (0, 0), (1, 0));
+        st.end(&mut s);
+        let mut st = Stroke::begin(&mut s, l, 0, &pencil(2), "b").unwrap();
+        st.line(&mut s, (2, 0), (3, 0));
+        st.end(&mut s);
+        let only = Options {
+            ink: Ink::EraseOnly,
+            ..pencil(2)
+        };
+        let mut st = Stroke::begin(&mut s, l, 0, &only, "erase").unwrap();
+        st.line(&mut s, (0, 0), (3, 0));
+        st.end(&mut s);
+        assert_eq!(text(&s, l), ["11.."]);
+    }
+
+    #[test]
+    fn erasing_keeps_to_the_selection_and_skips_locked_layers() {
+        let (mut s, l) = blank(4, 1);
+        let mut st = Stroke::begin(&mut s, l, 0, &pencil(1), "a").unwrap();
+        st.line(&mut s, (0, 0), (3, 0));
+        st.end(&mut s);
+        let mask = xd_art_doc::selection::Mask::rect(4, 1, Rect::new(1, 0, 2, 1));
+        s.select(&mask, xd_art_doc::selection::Op::Replace).unwrap();
+        for ink in [Ink::Erase, Ink::EraseOnly] {
+            let eraser = Options { ink, ..pencil(1) };
+            let mut st = Stroke::begin(&mut s, l, 0, &eraser, "erase").unwrap();
+            st.line(&mut s, (0, 0), (3, 0));
+            st.end(&mut s);
+            assert_eq!(text(&s, l), ["1..1"]);
+            s.undo();
+        }
+        s.deselect();
+        s.set_layer(l, None, Some(true), None, None).unwrap();
+        let eraser = Options {
+            ink: Ink::Erase,
+            ..pencil(1)
+        };
+        assert!(Stroke::begin(&mut s, l, 0, &eraser, "erase").is_err());
+        assert_eq!(text(&s, l), ["1111"]);
     }
 
     #[test]

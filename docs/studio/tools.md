@@ -40,3 +40,12 @@ In Studio the spray's options are its radius, dots per dab, "dabs a second at re
 (0 to 100, 20 at first; 0 sprays only while moving), and "same dots every time", which
 shows a seed to step through. While the spray is down a timer every 50 ms adds what
 the rest is owed.
+
+## Eraser
+
+The eraser makes pixels transparent, or the background color in an indexed sprite
+without a transparent index; on the background layer it paints the sprite's
+background color. **Only this color** erases just the pixels of exactly the current
+color (the background color with the second button) and leaves every other pixel.
+Erasing never creates or grows a cel, keeps to the selection, and a locked layer
+refuses to start; tests check all three for both kinds of erasing.

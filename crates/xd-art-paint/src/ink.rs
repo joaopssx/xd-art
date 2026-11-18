@@ -26,6 +26,8 @@ pub enum Ink {
     /// The pixel becomes transparent, or the background color in an indexed sprite
     /// without a transparent index.
     Erase,
+    /// Erases only pixels of exactly the drawing color, leaving every other one.
+    EraseOnly,
     /// Moves the pixel along a ramp of palette colors: one step lighter or darker each
     /// stroke. Pixels whose color is not in the ramp stay as they are, except in RGBA and
     /// gray sprites, where the closest ramp color is the starting point.
@@ -70,7 +72,7 @@ impl Ink {
     /// grow a cel.
     #[must_use]
     pub fn erases(&self) -> bool {
-        matches!(self, Self::Erase)
+        matches!(self, Self::Erase | Self::EraseOnly)
     }
 
     /// What pixel `old` at `at` becomes when drawn on with `color` (`bg` is the
@@ -99,6 +101,13 @@ impl Ink {
                 }
             }
             Self::Erase => eraser(s, bg),
+            Self::EraseOnly => {
+                if old == color {
+                    eraser(s, bg)
+                } else {
+                    old
+                }
+            }
             Self::Shade { ramp, step } => shade(s, old, *ramp, *step),
             Self::Replace { from } => {
                 if old == *from {
