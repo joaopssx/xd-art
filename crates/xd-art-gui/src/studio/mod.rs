@@ -1094,6 +1094,7 @@ impl Studio {
         let backdrop = backdrop(t, self.background, self.tiled);
         let seen = self.canvas_bounds.clone();
         let loupe = self.loupe_view(t);
+        let numbers = self.cell_numbers(t);
         let zoom_box = self.zoom_box_view(t);
         let brush = self.brush_outline();
         let ref_draws = self.ref_draws(cx);
@@ -1334,6 +1335,7 @@ impl Studio {
             )
             .relative()
             .child(canvas::element(tiles, retired, seen, overlay))
+            .children(numbers)
             .children(loupe)
             .children(zoom_box)
             .into_any_element()

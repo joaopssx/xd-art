@@ -562,6 +562,18 @@ impl Studio {
             }
             Tool::SelectRect | Tool::SelectEllipse | Tool::Lasso | Tool::Wand => {
                 use xd_art_doc::selection::Op;
+                if tools.tool == Tool::SelectRect {
+                    items.push(stepper(
+                        "select-cells",
+                        mark("whole cells of"),
+                        tools.select_cells,
+                        t,
+                        cx,
+                        |t, d| {
+                            t.select_cells = (t.select_cells as i32 + d).clamp(0, 512) as u32;
+                        },
+                    ));
+                }
                 for (id, label, o) in [
                     ("op-replace", mark("replace"), Op::Replace),
                     ("op-add", mark("add"), Op::Add),

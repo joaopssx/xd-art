@@ -1360,6 +1360,7 @@ pub(crate) static TABLE: &[(&str, &str)] = &[
     ("visible layers only", "só camadas visíveis"),
     ("what is seen", "o que se vê"),
     ("white", "branco"),
+    ("whole cells of", "células inteiras de"),
     ("width", "largura"),
     ("window", "janela"),
     ("wrap around the edges", "dar a volta nas bordas"),

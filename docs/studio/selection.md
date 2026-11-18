@@ -117,3 +117,8 @@ corner) that a box touches, cut to the sprite, so a drag selects tiles or frames
 sheet exactly. `select::cell_number` gives a cell's number, row by row from 0 at the
 top left, the way a sprite sheet numbers its frames; a partial last column or row
 counts as a cell.
+
+In Studio the box selection's "whole cells of" option (a cell size, 0 for none) makes
+a drag select the whole square cells it touches when it is let go. While it is on, each
+cell in view shows its number at its top left corner, unless the cells are under 24
+screen pixels or more than 400 are in view.

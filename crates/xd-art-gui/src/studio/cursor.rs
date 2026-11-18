@@ -6,7 +6,7 @@ use gpui::{AnyElement, Context, div, prelude::*, px};
 use xd_art_doc::color::{self, Rgba};
 use xd_art_doc::image::Image;
 use xd_art_paint::brush::Mask;
-use xd_art_ui::theme::Palette;
+use xd_art_ui::theme::{self, Palette};
 
 /// Pixels on a side of the loupe; odd, so the picked pixel is in the middle.
 pub const LOUPE: i32 = 9;
@@ -110,6 +110,58 @@ impl Studio {
                 .text_color(t.muted)
                 .child(div().border_1().border_color(t.border).children(rows))
                 .child(div().font(xd_art_ui::theme::number_font()).child(seen))
+                .into_any_element(),
+        )
+    }
+
+    /// The numbers of the grid cells in view, over the canvas, while the box selection
+    /// takes whole cells; left out when the cells are too small on screen to read or
+    /// there are too many.
+    pub(crate) fn cell_numbers(&self, t: Palette) -> Option<AnyElement> {
+        let n = self.tools.select_cells;
+        if n == 0 || self.tools.tool != super::tool::Tool::SelectRect {
+            return None;
+        }
+        let doc = self.doc()?;
+        let cam = doc.camera;
+        let side = n as f32 * cam.zoom;
+        if side < 24.0 {
+            return None;
+        }
+        let size = doc.sprite.size();
+        let view = self.canvas_bounds.get().size;
+        let (vw, vh) = (f32::from(view.width), f32::from(view.height));
+        let cols = size.0.div_ceil(n);
+        let rows = size.1.div_ceil(n);
+        let first = |origin: f32| ((-origin) / side).floor().max(0.0) as u32;
+        let (c0, r0) = (first(cam.origin.0), first(cam.origin.1));
+        let (c1, r1) = (
+            (c0 + (vw / side).ceil() as u32 + 1).min(cols),
+            (r0 + (vh / side).ceil() as u32 + 1).min(rows),
+        );
+        if (c1 - c0) * (r1 - r0) > 400 {
+            return None;
+        }
+        let labels = (r0..r1)
+            .flat_map(|r| (c0..c1).map(move |c| (c, r)))
+            .map(|(c, r)| {
+                div()
+                    .absolute()
+                    .left(px(cam.origin.0 + c as f32 * side + 2.0))
+                    .top(px(cam.origin.1 + r as f32 * side + 1.0))
+                    .px(px(2.0))
+                    .rounded(px(2.0))
+                    .bg(t.panel)
+                    .text_size(theme::size::small())
+                    .text_color(t.muted)
+                    .font(theme::number_font())
+                    .child(format!("{}", r * cols + c))
+            });
+        Some(
+            div()
+                .absolute()
+                .size_full()
+                .children(labels)
                 .into_any_element(),
         )
     }

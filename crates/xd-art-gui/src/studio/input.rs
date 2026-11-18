@@ -122,6 +122,8 @@ pub struct Tools {
     pub erase_only: bool,
     /// The move tool brings pixels past an edge back in from the opposite one.
     pub move_wrap: bool,
+    /// The box selection takes whole cells of this size, 0 for none.
+    pub select_cells: u32,
     /// The move tool works on the layer seen under the press.
     pub move_pick: bool,
     /// What the right button does, for tools set apart from the default.
@@ -197,6 +199,7 @@ impl Default for Tools {
             erase_all: false,
             erase_only: false,
             move_wrap: false,
+            select_cells: 0,
             move_pick: false,
             right: std::collections::HashMap::new(),
             right_default: Right::Background,
@@ -311,6 +314,7 @@ impl Tools {
             Tool::SelectRect | Tool::SelectEllipse | Tool::Lasso => {
                 self.select_op = d.select_op;
                 self.lasso_clicks = d.lasso_clicks;
+                self.select_cells = d.select_cells;
             }
             Tool::Wand => {
                 self.select_op = d.select_op;
@@ -834,7 +838,13 @@ impl Input {
             }
             Active::Gradient(start, end) => self.gradient(doc, tools, start, end),
             Active::Select(m, o) => {
-                let mask = m.mask(doc);
+                let mask = match m {
+                    Making::Rect(a, b) if tools.select_cells > 0 => {
+                        let n = tools.select_cells;
+                        xd_art_paint::select::cells(&doc.sprite, a, b, (n, n))
+                    }
+                    m => m.mask(doc),
+                };
                 apply(doc, &mask, o)
             }
             Active::Move(m) => m.finish(doc).unwrap_or_else(|e| {
@@ -1108,6 +1118,25 @@ pub(crate) mod tests {
         t.set_own_inks(false);
         t.select(Tool::Bucket);
         assert_eq!(t.inks.kind, Kind::LockAlpha);
+    }
+
+    #[test]
+    fn the_box_selection_can_take_whole_cells() {
+        let mut d = doc();
+        let mut i = Input::default();
+        let mut t = Tools {
+            tool: Tool::SelectRect,
+            select_cells: 4,
+            ..Tools::default()
+        };
+        i.down(&mut d, &mut t, at(5.0, 1.0));
+        i.moved(&mut d, &mut t, at(6.0, 6.0));
+        i.up(&mut d, &mut t, at(6.0, 6.0));
+        let b = d
+            .sprite
+            .selection()
+            .and_then(xd_art_doc::selection::Mask::bounds);
+        assert_eq!(b, Some(Rect::new(4, 0, 4, 8)), "the two cells touched");
     }
 
     #[test]
