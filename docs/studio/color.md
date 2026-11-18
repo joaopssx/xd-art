@@ -50,3 +50,21 @@ instead picks the largest whole size at which the whole palette fits the panel's
 as last drawn, with the 2 pixel gaps (`swatches::fit`); a palette too large for the
 area at 12 pixels scrolls. Minus or plus turns fitting off. A test checks the size
 chosen and that it always holds every swatch or is the smallest.
+
+## Palette files
+
+Palette files (GIMP `.gpl`, hex lists, JASC-PAL, and the colors of a PNG) are read and
+written by `xd-art-fmt/src/palette.rs`. Opening one, from the palette panel or by
+dropping it there, asks how to load it:
+
+- **replacing, pixels keep their colors**: in an indexed sprite each pixel takes the
+  closest color of the new palette;
+- **replacing, pixels keep their numbers**: each pixel keeps its palette number and
+  shows the new palette's color there (a number past the end takes the last color),
+  for swapping in a recolored version of the same palette (`Sprite::set_palette_as_is`);
+- **added at the end**, as far as there is room up to 256.
+
+Each is one undo step. "For new sprites" keeps the active palette, as a GIMP file
+named `new-sprite-palette.gpl` next to the config file, and new indexed sprites start
+with it instead of transparent, black and white; it is read when a sprite is made,
+not when Studio starts.

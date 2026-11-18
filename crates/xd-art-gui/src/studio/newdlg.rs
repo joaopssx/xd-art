@@ -68,8 +68,19 @@ impl Spec {
     /// The sprite these choices make. An indexed sprite starts with a small palette
     /// (transparent, black, white) so it can be drawn on right away.
     pub fn build(&self, untitled: usize) -> xd_art_doc::Result<Session> {
+        self.build_with(untitled, None)
+    }
+
+    /// Like [`Spec::build`], an indexed sprite starting with `palette` when given.
+    pub fn build_with(
+        &self,
+        untitled: usize,
+        palette: Option<xd_art_doc::palette::Palette>,
+    ) -> xd_art_doc::Result<Session> {
         let mut s = Sprite::new(self.w, self.h, self.mode)?;
-        if self.mode == ColorMode::Indexed {
+        if let (ColorMode::Indexed, Some(p)) = (self.mode, palette) {
+            s.set_palette(p)?;
+        } else if self.mode == ColorMode::Indexed {
             let mut p = xd_art_doc::palette::Palette::new([
                 [0, 0, 0, 0],
                 [0, 0, 0, 255],
@@ -179,7 +190,11 @@ impl Studio {
         let spec = d.read(cx);
         self.new_spec = spec;
         self.untitled += 1;
-        match spec.build(self.untitled) {
+        // The palette for new sprites is read now, when a sprite is made, not at start.
+        let palette = (spec.mode == ColorMode::Indexed)
+            .then(super::swatches::default_palette)
+            .flatten();
+        match spec.build_with(self.untitled, palette) {
             Ok(doc) => self.add(doc, cx),
             Err(e) => self.notice = Some(e.to_string().into()),
         }

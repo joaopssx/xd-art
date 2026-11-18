@@ -87,7 +87,10 @@ impl Studio {
     /// Makes a sprite from a template.
     pub(crate) fn use_template(&mut self, spec: Spec, cx: &mut Context<Self>) {
         self.untitled += 1;
-        match spec.build(self.untitled) {
+        let palette = (spec.mode == xd_art_doc::color::ColorMode::Indexed)
+            .then(super::swatches::default_palette)
+            .flatten();
+        match spec.build_with(self.untitled, palette) {
             Ok(doc) => self.add(doc, cx),
             Err(e) => self.notice = Some(tr(&e.to_string()).to_owned().into()),
         }

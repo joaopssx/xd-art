@@ -177,6 +177,66 @@ pub fn import(s: &mut Sprite, path: &std::path::Path) -> Result<usize, String> {
     Ok(n)
 }
 
+/// How a palette file is loaded.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
+pub enum Load {
+    /// It replaces the palette; indexed pixels take its closest colors.
+    KeepColors,
+    /// It replaces the palette; indexed pixels keep their numbers and take its colors.
+    KeepNumbers,
+    /// Its colors are added at the end, as far as there is room.
+    Append,
+}
+
+/// Loads palette `p` into `s` as `how` says, as one undo step. Returns how many colors
+/// went in.
+///
+/// # Errors
+///
+/// The sprite refuses the palette (an empty one, or no opaque color for an indexed
+/// sprite with pixels).
+pub fn load_palette(
+    s: &mut Sprite,
+    p: xd_art_doc::palette::Palette,
+    how: Load,
+) -> Result<usize, String> {
+    let n = p.len();
+    match how {
+        Load::KeepColors => s.set_palette(p).map(|()| n).map_err(|e| e.to_string()),
+        Load::KeepNumbers => s
+            .set_palette_as_is(p)
+            .map(|()| n)
+            .map_err(|e| e.to_string()),
+        Load::Append => {
+            s.begin("add colors");
+            let mut added = 0;
+            for c in p.colors() {
+                if s.palette_insert(s.palette().len(), c).is_err() {
+                    break;
+                }
+                added += 1;
+            }
+            s.commit();
+            Ok(added)
+        }
+    }
+}
+
+/// Where the palette for new sprites is kept: next to the config file.
+#[must_use]
+pub fn default_palette_path() -> Option<std::path::PathBuf> {
+    crate::config::path().map(|p| p.with_file_name("new-sprite-palette.gpl"))
+}
+
+/// The palette new indexed sprites start with, when one was set.
+#[must_use]
+pub fn default_palette() -> Option<xd_art_doc::palette::Palette> {
+    let path = default_palette_path()?;
+    xd_art_fmt::palette::load(&path, &xd_art_fmt::container::Limits::default())
+        .ok()
+        .filter(|p| !p.is_empty())
+}
+
 /// A swatch being dragged.
 #[derive(Clone, Debug)]
 pub struct SwatchDrag {
@@ -204,21 +264,120 @@ pub fn summary(usage: &[u64]) -> String {
 }
 
 impl Studio {
-    /// Loads a palette file into the active document and says how it went.
+    /// Reads a palette file and asks how to load it into the active document.
     pub(crate) fn palette_file(&mut self, path: &std::path::Path, cx: &mut Context<Self>) {
-        let Some(doc) = self.docs.get_mut(self.active) else {
+        if self.doc().is_none() {
+            return;
+        }
+        match xd_art_fmt::palette::load(path, &xd_art_fmt::container::Limits::default()) {
+            Ok(p) => self.pal_load = Some((p, path.display().to_string())),
+            Err(e) => {
+                self.notice =
+                    Some(fill(tr("could not open {0}: {1}"), &[&path.display(), &e]).into());
+            }
+        }
+        cx.notify();
+    }
+
+    /// Loads the palette waiting in the dialog as `how` says.
+    fn finish_palette_load(&mut self, how: Option<Load>, cx: &mut Context<Self>) {
+        let Some((p, name)) = self.pal_load.take() else {
             return;
         };
-        self.notice = Some(
-            match import(&mut doc.sprite, path) {
-                Ok(n) => {
-                    doc.refresh();
-                    fill(tr("palette of {0} colors from {1}"), &[&n, &path.display()])
+        if let (Some(how), Some(doc)) = (how, self.docs.get_mut(self.active)) {
+            self.notice = Some(
+                match load_palette(&mut doc.sprite, p, how) {
+                    Ok(n) => {
+                        doc.refresh();
+                        fill(tr("palette of {0} colors from {1}"), &[&n, &name])
+                    }
+                    Err(e) => fill(tr("could not open {0}: {1}"), &[&name, &e]),
                 }
-                Err(e) => fill(tr("could not open {0}: {1}"), &[&path.display(), &e]),
-            }
-            .into(),
-        );
+                .into(),
+            );
+        }
+        cx.notify();
+    }
+
+    /// The question asked when a palette file is opened.
+    pub(crate) fn palette_load_view(
+        &self,
+        t: Palette,
+        cx: &mut Context<Self>,
+    ) -> Option<AnyElement> {
+        let (p, name) = self.pal_load.as_ref()?;
+        let choice = |id: &'static str, label: &'static str, how: Option<Load>| {
+            div()
+                .id(id)
+                .px_2()
+                .py(px(2.0))
+                .rounded(px(3.0))
+                .border_1()
+                .border_color(t.border)
+                .hover(|d| d.border_color(t.accent))
+                .on_click(cx.listener(move |s, _, _, cx| s.finish_palette_load(how, cx)))
+                .child(tr(label).to_owned())
+        };
+        Some(
+            div()
+                .absolute()
+                .top(px(80.0))
+                .left_1_2()
+                .ml(px(-190.0))
+                .w(px(380.0))
+                .flex()
+                .flex_col()
+                .gap_2()
+                .p_3()
+                .rounded(px(6.0))
+                .bg(t.panel)
+                .border_1()
+                .border_color(t.border)
+                .text_size(theme::size::small())
+                .child(fill(tr("{0} colors in {1}. Load them:"), &[&p.len(), name]))
+                .child(
+                    div()
+                        .flex()
+                        .flex_wrap()
+                        .gap_2()
+                        .child(choice(
+                            "pal-colors",
+                            mark("replacing, pixels keep their colors"),
+                            Some(Load::KeepColors),
+                        ))
+                        .child(choice(
+                            "pal-numbers",
+                            mark("replacing, pixels keep their numbers"),
+                            Some(Load::KeepNumbers),
+                        ))
+                        .child(choice(
+                            "pal-append",
+                            mark("added at the end"),
+                            Some(Load::Append),
+                        ))
+                        .child(choice("pal-cancel", mark("Cancel"), None)),
+                )
+                .into_any_element(),
+        )
+    }
+
+    /// Keeps the active palette for new indexed sprites.
+    fn keep_for_new_sprites(&mut self, cx: &mut Context<Self>) {
+        let (Some(doc), Some(path)) = (self.doc(), default_palette_path()) else {
+            return;
+        };
+        let p = doc.sprite.palette().clone();
+        let done = path
+            .parent()
+            .map_or(Ok(()), std::fs::create_dir_all)
+            .map_err(|e| e.to_string())
+            .and_then(|()| xd_art_fmt::palette::save(&p, &path).map_err(|e| e.to_string()));
+        self.notice = Some(match done {
+            Ok(()) => tr("new indexed sprites start with this palette")
+                .to_owned()
+                .into(),
+            Err(e) => e.into(),
+        });
         cx.notify();
     }
 
@@ -502,6 +661,16 @@ impl Studio {
                     .child(div().flex_1())
                     .child(ramp_button)
                     .children(blend)
+                    .child(
+                        div()
+                            .id("palette-default")
+                            .px_1()
+                            .rounded(px(3.0))
+                            .text_color(t.muted)
+                            .hover(|d| d.bg(t.elevated).text_color(t.text))
+                            .on_click(cx.listener(|s, _, _, cx| s.keep_for_new_sprites(cx)))
+                            .child(tr("for new sprites").to_owned()),
+                    )
                     .child(file_button("palette-import", mark("import"), false))
                     .child(file_button("palette-export", mark("export"), true)),
             )
@@ -553,6 +722,49 @@ impl Studio {
 
 #[cfg(test)]
 mod tests {
+
+    #[test]
+    fn palettes_load_three_ways() {
+        use xd_art_doc::image::Rect;
+        use xd_art_doc::palette::Palette;
+        let fresh = || {
+            let mut s = Sprite::new(2, 1, xd_art_doc::color::ColorMode::Indexed).unwrap();
+            s.set_palette(Palette::new([[0, 0, 0, 255], [250, 250, 250, 255]]))
+                .unwrap();
+            let l = s.image_layers()[0];
+            s.begin("x");
+            let id = s.ensure_cel(l, 0, Rect::new(0, 0, 2, 1)).unwrap();
+            s.edit(id, Rect::new(0, 0, 2, 1)).unwrap().set(1, 0, 1);
+            s.commit();
+            (s, l)
+        };
+        let new = Palette::new([[255, 255, 255, 255], [10, 10, 10, 255]]);
+        let seen = |s: &Sprite, l| -> Vec<Color> {
+            s.cel_image(l, 0)
+                .unwrap()
+                .pixels()
+                .map(|v| s.rgba(v))
+                .collect()
+        };
+        let (mut s, l) = fresh();
+        load_palette(&mut s, new.clone(), Load::KeepColors).unwrap();
+        assert_eq!(
+            seen(&s, l),
+            [[10, 10, 10, 255], [255, 255, 255, 255]],
+            "closest colors"
+        );
+        let (mut s, l) = fresh();
+        load_palette(&mut s, new.clone(), Load::KeepNumbers).unwrap();
+        assert_eq!(
+            seen(&s, l),
+            [[255, 255, 255, 255], [10, 10, 10, 255]],
+            "same numbers"
+        );
+        let (mut s, _) = fresh();
+        assert_eq!(load_palette(&mut s, new, Load::Append).unwrap(), 2);
+        assert_eq!(s.palette().len(), 4);
+        assert_eq!(s.history().done().last(), Some("add colors"), "one step");
+    }
 
     #[test]
     fn fitting_picks_the_largest_size_that_holds_them_all() {

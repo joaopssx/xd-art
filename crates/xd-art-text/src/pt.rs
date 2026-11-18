@@ -160,6 +160,7 @@ pub(crate) static TABLE: &[(&str, &str)] = &[
     ("add colors", "adicionar cores"),
     ("add reference", "adicionar referência"),
     ("add to palette", "pôr na paleta"),
+    ("added at the end", "adicionadas no fim"),
     ("addition", "adição"),
     ("after", "depois"),
     ("all cores", "todos os núcleos"),
@@ -525,6 +526,7 @@ pub(crate) static TABLE: &[(&str, &str)] = &[
     ("focus mode on or off", "modo foco liga e desliga"),
     ("font: {0}", "fonte: {0}"),
     ("for an editor", "para um editor"),
+    ("for new sprites", "para novos sprites"),
     ("forward", "para frente"),
     ("frame duration", "duração do quadro"),
     ("frame timing", "tempo dos quadros"),
@@ -743,6 +745,10 @@ pub(crate) static TABLE: &[(&str, &str)] = &[
     ("new cel", "novo cel"),
     ("new frame", "novo quadro"),
     ("new group", "novo grupo"),
+    (
+        "new indexed sprites start with this palette",
+        "novos sprites indexados começam com esta paleta",
+    ),
     ("new layer", "nova camada"),
     ("new slice", "novo slice"),
     ("new sprite", "sprite novo"),
@@ -993,6 +999,14 @@ pub(crate) static TABLE: &[(&str, &str)] = &[
     ("replace", "substituir"),
     ("replace color", "substituir cor"),
     ("replace palette", "trocar paleta"),
+    (
+        "replacing, pixels keep their colors",
+        "substituindo, os pixels mantêm suas cores",
+    ),
+    (
+        "replacing, pixels keep their numbers",
+        "substituindo, os pixels mantêm seus números",
+    ),
     ("reset this tool", "restaurar esta ferramenta"),
     ("resize canvas", "redimensionar a tela"),
     (
@@ -1414,6 +1428,10 @@ pub(crate) static TABLE: &[(&str, &str)] = &[
     ("{0} bytes", "{0} bytes"),
     ("{0} cells of {1} x {2}", "{0} células de {1} x {2}"),
     ("{0} colors", "{0} cores"),
+    (
+        "{0} colors in {1}. Load them:",
+        "{0} cores em {1}. Carregar:",
+    ),
     ("{0} colors now, {1} after", "{0} cores agora, {1} depois"),
     (
         "{0} colors now, {1} after, in a palette of {2}",
