@@ -78,6 +78,27 @@ impl Anchor {
     }
 }
 
+/// `t` applied to every image, the work shared among the processor's cores.
+fn turn_all(images: &[std::sync::Arc<Image>], t: Turn) -> Vec<Image> {
+    let threads = std::thread::available_parallelism()
+        .map_or(1, std::num::NonZero::get)
+        .min(images.len());
+    if threads <= 1 {
+        return images.iter().map(|i| t.image(i)).collect();
+    }
+    let chunk = images.len().div_ceil(threads);
+    std::thread::scope(|scope| {
+        let parts: Vec<_> = images
+            .chunks(chunk)
+            .map(|part| scope.spawn(move || part.iter().map(|i| t.image(i)).collect::<Vec<_>>()))
+            .collect();
+        parts
+            .into_iter()
+            .flat_map(|p| p.join().unwrap_or_else(|e| std::panic::resume_unwind(e)))
+            .collect()
+    })
+}
+
 /// How pixels move in a flip or quarter turn of the whole canvas.
 #[derive(Clone, Copy)]
 enum Turn {
@@ -412,22 +433,30 @@ impl Sprite {
     fn turn(&mut self, t: Turn, label: &str) {
         self.change(label, |this| {
             let (w, h) = (this.s.width, this.s.height);
-            let mut made: HashMap<ImageId, ImageId> = HashMap::new();
+            // Each distinct image is turned once, on its own thread when there are
+            // several: the images do not depend on each other.
+            let ids: Vec<ImageId> = this
+                .s
+                .cels
+                .values()
+                .map(|c| c.image)
+                .collect::<std::collections::BTreeSet<_>>()
+                .into_iter()
+                .collect();
+            let sources: Vec<std::sync::Arc<Image>> =
+                ids.iter().map(|id| this.images[id].clone()).collect();
+            let turned = turn_all(&sources, t);
+            let made: HashMap<ImageId, ImageId> = ids
+                .iter()
+                .zip(turned)
+                .map(|(&old, img)| (old, this.add_image(img)))
+                .collect();
             let cels: Vec<_> = this.s.cels.keys().copied().collect();
             for key in cels {
                 let cel = this.s.cels[&key];
-                let img = &this.images[&cel.image];
-                let to = t.rect(cel.rect(img), w, h);
-                let id = if let Some(&id) = made.get(&cel.image) {
-                    id
-                } else {
-                    let turned = t.image(img);
-                    let id = this.add_image(turned);
-                    made.insert(cel.image, id);
-                    id
-                };
+                let to = t.rect(cel.rect(&this.images[&cel.image]), w, h);
                 if let Some(c) = this.s.cels.get_mut(&key) {
-                    (c.image, c.x, c.y) = (id, to.x, to.y);
+                    (c.image, c.x, c.y) = (made[&cel.image], to.x, to.y);
                 }
             }
             for k in this.s.slices.iter_mut().flat_map(|s| &mut s.keys) {
@@ -690,6 +719,29 @@ mod tests {
         s.flip(false);
         s.rotate(2);
         assert_eq!(canvas(&s), start, "both flips are a half turn");
+    }
+
+    #[test]
+    fn turning_many_images_at_once_matches_one_at_a_time() {
+        let images: Vec<std::sync::Arc<Image>> = (0..13u32)
+            .map(|n| {
+                let mut img = Image::new(3 + n % 4, 2 + n % 3, ColorMode::Indexed).unwrap();
+                for (i, v) in img.bytes_mut().iter_mut().enumerate() {
+                    *v = (i as u32 * 7 + n) as u8;
+                }
+                std::sync::Arc::new(img)
+            })
+            .collect();
+        for t in [
+            Turn::Flip(true),
+            Turn::Flip(false),
+            Turn::Quarters(1),
+            Turn::Quarters(3),
+        ] {
+            let together = turn_all(&images, t);
+            let alone: Vec<Image> = images.iter().map(|i| t.image(i)).collect();
+            assert_eq!(together, alone);
+        }
     }
 
     #[test]

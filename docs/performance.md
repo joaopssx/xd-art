@@ -416,3 +416,19 @@ Which columns and rows hold any drawing is worked out once; a candidate grid is
 dropped at the first cell edge that cuts a drawing, so a sheet without a grid is quick
 to reject. The grid case costs more because many cell sizes (16, 32, 64...) pass and
 each is checked over every edge.
+
+## Studio: turning and flipping the whole sprite
+
+`cargo bench -p xd-art-bench --bench studio -- "whole sprite"`. The 1024x1024 sprite of
+the compositing bench (four full RGBA layers); each sample turns or flips it and undoes
+that, so both directions are in the time.
+
+| | one thread | one thread per image |
+|---|---|---|
+| quarter turn | 11.36 ms | 3.28 ms |
+| flip left to right | 7.56 ms | 2.78 ms |
+
+Every distinct image is turned once and the images do not depend on each other, so
+they are shared out among the cores with scoped threads (no thread pool is kept
+around). A sprite with a single image takes the one thread path. A test checks that
+many images turned together come out the same as one at a time.

@@ -58,3 +58,11 @@ The Canvas dialog shows, next to the anchor picker, a small picture of what resi
 would do: the new canvas filled, and the outline of the old one where the anchor puts
 it (reaching outside the new canvas when it shrinks). It follows the size sliders and
 the anchor as they change.
+
+## Turning and flipping
+
+Flipping the sprite (left to right or top to bottom) and turning it a quarter, a half
+or three quarters move every cel, slice (with its center and pivot) and the selection
+with the pixels, as one undo step. Each distinct image is turned once, linked cels keep
+sharing it, and the images are turned on several threads at once
+(`docs/performance.md`).

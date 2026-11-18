@@ -57,6 +57,22 @@ fn bench(c: &mut Criterion) {
         });
     }
     g.finish();
+    // Turning and flipping the whole sprite: every cel's image is made again.
+    let mut g = c.benchmark_group("whole sprite, 4 layers");
+    let mut s = sprite(1024);
+    g.bench_function("quarter turn 1024", |b| {
+        b.iter(|| {
+            s.rotate(1);
+            s.undo();
+        });
+    });
+    g.bench_function("flip 1024", |b| {
+        b.iter(|| {
+            s.flip(true);
+            s.undo();
+        });
+    });
+    g.finish();
 }
 
 criterion_group!(benches, bench);
