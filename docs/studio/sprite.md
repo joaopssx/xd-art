@@ -16,3 +16,24 @@ the document as a new untitled document, at the same frame. The copy has no undo
 history and shares its pixels with the original until either changes an image (see
 `model.md`, "Shared pixels"), so duplicating a large sprite takes no time and no memory
 up front.
+
+## Color modes
+
+A sprite is RGBA, indexed or gray (gray keeps an alpha per pixel). Changing the mode
+converts every image (`Sprite::set_mode`, one undo step; the old images stay for undo):
+
+- to RGBA: indices become their palette colors, grays equal channels;
+- to gray: the lightness of each color, alpha kept;
+- to indexed: pixels with alpha under half become the transparent index; with a palette
+  every other pixel takes its closest color, and a transparent entry is added if one
+  is needed; without one the palette is built from the colors used (quantized when they
+  are more than fit).
+
+**Ordered dithering** (`set_mode_dithered`, strength 0 to 100) applies when becoming
+indexed: each color is moved up or down by up to 64 levels at full strength following
+a 4x4 ordered pattern before its closest color is taken, so a gradient becomes an even
+pattern of the palette's colors instead of bands. The pattern (0 to 15 over each 4x4
+square, built the usual recursive way from a 2x2 one) is laid in canvas coordinates,
+so cels side by side line up. A test turns a flat middle gray into a black and white
+palette: without dithering every pixel takes one color, with full dithering about half
+are white.

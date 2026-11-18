@@ -438,6 +438,18 @@ impl Sprite {
     ///
     /// The colors do not fit a palette, see [`convert`].
     pub fn set_mode(&mut self, mode: ColorMode) -> Result<()> {
+        self.set_mode_dithered(mode, 0)
+    }
+
+    /// Like [`Sprite::set_mode`]; becoming indexed with `dither` above 0 (up to 100)
+    /// spreads each color over a 4x4 ordered pattern before taking the closest palette
+    /// color, so gradients become even patterns of the palette colors instead of bands.
+    /// The pattern is laid in canvas coordinates, so cels side by side line up.
+    ///
+    /// # Errors
+    ///
+    /// See [`Sprite::set_mode`].
+    pub fn set_mode_dithered(&mut self, mode: ColorMode, dither: u8) -> Result<()> {
         self.change("color mode", |this| {
             if mode == this.s.mode {
                 return Ok(());
@@ -451,7 +463,18 @@ impl Sprite {
                 .into_iter()
                 .collect();
             let all: Vec<&Image> = ids.iter().map(|id| &*this.images[id]).collect();
-            let (out, palette) = convert(&all, &this.s.palette, mode)?;
+            // Where each image sits, from the first cel showing it, for the pattern.
+            let at: Vec<(i32, i32)> = ids
+                .iter()
+                .map(|id| {
+                    this.s
+                        .cels
+                        .values()
+                        .find(|c| c.image == *id)
+                        .map_or((0, 0), |c| (c.x, c.y))
+                })
+                .collect();
+            let (out, palette) = convert_dithered(&all, &at, &this.s.palette, mode, dither)?;
             // New ids: undo keeps the images in the old mode.
             let new: HashMap<ImageId, ImageId> = ids
                 .into_iter()
@@ -558,6 +581,36 @@ pub fn convert(
     palette: &Palette,
     to: ColorMode,
 ) -> Result<(Vec<Image>, Palette)> {
+    convert_dithered(images, &[], palette, to, 0)
+}
+
+/// The 4x4 ordered threshold at `(x, y)`, from 0 to 15, built the usual recursive way:
+/// each 2x2 step puts the next quarter of the values on the diagonal opposite the last.
+#[must_use]
+pub fn bayer4(x: i32, y: i32) -> u8 {
+    let b2 = |x: i32, y: i32| -> u8 { [[0, 2], [3, 1]][(y & 1) as usize][(x & 1) as usize] };
+    4 * b2(x, y) + b2(x >> 1, y >> 1)
+}
+
+/// How far a 0 to 100 `dither` moves a channel at most, either way.
+fn spread(dither: u8) -> i32 {
+    i32::from(dither.min(100)) * 64 / 100
+}
+
+/// [`convert`] with ordered dithering when converting to indexed (`dither` 0 to 100;
+/// 0 is none). `at` gives each image's place on the canvas for the pattern; missing
+/// places are (0, 0).
+///
+/// # Errors
+///
+/// See [`convert`].
+pub fn convert_dithered(
+    images: &[&Image],
+    at: &[(i32, i32)],
+    palette: &Palette,
+    to: ColorMode,
+    dither: u8,
+) -> Result<(Vec<Image>, Palette)> {
     let from = images.first().map_or(to, |i| i.mode());
     if from == to {
         return Ok((images.iter().map(|&i| i.clone()).collect(), palette.clone()));
@@ -583,12 +636,27 @@ pub fn convert(
             })
         }
     };
+    let amount = if to == ColorMode::Indexed {
+        spread(dither)
+    } else {
+        0
+    };
     let mut out = Vec::with_capacity(images.len());
-    for img in images {
+    for (n, img) in images.iter().enumerate() {
+        let (ox, oy) = at.get(n).copied().unwrap_or_default();
         let mut o = Image::new(img.width(), img.height(), to)?;
         for y in 0..img.height() {
             for x in 0..img.width() {
-                o.set(x as i32, y as i32, map(rgba(img.at(x, y))));
+                let mut c = rgba(img.at(x, y));
+                if amount > 0 && c[3] >= ALPHA_CUT {
+                    // -amount to +amount, the same for the three channels.
+                    let t = i32::from(bayer4(x as i32 + ox, y as i32 + oy));
+                    let d = (2 * t - 15) * amount / 15;
+                    for ch in &mut c[..3] {
+                        *ch = (i32::from(*ch) + d).clamp(0, 255) as u8;
+                    }
+                }
+                o.set(x as i32, y as i32, map(c));
             }
         }
         out.push(o);
@@ -675,6 +743,51 @@ fn quantize(_: &[&Image], _: &dyn Fn(u32) -> Rgba, _: usize) -> Result<Vec<[u8; 
 
 #[cfg(test)]
 mod tests {
+
+    #[test]
+    fn the_ordered_pattern_uses_every_threshold_once() {
+        let mut seen = [false; 16];
+        for y in 0..4 {
+            for x in 0..4 {
+                seen[usize::from(bayer4(x, y))] = true;
+            }
+        }
+        assert!(seen.iter().all(|&s| s));
+        assert_eq!(
+            (bayer4(0, 0), bayer4(1, 1), bayer4(4, 4)),
+            (0, 4, 0),
+            "repeats every 4"
+        );
+    }
+
+    #[test]
+    fn dithering_turns_a_gray_into_a_pattern_of_two_palette_colors() {
+        let mut s = Sprite::new(8, 8, ColorMode::Rgba).unwrap();
+        let l = s.image_layers()[0];
+        s.begin("x");
+        let id = s
+            .ensure_cel(l, 0, crate::image::Rect::new(0, 0, 8, 8))
+            .unwrap();
+        s.edit(id, crate::image::Rect::new(0, 0, 8, 8))
+            .unwrap()
+            .fill(color::pack([128, 128, 128, 255]));
+        s.commit();
+        let black_white = Palette::new([[0, 0, 0, 255], [255, 255, 255, 255]]);
+        let mut plain = s.snapshot();
+        plain.set_palette(black_white.clone()).unwrap();
+        plain.set_mode(ColorMode::Indexed).unwrap();
+        let mut dithered = s.snapshot();
+        dithered.set_palette(black_white).unwrap();
+        dithered.set_mode_dithered(ColorMode::Indexed, 100).unwrap();
+        let count = |sp: &Sprite| {
+            let img = sp.cel_image(l, 0).unwrap();
+            img.pixels().filter(|&v| v == 1).count()
+        };
+        let p = count(&plain);
+        assert!(p == 0 || p == 64, "without dithering one color: {p}");
+        let d = count(&dithered);
+        assert!((24..=40).contains(&d), "about half white: {d}");
+    }
 
     #[test]
     fn copies_share_pixels_until_one_changes() {
