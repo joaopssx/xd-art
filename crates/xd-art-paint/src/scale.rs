@@ -267,8 +267,12 @@ pub fn skew(img: &Image, kx: f64, ky: f64) -> Result<Image> {
 /// Each row of `img` moved right by `k` per row below the middle.
 fn skew_rows(img: &Image, k: f64) -> Result<Image> {
     let (w, h) = (img.width(), img.height());
-    let mid = (f64::from(h) - 1.0) / 2.0;
-    let shift = |y: u32| ((f64::from(y) - mid) * k).round() as i64;
+    // Measured from the top row so neighbouring rows differ by `k` however it rounds,
+    // then moved back so the middle stays about where it was. Rounding each row's
+    // distance from the middle instead would spread a skew of 1 over 2 pixels when the
+    // middle falls between two rows.
+    let mid = ((f64::from(h) - 1.0) / 2.0 * k).round() as i64;
+    let shift = |y: u32| (f64::from(y) * k).round() as i64 - mid;
     let (lo, hi) = (0..h).fold((0i64, 0i64), |(lo, hi), y| {
         (lo.min(shift(y)), hi.max(shift(y)))
     });
@@ -429,6 +433,12 @@ mod tests {
         // Every value is kept: nothing made up, nothing lost.
         let both = skew(&img, 0.5, 0.5).unwrap();
         assert_eq!(both.pixels().filter(|&v| v == 1).count(), 9);
+        // Two rows skewed by 1 are one pixel apart, not two.
+        let mut two = Image::new(2, 2, ColorMode::Indexed).unwrap();
+        for (x, y) in [(0, 0), (1, 0), (0, 1), (1, 1)] {
+            two.set(x, y, 1);
+        }
+        assert_eq!(draw(&skew(&two, 1.0, 0.0).unwrap()), ["##.", ".##"]);
         assert_eq!(skew(&img, 0.0, 0.0).unwrap(), img);
     }
     use super::*;
