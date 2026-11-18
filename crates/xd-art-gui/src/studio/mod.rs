@@ -1072,6 +1072,10 @@ impl Render for Studio {
     fn render(&mut self, window: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
         self.dpr = window.scale_factor();
         let t = shell::colors(cx);
+        let dpr = self.dpr;
+        if let Some(doc) = self.docs.get_mut(self.active) {
+            steps::note_newest(doc, dpr);
+        }
         div()
             .key_context(keys::CONTEXT)
             .track_focus(&self.focus)

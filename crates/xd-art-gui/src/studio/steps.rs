@@ -1,8 +1,15 @@
 //! The history panel: every undo step, oldest first, then the steps that can be
 //! redone. A click goes back or forward to that point. Steps that can be redone are
 //! dimmed and struck through: drawing anything new now would lose them.
+//!
+//! Each step shows a small picture of the frame on screen right after it. The picture
+//! composites only the pixels it shows (a few hundred, whatever the sprite's size) and
+//! is hung on the step in the history, so it follows the step through undo, redo and
+//! trimming.
 
-use gpui::{AnyElement, Context, div, prelude::*, px};
+use std::sync::Arc;
+
+use gpui::{AnyElement, Context, RenderImage, div, prelude::*, px};
 use xd_art_text::tr;
 use xd_art_ui::theme::{self, Palette};
 
@@ -20,6 +27,61 @@ pub struct Line {
     pub current: bool,
     /// It can only be redone, and a new change would drop it.
     pub ahead: bool,
+}
+
+/// Side of a step picture, in logical pixels.
+const THUMB: f32 = 16.0;
+
+/// Hangs a picture of the current frame on the newest step if it has none yet. Waits
+/// while a stroke or another change is still open.
+pub fn note_newest(doc: &mut Session, dpr: f32) {
+    let h = doc.sprite.history();
+    if h.is_open() || h.done_notes().last().is_none_or(|n| n.is_some()) {
+        return;
+    }
+    // Only the pixels the picture shows are composited, one at a time, so a large
+    // sprite costs no more than a small one.
+    let (iw, ih) = doc.sprite.size();
+    let side = (THUMB * dpr).round().max(1.0) as u32;
+    let k = side as f32 / iw.max(ih).max(1) as f32;
+    let (w, h) = (
+        ((iw as f32 * k).round() as u32).clamp(1, iw),
+        ((ih as f32 * k).round() as u32).clamp(1, ih),
+    );
+    let mut out = xd_art_paint::compose::canvas(&doc.sprite);
+    let Ok(mut small) = xd_art_doc::image::Image::new(w, h, xd_art_doc::color::ColorMode::Rgba)
+    else {
+        return;
+    };
+    for y in 0..h {
+        for x in 0..w {
+            let sx = ((u64::from(x) * 2 + 1) * u64::from(iw) / (u64::from(w) * 2)) as i32;
+            let sy = ((u64::from(y) * 2 + 1) * u64::from(ih) / (u64::from(h) * 2)) as i32;
+            let at = xd_art_doc::image::Rect::new(sx, sy, 1, 1);
+            xd_art_paint::compose::frame(&doc.sprite, doc.frame, at, &mut out);
+            small.put(x, y, out.at(sx as u32, sy as u32));
+        }
+    }
+    let rgba = super::anim::sample(&small, (w, h), [[40, 42, 48], [52, 55, 62]]);
+    let bytes = rgba.as_raw().len();
+    let picture: Arc<RenderImage> = Arc::new(RenderImage::new(vec![image::Frame::new(rgba)]));
+    doc.sprite
+        .history_mut()
+        .note_newest(Arc::new(picture), bytes);
+}
+
+/// The pictures of the lines, in the order of [`lines`]: none for the start.
+#[must_use]
+pub fn pictures(doc: &Session) -> Vec<Option<Arc<RenderImage>>> {
+    let h = doc.sprite.history();
+    let pick = |n: Option<&xd_art_doc::history::Note>| {
+        n.and_then(|n| n.downcast_ref::<Arc<RenderImage>>())
+            .cloned()
+    };
+    std::iter::once(None)
+        .chain(h.done_notes().map(pick))
+        .chain(h.undone_notes().map(pick))
+        .collect()
 }
 
 /// The lines of the panel, the start first.
@@ -66,7 +128,9 @@ impl Studio {
         let Some(doc) = self.doc() else {
             return div().into_any_element();
         };
+        let pics = pictures(doc);
         let rows = lines(doc).into_iter().enumerate().map(|(i, l)| {
+            let pic = pics.get(i).cloned().flatten();
             let done = l.done;
             let text = match &l.label {
                 Some(s) => tr(s).to_owned(),
@@ -83,6 +147,13 @@ impl Studio {
                 .when(l.ahead, |d| d.line_through().opacity(0.6))
                 .hover(|d| d.bg(t.elevated))
                 .on_click(cx.listener(move |s, _, _, cx| s.go_to_step(done, cx)))
+                .gap_2()
+                .child(
+                    div()
+                        .size(px(THUMB))
+                        .flex_none()
+                        .when_some(pic, |d, img| d.child(super::anim::picture(img, Vec::new()))),
+                )
                 .child(text)
         });
         div()
@@ -118,5 +189,29 @@ mod tests {
         d.sprite.undo_to(l[3].done);
         assert!(lines(&d)[3].current);
         assert!(lines(&d).iter().all(|l| !l.ahead));
+    }
+
+    #[test]
+    fn every_step_gets_a_picture_once() {
+        let mut d = Session::blank(4, 4, ColorMode::Rgba, 1).unwrap();
+        note_newest(&mut d, 1.0);
+        assert_eq!(pictures(&d), vec![None], "no step yet");
+        d.sprite.add_frame(1);
+        note_newest(&mut d, 1.0);
+        let first = pictures(&d)[1].clone().unwrap();
+        note_newest(&mut d, 1.0);
+        assert!(
+            Arc::ptr_eq(&first, pictures(&d)[1].as_ref().unwrap()),
+            "made once"
+        );
+        d.sprite.add_frame(1);
+        note_newest(&mut d, 1.0);
+        d.sprite.undo();
+        let p = pictures(&d);
+        assert_eq!(p.len(), 3);
+        assert!(
+            p[1].is_some() && p[2].is_some(),
+            "the undone step keeps its picture"
+        );
     }
 }

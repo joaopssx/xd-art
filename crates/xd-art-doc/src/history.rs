@@ -49,13 +49,28 @@ pub const DEFAULT_STEPS: usize = 500;
 /// Bytes the history may use unless set otherwise.
 pub const DEFAULT_BYTES: usize = 256 << 20;
 
+/// Something the interface hangs on a step, such as a small picture for the history
+/// panel. The history only keeps it with its step through undo, redo and trimming.
+pub type Note = std::sync::Arc<dyn std::any::Any + Send + Sync>;
+
 /// One undo step.
-#[derive(Clone, Debug)]
+#[derive(Clone)]
 struct Entry {
     label: String,
     pixels: Vec<PixelDiff>,
     structure: Option<Box<(Structure, Structure)>>,
     bytes: usize,
+    note: Option<Note>,
+}
+
+impl std::fmt::Debug for Entry {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        f.debug_struct("Entry")
+            .field("label", &self.label)
+            .field("bytes", &self.bytes)
+            .field("note", &self.note.is_some())
+            .finish_non_exhaustive()
+    }
 }
 
 impl Entry {
@@ -78,6 +93,7 @@ impl Entry {
             pixels,
             structure,
             bytes,
+            note: None,
         }
     }
 }
@@ -174,6 +190,29 @@ impl History {
     /// Labels of the steps that can be redone, next first.
     pub fn undone(&self) -> impl Iterator<Item = &str> {
         self.undone.iter().rev().map(|e| e.label.as_str())
+    }
+
+    /// The notes of the steps that can be undone, in the order of [`History::done`].
+    pub fn done_notes(&self) -> impl Iterator<Item = Option<&Note>> {
+        self.done.iter().map(|e| e.note.as_ref())
+    }
+
+    /// The notes of the steps that can be redone, in the order of [`History::undone`].
+    pub fn undone_notes(&self) -> impl Iterator<Item = Option<&Note>> {
+        self.undone.iter().rev().map(|e| e.note.as_ref())
+    }
+
+    /// Hangs `note` on the newest step that can be undone, counting `bytes` against the
+    /// memory limit. Returns false when there is no step, or it already has a note.
+    pub fn note_newest(&mut self, note: Note, bytes: usize) -> bool {
+        match self.done.last_mut() {
+            Some(e) if e.note.is_none() => {
+                e.note = Some(note);
+                e.bytes += bytes;
+                true
+            }
+            _ => false,
+        }
     }
 
     fn images(&self) -> impl Iterator<Item = ImageId> + '_ {
@@ -291,6 +330,11 @@ impl Sprite {
     #[must_use]
     pub fn history(&self) -> &History {
         &self.history
+    }
+
+    /// The undo history, to hang notes on its steps.
+    pub fn history_mut(&mut self) -> &mut History {
+        &mut self.history
     }
 
     /// Opens a transaction called `label`. Everything until [`Sprite::commit`] becomes
@@ -629,6 +673,32 @@ mod tests {
         s.set_history_limits(100, 1);
         assert_eq!(s.history().done().count(), 1, "the newest step stays");
         assert!(s.history().bytes() > 0);
+    }
+
+    #[test]
+    fn notes_travel_with_their_steps() {
+        let mut s = Sprite::new(8, 8, ColorMode::Indexed).unwrap();
+        assert!(!s.history_mut().note_newest(std::sync::Arc::new(0u8), 1));
+        for i in 0..3u8 {
+            s.add_frame(usize::from(i));
+            assert!(s.history_mut().note_newest(std::sync::Arc::new(i), 1));
+            assert!(
+                !s.history_mut().note_newest(std::sync::Arc::new(9u8), 1),
+                "once"
+            );
+        }
+        let read = |n: Option<&Note>| n.and_then(|n| n.downcast_ref::<u8>().copied());
+        s.undo();
+        let done: Vec<_> = s.history().done_notes().map(read).collect();
+        let undone: Vec<_> = s.history().undone_notes().map(read).collect();
+        assert_eq!((done, undone), (vec![Some(0), Some(1)], vec![Some(2)]));
+        s.redo();
+        assert_eq!(read(s.history().done_notes().last().unwrap()), Some(2));
+        // A new step after an undo has no note and the dropped one is gone.
+        s.undo();
+        s.add_frame(0);
+        assert_eq!(s.history().undone_notes().count(), 0);
+        assert!(s.history().done_notes().last().unwrap().is_none());
     }
 
     #[test]
