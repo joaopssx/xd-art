@@ -44,6 +44,7 @@ pub mod panels;
 pub mod picker;
 pub mod prefs;
 pub mod procpanel;
+pub mod propdlg;
 pub mod recipes;
 pub mod refs;
 pub mod rotdlg;
@@ -144,6 +145,7 @@ pub struct Studio {
     copy_dlg: Option<copydlg::CopyDialog>,
     text_dlg: Option<textdlg::TextDialog>,
     rotate_dlg: Option<rotdlg::RotateDialog>,
+    props_open: bool,
     /// Crash reports from earlier runs, looked for when the welcome screen first shows.
     crashes: Option<Vec<PathBuf>>,
     /// The sheet export running in the background, if any.
@@ -256,6 +258,7 @@ impl Studio {
             copy_dlg: None,
             text_dlg: None,
             rotate_dlg: None,
+            props_open: false,
             crashes: None,
             exporting: None,
             gen_dlg: None,
@@ -1205,6 +1208,8 @@ impl Render for Studio {
             .on_action(cx.listener(|s, _: &keys::ImportSheet, _, cx| s.pick_sheet(cx)))
             .on_action(cx.listener(|s, _: &keys::DrawText, _, cx| s.toggle_text_dialog(cx)))
             .on_action(cx.listener(|s, _: &keys::RotateBy, _, cx| s.toggle_rotate_dialog(cx)))
+            .on_action(cx.listener(|s, _: &keys::SpriteProperties, _, cx| s.toggle_properties(cx)))
+            .on_action(cx.listener(|s, _: &keys::DuplicateSprite, _, cx| s.duplicate_sprite(cx)))
             .on_action(cx.listener(|s, _: &keys::SpriteFromSelection, _, cx| {
                 s.sprite_from_selection(cx);
             }))
@@ -1467,6 +1472,7 @@ impl Render for Studio {
             .children(self.copy_dialog_view(t, cx).map(gpui::deferred))
             .children(self.text_dialog_view(t, cx).map(gpui::deferred))
             .children(self.rotate_dialog_view(t, cx).map(gpui::deferred))
+            .children(self.properties_view(t, cx).map(gpui::deferred))
             .children(self.gen_dialog_view(t, cx).map(gpui::deferred))
             .children(self.menu_view(t, cx).map(gpui::deferred))
     }

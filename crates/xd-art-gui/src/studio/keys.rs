@@ -102,6 +102,10 @@ actions!(
         RotateBy,
         /// Make a new sprite of the selection, every frame.
         SpriteFromSelection,
+        /// Show what the sprite holds.
+        SpriteProperties,
+        /// Open a copy of the sprite.
+        DuplicateSprite,
         /// Shift the layer's pixels left, wrapping around the canvas.
         ShiftLeft,
         /// Shift the layer's pixels right, wrapping around the canvas.
@@ -192,6 +196,8 @@ pub const SHORTCUTS: &[(&str, &str, &str)] = &[
     ("ctrl-alt-t", "cmd-alt-t", mark("draw text")),
     ("ctrl-alt-r", "cmd-alt-r", mark("rotate by any angle")),
     ("", "", mark("new sprite from the selection, every frame")),
+    ("ctrl-alt-p", "cmd-alt-p", mark("sprite properties")),
+    ("", "", mark("duplicate sprite")),
     (
         "ctrl-alt-left",
         "cmd-alt-left",
@@ -289,6 +295,8 @@ pub fn command(i: usize) -> Option<Box<dyn Action>> {
         49 => Box::new(ShiftDownFar),
         50 => Box::new(RotateBy),
         51 => Box::new(SpriteFromSelection),
+        52 => Box::new(SpriteProperties),
+        53 => Box::new(DuplicateSprite),
         _ => return None,
     })
 }

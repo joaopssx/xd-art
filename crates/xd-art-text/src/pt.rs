@@ -124,6 +124,7 @@ pub(crate) static TABLE: &[(&str, &str)] = &[
         "Trabalho não salvo da última vez",
     ),
     ("Use the nearest colors", "Usar as cores mais próximas"),
+    ("a copy of {0}", "uma cópia de {0}"),
     (
         "a duration from 1 to 65535 ms",
         "uma duração de 1 a 65535 ms",
@@ -296,6 +297,7 @@ pub(crate) static TABLE: &[(&str, &str)] = &[
     ),
     ("colored brush, tinted", "pincel colorido, tingido"),
     ("colors", "cores"),
+    ("colors drawn", "cores desenhadas"),
     ("column", "coluna"),
     ("command palette", "paleta de comandos"),
     ("complement", "complementar"),
@@ -400,6 +402,7 @@ pub(crate) static TABLE: &[(&str, &str)] = &[
     ("duplicate color", "duplicar cor"),
     ("duplicate frame", "duplicar quadro"),
     ("duplicate layer", "duplicar camada"),
+    ("duplicate sprite", "duplicar sprite"),
     (
         "duration of the marked frames",
         "duração dos quadros marcados",
@@ -478,6 +481,7 @@ pub(crate) static TABLE: &[(&str, &str)] = &[
     ),
     ("frame {0}, {1} ms", "quadro {0}, {1} ms"),
     ("frame {0}/{1}", "quadro {0}/{1}"),
+    ("frames", "quadros"),
     (
         "frames in one PNG, plus JSON with positions",
         "quadros num só PNG, mais um JSON com as posições",
@@ -567,7 +571,9 @@ pub(crate) static TABLE: &[(&str, &str)] = &[
     ("lasso", "laço"),
     ("layer properties", "propriedades da camada"),
     ("layer {0}", "camada {0}"),
+    ("layers", "camadas"),
     ("layers are flattened", "as camadas são achatadas"),
+    ("length", "duração"),
     ("levels", "níveis"),
     ("lighten", "clarear"),
     (
@@ -783,6 +789,7 @@ pub(crate) static TABLE: &[(&str, &str)] = &[
     ("pin", "fixar"),
     ("ping-pong", "vai e volta"),
     ("pixel art", "pixel art"),
+    ("pixel memory", "memória dos pixels"),
     ("pixel perfect", "pixel perfeito"),
     ("pixels", "pixels"),
     ("place pivot", "pôr o pivô"),
@@ -952,6 +959,7 @@ pub(crate) static TABLE: &[(&str, &str)] = &[
     ("skip empty cells", "pular células vazias"),
     ("skip empty parts", "pular partes vazias"),
     ("slice {0}", "slice {0}"),
+    ("slices", "fatias"),
     ("smaller brush", "pincel menor"),
     ("smooth, keep edges", "suavizar mantendo bordas"),
     ("smudge", "borrar"),
@@ -970,6 +978,7 @@ pub(crate) static TABLE: &[(&str, &str)] = &[
     ("split view on or off", "visão dividida ligada ou desligada"),
     ("split-complementary", "complementar dividida"),
     ("spray", "spray"),
+    ("sprite properties", "propriedades do sprite"),
     ("sprite sheet", "sprite sheet"),
     ("square", "quadrado"),
     ("start", "início"),
@@ -1008,6 +1017,7 @@ pub(crate) static TABLE: &[(&str, &str)] = &[
         "alternar entre Convert e Studio",
     ),
     ("tag {0}", "tag {0}"),
+    ("tags", "etiquetas"),
     ("target colors", "cores-alvo"),
     ("tetrad", "tétrade"),
     (
@@ -1107,6 +1117,7 @@ pub(crate) static TABLE: &[(&str, &str)] = &[
         "digite um nome ou link e tecle enter",
     ),
     ("undo", "desfazer"),
+    ("undo memory", "memória do desfazer"),
     (
         "undo memory per document",
         "memória de desfazer por documento",
@@ -1243,7 +1254,9 @@ pub(crate) static TABLE: &[(&str, &str)] = &[
         "{0} x {1}, {2} quadros, {3} camadas",
     ),
     ("{0}%", "{0}%"),
+    ("{0}, in {1} groups", "{0}, em {1} grupos"),
     ("{0}, recovered", "{0}, recuperado"),
+    ("{0}, {1} distinct images", "{0}, {1} imagens distintas"),
     ("{0}, {1} x {2} pixels", "{0}, {1} x {2} pixels"),
     ("{0}: {1}", "{0}: {1}"),
     (
