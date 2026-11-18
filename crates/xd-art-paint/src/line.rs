@@ -1,9 +1,14 @@
-//! Lines: Bresenham's algorithm, and snapping a line to pixel art angles.
+//! Lines: one pixel per step along the longer axis, and snapping a line to pixel art
+//! angles.
 
 /// The pixels of the line from `a` to `b`, both ends included, in order from `a`.
 ///
-/// It is Bresenham's integer line, always computed from the same end so that `a` to
-/// `b` and `b` to `a` cover the same pixels: a line drawn backwards looks the same.
+/// There is one pixel per step along the longer axis. On the shorter axis the first
+/// half of the line takes the nearest whole position, a tie going toward the start,
+/// and the second half is the first half turned half round about the middle. So every
+/// line is symmetric about its middle, the steps are as even at one end as at the
+/// other, and `a` to `b` covers the same pixels as `b` to `a`. Each half is within half
+/// a pixel of the true line, so neighbouring pixels always touch.
 ///
 /// ```
 /// use xd_art_paint::line::line;
@@ -11,34 +16,26 @@
 /// ```
 #[must_use]
 pub fn line(a: (i32, i32), b: (i32, i32)) -> Vec<(i32, i32)> {
-    let swap = (b.0, b.1) < (a.0, a.1);
-    let (p, q) = if swap { (b, a) } else { (a, b) };
-    let dx = (q.0 - p.0).abs();
-    let dy = -(q.1 - p.1).abs();
-    let sx = if p.0 < q.0 { 1 } else { -1 };
-    let sy = if p.1 < q.1 { 1 } else { -1 };
-    let mut err = dx + dy;
-    let (mut x, mut y) = p;
-    let mut out = Vec::with_capacity((dx.max(-dy) + 1) as usize);
-    loop {
-        out.push((x, y));
-        if (x, y) == q {
-            break;
-        }
-        let e2 = 2 * err;
-        if e2 >= dy {
-            err += dy;
-            x += sx;
-        }
-        if e2 <= dx {
-            err += dx;
-            y += sy;
-        }
+    let (dx, dy) = (b.0 - a.0, b.1 - a.1);
+    let n = dx.abs().max(dy.abs());
+    if n == 0 {
+        return vec![a];
     }
-    if swap {
-        out.reverse();
-    }
-    out
+    // Distance moved after `i` of `n` steps along an axis that moves `d` in all, the
+    // nearest whole number with ties toward zero.
+    let near = |i: i32, d: i32| {
+        let (i, n, m) = (i64::from(i), i64::from(n), i64::from(d.abs()));
+        let v = ((2 * i * m + n - 1) / (2 * n)) as i32;
+        if d < 0 { -v } else { v }
+    };
+    let at = |i: i32| {
+        if 2 * i <= n {
+            (a.0 + near(i, dx), a.1 + near(i, dy))
+        } else {
+            (b.0 - near(n - i, dx), b.1 - near(n - i, dy))
+        }
+    };
+    (0..=n).map(at).collect()
 }
 
 /// Pixel art directions as integer steps; a snapped end is one of them scaled to the
@@ -125,6 +122,47 @@ mod tests {
         assert_eq!(
             line((0, 0), (5, 2)),
             [(0, 0), (1, 0), (2, 1), (3, 1), (4, 2), (5, 2)]
+        );
+    }
+
+    /// Many lines: each one continuous, and its sideways steps read the same from either
+    /// end, so the line is as even at one end as at the other. When the line's middle
+    /// falls between two pixels (an even number of steps, an odd sideways move), the two
+    /// middle steps cannot match and are left out.
+    #[test]
+    fn lines_step_the_same_from_either_end() {
+        let mut seed = 0x2545_f491_u32;
+        let mut next = move |n: i32| {
+            seed ^= seed << 13;
+            seed ^= seed >> 17;
+            seed ^= seed << 5;
+            (seed % (2 * n as u32 + 1)) as i32 - n
+        };
+        let mut lopsided = Vec::new();
+        for _ in 0..2000 {
+            let (a, b) = ((next(20), next(20)), (next(20), next(20)));
+            let l = line(a, b);
+            for w in l.windows(2) {
+                assert!((w[0].0 - w[1].0).abs() <= 1 && (w[0].1 - w[1].1).abs() <= 1);
+            }
+            let steps: Vec<(i32, i32)> = l
+                .windows(2)
+                .map(|w| (w[1].0 - w[0].0, w[1].1 - w[0].1))
+                .collect();
+            let n = steps.len();
+            let even = (0..n).all(|i| {
+                let j = n - 1 - i;
+                (n.is_multiple_of(2) && (i == n / 2 - 1 || i == n / 2)) || steps[i] == steps[j]
+            });
+            if !even {
+                lopsided.push((a, b));
+            }
+        }
+        assert!(
+            lopsided.is_empty(),
+            "{} lopsided, first {:?}",
+            lopsided.len(),
+            lopsided.first()
         );
     }
 

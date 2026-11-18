@@ -688,7 +688,8 @@ pub(crate) mod tests {
         st.to(&mut s, (0, 0));
         st.to(&mut s, (1, 2));
         st.end(&mut s);
-        assert_eq!(text(&s, l), ["4....4", ".4..4.", ".4..4."]);
+        // The middle of (0, 0) to (1, 2) falls between columns; it goes toward the start.
+        assert_eq!(text(&s, l), ["4....4", "4....4", ".4..4."]);
     }
 
     #[test]

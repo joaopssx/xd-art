@@ -14,8 +14,8 @@ looking at their code.
 - What may be used is the public list of what such editors can do: their README and
   their user documentation. A feature is an idea, not code. "Linked cels" or "onion
   skin" are names of common features, not of anyone's implementation.
-- Algorithms come from public literature and are implemented from scratch: Bresenham's
-  line, the midpoint ellipse, scanline flood fill, Scale2x and EPX, Bayer matrices,
+- Algorithms come from public literature and are implemented from scratch: lines rounded
+  to the nearest pixel, the midpoint ellipse, scanline flood fill, Scale2x and EPX, Bayer matrices,
   de Casteljau subdivision for curves, the standard blend mode formulas.
 - The data structures, the `.xda` format, the interface and the Lua API are designed
   for xd-art.

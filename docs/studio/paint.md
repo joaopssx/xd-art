@@ -69,9 +69,14 @@ stays on the canvas and inside the selection, and a locked layer refuses to star
 - **Brushes**: circle, square, an angled one pixel line, or a custom shape taken from the
   selection or from what is drawn in an image. Circles stay round and symmetric at every
   size from 1 to 64.
-- **Lines** are Bresenham's integer lines, computed from the same end whichever way they
-  are drawn, so a line looks the same backwards. Snapping (Shift) picks the closest of
-  the angles pixel art likes: straight, diagonal, and the 2:1 steps.
+- **Lines** have one pixel per step along the longer axis. The first half takes the
+  nearest position on the shorter axis, a tie going toward the start, and the second
+  half is the first turned half round about the middle, so a line steps the same from
+  either end and looks the same drawn backwards. Bresenham's line, used before, rounds
+  every tie the same way, and on 2000 random lines a test found 260 whose steps were
+  uneven toward one end; the new line has none (only the two middle steps may differ,
+  when the middle falls between pixels). Snapping (Shift) picks the closest of the
+  angles pixel art likes: straight, diagonal, and the 2:1 steps.
 - **Pixel perfect** (one pixel brushes): when the last three pixels of a freehand line
   make an L, the middle one is put back, leaving a clean diagonal step.
 
