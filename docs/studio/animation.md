@@ -166,3 +166,9 @@ instead of piling up. When playback falls more than a quarter of a second behind
 window was hidden, a frame took long to draw), it starts counting again from then
 rather than rushing through the frames it missed. A test plays the clock with
 simulated times.
+
+## Loop section
+
+A sprite can have a loop section (`Sprite::set_loop_section`): the frames playback goes
+through when no tag is picked to play. It moves with frames added before it and shrinks
+with frames removed inside it, like a tag, and is saved in the `.xda` (`LOOP`).

@@ -43,6 +43,8 @@ pub(crate) struct Structure {
     pub references: Vec<crate::reference::Reference>,
     /// What a background layer is erased to.
     pub background: Rgba,
+    /// The frames playback repeats when no tag is chosen.
+    pub loop_section: Option<(usize, usize)>,
 }
 
 impl Structure {
@@ -170,6 +172,7 @@ impl Sprite {
                 meta: Vec::new(),
                 references: Vec::new(),
                 background: [255, 255, 255, 255],
+                loop_section: None,
             },
             images: BTreeMap::new(),
             next_image: 0,

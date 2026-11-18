@@ -76,6 +76,12 @@ pub fn save(s: &Sprite) -> Vec<u8> {
     }
     cels(s, &mut w);
     w.chunk(*b"TAGS", &tags(s), true);
+    if let Some((a, b)) = s.loop_section() {
+        let mut d = Vec::new();
+        d.put_u32(a as u32);
+        d.put_u32(b as u32);
+        w.chunk(*b"LOOP", &d, false);
+    }
     // Added later, in its own chunk so TAGS keeps its layout: how often each tag plays.
     if s.tags().iter().any(|t| t.repeat != 0) {
         let mut d = Vec::new();
@@ -442,7 +448,7 @@ impl Reader {
             b"INFO" | b"PALT" | b"FRAM" => 0,
             b"LAYR" | b"IMAG" => 1,
             b"CELS" => 2,
-            b"TREP" => 4,
+            b"TREP" | b"LOOP" => 4,
             _ => 3,
         };
         let mut chunks: Vec<&Chunk> = chunks.iter().collect();
@@ -456,6 +462,10 @@ impl Reader {
                 b"IMAG" => self.image(&mut f, limits)?,
                 b"CELS" => self.cels(s, &mut f, c)?,
                 b"TAGS" => read_tags(s, &mut f, c)?,
+                b"LOOP" => {
+                    let (a, b) = (f.u32()? as usize, f.u32()? as usize);
+                    s.set_loop_section(Some((a, b)))?;
+                }
                 b"TREP" => {
                     for i in 0..count(&mut f, c, 2)? {
                         let r = f.u16()?;
@@ -853,6 +863,14 @@ pub(crate) mod tests {
             load(&w.finish(), &Limits::default()).unwrap().background(),
             [255; 4]
         );
+    }
+
+    #[test]
+    fn the_loop_section_is_kept() {
+        let mut s = busy();
+        s.set_loop_section(Some((0, 1))).unwrap();
+        let back = load(&save(&s), &Limits::default()).unwrap();
+        assert_eq!(back.loop_section(), Some((0, 1)));
     }
 
     #[test]

@@ -134,12 +134,46 @@ impl Sprite {
     pub fn play_order(&self, tag: Option<usize>) -> Vec<usize> {
         match tag.and_then(|i| self.s.tags.get(i)) {
             Some(t) => t.sequence(),
-            None => (0..self.s.frames.len()).collect(),
+            None => match self.loop_section() {
+                Some((a, b)) => (a..=b).collect(),
+                None => (0..self.s.frames.len()).collect(),
+            },
         }
+    }
+
+    /// The frames playback repeats when no tag is chosen, if set.
+    #[must_use]
+    pub fn loop_section(&self) -> Option<(usize, usize)> {
+        self.s
+            .loop_section
+            .filter(|&(a, b)| a <= b && b < self.s.frames.len())
+    }
+
+    /// Sets or clears the loop section, as one undo step.
+    ///
+    /// # Errors
+    ///
+    /// A frame past the end, or a range that runs backwards.
+    pub fn set_loop_section(&mut self, range: Option<(usize, usize)>) -> Result<()> {
+        if let Some((a, b)) = range
+            && (a > b || b >= self.s.frames.len())
+        {
+            return Err(Error::Invalid("loop section"));
+        }
+        self.change("loop section", |this| this.s.loop_section = range);
+        Ok(())
     }
 
     /// Keeps tags on the same frames after a frame was inserted at `at`.
     pub(crate) fn tags_after_insert(&mut self, at: usize) {
+        if let Some((a, b)) = &mut self.s.loop_section {
+            if *a >= at {
+                *a += 1;
+            }
+            if *b >= at {
+                *b += 1;
+            }
+        }
         for t in &mut self.s.tags {
             if t.from >= at {
                 t.from += 1;
@@ -154,6 +188,17 @@ impl Sprite {
     /// frame goes away.
     pub(crate) fn tags_after_remove(&mut self, i: usize) {
         self.s.tags.retain(|t| !(t.from == i && t.to == i));
+        if self.s.loop_section == Some((i, i)) {
+            self.s.loop_section = None;
+        }
+        if let Some((a, b)) = &mut self.s.loop_section {
+            if *a > i {
+                *a -= 1;
+            }
+            if *b >= i {
+                *b -= 1;
+            }
+        }
         for t in &mut self.s.tags {
             if t.from > i {
                 t.from -= 1;
@@ -167,6 +212,34 @@ impl Sprite {
 
 #[cfg(test)]
 mod tests {
+
+    #[test]
+    fn the_loop_section_plays_and_follows_frames() {
+        let mut s = Sprite::new(1, 1, ColorMode::Rgba).unwrap();
+        for f in 0..5 {
+            s.add_frame(f);
+        }
+        assert!(s.set_loop_section(Some((3, 9))).is_err());
+        s.set_loop_section(Some((2, 4))).unwrap();
+        assert_eq!(s.play_order(None), [2, 3, 4]);
+        s.add_frame(0);
+        assert_eq!(
+            s.loop_section(),
+            Some((3, 5)),
+            "moves with an insert before it"
+        );
+        s.remove_frame(4).unwrap();
+        assert_eq!(
+            s.loop_section(),
+            Some((3, 4)),
+            "shrinks with a removal inside it"
+        );
+        s.undo();
+        s.undo();
+        assert_eq!(s.loop_section(), Some((2, 4)));
+        s.set_loop_section(None).unwrap();
+        assert_eq!(s.play_order(None).len(), 6);
+    }
     use super::*;
     use crate::color::ColorMode;
 
