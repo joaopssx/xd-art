@@ -25,3 +25,13 @@ a colored brush from the selected pixels of the active layer as they look (the w
 cel without a selection). Each brush is shown in the picker as a small picture, colored
 brushes in their own colors and tinted ones as shades. Custom brushes last while Studio
 is open.
+
+## Spray
+
+The spray drops random dots inside a circle around the pointer, a set number per dab,
+spread evenly over the area. A pointer moved fast reports points far apart, so the
+spray puts dabs along the way, one every radius, and a quick sweep leaves no gaps
+(a test sweeps 40 pixels at radius 3 and finds dots near every stretch). With a speed
+set, it keeps spraying where the pointer rests: so many dabs a second, counted in
+thousandths so short waits add up. "Same dots every time" fixes the seed, so a stroke
+gives the same dots again, which keeps scripts and tests repeatable.

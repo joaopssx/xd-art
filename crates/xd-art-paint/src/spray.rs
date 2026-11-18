@@ -3,6 +3,10 @@
 //! The dots come from a small xorshift generator. With a fixed seed, the same stroke
 //! gives the same dots every time, which keeps scripts and tests repeatable; without
 //! one, the seed comes from the clock.
+//!
+//! A pointer moved fast reports points far apart; [`Spray::to`] puts dabs along the way,
+//! one every radius, so a quick sweep leaves no gaps. With a speed set, [`Spray::hold`]
+//! keeps spraying where the pointer rests, so many dabs a second.
 
 use std::time::{SystemTime, UNIX_EPOCH};
 
@@ -13,7 +17,12 @@ pub struct Spray {
     pub radius: u32,
     /// Dots per dab.
     pub density: u32,
+    /// Dabs per second while the pointer rests, 0 for none.
+    pub speed: u32,
     state: u64,
+    last: Option<(i32, i32)>,
+    // Thousandths of a dab owed by the time held.
+    owed: u64,
 }
 
 impl Spray {
@@ -31,7 +40,50 @@ impl Spray {
             density,
             // xorshift never leaves zero, so zero is not a valid state.
             state: seed.max(1),
+            speed: 0,
+            last: None,
+            owed: 0,
         }
+    }
+
+    /// The same spray, spraying `speed` dabs a second while the pointer rests.
+    #[must_use]
+    pub fn with_speed(self, speed: u32) -> Self {
+        Self { speed, ..self }
+    }
+
+    /// The dots for a move to `at`: a dab there, and dabs every radius on the way from
+    /// the last point, so a fast move leaves no gap.
+    pub fn to(&mut self, at: (i32, i32)) -> Vec<(i32, i32)> {
+        let from = self.last.replace(at);
+        let Some(from) = from else {
+            return self.dab(at);
+        };
+        let (dx, dy) = (f64::from(at.0 - from.0), f64::from(at.1 - from.1));
+        let steps = (dx.hypot(dy) / f64::from(self.radius.max(1)))
+            .ceil()
+            .max(1.0) as u32;
+        (1..=steps)
+            .flat_map(|i| {
+                let f = f64::from(i) / f64::from(steps);
+                let p = (
+                    from.0 + (dx * f).round() as i32,
+                    from.1 + (dy * f).round() as i32,
+                );
+                self.dab(p)
+            })
+            .collect()
+    }
+
+    /// The dots owed after the pointer rested `ms` milliseconds at the last point.
+    pub fn hold(&mut self, ms: u32) -> Vec<(i32, i32)> {
+        let Some(at) = self.last else {
+            return Vec::new();
+        };
+        self.owed += u64::from(self.speed) * u64::from(ms);
+        let n = self.owed / 1000;
+        self.owed %= 1000;
+        (0..n).flat_map(|_| self.dab(at)).collect()
     }
 
     fn next(&mut self) -> u64 {
@@ -69,6 +121,35 @@ impl Spray {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn a_fast_move_leaves_no_gap() {
+        let mut s = Spray::new(3, 10, Some(5));
+        s.to((0, 0));
+        let dots = s.to((40, 0));
+        // 40 pixels at one dab every 3: 14 dabs.
+        assert_eq!(dots.len(), 14 * 10);
+        // Every stretch of the way has dots near it.
+        for x in (0..=40).step_by(3) {
+            assert!(
+                dots.iter().any(|&(dx, _)| (dx - x).abs() <= 3),
+                "gap at {x}"
+            );
+        }
+        assert_eq!(s.to((40, 0)).len(), 10, "no move: one dab");
+    }
+
+    #[test]
+    fn resting_sprays_by_speed() {
+        let mut s = Spray::new(2, 4, Some(5)).with_speed(30);
+        assert!(s.hold(1000).is_empty(), "nowhere yet");
+        s.to((5, 5));
+        assert_eq!(s.hold(100).len(), 3 * 4);
+        // A third of a dab at a time adds up.
+        let n: usize = (0..3).map(|_| s.hold(12).len()).sum();
+        assert_eq!(n, 4, "36 ms at 30 a second is one dab");
+        assert!(Spray::new(2, 4, Some(5)).hold(1000).is_empty());
+    }
 
     #[test]
     fn a_fixed_seed_repeats() {
