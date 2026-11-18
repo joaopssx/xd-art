@@ -553,6 +553,7 @@ pub(crate) static TABLE: &[(&str, &str)] = &[
         "group: pass layers through, or not",
         "grupo: deixar as camadas passarem, ou não",
     ),
+    ("grow the selection", "aumentar a seleção"),
     ("guess the grid", "adivinhar a grade"),
     ("half turn", "meia volta"),
     ("halving", "pela metade"),
@@ -611,6 +612,7 @@ pub(crate) static TABLE: &[(&str, &str)] = &[
         "keep the pixels in the document",
         "guardar os pixels no documento",
     ),
+    ("keep the selection's border", "manter a borda da seleção"),
     ("keep this layout as Mine", "guardar este layout como Meu"),
     (
         "keep undone steps as branches",
@@ -1084,6 +1086,7 @@ pub(crate) static TABLE: &[(&str, &str)] = &[
     ("show the image at 100%", "mostrar a imagem em 100%"),
     ("show the report", "mostrar o relatório"),
     ("show the sprite at 100%", "mostrar o sprite em 100%"),
+    ("shrink the selection", "diminuir a seleção"),
     ("simple", "simples"),
     (
         "six by six blend; sharpest of the smooth ones",

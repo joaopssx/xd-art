@@ -90,3 +90,8 @@ repeated one pixel steps, alternating the four side neighbours and all eight, wh
 octagons and cost one pass over the sprite per pixel of growth; growing by 1 then took
 only the side neighbours. Tests compare the distances and the grown masks with brute
 force on 60 random masks.
+
+In Studio, "grow the selection", "shrink the selection" and "keep the selection's
+border" work one pixel at a time and are in the canvas's right button menu (with the
+selection tools) and the command list, along with "select again". Each says so when
+nothing is selected.

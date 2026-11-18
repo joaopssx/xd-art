@@ -150,6 +150,12 @@ actions!(
         Reselect,
         /// Select pixels close to the current color.
         SelectByColor,
+        /// Grow the selection by a pixel.
+        GrowSelection,
+        /// Shrink the selection by a pixel.
+        ShrinkSelection,
+        /// Keep a one pixel band along the inside of the selection's edge.
+        BorderSelection,
         /// Shift the layer's pixels left, wrapping around the canvas.
         ShiftLeft,
         /// Shift the layer's pixels right, wrapping around the canvas.
@@ -320,6 +326,9 @@ pub const SHORTCUTS: &[(&str, &str, &str)] = &[
     ("ctrl-alt-a", "cmd-alt-a", mark("select an area by numbers")),
     ("ctrl-shift-d", "cmd-shift-d", mark("select again")),
     ("ctrl-alt-o", "cmd-alt-o", mark("select by color")),
+    ("", "", mark("grow the selection")),
+    ("", "", mark("shrink the selection")),
+    ("", "", mark("keep the selection's border")),
 ];
 
 /// The action of [`SHORTCUTS`] entry `i`.
@@ -401,6 +410,9 @@ pub fn command(i: usize) -> Option<Box<dyn Action>> {
         73 => Box::new(SelectArea),
         74 => Box::new(Reselect),
         75 => Box::new(SelectByColor),
+        76 => Box::new(GrowSelection),
+        77 => Box::new(ShrinkSelection),
+        78 => Box::new(BorderSelection),
         _ => return None,
     })
 }
@@ -617,6 +629,9 @@ mod tests {
             ("SelectArea", "select an area by numbers"),
             ("Reselect", "select again"),
             ("SelectByColor", "select by color"),
+            ("GrowSelection", "grow the selection"),
+            ("ShrinkSelection", "shrink the selection"),
+            ("BorderSelection", "keep the selection's border"),
         ];
         assert_eq!(pairs.len(), SHORTCUTS.len());
         for (i, (action, label)) in pairs.iter().enumerate() {

@@ -738,6 +738,20 @@ impl Studio {
         Some(&mut doc.camera)
     }
 
+    /// Changes the active document's selection with `f`, or says there is none.
+    fn reshape(
+        &mut self,
+        f: impl FnOnce(&mut xd_art_doc::selection::Mask),
+        cx: &mut Context<Self>,
+    ) {
+        match self.docs.get_mut(self.active) {
+            Some(d) if d.sprite.selection().is_some() => d.sprite.reshape_selection(f),
+            Some(_) => self.notice = Some(tr("nothing is selected").into()),
+            None => {}
+        }
+        cx.notify();
+    }
+
     fn zoom_view(&mut self, up: bool, anchor: Option<(f32, f32)>, cx: &mut Context<Self>) {
         let b = self.canvas_bounds.get();
         let center = (
@@ -1434,6 +1448,15 @@ impl Render for Studio {
             }))
             .on_action(cx.listener(|s, _: &keys::PreviousInTag, _, cx| s.move_in_tag(-1, cx)))
             .on_action(cx.listener(|s, _: &keys::SelectByColor, _, cx| s.toggle_range_dialog(cx)))
+            .on_action(cx.listener(|s, _: &keys::GrowSelection, _, cx| {
+                s.reshape(|m| m.expand(1), cx);
+            }))
+            .on_action(cx.listener(|s, _: &keys::ShrinkSelection, _, cx| {
+                s.reshape(|m| m.contract(1), cx);
+            }))
+            .on_action(cx.listener(|s, _: &keys::BorderSelection, _, cx| {
+                s.reshape(|m| m.border(1), cx);
+            }))
             .on_action(cx.listener(|s, _: &keys::Reselect, _, cx| {
                 if let Some(d) = s.docs.get_mut(s.active)
                     && !d.sprite.reselect()

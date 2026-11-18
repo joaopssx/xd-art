@@ -128,6 +128,10 @@ pub fn for_canvas() -> Vec<(&'static str, Item)> {
         "select everything",
         "select nothing",
         "invert the selection",
+        "select again",
+        "grow the selection",
+        "shrink the selection",
+        "keep the selection's border",
     ]
     .into_iter()
     .map(|l| {
@@ -282,7 +286,7 @@ mod tests {
     #[test]
     fn canvas_commands_are_real_actions() {
         let m = for_canvas();
-        assert_eq!(m.len(), 6);
+        assert_eq!(m.len(), 10);
         for (label, item) in m {
             let Item::Command(i) = item else {
                 panic!("{label}")
