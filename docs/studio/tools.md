@@ -135,3 +135,11 @@ The outline of the brush under the pointer is worked out once per brush and then
 moved to the pointer on each redraw, instead of rebuilding the brush's mask every
 frame; a test checks the moved outline equals the outline drawn in place. Strokes
 already build the mask once when they start.
+
+A colored brush's picture is anchored either to each **dab**, where every dab paints
+the picture as it is around the pointer, or to the **canvas**, where the picture repeats
+over the sprite from its corner and each dab only uncovers the part under it. Anchored
+to the canvas, overlapping dabs and separate strokes join without seams, like painting
+with a pattern; a pixel where the picture has a hole is left as it is. A test paints a
+two by two checker in overlapping dabs at two spacings and finds an unbroken checker,
+while anchored to each dab the overlaps break it.

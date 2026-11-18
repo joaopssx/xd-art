@@ -26,6 +26,19 @@ pub enum Shape {
     Custom(Mask),
 }
 
+/// Where a colored brush's picture is anchored.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Hash)]
+pub enum Align {
+    /// To each dab: every dab paints the brush's picture as it is, centered on the
+    /// pointer.
+    #[default]
+    Dab,
+    /// To the canvas: the picture repeats over the sprite from its corner, and a dab only
+    /// uncovers the part under it, so dabs and strokes join without seams, like a
+    /// pattern.
+    Canvas,
+}
+
 /// A brush: a shape and a size in pixels.
 #[derive(Clone, Debug, PartialEq, Eq, Hash)]
 pub struct Brush {
@@ -103,6 +116,18 @@ impl Mask {
             tinted,
             ..Self::custom(b.w, b.h, on)
         })
+    }
+
+    /// The color of the picture repeated over the canvas at sprite pixel `p`: `None`
+    /// where that pixel of the picture is not part of the brush.
+    #[must_use]
+    pub fn pattern_at(&self, p: (i32, i32)) -> Option<[u8; 4]> {
+        let (x, y) = (p.0.rem_euclid(self.w as i32), p.1.rem_euclid(self.h as i32));
+        let i = (y as u32 * self.w + x as u32) as usize;
+        if !self.on.get(i).copied().unwrap_or(false) {
+            return None;
+        }
+        self.colors.get(i).copied()
     }
 
     /// The pixels a dab at `(x, y)` covers, each with its own color when the brush has

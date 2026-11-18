@@ -54,6 +54,8 @@ pub struct Options {
     pub symmetry: Symmetry,
     /// Bring pixels drawn past an edge back in from the opposite one.
     pub wrap: Wrap,
+    /// Where a colored brush's picture is anchored.
+    pub align: crate::brush::Align,
 }
 
 /// A stroke in progress.
@@ -67,6 +69,7 @@ pub struct Stroke {
     ink: Ink,
     symmetry: Symmetry,
     wrap: Wrap,
+    align: crate::brush::Align,
     last: Option<(i32, i32)>,
     done: HashSet<(i32, i32)>,
     dirty: Rect,
@@ -152,6 +155,7 @@ impl Stroke {
             ink: opts.ink.clone(),
             symmetry: opts.symmetry,
             wrap: opts.wrap,
+            align: opts.align,
             last: None,
             done: HashSet::new(),
             dirty: Rect::default(),
@@ -251,8 +255,19 @@ impl Stroke {
         let current = s.rgba(self.color);
         let mut color: HashMap<(i32, i32), u32> = HashMap::new();
         let mut px = Vec::new();
+        let canvas = self.align == crate::brush::Align::Canvas;
         for &(x, y) in pts {
             for (p, own) in self.mask.at_colored(x, y) {
+                // On the canvas the color comes from the repeated picture, and a pixel
+                // where the picture has a hole stays as it is.
+                let own = if canvas {
+                    match self.mask.pattern_at(p) {
+                        Some(c) => Some(c),
+                        None => continue,
+                    }
+                } else {
+                    own
+                };
                 let v = s.value(self.mask.paint(own.unwrap_or(current), current));
                 for q in self.symmetry.points(p) {
                     let q = self.wrap.point(q, w, h);
@@ -541,6 +556,66 @@ pub(crate) mod tests {
         assert_eq!(s.history().done().collect::<Vec<_>>(), ["pencil"]);
         s.undo();
         assert_eq!(text(&s, l), ["........", "........", "........"]);
+    }
+
+    /// A 2x2 checker brush painted over a strip in overlapping dabs: anchored to each
+    /// dab the dabs disagree where they overlap; anchored to the canvas the strip is the
+    /// checker repeated without a seam, whatever the dabs' spacing.
+    #[test]
+    fn canvas_aligned_patterns_have_no_seams() {
+        use crate::brush::{Align, Brush, Mask, Shape};
+        let (a, b) = ([255, 0, 0, 255], [0, 0, 255, 255]);
+        let mut img =
+            xd_art_doc::image::Image::new(2, 2, xd_art_doc::color::ColorMode::Rgba).unwrap();
+        for (x, y, c) in [(0, 0, a), (1, 0, b), (0, 1, b), (1, 1, a)] {
+            img.set(x, y, xd_art_doc::color::pack(c));
+        }
+        let mask = Mask::from_colors(&img, false).unwrap();
+        let draw = |align: Align, at: &[(i32, i32)]| {
+            let mut s = Sprite::new(9, 2, xd_art_doc::color::ColorMode::Rgba).unwrap();
+            let l = s.image_layers()[0];
+            let opts = Options {
+                brush: Brush {
+                    shape: Shape::Custom(mask.clone()),
+                    size: 2,
+                },
+                align,
+                ..Options::default()
+            };
+            let mut st = Stroke::begin(&mut s, l, 0, &opts, "p").unwrap();
+            st.stamp(&mut s, at);
+            st.end(&mut s);
+            let img = s.cel_image(l, 0).unwrap();
+            let c = *s.cel(l, 0).unwrap();
+            (0..2)
+                .flat_map(|y| (0..9).map(move |x| (x, y)))
+                .map(|(x, y)| img.get(x - c.x, y - c.y).map(xd_art_doc::color::unpack))
+                .collect::<Vec<_>>()
+        };
+        let want = |x: i32, y: i32| if (x + y) % 2 == 0 { a } else { b };
+        for spacing in [
+            &[(1, 1), (2, 1), (4, 1), (7, 1), (8, 1)][..],
+            &[(1, 1), (3, 1), (5, 1), (6, 1), (8, 1)],
+        ] {
+            let got = draw(Align::Canvas, spacing);
+            for (i, c) in got.iter().enumerate() {
+                let (x, y) = ((i % 9) as i32, (i / 9) as i32);
+                if let Some(c) = c
+                    && c[3] != 0
+                {
+                    assert_eq!(*c, want(x, y), "({x}, {y}) {spacing:?}");
+                }
+            }
+        }
+        // Per dab, the dab at 2 starts its picture over and breaks the checker.
+        let dab = draw(Align::Dab, &[(1, 1), (2, 1)]);
+        assert!(
+            dab.iter()
+                .enumerate()
+                .any(|(i, c)| c
+                    .is_some_and(|c| c[3] != 0 && c != want((i % 9) as i32, (i / 9) as i32))),
+            "dabs disagree with the canvas checker"
+        );
     }
 
     #[test]

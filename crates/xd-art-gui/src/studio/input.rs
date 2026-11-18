@@ -88,6 +88,8 @@ pub struct Tools {
     pub erase_only: bool,
     /// The move tool brings pixels past an edge back in from the opposite one.
     pub move_wrap: bool,
+    /// Where a colored brush's picture is anchored.
+    pub align: xd_art_paint::brush::Align,
     /// How filled polygons that cross themselves are filled.
     pub fill_rule: xd_art_paint::polygon::Rule,
     /// The picker reads what is seen, not only the active layer.
@@ -149,6 +151,7 @@ impl Default for Tools {
             erase_all: false,
             erase_only: false,
             move_wrap: false,
+            align: xd_art_paint::brush::Align::Dab,
             fill_rule: xd_art_paint::polygon::Rule::EvenOdd,
             pick_seen: true,
             fill: Area {
@@ -267,6 +270,7 @@ impl Tools {
             pixel_perfect: self.pixel_perfect,
             symmetry: self.symmetry_for(doc),
             wrap: self.wrap,
+            align: self.align,
         }
     }
 
