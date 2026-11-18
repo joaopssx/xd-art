@@ -74,3 +74,11 @@ instead. Space alone still pans.
 While zooming the canvas rebuilds its tiles at the new size rather than stretching the
 old ones for a moment: stretching on the GPU would blur the pixels, which the canvas
 avoids everywhere (see the 2026-11-14 entry in `docs/decisions.md`).
+
+## Fill
+
+The bucket's options are the tolerance, "connected only", "what is seen" (compare the
+visible image rather than the active layer) and "stop at cells of": a cell size in
+pixels, 0 for none, so a fill stays inside one square cell of that size, counted from
+the sprite's corner. The ink applies as with any tool, so the pattern ink fills with a
+dither pattern.

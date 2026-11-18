@@ -305,6 +305,17 @@ impl Studio {
                             (i32::from(t.fill.tolerance) + d * 4).clamp(0, 255) as u8;
                     },
                 ));
+                items.push(stepper(
+                    "fill-cell",
+                    mark("stop at cells of"),
+                    tools.fill.cell.map_or(0, |c| c.0),
+                    t,
+                    cx,
+                    |t, d| {
+                        let n = (t.fill.cell.map_or(0, |c| c.0 as i32) + d).clamp(0, 256) as u32;
+                        t.fill.cell = (n > 0).then_some((n, n));
+                    },
+                ));
                 items.push(toggle(
                     "fill-contiguous",
                     mark("connected only"),

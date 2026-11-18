@@ -1105,6 +1105,7 @@ pub(crate) static TABLE: &[(&str, &str)] = &[
     ),
     ("steps", "passos"),
     ("stop", "parar"),
+    ("stop at cells of", "parar em células de"),
     (
         "store repeated frames once",
         "guardar quadros repetidos uma vez",
