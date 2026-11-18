@@ -1045,6 +1045,8 @@ pub(crate) static TABLE: &[(&str, &str)] = &[
     ("select nothing", "não selecionar nada"),
     ("select something first", "selecione algo primeiro"),
     ("select x y width height", "selecionar x y largura altura"),
+    ("selection outline width", "largura do contorno da seleção"),
+    ("selection outline {0} px", "contorno da seleção com {0} px"),
     ("selection saved", "seleção salva"),
     ("selection {0} x {1}", "seleção {0} x {1}"),
     ("set metadata", "definir metadados"),
@@ -1178,6 +1180,7 @@ pub(crate) static TABLE: &[(&str, &str)] = &[
         "ficar residente: ligado a partir da próxima abertura (ctrl+q sai)",
     ),
     ("steps", "passos"),
+    ("still selection outline", "contorno da seleção parado"),
     ("stop", "parar"),
     ("stop at cells of", "parar em células de"),
     (

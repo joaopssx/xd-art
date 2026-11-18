@@ -175,6 +175,10 @@ pub struct Studio {
     recipe_settings: Option<xd_art_core::settings::Settings>,
     /// Transitions off, as the app's setting says.
     pub(crate) reduced_motion: bool,
+    /// The selection outline stands still.
+    outline_still: bool,
+    /// The selection outline's width in screen pixels, 1 to 3.
+    outline_width: u8,
     snap: bool,
     pan: Option<gpui::Point<gpui::Pixels>>,
     /// A zoom box being dragged, its corners in canvas coordinates.
@@ -209,7 +213,11 @@ impl Studio {
                     .await;
                 let alive = this.update(cx, |s, cx| {
                     let selected = s.doc().is_some_and(|d| d.sprite.selection().is_some());
-                    if selected && !s.reduced_motion && !xd_art_ui::theme::system_reduced_motion() {
+                    if selected
+                        && !s.reduced_motion
+                        && !s.outline_still
+                        && !xd_art_ui::theme::system_reduced_motion()
+                    {
                         s.ants = s.ants.wrapping_add(1);
                         cx.notify();
                     }
@@ -297,6 +305,8 @@ impl Studio {
             recipes: None,
             recipe_settings: None,
             reduced_motion: false,
+            outline_still: false,
+            outline_width: 1,
             snap: true,
             pan: None,
             zoom_box: None,
@@ -1219,7 +1229,10 @@ impl Studio {
                 Mode::Both | Mode::Radial(_) => vec![v, hz],
             }
         };
-        let mut dashes = selecting::ants(doc.outline(), cam.zoom, cam.origin, self.ants);
+        let mut dashes = selecting::thicker(
+            selecting::ants(doc.outline(), cam.zoom, cam.origin, self.ants),
+            f32::from(self.outline_width),
+        );
         dashes.extend(selecting::ants(&brush, cam.zoom, cam.origin, 0));
         let (ant_a, ant_b) = (t.selection, t.base);
         self.split_follow(&dirty);
@@ -1468,6 +1481,17 @@ impl Render for Studio {
             .on_action(cx.listener(|s, _: &keys::SelectByColor, _, cx| s.toggle_range_dialog(cx)))
             .on_action(cx.listener(|s, _: &keys::SaveSelectionImage, _, cx| s.save_mask(cx)))
             .on_action(cx.listener(|s, _: &keys::SetPivot, _, cx| s.toggle_pivot_dialog(cx)))
+            .on_action(cx.listener(|s, _: &keys::StillOutline, _, cx| {
+                s.outline_still = !s.outline_still;
+                cx.notify();
+            }))
+            .on_action(cx.listener(|s, _: &keys::OutlineWidth, _, cx| {
+                s.outline_width = s.outline_width % 3 + 1;
+                s.notice = Some(
+                    xd_art_text::fill(tr("selection outline {0} px"), &[&s.outline_width]).into(),
+                );
+                cx.notify();
+            }))
             .on_action(cx.listener(|s, _: &keys::ClearSelected, _, cx| {
                 if let Some(d) = s.docs.get_mut(s.active)
                     && let Err(e) = clip::clear(d)

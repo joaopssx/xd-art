@@ -120,6 +120,23 @@ pub fn wand_at(doc: &mut Session, layer: LayerId, area: Area, p: (i32, i32), op:
     apply(doc, &m, op)
 }
 
+/// `dashes` drawn `width` screen pixels thick instead of one: horizontal ones grow
+/// down, vertical ones grow right.
+#[must_use]
+pub fn thicker(
+    mut dashes: Vec<(f32, f32, f32, f32, bool)>,
+    width: f32,
+) -> Vec<(f32, f32, f32, f32, bool)> {
+    for d in &mut dashes {
+        if d.2 >= d.3 {
+            d.3 = d.3.max(width);
+        } else {
+            d.2 = d.2.max(width);
+        }
+    }
+    dashes
+}
+
 /// The selection outline as dashes in canvas coordinates: `(x, y, w, h, on)`, where
 /// `on` picks one of the two dash colors. `phase` moves the dashes along.
 #[must_use]
@@ -160,6 +177,15 @@ pub fn ants(
 
 #[cfg(test)]
 mod tests {
+
+    #[test]
+    fn thicker_outlines_grow_across_their_length() {
+        let d = thicker(
+            vec![(0.0, 0.0, 4.0, 1.0, true), (0.0, 0.0, 1.0, 4.0, false)],
+            3.0,
+        );
+        assert_eq!(d, [(0.0, 0.0, 4.0, 3.0, true), (0.0, 0.0, 3.0, 4.0, false)]);
+    }
 
     #[test]
     fn areas_typed_as_numbers() {

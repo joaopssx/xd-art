@@ -162,3 +162,7 @@ frame drawn; the sprite now keeps a selection version that every change moves
 (`Sprite::selection_version`), and the outline is kept until that number changes. A
 test checks that selecting, reshaping, inverting, clearing, reselecting, cropping and
 turning each move it.
+
+"Still selection outline" (command list) stops the dashes moving, as reduced motion
+does, and "selection outline width" cycles its width through 1, 2 and 3 screen pixels
+(horizontal dashes grow down, vertical ones right). Both last while Studio is open.
