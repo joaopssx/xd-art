@@ -96,6 +96,8 @@ actions!(
         ExportAgain,
         /// Make a sprite from a sheet image cut along a grid.
         ImportSheet,
+        /// Open the text dialog.
+        DrawText,
     ]
 );
 
@@ -167,6 +169,7 @@ pub const SHORTCUTS: &[(&str, &str, &str)] = &[
         mark("export the sprite sheet again"),
     ),
     ("", "", mark("import a sheet by grid")),
+    ("ctrl-alt-t", "cmd-alt-t", mark("draw text")),
 ];
 
 /// The action of [`SHORTCUTS`] entry `i`.
@@ -213,6 +216,7 @@ pub fn command(i: usize) -> Option<Box<dyn Action>> {
         38 => Box::new(ExportSheet),
         39 => Box::new(ExportAgain),
         40 => Box::new(ImportSheet),
+        41 => Box::new(DrawText),
         _ => return None,
     })
 }

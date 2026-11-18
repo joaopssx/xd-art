@@ -26,6 +26,8 @@ pub enum Target {
     SheetTemplate,
     /// The name of history branch `i`.
     BranchName(usize),
+    /// The text of the text dialog.
+    Text,
 }
 
 /// An open field.
@@ -116,6 +118,11 @@ impl Studio {
                 }
             }
             Target::RecipeName => self.save_recipe(&f.text, cx),
+            Target::Text => {
+                if let Some(d) = self.text_dlg.as_mut() {
+                    d.text.clone_from(&f.text);
+                }
+            }
             Target::BranchName(i) => {
                 if let Some(doc) = self.docs.get_mut(self.active)
                     && !f.text.trim().is_empty()

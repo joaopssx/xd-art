@@ -56,6 +56,7 @@ pub mod slices;
 pub mod status;
 pub mod steps;
 pub mod swatches;
+pub mod textdlg;
 
 pub mod tabs;
 pub mod tagbar;
@@ -140,6 +141,7 @@ pub struct Studio {
     sheet_dlg: Option<sheetdlg::SheetDialog>,
     grid_dlg: Option<griddlg::GridDialog>,
     copy_dlg: Option<copydlg::CopyDialog>,
+    text_dlg: Option<textdlg::TextDialog>,
     /// Crash reports from earlier runs, looked for when the welcome screen first shows.
     crashes: Option<Vec<PathBuf>>,
     /// The sheet export running in the background, if any.
@@ -250,6 +252,7 @@ impl Studio {
             sheet_dlg: None,
             grid_dlg: None,
             copy_dlg: None,
+            text_dlg: None,
             crashes: None,
             exporting: None,
             gen_dlg: None,
@@ -1160,6 +1163,7 @@ impl Render for Studio {
             .on_action(cx.listener(|s, _: &keys::ExportSheet, _, cx| s.toggle_sheet_dialog(cx)))
             .on_action(cx.listener(|s, _: &keys::ExportAgain, _, cx| s.export_again(cx)))
             .on_action(cx.listener(|s, _: &keys::ImportSheet, _, cx| s.pick_sheet(cx)))
+            .on_action(cx.listener(|s, _: &keys::DrawText, _, cx| s.toggle_text_dialog(cx)))
             .on_action(cx.listener(|_, _: &keys::FormatScripts, _, cx| {
                 if let Some(d) = scriptfmt::dir() {
                     std::fs::create_dir_all(&d).ok();
@@ -1409,6 +1413,7 @@ impl Render for Studio {
             .children(self.sheet_dialog_view(t, cx).map(gpui::deferred))
             .children(self.grid_dialog_view(t, cx).map(gpui::deferred))
             .children(self.copy_dialog_view(t, cx).map(gpui::deferred))
+            .children(self.text_dialog_view(t, cx).map(gpui::deferred))
             .children(self.gen_dialog_view(t, cx).map(gpui::deferred))
             .children(self.menu_view(t, cx).map(gpui::deferred))
     }

@@ -52,6 +52,16 @@ impl Clip {
         })
     }
 
+    /// A clip of `rgba` (an RGBA image), `shape` saying which pixels count, to be
+    /// pasted at `at`.
+    ///
+    /// # Errors
+    ///
+    /// The PNG for the system clipboard could not be made.
+    pub fn from_pixels(rgba: Image, shape: Vec<bool>, at: (i32, i32)) -> Result<Self, String> {
+        Self::new(rgba, shape, at)
+    }
+
     /// A clip from an image another program copied, at the top left corner.
     ///
     /// # Errors

@@ -88,3 +88,12 @@ pixel between letters and 9 from one line to the next. Letters with a tail (`g`,
 Text is laid out from the top left corner; a new line moves down by the font's line
 height and a tab is four spaces. A character the font lacks is drawn as the font's `?`,
 or left out when it has none either.
+
+**In Studio**, "draw text" (Ctrl+Alt+T, Cmd+Alt+T on macOS) opens the Text dialog.
+Click the field to type a line (Enter keeps it, Escape leaves it as it was) or "paste"
+the clipboard's text (line breaks become spaces). "other fonts" lists the built-in font
+and the `.bdf` and `.txt` font files in the `fonts` folder next to the config file; the
+folder is read only then. The preview shows the text in the font and the current color.
+"Place" puts it on a new layer in the middle of the canvas, as one undo step, selected,
+so the move tool takes it where it should go. In an indexed sprite the color becomes
+its nearest palette entry.
