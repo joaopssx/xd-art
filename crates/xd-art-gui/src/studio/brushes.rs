@@ -38,7 +38,35 @@ pub fn custom(doc: &super::session::Session) -> Option<Mask> {
     Mask::from_image(img, doc.sprite.clear())
 }
 
-/// A small picture of a brush mask, fitted in its cell.
+/// A colored brush (see `Mask::from_colors`) from the selected pixels of the active
+/// layer as they look, or without a selection from the whole cel. `None` when there is
+/// nothing drawn there or it is too large.
+#[must_use]
+pub fn custom_colored(doc: &super::session::Session, tinted: bool) -> Option<Mask> {
+    let l = doc.layer?;
+    let cel = doc.sprite.cel(l, doc.frame)?;
+    let img = doc.sprite.cel_image(l, doc.frame)?;
+    let mut rgba = xd_art_doc::image::Image::new(
+        img.width(),
+        img.height(),
+        xd_art_doc::color::ColorMode::Rgba,
+    )
+    .ok()?;
+    let sel = doc.sprite.selection();
+    for y in 0..img.height() {
+        for x in 0..img.width() {
+            let (sx, sy) = (x as i32 + cel.x, y as i32 + cel.y);
+            if sel.is_none_or(|m| m.contains(sx, sy)) {
+                let c = doc.sprite.rgba(img.at(x, y));
+                rgba.put(x, y, xd_art_doc::color::pack(c));
+            }
+        }
+    }
+    Mask::from_colors(&rgba, tinted)
+}
+
+/// A small picture of a brush mask, fitted in its cell: in its own colors for a colored
+/// brush (shaded in `color` when tinted), else all in `color`.
 fn preview(mask: Mask, color: gpui::Rgba) -> impl IntoElement {
     canvas(
         |_: Bounds<Pixels>, _: &mut Window, _: &mut gpui::App| {},
@@ -49,13 +77,28 @@ fn preview(mask: Mask, color: gpui::Rgba) -> impl IntoElement {
                 (f32::from(b.size.width) - cell * mask.w as f32) / 2.0,
                 (f32::from(b.size.height) - cell * mask.h as f32) / 2.0,
             );
+            let current = [
+                (color.r * 255.0) as u8,
+                (color.g * 255.0) as u8,
+                (color.b * 255.0) as u8,
+                255,
+            ];
             for (i, on) in mask.on.iter().enumerate() {
                 if *on {
                     let (x, y) = ((i as u32 % mask.w) as f32, (i as u32 / mask.w) as f32);
                     let at = b.origin + gpui::point(px(ox + x * cell), px(oy + y * cell));
+                    let fill = mask.colors.get(i).map_or(color, |&own| {
+                        let c = mask.paint(own, current);
+                        gpui::Rgba {
+                            r: f32::from(c[0]) / 255.0,
+                            g: f32::from(c[1]) / 255.0,
+                            b: f32::from(c[2]) / 255.0,
+                            a: f32::from(c[3]) / 255.0,
+                        }
+                    });
                     window.paint_quad(gpui::fill(
                         Bounds::new(at, gpui::size(px(cell), px(cell))),
-                        color,
+                        fill,
                     ));
                 }
             }
@@ -142,6 +185,34 @@ impl Studio {
                         }))
                         .child(tr(mark("new brush from the selection or the layer")).to_owned()),
                 )
+                .child(div().flex().gap_2().children([false, true].map(|tinted| {
+                    div()
+                        .id(("brush-colored", usize::from(tinted)))
+                        .text_size(theme::size::small())
+                        .text_color(t.muted)
+                        .hover(|d| d.text_color(t.accent))
+                        .on_click(cx.listener(move |s, _, _, cx| {
+                            match s.doc().and_then(|d| custom_colored(d, tinted)) {
+                                Some(m) => {
+                                    s.tools.brush = Brush {
+                                        shape: Shape::Custom(m.clone()),
+                                        size: 1,
+                                    };
+                                    s.custom_brushes.push(m);
+                                }
+                                None => s.notice = Some(tr("nothing to make a brush from").into()),
+                            }
+                            cx.notify();
+                        }))
+                        .child(
+                            tr(if tinted {
+                                mark("colored brush, tinted")
+                            } else {
+                                mark("colored brush, original colors")
+                            })
+                            .to_owned(),
+                        )
+                })))
                 .into_any_element(),
         )
     }
@@ -165,6 +236,24 @@ mod tests {
         assert_eq!(p.len(), 24);
         assert!(p.iter().all(|b| b.mask().count() > 0));
         assert_eq!(footprint(&p[3], (10, 10)), Rect::new(9, 9, 4, 4));
+    }
+
+    #[test]
+    fn colored_brushes_keep_the_layer_colors() {
+        use xd_art_doc::color::{ColorMode, pack};
+        let mut d = super::super::session::Session::blank(8, 8, ColorMode::Rgba, 1).unwrap();
+        let l = d.layer.unwrap();
+        d.sprite.begin("x");
+        let id = d.sprite.ensure_cel(l, 0, Rect::new(2, 2, 2, 1)).unwrap();
+        let img = d.sprite.edit(id, Rect::new(0, 0, 2, 1)).unwrap();
+        img.set(0, 0, pack([9, 8, 7, 255]));
+        img.set(1, 0, pack([1, 2, 3, 255]));
+        d.sprite.commit();
+        let m = custom_colored(&d, true).unwrap();
+        assert_eq!((m.w, m.h, m.tinted), (2, 1, true));
+        assert_eq!(m.colors, vec![[9, 8, 7, 255], [1, 2, 3, 255]]);
+        let empty = super::super::session::Session::blank(8, 8, ColorMode::Rgba, 1).unwrap();
+        assert!(custom_colored(&empty, false).is_none());
     }
 
     #[test]

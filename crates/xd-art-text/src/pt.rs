@@ -290,6 +290,11 @@ pub(crate) static TABLE: &[(&str, &str)] = &[
         "color {0}: {1}   enter applies, escape cancels",
         "cor {0}: {1}   enter aplica, esc cancela",
     ),
+    (
+        "colored brush, original colors",
+        "pincel colorido, cores originais",
+    ),
+    ("colored brush, tinted", "pincel colorido, tingido"),
     ("colors", "cores"),
     ("column", "coluna"),
     ("command palette", "paleta de comandos"),

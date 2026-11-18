@@ -18,3 +18,10 @@ brush paints in one of two ways:
 Mirrored and wrapped copies of a dab take the color of the brush pixel they come from.
 Where dabs of one stroke overlap, the first dab's pixel stays, as with every brush. In
 an indexed or gray sprite each color becomes the nearest the sprite can hold.
+
+In Studio the brush picker makes them: "new brush from the selection or the layer"
+makes a shape brush; "colored brush, original colors" and "colored brush, tinted" make
+a colored brush from the selected pixels of the active layer as they look (the whole
+cel without a selection). Each brush is shown in the picker as a small picture, colored
+brushes in their own colors and tinted ones as shades. Custom brushes last while Studio
+is open.
