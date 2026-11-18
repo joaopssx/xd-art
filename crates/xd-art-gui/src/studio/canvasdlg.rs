@@ -99,6 +99,31 @@ fn side(label: &'static str, v: u32, cx: &mut Context<Studio>) -> Entity<Slider>
     cx.new(|cx| Slider::new(spec, v as f32, cx))
 }
 
+/// The resize preview: the new canvas and where the old one lands in it, both scaled
+/// to fit `side` pixels, as (x, y, w, h) in that space.
+#[must_use]
+pub fn diagram(
+    old: (u32, u32),
+    new: (u32, u32),
+    a: Anchor,
+    side: f32,
+) -> [(f32, f32, f32, f32); 2] {
+    let (dx, dy) = a.offset(old, new);
+    let (x0, y0) = (dx.min(0), dy.min(0));
+    let x1 = (new.0 as i32).max(dx + old.0 as i32);
+    let y1 = (new.1 as i32).max(dy + old.1 as i32);
+    let k = side / (x1 - x0).max(y1 - y0).max(1) as f32;
+    let place = |x: i32, y: i32, w: u32, h: u32| {
+        (
+            (x - x0) as f32 * k,
+            (y - y0) as f32 * k,
+            w as f32 * k,
+            h as f32 * k,
+        )
+    };
+    [place(0, 0, new.0, new.1), place(dx, dy, old.0, old.1)]
+}
+
 fn method_name(m: Method) -> &'static str {
     match m {
         Method::Nearest => mark("nearest"),
@@ -182,6 +207,28 @@ impl Studio {
             }),
         );
         let (width, height) = (d.width.clone(), d.height.clone());
+        // What the resize would do, drawn small: the new canvas filled, the old one
+        // outlined where it would land.
+        let new = (
+            width.read(cx).value() as u32,
+            height.read(cx).value() as u32,
+        );
+        let old = self.doc().map_or(new, |d| d.sprite.size());
+        let [n, o] = diagram(old, new, d.anchor, 56.0);
+        let shape = |r: (f32, f32, f32, f32)| {
+            div()
+                .absolute()
+                .left(px(r.0))
+                .top(px(r.1))
+                .w(px(r.2.max(1.0)))
+                .h(px(r.3.max(1.0)))
+        };
+        let preview = div()
+            .relative()
+            .size(px(56.0))
+            .flex_none()
+            .child(shape(n).bg(t.canvas).border_1().border_color(t.accent))
+            .child(shape(o).border_1().border_color(t.muted));
         let resize = button(("canvas-resize", 0), tr("resize canvas").to_owned(), false).on_click(
             cx.listener(move |s, _, _, cx| {
                 let w = width.read(cx).value() as u32;
@@ -263,7 +310,8 @@ impl Studio {
                                 .child(d.width.clone())
                                 .child(d.height.clone()),
                         )
-                        .child(anchors),
+                        .child(anchors)
+                        .child(preview),
                 )
                 .child(div().flex().gap_1().child(resize))
                 .child(title(mark("cut")))
@@ -347,6 +395,18 @@ mod tests {
 
     fn doc() -> Session {
         Session::blank(8, 4, ColorMode::Rgba, 1).unwrap()
+    }
+
+    #[test]
+    fn the_diagram_puts_the_old_canvas_at_the_anchor() {
+        // Growing 4x4 to 8x4 at the right edge: the old canvas fills the right half.
+        let [n, o] = diagram((4, 4), (8, 4), Anchor::Right, 80.0);
+        assert_eq!(n, (0.0, 0.0, 80.0, 40.0));
+        assert_eq!(o, (40.0, 0.0, 40.0, 40.0));
+        // Shrinking: the old canvas reaches outside the new one, both fit the box.
+        let [n, o] = diagram((8, 8), (4, 4), Anchor::Center, 80.0);
+        assert_eq!((n.0, n.2), (20.0, 40.0));
+        assert_eq!((o.0, o.2), (0.0, 80.0));
     }
 
     #[test]

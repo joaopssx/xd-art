@@ -53,3 +53,8 @@ one, rounding toward the start when the difference is odd. Cels, slices and the
 selection move with it; growing adds transparent room, shrinking cuts. A test resizes
 a small sprite to many sizes around every anchor and back, and checks the cel lands
 where the offset says and the canvas comes back the same.
+
+The Canvas dialog shows, next to the anchor picker, a small picture of what resizing
+would do: the new canvas filled, and the outline of the old one where the anchor puts
+it (reaching outside the new canvas when it shrinks). It follows the size sliders and
+the anchor as they change.
