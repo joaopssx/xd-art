@@ -231,6 +231,41 @@ impl Sprite {
         })
     }
 
+    /// Bakes a ping-pong of `frames` into the timeline: after the last one, the frames
+    /// from the one before it back to the second come again, so playing forward goes
+    /// there and back (a, b, c, d becomes a, b, c, d, c, b). The added frames' cels are
+    /// linked to the originals, so no pixels are copied, and keep their durations. For
+    /// formats with no ping-pong tags, such as GIF. Returns how many frames were added.
+    ///
+    /// # Errors
+    ///
+    /// A frame index past the end.
+    pub fn bake_ping_pong(&mut self, frames: RangeInclusive<usize>) -> Result<usize> {
+        self.change("ping-pong frames", |this| {
+            this.check_range(&frames)?;
+            let (a, b) = (*frames.start(), *frames.end());
+            if b < a + 2 {
+                return Ok(0);
+            }
+            for (at, src) in (b + 1..).zip((a + 1..b).rev()) {
+                let new = this.add_frame(at);
+                // Frames inserted before `src` shift it; here every insert is after it.
+                this.s.frames[new].duration = this.s.frames[src].duration;
+                let cels: Vec<_> = this
+                    .s
+                    .cels
+                    .iter()
+                    .filter(|((_, f), _)| *f == src)
+                    .map(|((l, _), c)| (*l, *c))
+                    .collect();
+                for (layer, cel) in cels {
+                    this.s.cels.insert((layer, new), cel);
+                }
+            }
+            Ok(b - a - 1)
+        })
+    }
+
     /// Moves every cel from frame `f` to frame `to(f)`. `to` must be a permutation of
     /// the frames that exist afterwards.
     pub(crate) fn reorder_frames(&mut self, to: impl Fn(usize) -> usize) {
@@ -353,5 +388,43 @@ mod timing_tests {
             (s.set_fps(0..=0, 30).map(|()| s.frames()[0].duration)).unwrap(),
             33
         );
+    }
+
+    #[test]
+    fn reversing_twice_and_baking_ping_pong() {
+        let mut s = Sprite::new(1, 1, ColorMode::Indexed).unwrap();
+        let l = s.image_layers()[0];
+        for f in 0..4 {
+            if f > 0 {
+                s.add_frame(f);
+            }
+            let id = s
+                .ensure_cel(l, f, crate::image::Rect::new(0, 0, 1, 1))
+                .unwrap();
+            s.edit(id, crate::image::Rect::new(0, 0, 1, 1))
+                .unwrap()
+                .set(0, 0, f as u32 + 1);
+            s.set_duration(f..=f, 100 + f as u16).unwrap();
+        }
+        let order = |s: &Sprite| {
+            (0..s.frame_count())
+                .map(|f| s.cel_image(l, f).unwrap().get(0, 0).unwrap())
+                .collect::<Vec<_>>()
+        };
+        s.reverse_frames(1..=3).unwrap();
+        assert_eq!(order(&s), [1, 4, 3, 2]);
+        s.reverse_frames(1..=3).unwrap();
+        assert_eq!(order(&s), [1, 2, 3, 4], "twice is no change");
+        assert_eq!(s.bake_ping_pong(0..=3).unwrap(), 2);
+        assert_eq!(order(&s), [1, 2, 3, 4, 3, 2]);
+        assert_eq!(s.frames()[4].duration, 102);
+        assert_eq!(
+            s.cel(l, 4).unwrap().image,
+            s.cel(l, 2).unwrap().image,
+            "linked"
+        );
+        assert_eq!(s.bake_ping_pong(0..=1).unwrap(), 0, "nothing in between");
+        s.undo();
+        assert_eq!(s.frame_count(), 4, "one step");
     }
 }

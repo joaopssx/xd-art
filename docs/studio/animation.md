@@ -105,3 +105,13 @@ In Studio the command palette has "marked frames at 12 / 24 / 30 frames per seco
 (on the marked frames, or the shown one) and "round every duration to 10 ms"; the
 status bar says what changed. The properties dialog shows the frame timing: "83 ms
 each, 12.05 fps" when every frame lasts the same, else the shortest and longest.
+
+## Reverse and ping-pong
+
+Reversing the marked frames turns their order around with their cels and durations; a
+test checks that doing it twice changes nothing. A tag can play ping-pong when the
+format keeps tags (`.xda`, sprite sheet JSON). For formats that keep only the frames,
+such as GIF, `Sprite::bake_ping_pong` writes it into the timeline: after the last frame
+of the range, the frames from the one before it back to the second come again (a, b,
+c, d becomes a, b, c, d, c, b), linked to the originals and with their durations, as
+one undo step.
