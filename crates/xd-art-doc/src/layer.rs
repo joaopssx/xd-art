@@ -430,6 +430,35 @@ impl Sprite {
 mod tests {
 
     #[test]
+    fn layer_properties_change_one_at_a_time_and_undo() {
+        let mut s = Sprite::new(4, 4, crate::color::ColorMode::Rgba).unwrap();
+        let l = s.image_layers()[0];
+        let start = s.layer(l).unwrap().clone();
+        s.set_layer(l, None, None, Some(40), None).unwrap();
+        s.set_layer(l, None, Some(true), None, Some(Blend::Multiply))
+            .unwrap();
+        s.set_layer(l, Some(false), None, None, None).unwrap();
+        let x = s.layer(l).unwrap();
+        assert_eq!(
+            (x.visible, x.locked, x.opacity, x.blend),
+            (false, true, 40, Blend::Multiply)
+        );
+        assert_eq!(x.name, start.name, "the name is not touched");
+        s.undo();
+        assert!(s.layer(l).unwrap().visible, "one step per change");
+        s.undo();
+        s.undo();
+        assert_eq!(s.layer(l).unwrap(), &start);
+        assert!(
+            s.set_layer(LayerId(999), Some(true), None, None, None)
+                .is_err()
+        );
+        let before = s.history().done().count();
+        s.set_layer(l, None, None, None, None).unwrap();
+        assert_eq!(s.history().done().count(), before, "no change, no step");
+    }
+
+    #[test]
     fn the_background_stays_at_the_bottom() {
         let mut s = Sprite::new(4, 4, crate::color::ColorMode::Rgba).unwrap();
         let bottom = s.image_layers()[0];
