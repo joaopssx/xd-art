@@ -130,3 +130,8 @@ When any of the current tool's own options differs from its default, the option 
 ends with "reset this tool", which puts that tool's options (and its brush, for brush
 tools) back as they were at first and leaves colors, inks, symmetry and other tools
 alone.
+
+The outline of the brush under the pointer is worked out once per brush and then only
+moved to the pointer on each redraw, instead of rebuilding the brush's mask every
+frame; a test checks the moved outline equals the outline drawn in place. Strokes
+already build the mask once when they start.

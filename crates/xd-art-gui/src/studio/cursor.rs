@@ -54,6 +54,14 @@ pub fn outline(m: &Mask, at: (i32, i32)) -> Vec<Segment> {
     out
 }
 
+/// `segs` moved by `at`.
+#[must_use]
+pub fn moved(segs: &[Segment], at: (i32, i32)) -> Vec<Segment> {
+    segs.iter()
+        .map(|&((x0, y0), (x1, y1))| ((x0 + at.0, y0 + at.1), (x1 + at.0, y1 + at.1)))
+        .collect()
+}
+
 impl Studio {
     /// Whether a press now would pick a color: the picker, or Alt held with a tool
     /// that picks with Alt.
@@ -124,11 +132,20 @@ impl Studio {
         }
     }
 
-    /// The brush outline to draw, if the tool in hand uses the brush.
+    /// The brush outline to draw, if the tool in hand uses the brush. The outline is
+    /// worked out once per brush, at the origin, and only moved to the pointer here, so
+    /// a redraw does not rebuild the brush's mask.
     pub(crate) fn brush_outline(&self) -> Vec<Segment> {
         match self.hover {
             Some(at) if self.tools.tool.uses_brush() && !self.space && self.pan.is_none() => {
-                outline(&self.tools.brush.mask(), at)
+                let mut cache = self.outline_cache.borrow_mut();
+                if cache.as_ref().is_none_or(|(b, _)| *b != self.tools.brush) {
+                    let segs = outline(&self.tools.brush.mask(), (0, 0));
+                    *cache = Some((self.tools.brush.clone(), segs));
+                }
+                cache
+                    .as_ref()
+                    .map_or_else(Vec::new, |(_, segs)| moved(segs, at))
             }
             _ => Vec::new(),
         }
@@ -137,6 +154,19 @@ impl Studio {
 
 #[cfg(test)]
 mod tests {
+
+    #[test]
+    fn a_moved_outline_is_the_outline_there() {
+        use xd_art_paint::brush::{Brush, Shape};
+        for size in [1, 4, 7, 16] {
+            let m = Brush {
+                shape: Shape::Circle,
+                size,
+            }
+            .mask();
+            assert_eq!(moved(&outline(&m, (0, 0)), (-3, 9)), outline(&m, (-3, 9)));
+        }
+    }
 
     #[test]
     fn the_loupe_centers_the_picked_pixel() {

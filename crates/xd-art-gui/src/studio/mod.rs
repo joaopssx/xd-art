@@ -110,6 +110,8 @@ pub struct Studio {
     hover: Option<(i32, i32)>,
     /// Alt is down, which turns some tools into the picker for a press.
     alt_held: bool,
+    /// The outline of the brush last drawn under the pointer, at the origin.
+    outline_cache: std::cell::RefCell<Option<(xd_art_paint::brush::Brush, Vec<session::Segment>)>>,
     field: Option<field::Field>,
     blend_menu: bool,
     layer_menu: bool,
@@ -227,6 +229,7 @@ impl Studio {
             last_pointer: gpui::Point::default(),
             hover: None,
             alt_held: false,
+            outline_cache: std::cell::RefCell::new(None),
             field: None,
             blend_menu: false,
             layer_menu: false,
