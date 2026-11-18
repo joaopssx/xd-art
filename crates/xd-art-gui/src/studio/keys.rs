@@ -128,6 +128,14 @@ actions!(
         RoundDurations,
         /// Write a ping-pong of the marked frames into the timeline.
         BakePingPong,
+        /// Next frame, stopping playback.
+        NextFrame,
+        /// Previous frame, stopping playback.
+        PreviousFrame,
+        /// First frame, stopping playback.
+        FirstFrame,
+        /// Last frame, stopping playback.
+        LastFrame,
         /// Shift the layer's pixels left, wrapping around the canvas.
         ShiftLeft,
         /// Shift the layer's pixels right, wrapping around the canvas.
@@ -216,37 +224,6 @@ pub const SHORTCUTS: &[(&str, &str, &str)] = &[
     ),
     ("", "", mark("import a sheet by grid")),
     ("ctrl-alt-t", "cmd-alt-t", mark("draw text")),
-    ("ctrl-alt-r", "cmd-alt-r", mark("rotate by any angle")),
-    ("", "", mark("new sprite from the selection, every frame")),
-    ("ctrl-alt-p", "cmd-alt-p", mark("sprite properties")),
-    ("", "", mark("duplicate sprite")),
-    ("", "", mark("change the color mode")),
-    ("", "", mark("make the active layer the background, or not")),
-    (
-        "",
-        "",
-        mark("use the current color as the background color"),
-    ),
-    (
-        "alt-up",
-        "alt-up",
-        mark("next layer up, skipping hidden and locked"),
-    ),
-    (
-        "alt-down",
-        "alt-down",
-        mark("next layer down, skipping hidden and locked"),
-    ),
-    ("alt-l", "alt-l", mark("the layer under the pointer")),
-    ("", "", mark("marked frames at 12 frames per second")),
-    ("", "", mark("marked frames at 24 frames per second")),
-    ("", "", mark("marked frames at 30 frames per second")),
-    ("", "", mark("round every duration to 10 ms")),
-    (
-        "",
-        "",
-        mark("ping-pong the marked frames into the timeline"),
-    ),
     (
         "ctrl-alt-left",
         "cmd-alt-left",
@@ -287,6 +264,41 @@ pub const SHORTCUTS: &[(&str, &str, &str)] = &[
         "cmd-alt-shift-down",
         mark("shift the layer's pixels down by 8"),
     ),
+    ("ctrl-alt-r", "cmd-alt-r", mark("rotate by any angle")),
+    ("", "", mark("new sprite from the selection, every frame")),
+    ("ctrl-alt-p", "cmd-alt-p", mark("sprite properties")),
+    ("", "", mark("duplicate sprite")),
+    ("", "", mark("change the color mode")),
+    ("", "", mark("make the active layer the background, or not")),
+    (
+        "",
+        "",
+        mark("use the current color as the background color"),
+    ),
+    (
+        "alt-up",
+        "alt-up",
+        mark("next layer up, skipping hidden and locked"),
+    ),
+    (
+        "alt-down",
+        "alt-down",
+        mark("next layer down, skipping hidden and locked"),
+    ),
+    ("alt-l", "alt-l", mark("the layer under the pointer")),
+    ("", "", mark("marked frames at 12 frames per second")),
+    ("", "", mark("marked frames at 24 frames per second")),
+    ("", "", mark("marked frames at 30 frames per second")),
+    ("", "", mark("round every duration to 10 ms")),
+    (
+        "",
+        "",
+        mark("ping-pong the marked frames into the timeline"),
+    ),
+    (".", ".", mark("next frame")),
+    (",", ",", mark("previous frame")),
+    ("home", "home", mark("first frame")),
+    ("end", "end", mark("last frame")),
 ];
 
 /// The action of [`SHORTCUTS`] entry `i`.
@@ -357,6 +369,10 @@ pub fn command(i: usize) -> Option<Box<dyn Action>> {
         62 => Box::new(Fps30),
         63 => Box::new(RoundDurations),
         64 => Box::new(BakePingPong),
+        65 => Box::new(NextFrame),
+        66 => Box::new(PreviousFrame),
+        67 => Box::new(FirstFrame),
+        68 => Box::new(LastFrame),
         _ => return None,
     })
 }
@@ -474,6 +490,105 @@ mod tests {
         assert!(normal("ctrl-").is_none() || normal("ctrl-").is_some());
         assert_eq!(normal(""), None);
         assert!(conflicts(&[String::new(), String::new()]).is_empty());
+    }
+
+    /// The table and the actions are matched by position; this pins every pair, so an
+    /// entry added in the wrong place fails here instead of binding a key to the
+    /// wrong command.
+    #[test]
+    fn every_label_names_its_own_action() {
+        let pairs = [
+            ("NewSprite", "new sprite"),
+            ("OpenSprite", "open a sprite or image"),
+            ("SaveSprite", "save"),
+            ("SaveSpriteAs", "save as"),
+            ("CloseSprite", "close the sprite"),
+            ("StudioUndo", "undo"),
+            ("StudioRedo", "redo"),
+            ("FitView", "fit the sprite in the view"),
+            ("ActualView", "show the sprite at 100%"),
+            ("ZoomInView", "zoom in"),
+            ("ZoomOutView", "zoom out"),
+            ("GridView", "show or hide the pixel grid"),
+            (
+                "BackgroundView",
+                "canvas background: checkerboard, flat, custom",
+            ),
+            ("TiledView", "tiled preview on or off"),
+            ("SplitView", "split view on or off"),
+            ("SelectAll", "select everything"),
+            ("Deselect", "select nothing"),
+            ("InvertSelection", "invert the selection"),
+            ("CopyPixels", "copy"),
+            ("CopyMerged", "copy what is seen, all layers"),
+            ("CutPixels", "cut"),
+            ("PastePixels", "paste on a new layer"),
+            ("PasteInPlace", "paste onto the layer"),
+            ("PasteAsSprite", "paste as a new sprite"),
+            ("RulersView", "show or hide the rulers"),
+            ("SnapView", "snap to guides on or off"),
+            ("EditShortcuts", "change shortcuts"),
+            ("StudioCommands", "command palette"),
+            ("StudioPreferences", "preferences"),
+            ("FocusMode", "focus mode on or off"),
+            ("CanvasOperations", "canvas size, crop, turn and scale"),
+            ("GenerateFromImage", "generate from image"),
+            ("CloseAllSprites", "close every document"),
+            ("SaveSpriteCopy", "save a copy"),
+            ("CopySpritePath", "copy the file path"),
+            ("ShowSpriteFolder", "show the file in its folder"),
+            ("FormatScripts", "open the folder of format scripts"),
+            ("ManageExtensions", "manage extensions"),
+            ("ExportSheet", "export a sprite sheet"),
+            ("ExportAgain", "export the sprite sheet again"),
+            ("ImportSheet", "import a sheet by grid"),
+            ("DrawText", "draw text"),
+            ("ShiftLeft", "shift the layer's pixels left"),
+            ("ShiftRight", "shift the layer's pixels right"),
+            ("ShiftUp", "shift the layer's pixels up"),
+            ("ShiftDown", "shift the layer's pixels down"),
+            ("ShiftLeftFar", "shift the layer's pixels left by 8"),
+            ("ShiftRightFar", "shift the layer's pixels right by 8"),
+            ("ShiftUpFar", "shift the layer's pixels up by 8"),
+            ("ShiftDownFar", "shift the layer's pixels down by 8"),
+            ("RotateBy", "rotate by any angle"),
+            (
+                "SpriteFromSelection",
+                "new sprite from the selection, every frame",
+            ),
+            ("SpriteProperties", "sprite properties"),
+            ("DuplicateSprite", "duplicate sprite"),
+            ("ChangeColorMode", "change the color mode"),
+            (
+                "ToggleBackground",
+                "make the active layer the background, or not",
+            ),
+            (
+                "SetBackgroundColor",
+                "use the current color as the background color",
+            ),
+            ("LayerUp", "next layer up, skipping hidden and locked"),
+            ("LayerDown", "next layer down, skipping hidden and locked"),
+            ("LayerUnderPointer", "the layer under the pointer"),
+            ("Fps12", "marked frames at 12 frames per second"),
+            ("Fps24", "marked frames at 24 frames per second"),
+            ("Fps30", "marked frames at 30 frames per second"),
+            ("RoundDurations", "round every duration to 10 ms"),
+            (
+                "BakePingPong",
+                "ping-pong the marked frames into the timeline",
+            ),
+            ("NextFrame", "next frame"),
+            ("PreviousFrame", "previous frame"),
+            ("FirstFrame", "first frame"),
+            ("LastFrame", "last frame"),
+        ];
+        assert_eq!(pairs.len(), SHORTCUTS.len());
+        for (i, (action, label)) in pairs.iter().enumerate() {
+            assert_eq!(SHORTCUTS[i].2, *label, "entry {i}");
+            let name = command(i).unwrap().name();
+            assert!(name.ends_with(action), "entry {i}: {name} is not {action}");
+        }
     }
 
     #[test]

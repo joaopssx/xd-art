@@ -1292,6 +1292,12 @@ impl Render for Studio {
             .on_action(cx.listener(|s, _: &keys::Fps12, _, cx| s.frames_at_fps(12, cx)))
             .on_action(cx.listener(|s, _: &keys::Fps24, _, cx| s.frames_at_fps(24, cx)))
             .on_action(cx.listener(|s, _: &keys::Fps30, _, cx| s.frames_at_fps(30, cx)))
+            .on_action(cx.listener(|s, _: &keys::NextFrame, _, cx| s.move_frame_by(1, false, cx)))
+            .on_action(
+                cx.listener(|s, _: &keys::PreviousFrame, _, cx| s.move_frame_by(-1, false, cx)),
+            )
+            .on_action(cx.listener(|s, _: &keys::FirstFrame, _, cx| s.move_frame_by(-1, true, cx)))
+            .on_action(cx.listener(|s, _: &keys::LastFrame, _, cx| s.move_frame_by(1, true, cx)))
             .on_action(cx.listener(|s, _: &keys::BakePingPong, _, cx| {
                 if let Some(d) = s.docs.get_mut(s.active) {
                     let (a, b) = timeline::marked(d);

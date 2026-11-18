@@ -118,3 +118,9 @@ one undo step.
 
 In Studio, "ping-pong the marked frames into the timeline" does it for the marked
 frames (at least three).
+
+## Moving between frames
+
+"." and "," go to the next and previous frame, wrapping around at the ends; Home and End
+go to the first and last. Each stops playback first. (`timeline::step` does the
+wrapping; a test checks both ends.)

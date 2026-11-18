@@ -77,6 +77,17 @@ pub fn linked_to_current(doc: &Session, layer: xd_art_doc::layer::LayerId, frame
             .is_some_and(|c| c.image == current.image)
 }
 
+/// Where a step of `by` frames from `frame` lands among `count` frames: past either end
+/// it wraps around, so the frame after the last is the first.
+#[must_use]
+pub fn step(frame: usize, count: usize, by: i64) -> usize {
+    if count == 0 {
+        return 0;
+    }
+    let n = count as i64;
+    (frame as i64 + by).rem_euclid(n) as usize
+}
+
 /// The frames marked by a press on `frame`: from the anchor with Shift, or just it.
 #[must_use]
 pub fn pick(anchor: Option<usize>, frame: usize, shift: bool) -> (usize, usize) {
@@ -237,6 +248,22 @@ impl Studio {
             }
         }
         cx.notify();
+    }
+
+    /// Moves `by` frames (wrapping around), or with `to_end` to the first (`by` < 0) or
+    /// last frame. Stops playback first.
+    pub(crate) fn move_frame_by(&mut self, by: i64, to_end: bool, cx: &mut Context<Self>) {
+        if self.player.playing {
+            self.toggle_play(cx);
+        }
+        let Some(doc) = self.doc() else { return };
+        let n = doc.sprite.frame_count();
+        let to = match (to_end, by < 0) {
+            (true, true) => 0,
+            (true, false) => n.saturating_sub(1),
+            (false, _) => step(doc.frame, n, by),
+        };
+        self.go_to_frame(to, false, cx);
     }
 
     /// Shows `frame` and marks frames as [`pick`] says.
@@ -614,6 +641,16 @@ impl Studio {
 
 #[cfg(test)]
 mod tests {
+
+    #[test]
+    fn steps_wrap_around_both_ends() {
+        assert_eq!(step(0, 4, 1), 1);
+        assert_eq!(step(3, 4, 1), 0, "after the last comes the first");
+        assert_eq!(step(0, 4, -1), 3, "before the first comes the last");
+        assert_eq!(step(1, 4, -9), 0);
+        assert_eq!(step(0, 1, 5), 0);
+        assert_eq!(step(0, 0, 1), 0);
+    }
 
     #[test]
     fn dragging_a_marked_frame_moves_the_range() {

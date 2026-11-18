@@ -463,6 +463,7 @@ pub(crate) static TABLE: &[(&str, &str)] = &[
     ("filled", "preenchido"),
     ("filled outline", "contorno preenchido"),
     ("finish the shape", "terminar a forma"),
+    ("first frame", "primeiro quadro"),
     ("fit the image into the view", "ajustar a imagem à janela"),
     ("fit the sprite in the view", "encaixar o sprite na vista"),
     ("fixed", "fixo"),
@@ -587,6 +588,7 @@ pub(crate) static TABLE: &[(&str, &str)] = &[
     ("language: {0}", "idioma: {0}"),
     ("larger brush", "pincel maior"),
     ("lasso", "laço"),
+    ("last frame", "último quadro"),
     ("layer properties", "propriedades da camada"),
     ("layer {0}", "camada {0}"),
     ("layers", "camadas"),
@@ -689,6 +691,7 @@ pub(crate) static TABLE: &[(&str, &str)] = &[
     ("newer than its saved file", "mais novo que o arquivo salvo"),
     ("next color", "próxima cor"),
     ("next direction", "próxima direção"),
+    ("next frame", "próximo quadro"),
     (
         "next layer down, skipping hidden and locked",
         "próxima camada abaixo, pulando ocultas e travadas",
@@ -864,6 +867,7 @@ pub(crate) static TABLE: &[(&str, &str)] = &[
     ("press keys", "pressione as teclas"),
     ("preview", "prévia"),
     ("preview, click for exact", "prévia, clique para o exato"),
+    ("previous frame", "quadro anterior"),
     (
         "put the pixel art on a new layer",
         "pôr a pixel art numa camada nova",
