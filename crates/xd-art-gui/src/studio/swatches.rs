@@ -122,6 +122,25 @@ pub fn make_ramp(s: &mut Sprite, a: Color, b: Color, n: usize) -> Result<(u8, u8
     Ok((start as u8, (start + n - 1) as u8))
 }
 
+/// Recolors the entries strictly between `a` and `b` as an even blend from entry `a`
+/// to entry `b`, as one undo step; the two ends stay. In an indexed sprite the pixels
+/// using those entries change with them. Returns how many entries changed.
+pub fn blend_between(s: &mut Sprite, a: u8, b: u8) -> usize {
+    let (lo, hi) = (usize::from(a.min(b)), usize::from(a.max(b)));
+    if hi >= s.palette().len() || hi - lo < 2 {
+        return 0;
+    }
+    let (from, to) = (s.palette().get(lo), s.palette().get(hi));
+    s.begin("blend colors");
+    for k in lo + 1..hi {
+        let f = (k - lo) as f32 / (hi - lo) as f32;
+        let mix = |x: u8, y: u8| (f32::from(x) + (f32::from(y) - f32::from(x)) * f).round() as u8;
+        s.set_palette_color(k, [0, 1, 2, 3].map(|i| mix(from[i], to[i])));
+    }
+    s.commit();
+    hi - lo - 1
+}
+
 /// Replaces the document's palette with the one in `path`.
 ///
 /// # Errors
@@ -377,6 +396,32 @@ impl Studio {
                 cx.notify();
             }))
             .child(tr("ramp").to_owned());
+        let blend = self
+            .tools
+            .ramp
+            .filter(|(a, b)| a.abs_diff(*b) >= 2)
+            .map(|_| {
+                div()
+                    .id("blend-range")
+                    .px_1()
+                    .rounded(px(3.0))
+                    .text_color(t.muted)
+                    .hover(|d| d.bg(t.elevated).text_color(t.text))
+                    .tooltip(Tooltip::text(
+                        tr("recolor the colors inside the marked range as a blend of its ends"),
+                        None,
+                        t,
+                    ))
+                    .on_click(cx.listener(|s, _, _, cx| {
+                        if let (Some((a, b)), Some(doc)) = (s.tools.ramp, s.docs.get_mut(s.active))
+                        {
+                            blend_between(&mut doc.sprite, a, b);
+                            doc.refresh();
+                        }
+                        cx.notify();
+                    }))
+                    .child(tr("blend").to_owned())
+            });
         let file_button = |id: &'static str, label: &'static str, export: bool| {
             div()
                 .id(id)
@@ -421,6 +466,7 @@ impl Studio {
                     .children(sorts)
                     .child(div().flex_1())
                     .child(ramp_button)
+                    .children(blend)
                     .child(file_button("palette-import", mark("import"), false))
                     .child(file_button("palette-export", mark("export"), true)),
             )
@@ -451,6 +497,30 @@ impl Studio {
 
 #[cfg(test)]
 mod tests {
+
+    #[test]
+    fn blending_recolors_only_the_inside_of_the_range() {
+        let mut s = Sprite::new(2, 2, xd_art_doc::color::ColorMode::Indexed).unwrap();
+        s.set_palette(xd_art_doc::palette::Palette::new([
+            [0, 0, 0, 255],
+            [9, 9, 9, 255],
+            [9, 9, 9, 255],
+            [9, 9, 9, 255],
+            [200, 100, 40, 255],
+            [7, 7, 7, 255],
+        ]))
+        .unwrap();
+        assert_eq!(blend_between(&mut s, 4, 0), 3, "either order");
+        let p = s.palette();
+        assert_eq!(p.get(2), [100, 50, 20, 255]);
+        assert_eq!(
+            (p.get(0), p.get(4), p.get(5)),
+            ([0, 0, 0, 255], [200, 100, 40, 255], [7, 7, 7, 255])
+        );
+        assert_eq!(s.history().done().last(), Some("blend colors"));
+        assert_eq!(blend_between(&mut s, 1, 2), 0, "nothing inside");
+        assert_eq!(blend_between(&mut s, 0, 40), 0, "past the end");
+    }
     use super::*;
 
     #[test]

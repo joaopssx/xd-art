@@ -29,3 +29,18 @@ In Studio the color panel shows the harmonies of the color being edited, with
 "painter's wheel" to turn them on the RYB wheel instead of the RGB one, and three rows
 of six: tints, shades and tones of it. A click on any of them makes it the color being
 edited.
+
+## The palette
+
+Moving, swapping and adding palette entries keep every indexed pixel's color: the
+pixels are renumbered with the entries, and the transparent index follows its entry. A
+test makes 60 random moves, swaps and insertions on an indexed sprite with a
+transparent index and checks after each that what is seen did not change and the
+transparent index still names the same color, then undoes them all and finds the
+palette and pixels exactly as they were.
+
+"Ramp" in the palette panel adds six colors from the current color to the background
+color at the end of the palette and marks them. With a range marked (Shift and click
+on two swatches), "blend" recolors the entries strictly between its ends as an even
+blend from one end to the other, in place, as one undo step; in an indexed sprite the
+pixels using them change with them.

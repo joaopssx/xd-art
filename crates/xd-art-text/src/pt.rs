@@ -220,6 +220,7 @@ pub(crate) static TABLE: &[(&str, &str)] = &[
         "antes e depois: divisor, só a original, desligado",
     ),
     ("black", "preto"),
+    ("blend", "misturar"),
     ("blend by alpha", "misturar pelo alfa"),
     (
         "blend of four pixels; soft",
@@ -967,6 +968,10 @@ pub(crate) static TABLE: &[(&str, &str)] = &[
     ("recent", "recentes"),
     ("recipe saved to {0}", "receita salva em {0}"),
     ("recipe {0}", "receita {0}"),
+    (
+        "recolor the colors inside the marked range as a blend of its ends",
+        "recolorir as cores dentro da faixa marcada como mistura das pontas",
+    ),
     ("rectangle", "retângulo"),
     ("redo", "refazer"),
     ("redo: {0}", "refazer: {0}"),
