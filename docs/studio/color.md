@@ -77,3 +77,8 @@ gives exactly those, the most used first; before, it clustered anyway and filled
 rest of the list with black entries the pictures did not have, which a test found
 when asking for 8 colors from a picture with 5. With more colors, it clusters them
 (k-means) and drops any repeats.
+
+In Studio the palette generator's "from the sprite" takes colors from every cel (as
+before), from the frame shown as it is seen, or from the selected part of it; the
+button under the kind switches between them. The colors made are shown before they are
+used, and "replace" or "add" puts them in the palette as one undo step.

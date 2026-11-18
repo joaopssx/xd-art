@@ -546,10 +546,12 @@ pub(crate) static TABLE: &[(&str, &str)] = &[
     ("frames {0} to {1}", "quadros {0} a {1}"),
     ("free height", "altura livre"),
     ("from color", "da cor"),
+    ("from every cel", "de todas as células"),
     (
         "from the current to the background color",
         "da cor atual até a cor de fundo",
     ),
+    ("from the frame shown", "do quadro mostrado"),
     ("from the image", "da imagem"),
     ("from the selection", "a partir da seleção"),
     ("from the sprite", "do sprite"),

@@ -22,6 +22,38 @@ pub enum PalKind {
     Ramp,
 }
 
+/// Where colors are taken from the sprite.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub enum Take {
+    /// Every cel of every frame.
+    #[default]
+    AllCels,
+    /// The frame shown, as it is seen.
+    Frame,
+    /// The selected part of the frame shown, as it is seen.
+    Selection,
+}
+
+impl Take {
+    /// The next one, for its button.
+    #[must_use]
+    pub fn next(self) -> Self {
+        match self {
+            Self::AllCels => Self::Frame,
+            Self::Frame => Self::Selection,
+            Self::Selection => Self::AllCels,
+        }
+    }
+
+    fn name(self) -> &'static str {
+        match self {
+            Self::AllCels => mark("from every cel"),
+            Self::Frame => mark("from the frame shown"),
+            Self::Selection => mark("from the selection"),
+        }
+    }
+}
+
 /// The palette generator's choices.
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub struct PalGen {
@@ -31,6 +63,8 @@ pub struct PalGen {
     pub count: usize,
     /// Hue shift of a ramp, in degrees.
     pub shift: f32,
+    /// Where colors from the sprite come from.
+    pub from: Take,
 }
 
 impl Default for PalGen {
@@ -39,6 +73,7 @@ impl Default for PalGen {
             kind: PalKind::FromSprite,
             count: 16,
             shift: 20.0,
+            from: Take::AllCels,
         }
     }
 }
@@ -73,10 +108,27 @@ pub fn suggest(doc: &Session, fg: [u8; 3], g: PalGen) -> Result<Vec<[u8; 3]>, St
     match g.kind {
         PalKind::FromSprite => {
             let s = &doc.sprite;
-            let images: Vec<_> = s
-                .cels()
-                .filter_map(|(l, f, _)| xd_art_gen::convert::cel_source(s, l, f).ok().flatten())
-                .collect();
+            let images: Vec<_> = match g.from {
+                Take::AllCels => s
+                    .cels()
+                    .filter_map(|(l, f, _)| xd_art_gen::convert::cel_source(s, l, f).ok().flatten())
+                    .collect(),
+                Take::Frame => vec![xd_art_paint::compose::frame_image(s, doc.frame)],
+                Take::Selection => {
+                    let Some(m) = s.selection() else {
+                        return Err(xd_art_text::mark("nothing is selected").into());
+                    };
+                    let mut img = xd_art_paint::compose::frame_image(s, doc.frame);
+                    for y in 0..img.height() as i32 {
+                        for x in 0..img.width() as i32 {
+                            if !m.contains(x, y) {
+                                img.set(x, y, 0);
+                            }
+                        }
+                    }
+                    vec![img]
+                }
+            };
             let refs: Vec<&_> = images.iter().collect();
             extract(&refs, g.count).map_err(|e| e.to_string())
         }
@@ -187,6 +239,16 @@ impl Studio {
                     s.palgen_run(cx);
                 })),
             )
+            .when(g.kind == PalKind::FromSprite, |d| {
+                d.child(
+                    button("palgen-from", tr(g.from.name()).to_owned()).on_click(cx.listener(
+                        |s, _, _, cx| {
+                            s.palgen.from = s.palgen.from.next();
+                            s.palgen_run(cx);
+                        },
+                    )),
+                )
+            })
             .when(counts, |d| {
                 d.child(
                     div()
@@ -388,6 +450,67 @@ mod tests {
         )
         .unwrap();
         assert_eq!(r.len(), 5);
+    }
+
+    #[test]
+    fn colors_come_from_every_cel_the_frame_or_the_selection() {
+        let mut d = doc();
+        let g = PalGen {
+            count: 8,
+            ..PalGen::default()
+        };
+        let all = suggest(&d, [0; 3], g).unwrap();
+        let frame = suggest(
+            &d,
+            [0; 3],
+            PalGen {
+                from: Take::Frame,
+                ..g
+            },
+        )
+        .unwrap();
+        assert_eq!(all.len(), frame.len(), "one frame holds every cel here");
+        assert!(
+            suggest(
+                &d,
+                [0; 3],
+                PalGen {
+                    from: Take::Selection,
+                    ..g
+                }
+            )
+            .is_err(),
+            "nothing selected"
+        );
+        let (w, h) = d.sprite.size();
+        let first = all[0];
+        // Select only where the first of the colors is.
+        let img = xd_art_paint::compose::frame_image(&d.sprite, 0);
+        let mut m = xd_art_doc::selection::Mask::new(w, h);
+        for y in 0..h as i32 {
+            for x in 0..w as i32 {
+                let c = xd_art_doc::color::unpack(img.at(x as u32, y as u32));
+                if [c[0], c[1], c[2]] == first {
+                    m.set(x, y, 255);
+                }
+            }
+        }
+        d.sprite
+            .select(&m, xd_art_doc::selection::Op::Replace)
+            .unwrap();
+        assert_eq!(
+            suggest(
+                &d,
+                [0; 3],
+                PalGen {
+                    from: Take::Selection,
+                    ..g
+                }
+            )
+            .unwrap(),
+            [first]
+        );
+        assert_eq!(Take::AllCels.next().next().next(), Take::AllCels);
     }
 
     #[test]
