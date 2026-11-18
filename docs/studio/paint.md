@@ -116,8 +116,11 @@ this holds for global fills too.
 - **Ellipses** with the midpoint algorithm: one quarter computed and mirrored, so every
   ellipse is symmetric and fills its box exactly. A test checks every size from 1x1 to
   23x23.
-- **Polygons**, closed, filled by the even-odd rule on pixel centers with the outline
-  always included. A freehand contour is a polygon with a corner per pointer position.
+- **Polygons**, closed, filled on pixel centers with the outline always included, by
+  one of two rules: **even-odd** (inside when a ray crosses the outline an odd number of
+  times) or **nonzero** (inside when the outline winds around the pixel at all). They
+  differ only where the outline crosses itself; a test checks that the middle of a
+  five-pointed star is empty with the first and full with the second. A freehand contour is a polygon with a corner per pointer position.
 - **Curves**: cubic Bézier, split with de Casteljau's construction until each piece is
   under a pixel, joined with lines and thinned at L turns.
 - **Gradients**, linear or radial, in a set number of flat bands, between two colors or
