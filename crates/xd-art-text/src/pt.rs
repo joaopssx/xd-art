@@ -205,6 +205,10 @@ pub(crate) static TABLE: &[(&str, &str)] = &[
         "não dá para rodar {0}: esta versão foi compilada sem Lua (feature lua)",
     ),
     (
+        "cannot write {0}: unknown or unsupported format",
+        "não é possível gravar {0}: formato desconhecido ou não suportado",
+    ),
+    (
         "canvas background: checkerboard, flat, custom",
         "fundo da tela: xadrez, liso, personalizado",
     ),
@@ -323,6 +327,10 @@ pub(crate) static TABLE: &[(&str, &str)] = &[
         "could not save {0}: {1}",
         "não foi possível salvar {0}: {1}",
     ),
+    (
+        "could not write {0}: {1}",
+        "não foi possível gravar {0}: {1}",
+    ),
     ("crop to the selection", "recortar na seleção"),
     ("crt curve", "curva de CRT"),
     ("curve", "curva"),
@@ -387,6 +395,11 @@ pub(crate) static TABLE: &[(&str, &str)] = &[
     ("escape closes", "esc fecha"),
     ("export", "exportar"),
     ("export a sprite sheet", "exportar uma folha de sprites"),
+    ("export needs -o <output>", "export precisa de -o <saída>"),
+    (
+        "export needs an input file",
+        "export precisa de um arquivo de entrada",
+    ),
     ("export stopped", "exportação interrompida"),
     (
         "export the sprite sheet again",
@@ -427,6 +440,10 @@ pub(crate) static TABLE: &[(&str, &str)] = &[
     ("forward", "para frente"),
     ("frame duration", "duração do quadro"),
     ("frame {0}", "quadro {0}"),
+    (
+        "frame {0} does not exist: the sprite has {1}",
+        "o quadro {0} não existe: o sprite tem {1}",
+    ),
     ("frame {0}, {1} ms", "quadro {0}, {1} ms"),
     ("frame {0}/{1}", "quadro {0}/{1}"),
     (
@@ -1015,6 +1032,7 @@ pub(crate) static TABLE: &[(&str, &str)] = &[
         "unknown dither mode {0}, see `xd-art-cli list dithers`",
         "modo de dithering desconhecido {0}, veja `xd-art-cli list dithers`",
     ),
+    ("unknown gif palette {0}", "paleta de gif desconhecida {0}"),
     (
         "unknown metric {0}, see `xd-art-cli list metrics`",
         "métrica desconhecida {0}, veja `xd-art-cli list metrics`",
@@ -1049,6 +1067,7 @@ pub(crate) static TABLE: &[(&str, &str)] = &[
     ("white", "branco"),
     ("width", "largura"),
     ("window", "janela"),
+    ("wrote {0} ({1} bytes)", "{0} gravado ({1} bytes)"),
     ("xd-art preview", "prévia do xd-art"),
     ("yes", "sim"),
     ("zoom in", "aproximar"),

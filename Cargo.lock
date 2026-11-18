@@ -7067,6 +7067,7 @@ version = "0.1.0"
 dependencies = [
  "lexopt",
  "xd-art-core",
+ "xd-art-fmt",
  "xd-art-lua",
  "xd-art-text",
 ]

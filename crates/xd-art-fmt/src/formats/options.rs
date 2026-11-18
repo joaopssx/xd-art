@@ -69,6 +69,17 @@ impl Options {
     /// message, so a typo on the command line is not silently ignored.
     pub fn parse(text: &str) -> std::result::Result<Self, String> {
         let mut o = Self::default();
+        o.apply(text)?;
+        Ok(o)
+    }
+
+    /// Changes only the settings `text` names (same form as [`Options::parse`]).
+    ///
+    /// # Errors
+    ///
+    /// See [`Options::parse`]; nothing is changed after the pair that failed.
+    pub fn apply(&mut self, text: &str) -> std::result::Result<(), String> {
+        let o = self;
         for pair in text
             .split([';', ','])
             .map(str::trim)
@@ -103,7 +114,7 @@ impl Options {
                 _ => return Err(format!("unknown setting {k}")),
             }
         }
-        Ok(o)
+        Ok(())
     }
 }
 
@@ -214,6 +225,15 @@ mod tests {
         assert!(Options::parse("scale=two").is_err());
         assert!(Options::parse("background=red").is_err());
         assert!(Options::parse("palette=many").is_err());
+        let mut o = Options::parse("quality=50").unwrap();
+        o.apply("scale=2").unwrap();
+        assert_eq!(
+            (o.quality, o.scale),
+            (50, 2),
+            "apply keeps what it does not name"
+        );
+        o.apply("quality=90").unwrap();
+        assert_eq!(o.quality, 90);
     }
 
     #[test]

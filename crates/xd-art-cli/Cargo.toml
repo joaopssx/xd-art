@@ -18,9 +18,14 @@ xd-art-core = { path = "../xd-art-core" }
 xd-art-text = { path = "../xd-art-text" }
 lexopt = "0.3.2"
 xd-art-lua = { path = "../xd-art-lua", optional = true }
+# Studio's file formats, for `export`.
+xd-art-fmt = { path = "../xd-art-fmt" }
 
 [features]
-default = ["lua"]
+default = ["lua", "jpeg", "webp"]
+# JPEG and WebP for `export`, through the image crate.
+jpeg = ["xd-art-fmt/jpeg"]
+webp = ["xd-art-fmt/webp"]
 # Runs Lua scripts with `run` and `--script`. Lua is compiled in, not taken from the system.
 lua = ["dep:xd-art-lua"]
 # Lets --lospec download palettes. Off by default, like in the engine.

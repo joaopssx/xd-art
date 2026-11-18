@@ -667,3 +667,10 @@ program) for a format pixel art rarely wants lossy: smooth gradients are not its
 material, and lossy WebP smears hard pixel edges. The copy settings therefore offer
 scale for WebP and nothing else, and the docs say so. If a lossy WebP is needed, JPEG
 with a quality setting covers the same use for opaque images.
+
+## 2026-11-17: the command line tool reads Studio's formats
+
+`xd-art-cli` now depends on `xd-art-fmt` (a crate of this workspace, no new outside
+code) for the `export` command, and forwards its `jpeg` and `webp` features, on by
+default like in Studio. The conversion commands are unchanged and still go through
+`xd-art-core`.

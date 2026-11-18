@@ -6,6 +6,7 @@
 mod args;
 mod batch;
 mod convert;
+mod export;
 
 use std::path::PathBuf;
 use std::process::ExitCode;
@@ -23,6 +24,7 @@ usage:
   xd-art-cli convert <input> -o <output> [options]
   xd-art-cli batch <files, folders or patterns>... -o <folder> [options]
   xd-art-cli run <script.lua> [args]...     (also: --script <file>)
+  xd-art-cli export <file> -o <copy> [export options]
   xd-art-cli info <file>...
   xd-art-cli list <palettes|presets|samplers|metrics|dithers>
   xd-art-cli --version
@@ -68,6 +70,14 @@ batch:
       --texture-names         lowercase names with the size, like oak_log_16.png
       --next-to-input         write each result beside its source (instead of -o),
                               named <name>-px unless --suffix says otherwise
+export (any file Studio opens, to any format it writes):
+      --frame <n>             the frame of an animation to write (default 0)
+  -s, --scale <n>             whole number scale, 1 to 16
+  -q, --quality <1..100>      JPEG quality (default 90)
+      --gif-palette <mode>    global or local
+      --once                  the GIF plays once instead of looping
+      --background <rrggbb>   JPEG: the color under transparent pixels
+      --set <key=value,...>   the same settings as one line (see docs/studio/formats.md)
 other:
       --suggest               print a suggested size and exit
       --json                  machine readable output
@@ -85,6 +95,7 @@ uso:
   xd-art-cli convert <entrada> -o <saída> [opções]
   xd-art-cli batch <arquivos, pastas ou padrões>... -o <pasta> [opções]
   xd-art-cli run <script.lua> [args]...     (ou: --script <arquivo>)
+  xd-art-cli export <arquivo> -o <cópia> [opções de export]
   xd-art-cli info <arquivo>...
   xd-art-cli list <palettes|presets|samplers|metrics|dithers>
   xd-art-cli --version
@@ -130,6 +141,14 @@ lote:
       --texture-names         nomes em minúsculas com o tamanho, como oak_log_16.png
       --next-to-input         grava cada resultado ao lado da origem (em vez de -o),
                               com o nome <nome>-px, a menos que --suffix diga outro
+export (qualquer arquivo que o Studio abre, para qualquer formato que ele grava):
+      --frame <n>             o quadro da animação a gravar (padrão 0)
+  -s, --scale <n>             escala inteira, de 1 a 16
+  -q, --quality <1..100>      qualidade do JPEG (padrão 90)
+      --gif-palette <modo>    global ou local
+      --once                  o GIF toca uma vez em vez de repetir
+      --background <rrggbb>   JPEG: a cor por baixo dos pixels transparentes
+      --set <chave=valor,...> as mesmas opções numa linha (veja docs/studio/formats.md)
 outros:
       --suggest               mostra um tamanho sugerido e sai
       --json                  saída para outros programas lerem
@@ -420,6 +439,7 @@ fn run() -> Result<bool, Usage> {
             "run" => run_script(&mut p),
             "convert" => run_convert(p),
             "batch" => batch::run(p),
+            "export" => export::run(p),
             "info" => {
                 let files: Vec<PathBuf> = p.raw_args()?.map(PathBuf::from).collect();
                 if files.is_empty() {

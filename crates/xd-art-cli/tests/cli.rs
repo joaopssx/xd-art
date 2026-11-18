@@ -234,3 +234,84 @@ error('stop here')
     assert!(String::from_utf8_lossy(&o.stderr).contains("s.lua:2"));
     std::fs::remove_dir_all(&d).ok();
 }
+
+#[test]
+fn export_writes_studio_formats_with_settings() {
+    let d = workdir("export");
+    let input = sample(&d);
+    let out = d.join("big.bmp");
+    let st = bin()
+        .args([
+            "export",
+            input.to_str().unwrap(),
+            "-o",
+            out.to_str().unwrap(),
+            "--scale",
+            "2",
+        ])
+        .status()
+        .unwrap();
+    assert!(st.success());
+    let bmp = std::fs::read(&out).unwrap();
+    // BMP stores the width at byte 18 and the height at 22.
+    assert_eq!(u32::from_le_bytes(bmp[18..22].try_into().unwrap()), 160);
+    assert_eq!(
+        i32::from_le_bytes(bmp[22..26].try_into().unwrap()).unsigned_abs(),
+        100
+    );
+    let gif = d.join("once.gif");
+    let st = bin()
+        .args([
+            "export",
+            input.to_str().unwrap(),
+            "-o",
+            gif.to_str().unwrap(),
+            "--set",
+            "loop=0,palette=local",
+        ])
+        .status()
+        .unwrap();
+    assert!(st.success());
+    assert!(
+        !std::fs::read(&gif)
+            .unwrap()
+            .windows(8)
+            .any(|w| w == b"NETSCAPE")
+    );
+    // A typo in --set and an unknown output format are errors, not silence.
+    let bad = bin()
+        .args([
+            "export",
+            input.to_str().unwrap(),
+            "-o",
+            gif.to_str().unwrap(),
+            "--set",
+            "qualty=3",
+        ])
+        .output()
+        .unwrap();
+    assert!(!bad.status.success());
+    assert!(String::from_utf8_lossy(&bad.stderr).contains("qualty"));
+    let bad = bin()
+        .args([
+            "export",
+            input.to_str().unwrap(),
+            "-o",
+            d.join("x.doc").to_str().unwrap(),
+        ])
+        .output()
+        .unwrap();
+    assert!(!bad.status.success());
+    let bad = bin()
+        .args([
+            "export",
+            input.to_str().unwrap(),
+            "-o",
+            out.to_str().unwrap(),
+            "--frame",
+            "5",
+        ])
+        .output()
+        .unwrap();
+    assert!(!bad.status.success());
+}

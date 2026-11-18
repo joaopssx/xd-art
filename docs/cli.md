@@ -184,3 +184,24 @@ Batch summary, always the last line:
 
 Errors go to stderr as one short line, for example
 `could not access photo.png: No such file or directory (os error 2)`.
+
+## export
+
+```text
+xd-art-cli export <file> -o <copy> [--frame n] [--scale n] [--quality n]
+    [--gif-palette global|local] [--once] [--background rrggbb] [--set key=value,...]
+```
+
+Opens any file Studio opens (an `.xda` document, a GIF, PNG, BMP, TGA, PCX, ICO, QOI,
+FLI or FLC, and JPEG and WebP in builds with those features, which the default build
+has) and writes a copy in the format the output name says, with the same settings as
+Studio's copy dialog (`docs/studio/formats.md`, "Copy settings"). `--set` takes those
+settings as one line; the separate options set one each, and later ones win. An
+unknown setting, a bad value, a frame past the end or an output format that cannot be
+written stop with a message and a failing exit code.
+
+```text
+xd-art-cli export hero.xda -o hero.gif --gif-palette local --scale 3
+xd-art-cli export hero.xda -o walk-2.png --frame 2 --scale 4
+xd-art-cli export title.png -o title.jpg --set quality=85,background=202020
+```
