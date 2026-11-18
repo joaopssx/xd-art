@@ -633,6 +633,10 @@ pub(crate) static TABLE: &[(&str, &str)] = &[
     ("new layer", "nova camada"),
     ("new slice", "novo slice"),
     ("new sprite", "sprite novo"),
+    (
+        "new sprite from the selection, every frame",
+        "novo sprite da seleção, todos os quadros",
+    ),
     ("new tag", "nova tag"),
     ("newer than its saved file", "mais novo que o arquivo salvo"),
     ("next color", "próxima cor"),
@@ -861,6 +865,7 @@ pub(crate) static TABLE: &[(&str, &str)] = &[
     ("select ellipse", "seleção elíptica"),
     ("select everything", "selecionar tudo"),
     ("select nothing", "não selecionar nada"),
+    ("select something first", "selecione algo primeiro"),
     ("selection {0} x {1}", "seleção {0} x {1}"),
     ("set metadata", "definir metadados"),
     ("settings", "configurações"),

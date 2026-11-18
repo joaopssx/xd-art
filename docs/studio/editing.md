@@ -151,3 +151,7 @@ L shaped selection, say) are cleared, and the frames with their durations, the l
 the tags, the palette and the slices that still touch the area come along. The new
 sprite has no selection and no history, and the source is not changed. Linked cels that
 need clearing get their own copy, so the source's links are not touched.
+
+In Studio, "new sprite from the selection, every frame" (in the command palette) opens
+the result as a new untitled document. "paste as a new sprite" still makes one from the
+clipboard, which holds only the frame on screen.

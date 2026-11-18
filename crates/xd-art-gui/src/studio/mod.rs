@@ -555,6 +555,24 @@ impl Studio {
         cx.notify();
     }
 
+    /// Opens a new document holding the selection of the one on screen, every frame.
+    fn sprite_from_selection(&mut self, cx: &mut Context<Self>) {
+        let made = self
+            .doc()
+            .ok_or(xd_art_doc::Error::Invalid("no sprite"))
+            .and_then(|d| d.sprite.from_selection());
+        match made {
+            Ok(s) => {
+                self.untitled += 1;
+                self.add(Session::new(s, self.untitled), cx);
+            }
+            Err(_) => {
+                self.notice = Some(tr("select something first").to_owned().into());
+                cx.notify();
+            }
+        }
+    }
+
     /// Shifts the active layer's pixels on the marked frames (or the current one) by
     /// `(dx, dy)`, wrapping around the canvas, as one undo step.
     fn shift_layer(&mut self, dx: i32, dy: i32, cx: &mut Context<Self>) {
@@ -1187,6 +1205,9 @@ impl Render for Studio {
             .on_action(cx.listener(|s, _: &keys::ImportSheet, _, cx| s.pick_sheet(cx)))
             .on_action(cx.listener(|s, _: &keys::DrawText, _, cx| s.toggle_text_dialog(cx)))
             .on_action(cx.listener(|s, _: &keys::RotateBy, _, cx| s.toggle_rotate_dialog(cx)))
+            .on_action(cx.listener(|s, _: &keys::SpriteFromSelection, _, cx| {
+                s.sprite_from_selection(cx);
+            }))
             .on_action(cx.listener(|s, _: &keys::ShiftLeft, _, cx| s.shift_layer(-1, 0, cx)))
             .on_action(cx.listener(|s, _: &keys::ShiftRight, _, cx| s.shift_layer(1, 0, cx)))
             .on_action(cx.listener(|s, _: &keys::ShiftUp, _, cx| s.shift_layer(0, -1, cx)))

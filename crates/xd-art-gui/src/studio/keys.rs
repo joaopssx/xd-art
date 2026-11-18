@@ -100,6 +100,8 @@ actions!(
         DrawText,
         /// Turn the selection by any angle.
         RotateBy,
+        /// Make a new sprite of the selection, every frame.
+        SpriteFromSelection,
         /// Shift the layer's pixels left, wrapping around the canvas.
         ShiftLeft,
         /// Shift the layer's pixels right, wrapping around the canvas.
@@ -189,6 +191,7 @@ pub const SHORTCUTS: &[(&str, &str, &str)] = &[
     ("", "", mark("import a sheet by grid")),
     ("ctrl-alt-t", "cmd-alt-t", mark("draw text")),
     ("ctrl-alt-r", "cmd-alt-r", mark("rotate by any angle")),
+    ("", "", mark("new sprite from the selection, every frame")),
     (
         "ctrl-alt-left",
         "cmd-alt-left",
@@ -285,6 +288,7 @@ pub fn command(i: usize) -> Option<Box<dyn Action>> {
         48 => Box::new(ShiftUpFar),
         49 => Box::new(ShiftDownFar),
         50 => Box::new(RotateBy),
+        51 => Box::new(SpriteFromSelection),
         _ => return None,
     })
 }
