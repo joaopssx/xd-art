@@ -46,6 +46,7 @@ pub mod prefs;
 pub mod procpanel;
 pub mod recipes;
 pub mod refs;
+pub mod rotdlg;
 pub mod scriptfmt;
 pub mod selecting;
 pub mod session;
@@ -142,6 +143,7 @@ pub struct Studio {
     grid_dlg: Option<griddlg::GridDialog>,
     copy_dlg: Option<copydlg::CopyDialog>,
     text_dlg: Option<textdlg::TextDialog>,
+    rotate_dlg: Option<rotdlg::RotateDialog>,
     /// Crash reports from earlier runs, looked for when the welcome screen first shows.
     crashes: Option<Vec<PathBuf>>,
     /// The sheet export running in the background, if any.
@@ -253,6 +255,7 @@ impl Studio {
             grid_dlg: None,
             copy_dlg: None,
             text_dlg: None,
+            rotate_dlg: None,
             crashes: None,
             exporting: None,
             gen_dlg: None,
@@ -1183,6 +1186,7 @@ impl Render for Studio {
             .on_action(cx.listener(|s, _: &keys::ExportAgain, _, cx| s.export_again(cx)))
             .on_action(cx.listener(|s, _: &keys::ImportSheet, _, cx| s.pick_sheet(cx)))
             .on_action(cx.listener(|s, _: &keys::DrawText, _, cx| s.toggle_text_dialog(cx)))
+            .on_action(cx.listener(|s, _: &keys::RotateBy, _, cx| s.toggle_rotate_dialog(cx)))
             .on_action(cx.listener(|s, _: &keys::ShiftLeft, _, cx| s.shift_layer(-1, 0, cx)))
             .on_action(cx.listener(|s, _: &keys::ShiftRight, _, cx| s.shift_layer(1, 0, cx)))
             .on_action(cx.listener(|s, _: &keys::ShiftUp, _, cx| s.shift_layer(0, -1, cx)))
@@ -1441,6 +1445,7 @@ impl Render for Studio {
             .children(self.grid_dialog_view(t, cx).map(gpui::deferred))
             .children(self.copy_dialog_view(t, cx).map(gpui::deferred))
             .children(self.text_dialog_view(t, cx).map(gpui::deferred))
+            .children(self.rotate_dialog_view(t, cx).map(gpui::deferred))
             .children(self.gen_dialog_view(t, cx).map(gpui::deferred))
             .children(self.menu_view(t, cx).map(gpui::deferred))
     }

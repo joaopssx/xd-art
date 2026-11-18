@@ -136,3 +136,9 @@ Pixels can be turned by any angle two ways (`crates/xd-art-paint/src/scale.rs`):
 Both give the same size, and every value in the result is one of the source's, so an
 indexed sprite gets no new colors. A test turns a one pixel line of three colors by
 several angles and checks the colors, the size, and that the line never breaks.
+
+In Studio, "rotate by any angle" (Ctrl+Alt+R, Cmd+Alt+R on macOS) opens the Rotate
+dialog on the selection of the active layer, or its whole cel without a selection. The
+angle steps by 1 or 15 degrees and stays between -180 and 180; the two methods are
+shown side by side, and a click picks one. "Rotate" turns the pixels as one undo step;
+the turned pixels stay selected.
