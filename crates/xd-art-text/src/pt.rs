@@ -569,6 +569,7 @@ pub(crate) static TABLE: &[(&str, &str)] = &[
         "o arquivo dele foi salvo depois desta cópia",
     ),
     ("json", "json"),
+    ("jumble", "embaralhar"),
     ("k-means", "k-means"),
     ("keep", "guardar"),
     ("keep alpha", "manter o alfa"),

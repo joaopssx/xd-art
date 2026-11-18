@@ -117,6 +117,8 @@ pub struct Tools {
     pub spray_speed: u32,
     /// Smudge strength, 0 to 255.
     pub smudge: u8,
+    /// What the smudge tool does instead of smudging: blur or jumble.
+    pub retouch: Option<xd_art_paint::retouch::Kind>,
     /// What a new selection does without modifier keys.
     pub select_op: Op,
     /// The lasso takes corners by clicks instead of freehand.
@@ -161,6 +163,7 @@ impl Default for Tools {
             spray_seed: None,
             spray_speed: 20,
             smudge: 160,
+            retouch: None,
             select_op: Op::Replace,
             lasso_clicks: false,
             wand: Area {
@@ -228,6 +231,8 @@ pub enum Active {
     Spray(Box<Stroke>, Spray),
     /// Smudging.
     Smudge(Box<Smudge>),
+    /// Blurring or jumbling.
+    Retouch(Box<xd_art_paint::retouch::Retouch>),
     /// A selection being dragged.
     Select(Making, Op),
     /// A selection polygon taking corners.
@@ -357,6 +362,31 @@ impl Input {
                         let r = st.take_dirty();
                         self.active = Active::Spray(Box::new(st), spray);
                         r
+                    }
+                    Err(e) => {
+                        self.error = Some(e.to_string());
+                        Rect::default()
+                    }
+                };
+            }
+            Tool::Smudge if tools.retouch.is_some() => {
+                let kind = tools.retouch.unwrap_or_default();
+                let seed = std::time::SystemTime::now()
+                    .duration_since(std::time::UNIX_EPOCH)
+                    .map_or(1, |d| d.as_nanos() as u64);
+                return match xd_art_paint::retouch::Retouch::begin(
+                    &mut doc.sprite,
+                    layer,
+                    doc.frame,
+                    &tools.brush,
+                    kind,
+                    seed,
+                ) {
+                    Ok(mut r) => {
+                        r.to(&mut doc.sprite, p.pixel());
+                        let dirty = r.take_dirty();
+                        self.active = Active::Retouch(Box::new(r));
+                        dirty
                     }
                     Err(e) => {
                         self.error = Some(e.to_string());
@@ -495,6 +525,10 @@ impl Input {
                 st.pixels(&mut doc.sprite, &spray.to(p.pixel()));
                 st.take_dirty()
             }
+            Active::Retouch(r) => {
+                r.to(&mut doc.sprite, p.pixel());
+                r.take_dirty()
+            }
             Active::Smudge(sm) => {
                 sm.to(&mut doc.sprite, p.pixel());
                 sm.take_dirty()
@@ -631,6 +665,7 @@ impl Input {
             }
             Active::Spray(st, _) => st.end(&mut doc.sprite),
             Active::Smudge(sm) => sm.end(&mut doc.sprite),
+            Active::Retouch(r) => r.end(&mut doc.sprite),
             Active::Idle => Rect::default(),
         }
     }
@@ -694,7 +729,9 @@ impl Input {
     /// Throws away what is in progress (Escape, losing focus).
     pub fn cancel(&mut self, doc: &mut Session) {
         match std::mem::take(&mut self.active) {
-            Active::Stroke(st) => st.cancel(&mut doc.sprite),
+            Active::Stroke(st) | Active::Spray(st, _) => st.cancel(&mut doc.sprite),
+            Active::Smudge(sm) => sm.cancel(&mut doc.sprite),
+            Active::Retouch(r) => r.cancel(&mut doc.sprite),
             Active::Move(m) => m.cancel(doc),
             _ => {}
         }
@@ -751,6 +788,40 @@ pub(crate) mod tests {
             at: (x, y),
             ..Pointer::default()
         }
+    }
+
+    #[test]
+    fn cancelling_any_stroke_leaves_no_trace() {
+        let mut d = doc();
+        let mut i = Input::default();
+        let mut t = Tools::default();
+        i.down(&mut d, &mut t, at(4.0, 4.0));
+        i.up(&mut d, &mut t, at(4.0, 4.0));
+        let steps = d.sprite.history().done().count();
+        let before = color(&d, 4, 4);
+        for (tool, touch) in [
+            (Tool::Spray, None),
+            (Tool::Smudge, None),
+            (Tool::Smudge, Some(xd_art_paint::retouch::Kind::Blur)),
+            (Tool::Smudge, Some(xd_art_paint::retouch::Kind::Jumble)),
+        ] {
+            t.tool = tool;
+            t.retouch = touch;
+            i.down(&mut d, &mut t, at(3.0, 4.0));
+            i.moved(&mut d, &mut t, at(6.0, 4.0));
+            i.cancel(&mut d);
+            assert_eq!(color(&d, 4, 4), before, "{tool:?} {touch:?}");
+            assert_eq!(
+                d.sprite.history().done().count(),
+                steps,
+                "{tool:?} {touch:?}"
+            );
+        }
+        // The history is still usable: a new stroke is one more step.
+        t.tool = Tool::Pencil;
+        i.down(&mut d, &mut t, at(1.0, 1.0));
+        i.up(&mut d, &mut t, at(1.0, 1.0));
+        assert_eq!(d.sprite.history().done().count(), steps + 1);
     }
 
     #[test]

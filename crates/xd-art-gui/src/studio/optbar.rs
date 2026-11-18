@@ -484,16 +484,30 @@ impl Studio {
                     ));
                 }
             }
-            Tool::Smudge => items.push(stepper(
-                "smudge",
-                mark("strength"),
-                u32::from(tools.smudge),
-                t,
-                cx,
-                |t, d| {
-                    t.smudge = (i32::from(t.smudge) + d * 16).clamp(0, 255) as u8;
-                },
-            )),
+            Tool::Smudge => {
+                use xd_art_paint::retouch::Kind;
+                for (id, label, mode) in [
+                    ("touch-smudge", mark("smudge"), None),
+                    ("touch-blur", mark("blur"), Some(Kind::Blur)),
+                    ("touch-jumble", mark("jumble"), Some(Kind::Jumble)),
+                ] {
+                    items.push(toggle(id, label, tools.retouch == mode, t, cx, move |t| {
+                        t.retouch = mode;
+                    }));
+                }
+                if tools.retouch.is_none() {
+                    items.push(stepper(
+                        "smudge",
+                        mark("strength"),
+                        u32::from(tools.smudge),
+                        t,
+                        cx,
+                        |t, d| {
+                            t.smudge = (i32::from(t.smudge) + d * 16).clamp(0, 255) as u8;
+                        },
+                    ));
+                }
+            }
             Tool::SelectRect | Tool::SelectEllipse | Tool::Lasso | Tool::Wand => {
                 use xd_art_doc::selection::Op;
                 for (id, label, o) in [

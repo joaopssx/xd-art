@@ -191,6 +191,11 @@ impl Retouch {
         self.dirty = self.dirty.union(bounds);
     }
 
+    /// Stops the stroke and puts back everything it changed, leaving no undo step.
+    pub fn cancel(self, s: &mut Sprite) {
+        s.rollback();
+    }
+
     /// The area changed since the last call, for recompositing.
     pub fn take_dirty(&mut self) -> Rect {
         std::mem::take(&mut self.dirty)
@@ -342,6 +347,18 @@ mod tests {
             .map(|(x, y)| px(&s0, l0, x, y))
             .collect();
         assert_eq!(right, untouched, "outside the selection nothing moves");
+    }
+
+    #[test]
+    fn cancelling_puts_everything_back() {
+        let (mut s, l) = sprite();
+        let steps = s.history().done().count();
+        let mut r = Retouch::begin(&mut s, l, 0, &brush(3), Kind::Jumble, 9).unwrap();
+        r.to(&mut s, (2, 2));
+        r.cancel(&mut s);
+        assert_eq!(px(&s, l, 2, 2), [255, 255, 255, 255]);
+        assert_eq!(px(&s, l, 1, 1), [0, 0, 0, 255]);
+        assert_eq!(s.history().done().count(), steps);
     }
 
     #[test]

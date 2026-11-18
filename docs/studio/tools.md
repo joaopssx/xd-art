@@ -111,3 +111,8 @@ along the stroke, inside the canvas and the selection (`crates/xd-art-paint/src/
   seed gives the same result.
 
 Each stroke is one undo step, and a locked layer refuses to start one.
+
+In Studio blur and jumble are modes of the smudge tool: its options are "smudge" (with
+its strength), "blur" and "jumble". Escape during a spray, smudge, blur or jumble stroke
+now puts back everything the stroke changed and leaves no undo step; before, only
+pencil strokes and moves were taken back, and the other strokes left their step open.

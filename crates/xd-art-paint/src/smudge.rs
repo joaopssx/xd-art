@@ -163,6 +163,11 @@ impl Smudge {
         std::mem::take(&mut self.dirty)
     }
 
+    /// Stops the stroke and puts back everything it changed, leaving no undo step.
+    pub fn cancel(self, s: &mut Sprite) {
+        s.rollback();
+    }
+
     /// Ends the stroke and closes its undo step.
     pub fn end(mut self, s: &mut Sprite) -> Rect {
         s.commit();
