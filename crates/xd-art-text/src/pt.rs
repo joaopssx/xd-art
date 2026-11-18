@@ -13,6 +13,7 @@ pub(crate) static TABLE: &[(&str, &str)] = &[
         "A report was kept on this computer, nothing was sent: {0}",
         "Um relatório ficou neste computador, nada foi enviado: {0}",
     ),
+    ("Add them to the palette", "Adicionar à paleta"),
     ("Animate", "Animar"),
     ("Behavior", "Comportamento"),
     ("Brushes", "Pincéis"),
@@ -108,12 +109,17 @@ pub(crate) static TABLE: &[(&str, &str)] = &[
         "The copy cannot hold everything:",
         "A cópia não guarda tudo:",
     ),
+    (
+        "The palette lacks {0} of the pasted colors.",
+        "A paleta não tem {0} das cores coladas.",
+    ),
     ("This frame", "Este quadro"),
     ("Timeline", "Linha do tempo"),
     (
         "Unsaved work from last time",
         "Trabalho não salvo da última vez",
     ),
+    ("Use the nearest colors", "Usar as cores mais próximas"),
     (
         "a duration from 1 to 65535 ms",
         "uma duração de 1 a 65535 ms",
@@ -1132,6 +1138,10 @@ pub(crate) static TABLE: &[(&str, &str)] = &[
     ),
     ("{0} files in {1}", "{0} arquivos em {1}"),
     ("{0} files: {1}", "{0} arquivos: {1}"),
+    (
+        "{0} fit in the palette; the rest take the nearest color.",
+        "{0} cabem na paleta; as outras ficam com a cor mais próxima.",
+    ),
     (
         "{0} for any size, {1} to open a file",
         "{0} para qualquer tamanho, {1} para abrir um arquivo",

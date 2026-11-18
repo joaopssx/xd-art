@@ -480,8 +480,57 @@ impl Studio {
     }
 
     /// Pastes on a new layer, in place with `Some(true)`, or as a new sprite with `None`.
-    fn paste(&mut self, in_place: Option<bool>, cx: &mut Context<Self>) {
+    /// When an indexed sprite lacks some of the colors, asks whether to add them to the
+    /// palette or use the nearest ones.
+    fn paste(&mut self, in_place: Option<bool>, window: &mut Window, cx: &mut Context<Self>) {
         if self.input.busy() {
+            return;
+        }
+        let missing = match (in_place, self.clip_to_paste(cx), self.doc()) {
+            (Some(_), Ok(c), Some(doc)) => c.missing_colors(&doc.sprite).len(),
+            _ => 0,
+        };
+        if let (Some(p), true, Ok(c)) = (in_place, missing > 0, self.clip_to_paste(cx)) {
+            let room = 256usize.saturating_sub(self.doc().map_or(0, |d| d.sprite.palette().len()));
+            let detail = if room < missing {
+                fill(
+                    tr("{0} fit in the palette; the rest take the nearest color."),
+                    &[&room],
+                )
+            } else {
+                String::new()
+            };
+            let answer = window.prompt(
+                gpui::PromptLevel::Info,
+                &fill(
+                    tr("The palette lacks {0} of the pasted colors."),
+                    &[&missing],
+                ),
+                Some(&detail).filter(|d| !d.is_empty()).map(String::as_str),
+                &[
+                    tr("Add them to the palette"),
+                    tr("Use the nearest colors"),
+                    tr("Cancel"),
+                ],
+                cx,
+            );
+            cx.spawn(async move |this, cx| {
+                let colors = match answer.await {
+                    Ok(0) => clip::Colors::Add,
+                    Ok(1) => clip::Colors::Nearest,
+                    _ => return,
+                };
+                this.update(cx, |s, cx| {
+                    if let Some(doc) = s.docs.get_mut(s.active)
+                        && let Err(e) = clip::paste_with(doc, &c, p, colors)
+                    {
+                        s.notice = Some(tr(&e).to_owned().into());
+                    }
+                    cx.notify();
+                })
+                .ok();
+            })
+            .detach();
             return;
         }
         let made = self.clip_to_paste(cx).and_then(|c| match in_place {
@@ -1172,9 +1221,15 @@ impl Render for Studio {
             .on_action(cx.listener(|s, _: &keys::CopyPixels, _, cx| s.copy(false, false, cx)))
             .on_action(cx.listener(|s, _: &keys::CopyMerged, _, cx| s.copy(true, false, cx)))
             .on_action(cx.listener(|s, _: &keys::CutPixels, _, cx| s.copy(false, true, cx)))
-            .on_action(cx.listener(|s, _: &keys::PastePixels, _, cx| s.paste(Some(false), cx)))
-            .on_action(cx.listener(|s, _: &keys::PasteInPlace, _, cx| s.paste(Some(true), cx)))
-            .on_action(cx.listener(|s, _: &keys::PasteAsSprite, _, cx| s.paste(None, cx)))
+            .on_action(cx.listener(|s, _: &keys::PastePixels, window, cx| {
+                s.paste(Some(false), window, cx);
+            }))
+            .on_action(cx.listener(|s, _: &keys::PasteInPlace, window, cx| {
+                s.paste(Some(true), window, cx);
+            }))
+            .on_action(cx.listener(|s, _: &keys::PasteAsSprite, window, cx| {
+                s.paste(None, window, cx);
+            }))
             .on_action(cx.listener(|s, _: &keys::RulersView, _, cx| {
                 s.rulers = !s.rulers;
                 cx.notify();

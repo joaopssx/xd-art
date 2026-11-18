@@ -58,3 +58,8 @@ Pasting into an indexed sprite turns each color into a palette index. A color th
 palette lacks takes the nearest palette color, or is first added at the end of the
 palette while it has room (256 entries); adding the colors and placing the pixels are
 one undo step. Transparent pixels stay transparent.
+
+When a paste into an indexed sprite has colors the palette lacks, Studio asks first:
+"Add them to the palette", "Use the nearest colors" or "Cancel", and says how many fit
+when the palette has less room than needed. Pasting as a new sprite never asks: the new
+sprite gets the clip's own colors.
