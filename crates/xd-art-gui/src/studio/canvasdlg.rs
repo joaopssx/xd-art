@@ -21,6 +21,10 @@ pub enum CanvasOp {
     Crop,
     /// Cut away the empty border.
     Trim,
+    /// Trim keeping this many empty pixels around.
+    TrimMargin(u32),
+    /// Shrink each cel to what it draws.
+    TrimCels,
     /// Mirror, left to right when `true`.
     Flip(bool),
     /// Clockwise quarter turns.
@@ -59,6 +63,16 @@ pub fn apply(doc: &mut Session, op: CanvasOp) -> Result<(), String> {
         CanvasOp::Crop => s.crop_to_selection().map_err(err)?,
         CanvasOp::Trim => {
             if !s.trim().map_err(err)? {
+                return Err("nothing to trim".into());
+            }
+        }
+        CanvasOp::TrimMargin(m) => {
+            if !s.trim_with_margin(m).map_err(err)? {
+                return Err("nothing to trim".into());
+            }
+        }
+        CanvasOp::TrimCels => {
+            if s.trim_cels() == 0 {
                 return Err("nothing to trim".into());
             }
         }
@@ -328,6 +342,16 @@ impl Studio {
                             ("canvas-trim", 0),
                             mark("trim empty borders"),
                             CanvasOp::Trim,
+                        ))
+                        .child(op(
+                            ("canvas-trim", 1),
+                            mark("trim, keep 1 pixel"),
+                            CanvasOp::TrimMargin(1),
+                        ))
+                        .child(op(
+                            ("canvas-trim", 2),
+                            mark("trim cels"),
+                            CanvasOp::TrimCels,
                         )),
                 )
                 .child(title(mark("turn")))
@@ -421,6 +445,10 @@ mod tests {
         assert!(apply(&mut d, CanvasOp::Scale(3, Method::Scale2x)).is_err());
         assert!(apply(&mut d, CanvasOp::Crop).is_err(), "no selection");
         assert!(apply(&mut d, CanvasOp::Trim).is_err(), "nothing drawn");
+        assert!(
+            apply(&mut d, CanvasOp::TrimCels).is_err(),
+            "no cels to trim"
+        );
         // The view follows the new size.
         d.view.update(&d.sprite);
         assert_eq!(d.view.image().width(), 12);

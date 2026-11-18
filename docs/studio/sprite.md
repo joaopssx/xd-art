@@ -78,3 +78,7 @@ sharing it, and the images are turned on several threads at once
 
 Both are one undo step. A test checks that trimming cels leaves the picture exactly as
 it was.
+
+The Canvas dialog has "trim empty borders", "trim, keep 1 pixel" (a margin of one) and
+"trim cels" next to each other; each says so in the status bar when there was nothing
+to trim.
