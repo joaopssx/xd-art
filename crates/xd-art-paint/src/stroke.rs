@@ -195,7 +195,10 @@ impl Stroke {
         let corner = (b.0 == a.0 && b.1 == c.1) || (b.1 == a.1 && b.0 == c.0);
         if diagonal && corner {
             path.remove(n - 2);
-            self.unplot(s, b);
+            // The stroke may have passed this pixel earlier; then it stays drawn.
+            if !path.contains(&b) {
+                self.unplot(s, b);
+            }
         }
     }
 
@@ -616,6 +619,48 @@ pub(crate) mod tests {
                     .is_some_and(|c| c[3] != 0 && c != want((i % 9) as i32, (i / 9) as i32))),
             "dabs disagree with the canvas checker"
         );
+    }
+
+    /// Random pixel perfect scribbles that cross themselves: what is drawn is exactly
+    /// the pixels left on the path, so taking back a corner never makes a hole where the
+    /// stroke passed earlier.
+    #[test]
+    fn pixel_perfect_never_cuts_holes_in_its_own_path() {
+        let mut seed = 0x1234_5679_u32;
+        let mut next = move || {
+            seed ^= seed << 13;
+            seed ^= seed >> 17;
+            seed ^= seed << 5;
+            seed
+        };
+        let mut bad = 0;
+        for _ in 0..400 {
+            let (mut s, l) = blank(12, 12);
+            let opts = Options {
+                pixel_perfect: true,
+                ..pencil(1)
+            };
+            let mut st = Stroke::begin(&mut s, l, 0, &opts, "pp").unwrap();
+            let mut p = (6, 6);
+            st.to(&mut s, p);
+            for _ in 0..40 {
+                let d = [(1, 0), (-1, 0), (0, 1), (0, -1)][(next() % 4) as usize];
+                p = ((p.0 + d.0).clamp(0, 11), (p.1 + d.1).clamp(0, 11));
+                st.to(&mut s, p);
+            }
+            let path: std::collections::HashSet<(i32, i32)> =
+                st.path.clone().unwrap_or_default().into_iter().collect();
+            st.end(&mut s);
+            let rows = text(&s, l);
+            let drawn: std::collections::HashSet<(i32, i32)> = (0..12)
+                .flat_map(|y| (0..12).map(move |x| (x, y)))
+                .filter(|&(x, y)| rows[y as usize].as_bytes()[x as usize] != b'.')
+                .collect();
+            if drawn != path {
+                bad += 1;
+            }
+        }
+        assert_eq!(bad, 0, "scribbles whose drawing differs from their path");
     }
 
     #[test]
