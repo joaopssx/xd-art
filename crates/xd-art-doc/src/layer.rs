@@ -367,6 +367,60 @@ impl Sprite {
         })
     }
 
+    /// Makes image layer `id` the background, as one undo step: it moves to the bottom of
+    /// the top level, every frame gets a cel covering the whole canvas, and its pixels
+    /// are laid over the background color, so nothing in it stays transparent. A
+    /// background the sprite already had becomes a plain layer first.
+    ///
+    /// # Errors
+    ///
+    /// No such layer, or a group.
+    pub fn make_background(&mut self, id: LayerId) -> Result<()> {
+        if self.layer_ref(id)?.is_group() {
+            return Err(Error::Invalid("a group cannot be the background"));
+        }
+        self.change("background from layer", |this| {
+            for x in this.s.layers.values_mut() {
+                x.background = false;
+            }
+            this.move_layer(id, None, 0)?;
+            let (w, h) = (this.s.width, this.s.height);
+            let all = crate::image::Rect::new(0, 0, w, h);
+            let paper = this.s.background;
+            for f in 0..this.s.frames.len() {
+                let img_id = this.ensure_cel(id, f, all)?;
+                let cel = *this.cel(id, f).ok_or(Error::Invalid("cel"))?;
+                let values: Vec<(i32, i32, u32)> = {
+                    let img = this.image(img_id).ok_or(Error::Invalid("image"))?;
+                    (0..h as i32)
+                        .flat_map(|y| (0..w as i32).map(move |x| (x, y)))
+                        .map(|(x, y)| {
+                            let v = img.get(x - cel.x, y - cel.y).unwrap_or(0);
+                            let c = this.rgba(v);
+                            let a = u32::from(c[3]);
+                            let mix = |i: usize| {
+                                ((u32::from(c[i]) * a + u32::from(paper[i]) * (255 - a) + 127)
+                                    / 255) as u8
+                            };
+                            (
+                                x - cel.x,
+                                y - cel.y,
+                                this.value([mix(0), mix(1), mix(2), 255]),
+                            )
+                        })
+                        .collect()
+                };
+                if let Some(img) = this.edit(img_id, all.shift(-cel.x, -cel.y)) {
+                    for (x, y, v) in values {
+                        img.set(x, y, v);
+                    }
+                }
+            }
+            this.layer_mut(id)?.background = true;
+            Ok(())
+        })
+    }
+
     /// Copies a layer (and its children) right above it, with copies of its cels. Cels
     /// linked to each other inside the copy stay linked, to the copied image. Returns
     /// the copy's id.
@@ -428,6 +482,46 @@ impl Sprite {
 
 #[cfg(test)]
 mod tests {
+
+    #[test]
+    fn layer_to_background_and_back() {
+        use crate::color::{ColorMode, pack, unpack};
+        use crate::image::Rect;
+        let mut s = Sprite::new(2, 1, ColorMode::Rgba).unwrap();
+        let low = s.image_layers()[0];
+        let art = s.add_layer("art", None, 1).unwrap();
+        s.begin("x");
+        let id = s.ensure_cel(art, 0, Rect::new(0, 0, 1, 1)).unwrap();
+        s.edit(id, Rect::new(0, 0, 1, 1))
+            .unwrap()
+            .set(0, 0, pack([255, 0, 0, 128]));
+        s.commit();
+        s.set_background([0, 0, 255, 255]);
+        s.make_background(art).unwrap();
+        assert_eq!(s.children(None)[0], art, "moved to the bottom");
+        assert_eq!(s.background_layer(), Some(art));
+        let px = |s: &Sprite, x: i32| {
+            let c = *s.cel(art, 0).unwrap();
+            unpack(s.cel_image(art, 0).unwrap().get(x - c.x, -c.y).unwrap())
+        };
+        // Half red over blue, and plain blue where nothing was drawn.
+        assert_eq!(px(&s, 0), [128, 0, 127, 255]);
+        assert_eq!(px(&s, 1), [0, 0, 255, 255]);
+        // And back to a plain layer: the pixels stay, opaque now.
+        s.set_background_layer(None).unwrap();
+        assert_eq!(s.background_layer(), None);
+        assert_eq!(px(&s, 0), [128, 0, 127, 255]);
+        s.undo();
+        s.undo();
+        assert_eq!(
+            s.children(None)[1],
+            art,
+            "one step put it back where it was"
+        );
+        let g = s.add_group("g", None, 0).unwrap();
+        assert!(s.make_background(g).is_err());
+        let _ = low;
+    }
 
     #[test]
     fn layer_properties_change_one_at_a_time_and_undo() {
