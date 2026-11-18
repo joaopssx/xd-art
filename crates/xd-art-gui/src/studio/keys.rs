@@ -168,6 +168,8 @@ actions!(
         StillOutline,
         /// Draw the selection outline 1, 2 or 3 pixels wide.
         OutlineWidth,
+        /// Move, scale and skew the selection by numbers.
+        TransformByNumbers,
         /// Shift the layer's pixels left, wrapping around the canvas.
         ShiftLeft,
         /// Shift the layer's pixels right, wrapping around the canvas.
@@ -347,6 +349,11 @@ pub const SHORTCUTS: &[(&str, &str, &str)] = &[
     ("delete", "delete", mark("clear the selected pixels")),
     ("", "", mark("still selection outline")),
     ("", "", mark("selection outline width")),
+    (
+        "ctrl-alt-shift-t",
+        "cmd-alt-shift-t",
+        mark("transform by numbers"),
+    ),
 ];
 
 /// The action of [`SHORTCUTS`] entry `i`.
@@ -437,6 +444,7 @@ pub fn command(i: usize) -> Option<Box<dyn Action>> {
         82 => Box::new(ClearSelected),
         83 => Box::new(StillOutline),
         84 => Box::new(OutlineWidth),
+        85 => Box::new(TransformByNumbers),
         _ => return None,
     })
 }
@@ -662,6 +670,7 @@ mod tests {
             ("ClearSelected", "clear the selected pixels"),
             ("StillOutline", "still selection outline"),
             ("OutlineWidth", "selection outline width"),
+            ("TransformByNumbers", "transform by numbers"),
         ];
         assert_eq!(pairs.len(), SHORTCUTS.len());
         for (i, (action, label)) in pairs.iter().enumerate() {

@@ -174,3 +174,13 @@ row below the middle (left above it), then each column moves down for every colu
 right of the middle. Rows and columns move by whole pixels, so pixels stay sharp and
 none are made up or lost; the picture grows to hold the result. `Floating::skew_by`
 does it to floating pixels, keeping their center in place.
+
+## Transform by numbers
+
+"Transform by numbers" (Ctrl+Alt+Shift+T) opens a dialog that moves (pixels right and
+down), scales (width and height in percent, nearest pixel) and skews (across and down,
+in tenths of a pixel per row and column) the selection, or the whole cel without one,
+in steps of 1 and 10. "Apply" does it as one undo step: scale, then skew, then move;
+the result ends up selected. A test checks a move with a doubled width, its undo, and a
+skew of one pixel per row on a two row bar, which widens it by exactly one: the test
+found the skew spreading it over two pixels, now fixed.

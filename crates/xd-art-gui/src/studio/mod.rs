@@ -72,6 +72,7 @@ pub mod timeline;
 pub mod tool;
 pub mod welcome;
 pub mod wheel;
+pub mod xformdlg;
 
 use std::path::PathBuf;
 
@@ -159,6 +160,7 @@ pub struct Studio {
     range_dlg: Option<rangedlg::RangeDialog>,
     mask_fit: Option<xd_art_fmt::maskfile::Picture>,
     pivot_dlg: Option<pivotdlg::PivotDialog>,
+    xform_dlg: Option<xformdlg::Transform>,
     props_open: bool,
     mode_dlg: Option<modedlg::ModeDialog>,
     /// Crash reports from earlier runs, looked for when the welcome screen first shows.
@@ -292,6 +294,7 @@ impl Studio {
             range_dlg: None,
             mask_fit: None,
             pivot_dlg: None,
+            xform_dlg: None,
             props_open: false,
             mode_dlg: None,
             crashes: None,
@@ -1481,6 +1484,9 @@ impl Render for Studio {
             .on_action(cx.listener(|s, _: &keys::SelectByColor, _, cx| s.toggle_range_dialog(cx)))
             .on_action(cx.listener(|s, _: &keys::SaveSelectionImage, _, cx| s.save_mask(cx)))
             .on_action(cx.listener(|s, _: &keys::SetPivot, _, cx| s.toggle_pivot_dialog(cx)))
+            .on_action(
+                cx.listener(|s, _: &keys::TransformByNumbers, _, cx| s.toggle_transform_dialog(cx)),
+            )
             .on_action(cx.listener(|s, _: &keys::StillOutline, _, cx| {
                 s.outline_still = !s.outline_still;
                 cx.notify();
@@ -1843,6 +1849,7 @@ impl Render for Studio {
             .children(self.range_dialog_view(t, cx).map(gpui::deferred))
             .children(self.mask_fit_view(t, cx).map(gpui::deferred))
             .children(self.pivot_dialog_view(t, cx).map(gpui::deferred))
+            .children(self.transform_dialog_view(t, cx).map(gpui::deferred))
             .children(self.properties_view(t, cx).map(gpui::deferred))
             .children(self.mode_dialog_view(t, cx).map(gpui::deferred))
             .children(self.gen_dialog_view(t, cx).map(gpui::deferred))
