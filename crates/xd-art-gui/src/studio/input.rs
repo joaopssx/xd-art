@@ -130,6 +130,9 @@ pub struct Tools {
     /// Where the symmetry axes are, doubled (see `xd_art_paint::symmetry`); `None`
     /// keeps them through the middle of the sprite.
     pub axis: Option<(i32, i32)>,
+    /// The brush each brush tool had when it was last left, so every tool keeps its
+    /// own size and shape.
+    pub kept: std::collections::HashMap<Tool, Brush>,
 }
 
 impl Default for Tools {
@@ -172,11 +175,79 @@ impl Default for Tools {
             },
             move_outline: false,
             axis: None,
+            kept: std::collections::HashMap::new(),
         }
     }
 }
 
 impl Tools {
+    /// Switches to tool `t`. A tool that draws with the brush keeps its own brush:
+    /// leaving it remembers the brush, coming back brings it back.
+    pub fn select(&mut self, t: Tool) {
+        if t == self.tool {
+            return;
+        }
+        if self.tool.uses_brush() {
+            self.kept.insert(self.tool, self.brush.clone());
+        }
+        if t.uses_brush() {
+            self.brush = self.kept.get(&t).cloned().unwrap_or_default();
+        }
+        self.tool = t;
+    }
+
+    /// Puts the current tool's own options back as they are at first. Colors, inks,
+    /// symmetry and the other tools' options stay.
+    pub fn reset_tool(&mut self) {
+        let d = Self::default();
+        if self.tool.uses_brush() {
+            self.brush = d.brush.clone();
+            self.kept.remove(&self.tool);
+        }
+        match self.tool {
+            Tool::Pencil => self.pixel_perfect = d.pixel_perfect,
+            Tool::Eraser => {
+                self.erase_all = d.erase_all;
+                self.erase_only = d.erase_only;
+            }
+            Tool::Spray => {
+                self.spray_radius = d.spray_radius;
+                self.spray_density = d.spray_density;
+                self.spray_seed = d.spray_seed;
+                self.spray_speed = d.spray_speed;
+            }
+            Tool::Smudge => {
+                self.smudge = d.smudge;
+                self.retouch = d.retouch;
+            }
+            Tool::Picker => self.pick_seen = d.pick_seen,
+            Tool::Bucket => self.fill = d.fill,
+            Tool::Gradient => {
+                self.gradient = d.gradient;
+                self.steps = d.steps;
+                self.dither = d.dither;
+            }
+            Tool::Rect | Tool::Ellipse | Tool::Polygon => {
+                self.filled = d.filled;
+                self.radius = d.radius;
+                self.fill_rule = d.fill_rule;
+            }
+            Tool::SelectRect | Tool::SelectEllipse | Tool::Lasso => {
+                self.select_op = d.select_op;
+                self.lasso_clicks = d.lasso_clicks;
+            }
+            Tool::Wand => {
+                self.select_op = d.select_op;
+                self.wand = d.wand;
+            }
+            Tool::Move => {
+                self.move_outline = d.move_outline;
+                self.move_wrap = d.move_wrap;
+            }
+            Tool::Line | Tool::Contour | Tool::Curve => {}
+        }
+    }
+
     /// Stroke options for drawing on `doc` with `button`.
     pub fn options(&self, doc: &Session, button: Button) -> Options {
         let (fg, bg) = (doc.sprite.value(self.fg), doc.sprite.value(self.bg));
@@ -788,6 +859,31 @@ pub(crate) mod tests {
             at: (x, y),
             ..Pointer::default()
         }
+    }
+
+    #[test]
+    fn each_brush_tool_keeps_its_brush_and_resets_alone() {
+        let mut t = Tools::default();
+        t.brush.size = 1;
+        t.select(Tool::Eraser);
+        assert_eq!(
+            t.brush.size, 1,
+            "a tool not used yet starts from the default"
+        );
+        t.brush.size = 8;
+        t.select(Tool::Bucket);
+        t.select(Tool::Pencil);
+        assert_eq!(t.brush.size, 1);
+        t.select(Tool::Eraser);
+        assert_eq!(t.brush.size, 8);
+        // Resetting the eraser leaves the pencil's brush and other tools alone.
+        t.erase_only = true;
+        t.spray_radius = 20;
+        t.reset_tool();
+        assert_eq!((t.brush.size, t.erase_only), (1, false));
+        assert_eq!(t.spray_radius, 20);
+        t.select(Tool::Pencil);
+        assert_eq!(t.brush.size, 1);
     }
 
     #[test]

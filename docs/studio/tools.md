@@ -116,3 +116,12 @@ In Studio blur and jumble are modes of the smudge tool: its options are "smudge"
 its strength), "blur" and "jumble". Escape during a spray, smudge, blur or jumble stroke
 now puts back everything the stroke changed and leaves no undo step; before, only
 pencil strokes and moves were taken back, and the other strokes left their step open.
+
+## Each tool's own options
+
+Every tool that draws with the brush (pencil, eraser, smudge, line, rectangle, ellipse,
+polygon and the others) keeps its own brush: leaving a tool remembers its brush's shape
+and size, and coming back brings them back, so a one pixel pencil and an eight pixel
+eraser stay that way however often the tools are switched. A tool not used yet starts
+from the default brush. The other options were already each tool's own. Custom brushes
+and the kept brushes last while Studio is open.

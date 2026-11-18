@@ -1013,7 +1013,7 @@ impl Studio {
                     icon_button(("tool", tl as usize), tl.icon(), self.tools.tool == tl, t)
                         .tooltip(Tooltip::text(tr(tl.name()), Some(&key), t))
                         .on_click(cx.listener(move |s, _, _, cx| {
-                            s.tools.tool = tl;
+                            s.tools.select(tl);
                             cx.notify();
                         })),
                 );
@@ -1658,7 +1658,7 @@ impl Render for Studio {
                     return;
                 }
                 if let Some(t) = tool::Tool::by_key(&e.keystroke.key) {
-                    s.tools.tool = t;
+                    s.tools.select(t);
                     cx.notify();
                 }
             }))

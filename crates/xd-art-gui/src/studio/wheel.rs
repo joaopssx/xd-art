@@ -66,7 +66,7 @@ impl Slot {
     /// Does what the slot is for.
     pub fn apply(self, t: &mut Tools) {
         match self {
-            Self::Tool(tool) => t.tool = tool,
+            Self::Tool(tool) => t.select(tool),
             Self::Bigger => resize_brush(t, 1),
             Self::Smaller => resize_brush(t, -1),
         }
