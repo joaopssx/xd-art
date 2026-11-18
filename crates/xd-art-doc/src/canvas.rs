@@ -38,6 +38,30 @@ pub enum Anchor {
 }
 
 impl Anchor {
+    /// Every anchor, in reading order.
+    pub const ALL: [Self; 9] = [
+        Self::TopLeft,
+        Self::Top,
+        Self::TopRight,
+        Self::Left,
+        Self::Center,
+        Self::Right,
+        Self::BottomLeft,
+        Self::Bottom,
+        Self::BottomRight,
+    ];
+
+    /// Where a canvas of `from` pixels lands inside one of `to` pixels when resized
+    /// around this anchor: the new position of its top left corner.
+    #[must_use]
+    pub fn offset(self, from: (u32, u32), to: (u32, u32)) -> (i32, i32) {
+        let (ax, ay) = self.parts();
+        (
+            ((i64::from(to.0) - i64::from(from.0)) * ax / 2) as i32,
+            ((i64::from(to.1) - i64::from(from.1)) * ay / 2) as i32,
+        )
+    }
+
     /// Horizontal and vertical position: 0 start, 1 middle, 2 end.
     fn parts(self) -> (i64, i64) {
         match self {
@@ -95,10 +119,8 @@ impl Sprite {
     ///
     /// The new size is zero or above the sprite's limit.
     pub fn resize_canvas(&mut self, width: u32, height: u32, anchor: Anchor) -> Result<()> {
-        let (ax, ay) = anchor.parts();
-        let dx = (i64::from(width) - i64::from(self.s.width)) * ax / 2;
-        let dy = (i64::from(height) - i64::from(self.s.height)) * ay / 2;
-        self.crop(Rect::new(-dx as i32, -dy as i32, width, height))
+        let (dx, dy) = anchor.offset((self.s.width, self.s.height), (width, height));
+        self.crop(Rect::new(-dx, -dy, width, height))
     }
 
     /// Makes `r` (in current canvas coordinates, possibly reaching outside it) the new
@@ -490,6 +512,35 @@ mod tests {
         s.undo();
         assert_eq!(canvas(&s), ["0000", "0120", "0340"]);
         assert!(s.resize_canvas(0, 3, Anchor::Center).is_err());
+    }
+
+    /// For every anchor and many sizes: growing then shrinking back, or shrinking then
+    /// growing back past what was cut, gives the same canvas; and the anchored side keeps
+    /// its pixels.
+    #[test]
+    fn resizing_and_back_is_the_same_for_every_anchor() {
+        let start = canvas(&sprite());
+        for a in Anchor::ALL {
+            for (w, h) in [(5, 3), (7, 6), (9, 4), (4, 8), (12, 11)] {
+                let mut s = sprite();
+                s.resize_canvas(w, h, a).unwrap();
+                let (dx, dy) = a.offset((4, 3), (w, h));
+                assert_eq!(s.size(), (w, h));
+                let l = s.image_layers()[0];
+                let c = s.cel(l, 0).unwrap();
+                assert_eq!((c.x, c.y), (1 + dx, 1 + dy), "{a:?} {w}x{h}");
+                s.resize_canvas(4, 3, a).unwrap();
+                assert_eq!(canvas(&s), start, "{a:?} grown to {w}x{h} and back");
+            }
+        }
+        // Shrinking to the top left corner keeps the top left pixels.
+        let mut s = sprite();
+        s.resize_canvas(2, 2, Anchor::TopLeft).unwrap();
+        assert_eq!(canvas(&s), ["00", "01"]);
+        s.undo();
+        s.resize_canvas(2, 2, Anchor::BottomRight).unwrap();
+        assert_eq!(canvas(&s), ["20", "40"]);
+        assert_eq!(Anchor::Center.offset((4, 3), (7, 6)), (1, 1));
     }
 
     #[test]

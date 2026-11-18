@@ -44,3 +44,12 @@ indexed the dither strength (0, 25, 50, 75 or 100%). Under them it says how many
 are drawn now and how many there will be (and the palette size for indexed), worked out
 by converting a copy of the sprite whenever a choice changes; the sprite itself only
 changes on "Change", as one undo step.
+
+## Canvas size
+
+Resizing the canvas keeps the drawing at one of nine anchors (the corners, the middle
+of each edge, the center): `Anchor::offset` says where the old canvas lands in the new
+one, rounding toward the start when the difference is odd. Cels, slices and the
+selection move with it; growing adds transparent room, shrinking cuts. A test resizes
+a small sprite to many sizes around every anchor and back, and checks the cel lands
+where the offset says and the canvas comes back the same.
