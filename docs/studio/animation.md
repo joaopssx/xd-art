@@ -215,3 +215,10 @@ The onion row has an "outline" switch for it.
 **Inside the tag** shows only frames of the tag around the current frame (the shortest
 one holding it), so the last frames of a walk do not show over the first frames of a
 jump; outside every tag all frames count. The onion row's "inside the tag" switches it.
+
+**This layer only** builds the skins from the active layer alone (with its opacity, in
+normal mode, shown or not), while the current frame still shows every layer; it
+follows the active layer as it changes. The onion row's "this layer only" switches it.
+Skins are not kept between frames: they are composited for the area being redrawn, so
+their cost follows the dirty area and the number of skins, and no extra memory is held
+for them per layer.

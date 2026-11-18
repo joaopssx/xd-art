@@ -46,6 +46,18 @@ pub fn frame(s: &Sprite, frame: usize, area: Rect, out: &mut Image) {
     group(s, None, frame, area, out, (0, 0));
 }
 
+/// Composites only image layer `id` in `frame` into `out` inside `area`, with its
+/// opacity and its cel's, in normal mode, whether it is shown or not.
+pub fn one_layer(s: &Sprite, id: LayerId, frame: usize, area: Rect, out: &mut Image) {
+    let area = area.intersect(out.rect());
+    if area.is_empty() {
+        return;
+    }
+    clear(out, area);
+    let opacity = s.layer(id).map_or(255, |l| l.opacity);
+    layer(s, id, frame, area, out, (0, 0), Blend::Normal, opacity);
+}
+
 /// The whole of `frame` as a new RGBA image.
 #[must_use]
 pub fn frame_image(s: &Sprite, f: usize) -> Image {

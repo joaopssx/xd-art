@@ -52,6 +52,8 @@ pub struct Onion {
     /// Show only frames of the tag around the current frame (the shortest one holding
     /// it), so the skins of another animation do not show.
     pub in_tag: bool,
+    /// Show only this layer in the skins (the current frame still shows everything).
+    pub layer: Option<xd_art_doc::layer::LayerId>,
 }
 
 impl Default for Onion {
@@ -66,6 +68,7 @@ impl Default for Onion {
             decay: Decay::Even,
             outline: false,
             in_tag: false,
+            layer: None,
         }
     }
 }
@@ -158,12 +161,11 @@ pub fn frame(s: &Sprite, frame: usize, area: Rect, out: &mut Image, onion: &Onio
     let wide = Rect::new(area.x - 1, area.y - 1, area.w + 2, area.h + 2).intersect(out.rect());
     for (f, opacity, tint) in skins.into_iter().chain([(frame, 255, None)]) {
         let skin = f != frame;
-        compose::frame(
-            s,
-            f,
-            if skin && onion.outline { wide } else { area },
-            &mut tmp,
-        );
+        let at = if skin && onion.outline { wide } else { area };
+        match onion.layer.filter(|_| skin) {
+            Some(l) => compose::one_layer(s, l, f, at, &mut tmp),
+            None => compose::frame(s, f, at, &mut tmp),
+        }
         let drawn = |x: i32, y: i32| tmp.get(x, y).is_some_and(|v| color::unpack(v)[3] != 0);
         for (i, a) in acc.iter_mut().enumerate() {
             let (x, y) = (
@@ -233,6 +235,37 @@ mod tests {
                 (4, 200, Some([0, 255, 0]))
             ]
         );
+    }
+
+    #[test]
+    fn skins_can_show_one_layer() {
+        let mut s = Sprite::new(2, 1, ColorMode::Rgba).unwrap();
+        s.add_frame(1);
+        let a = s.image_layers()[0];
+        let b = s.add_layer("b", None, 1).unwrap();
+        for (l, x) in [(a, 0), (b, 1)] {
+            s.begin("draw");
+            let id = s.ensure_cel(l, 0, Rect::new(x, 0, 1, 1)).unwrap();
+            s.edit(id, Rect::new(0, 0, 1, 1))
+                .unwrap()
+                .fill(color::pack([255, 255, 255, 255]));
+            s.commit();
+        }
+        let o = Onion {
+            before: 1,
+            after: 0,
+            opacity: 255,
+            layer: Some(b),
+            ..Onion::default()
+        };
+        let mut out = compose::canvas(&s);
+        frame(&s, 1, out.rect(), &mut out, &o);
+        assert_eq!(
+            color::unpack(out.at(0, 0))[3],
+            0,
+            "layer a is not in the skin"
+        );
+        assert_ne!(color::unpack(out.at(1, 0))[3], 0, "layer b is");
     }
 
     #[test]
