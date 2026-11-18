@@ -7,7 +7,7 @@
 
 use gpui::{AnyElement, Context, div, prelude::*, px};
 use xd_art_doc::tag::{Direction, Tag};
-use xd_art_paint::onion::Onion;
+use xd_art_paint::onion::{self, Decay, Onion};
 use xd_art_text::{fill, mark, tr};
 use xd_art_ui::theme::{self, Palette};
 
@@ -202,6 +202,17 @@ impl Studio {
                     )),
                 )
         };
+        // A switch that changes the onion settings with `f`.
+        let flag =
+            |key: usize, label: &'static str, active: bool, f: fn(Onion, &Studio) -> Onion| {
+                button(("onion-flag", key), tr(label).to_owned(), active).on_click(cx.listener(
+                    move |s, _, _, cx| {
+                        let o = s.onion.unwrap_or_default();
+                        s.onion = Some(f(o, s));
+                        cx.notify();
+                    },
+                ))
+            };
         let onion = div()
             .flex()
             .items_center()
@@ -230,6 +241,40 @@ impl Studio {
                             }),
                         ),
                     )
+                    .child(flag(
+                        0,
+                        mark("halving"),
+                        o.decay == Decay::Halving,
+                        |o, _| Onion {
+                            decay: if o.decay == Decay::Halving {
+                                Decay::Even
+                            } else {
+                                Decay::Halving
+                            },
+                            ..o
+                        },
+                    ))
+                    .child(flag(
+                        1,
+                        mark("tints from the colors"),
+                        o.before_tint != onion::BEFORE,
+                        |o, s| {
+                            if o.before_tint == onion::BEFORE {
+                                let (f, b) = (s.tools.fg, s.tools.bg);
+                                Onion {
+                                    before_tint: [f[0], f[1], f[2]],
+                                    after_tint: [b[0], b[1], b[2]],
+                                    ..o
+                                }
+                            } else {
+                                Onion {
+                                    before_tint: onion::BEFORE,
+                                    after_tint: onion::AFTER,
+                                    ..o
+                                }
+                            }
+                        },
+                    ))
             });
         let sel = self
             .tag_sel

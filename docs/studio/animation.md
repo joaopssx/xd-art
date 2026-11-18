@@ -200,3 +200,7 @@ their own color and the tint, so the shape stays readable and the direction is c
 Further frames fade either **evenly** (the same amount each step, so with three
 frames the farthest is a third as visible as the nearest) or by **halving** (each one
 half as visible as the one nearer).
+
+In the timeline's onion row, "halving" switches the fade, and "tints from the colors"
+tints the frames before with the current color and the frames after with the
+background color (click again for red and blue).
