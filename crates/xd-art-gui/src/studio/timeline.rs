@@ -434,10 +434,14 @@ impl Studio {
                 1
             }
         };
+        let section = doc.sprite.loop_section();
         let header = cols.clone().map(|f| {
             let ms = doc.sprite.frames()[f].duration;
+            // The loop section is underlined on the frame ruler.
+            let looped = section.is_some_and(|(a, b)| (a..=b).contains(&f));
             column(f)
                 .id(("frame", f))
+                .when(looped, |d| d.border_b_2().border_color(t.accent))
                 .text_color(if f == current { t.text } else { t.muted })
                 .tooltip(Tooltip::text(
                     fill(tr("frame {0}, {1} ms"), &[&(f + 1), &ms]),

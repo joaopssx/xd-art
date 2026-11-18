@@ -614,6 +614,10 @@ pub(crate) static TABLE: &[(&str, &str)] = &[
     ("lock", "travar"),
     ("longer", "mais longo"),
     ("loop", "repetir"),
+    (
+        "loop the marked frames, or stop",
+        "repetir os quadros marcados, ou parar",
+    ),
     ("made {0} x {1}", "feito {0} x {1}"),
     ("magic wand", "varinha mágica"),
     ("make", "fazer"),
@@ -724,6 +728,7 @@ pub(crate) static TABLE: &[(&str, &str)] = &[
     ("no image yet", "nenhuma imagem ainda"),
     ("no keys", "sem teclas"),
     ("no layer", "nenhuma camada"),
+    ("no loop section", "sem trecho de repetição"),
     ("no other layer there", "nenhuma outra camada ali"),
     (
         "no preset named {0}, see `xd-art-cli list presets`",
@@ -862,6 +867,10 @@ pub(crate) static TABLE: &[(&str, &str)] = &[
     ("pixels", "pixels"),
     ("place pivot", "pôr o pivô"),
     ("play", "tocar"),
+    (
+        "playback loops frames {0} to {1}",
+        "a reprodução repete os quadros {0} a {1}",
+    ),
     ("plays over and over", "toca sem parar"),
     ("plays {0} times", "toca {0} vezes"),
     ("plum", "ameixa"),

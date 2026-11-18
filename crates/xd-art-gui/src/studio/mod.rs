@@ -1299,6 +1299,23 @@ impl Render for Studio {
             .on_action(cx.listener(|s, _: &keys::FirstFrame, _, cx| s.move_frame_by(-1, true, cx)))
             .on_action(cx.listener(|s, _: &keys::LastFrame, _, cx| s.move_frame_by(1, true, cx)))
             .on_action(cx.listener(|s, _: &keys::NextInTag, _, cx| s.move_in_tag(1, cx)))
+            .on_action(cx.listener(|s, _: &keys::LoopMarked, _, cx| {
+                if let Some(d) = s.docs.get_mut(s.active) {
+                    let range = timeline::marked(d);
+                    let next = (d.sprite.loop_section() != Some(range)).then_some(range);
+                    if d.sprite.set_loop_section(next).is_ok() {
+                        s.notice = Some(match next {
+                            Some((a, b)) => fill(
+                                tr("playback loops frames {0} to {1}"),
+                                &[&(a + 1), &(b + 1)],
+                            )
+                            .into(),
+                            None => tr("no loop section").to_owned().into(),
+                        });
+                    }
+                }
+                cx.notify();
+            }))
             .on_action(cx.listener(|s, _: &keys::PreviousInTag, _, cx| s.move_in_tag(-1, cx)))
             .on_action(cx.listener(|s, _: &keys::GoToFrame, _, cx| {
                 s.open_field(field::Target::GoToFrame, "", cx);

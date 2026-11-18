@@ -172,3 +172,8 @@ simulated times.
 A sprite can have a loop section (`Sprite::set_loop_section`): the frames playback goes
 through when no tag is picked to play. It moves with frames added before it and shrinks
 with frames removed inside it, like a tag, and is saved in the `.xda` (`LOOP`).
+
+In Studio, "loop the marked frames, or stop" (command palette) makes the marked frames
+the loop section, or clears it when it already is that; the frame ruler underlines the
+section. The section is set from the marked frames: there is no handle to drag on the
+ruler itself.
