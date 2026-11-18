@@ -261,6 +261,36 @@ mod tests {
     }
 
     #[test]
+    fn unlinking_undoes_and_separates_the_pixels() {
+        use xd_art_doc::image::Rect;
+        let mut d = doc();
+        let l = d.layer.unwrap();
+        let mut clip = None;
+        d.frames = Some((0, 1));
+        apply(&mut d, &mut clip, CelOp::Link).unwrap();
+        let shared = d.sprite.cel(l, 0).unwrap().image;
+        apply(&mut d, &mut clip, CelOp::Unlink).unwrap();
+        d.sprite.undo();
+        assert_eq!(
+            d.sprite.cel(l, 1).unwrap().image,
+            shared,
+            "undo links them again"
+        );
+        d.sprite.redo();
+        // Drawing on frame 1 now leaves frame 0 alone.
+        let c1 = *d.sprite.cel(l, 1).unwrap();
+        let before = d.sprite.cel_image(l, 0).unwrap().clone();
+        d.sprite.begin("x");
+        d.sprite.edit(c1.image, Rect::new(0, 0, 1, 1)).unwrap().set(
+            0,
+            0,
+            xd_art_doc::color::pack([1, 2, 3, 255]),
+        );
+        d.sprite.commit();
+        assert_eq!(d.sprite.cel_image(l, 0).unwrap(), &before);
+    }
+
+    #[test]
     fn copy_and_paste_add_frames_when_needed() {
         let mut d = doc();
         let l = d.layer.unwrap();
