@@ -118,6 +118,37 @@ impl Floating {
         self.shape[(ly as u32 * self.image.width() + lx as u32) as usize].then_some(v)
     }
 
+    /// The same pixels with every one past an edge of a `size` canvas brought back in
+    /// from the opposite edge, as a floating the size of the canvas. Unchanged when
+    /// nothing is past an edge.
+    #[must_use]
+    pub fn wrapped(&self, size: (u32, u32)) -> Self {
+        let (w, h) = size;
+        let r = self.rect();
+        if r.x >= 0 && r.y >= 0 && r.right() <= w as i32 && r.bottom() <= h as i32 {
+            return self.clone();
+        }
+        let Ok(mut image) = Image::new(w, h, self.image.mode()) else {
+            return self.clone();
+        };
+        let mut shape = vec![false; w as usize * h as usize];
+        for y in r.y..r.bottom() {
+            for x in r.x..r.right() {
+                if let Some(v) = self.get(x, y) {
+                    let (wx, wy) = (x.rem_euclid(w as i32), y.rem_euclid(h as i32));
+                    image.set(wx, wy, v);
+                    shape[(wy as u32 * w + wx as u32) as usize] = true;
+                }
+            }
+        }
+        Self {
+            image,
+            shape,
+            at: (0, 0),
+            cut: self.cut,
+        }
+    }
+
     /// Moves the pixels by `(dx, dy)`.
     pub fn offset(&mut self, dx: i32, dy: i32) {
         self.at = (self.at.0 + dx, self.at.1 + dy);
@@ -258,6 +289,38 @@ pub fn move_selection(s: &mut Sprite, dx: i32, dy: i32) {
 
 #[cfg(test)]
 mod tests {
+
+    #[test]
+    fn pixels_past_an_edge_come_back_from_the_other() {
+        let mut s = Sprite::new(4, 2, ColorMode::Indexed).unwrap();
+        let l = s.image_layers()[0];
+        s.begin("dots");
+        let id = s.ensure_cel(l, 0, Rect::new(2, 0, 2, 1)).unwrap();
+        let img = s.edit(id, Rect::new(0, 0, 2, 1)).unwrap();
+        img.set(0, 0, 1);
+        img.set(1, 0, 2);
+        s.commit();
+        let mut f = Floating::lift(&mut s, l, 0, true).unwrap();
+        f.offset(1, 1);
+        let w = f.wrapped((4, 2));
+        // (3, 1) stays, (4, 1) comes back at (0, 1).
+        assert_eq!((w.get(3, 1), w.get(0, 1)), (Some(1), Some(2)));
+        assert_eq!(w.get(2, 1), None);
+        // Inside the canvas nothing changes.
+        f.offset(-2, 0);
+        assert_eq!(f.wrapped((4, 2)), f);
+        // Far past the edge still lands inside.
+        f.offset(-9, 5);
+        let far = f.wrapped((4, 2));
+        assert_eq!(
+            (0..4)
+                .flat_map(|x| (0..2).map(move |y| (x, y)))
+                .filter(|&(x, y)| far.get(x, y).is_some())
+                .count(),
+            2
+        );
+        f.cancel(&mut s);
+    }
     use super::*;
     use crate::stroke::Stroke;
     use crate::stroke::tests::{blank, pencil, text};

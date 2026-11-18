@@ -21,3 +21,12 @@ current selection's bounds, if any. Type `x y width height` (commas also separat
 press Enter: the area replaces the selection. An area partly outside the sprite is cut
 to it; one entirely outside, a zero width or height, or anything but four whole numbers
 is refused with a message.
+
+## Moving
+
+The move tool lifts the selected pixels (the whole cel without a selection) off the
+layer; they float above it while moved, scaled or turned, and go down on release as one
+undo step. Escape while moving puts everything back as it was, pixels and selection.
+`Floating::wrapped` brings pixels moved past an edge back in from the opposite edge,
+for tiles and patterns; a test moves two pixels across the right edge and finds one on
+each side.
