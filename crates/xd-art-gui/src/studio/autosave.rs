@@ -4,7 +4,9 @@
 //! its last backup is copied without its undo history, written as `.xda` in the
 //! background to a `backup` folder next to the config file, first under a temporary
 //! name and then renamed, so a crash mid-write never leaves half a backup. A text file
-//! beside it holds the document's title. The user's own file is never written.
+//! beside it holds the document's title, the path of its own file (if it has one) and
+//! when the backup was made, one per line; backups from before held the title only.
+//! The user's own file is never written.
 //!
 //! Saving or closing a document removes its backup. So any backup still there when
 //! Studio starts is work that was not saved: the welcome screen offers to open it (as
@@ -35,6 +37,42 @@ pub struct Found {
     pub file: PathBuf,
     /// The document's title when it was backed up.
     pub title: String,
+    /// The document's own file, if it had one.
+    pub path: Option<PathBuf>,
+    /// When the backup was made, in seconds since 1970.
+    pub made: Option<u64>,
+}
+
+/// How a backup stands against the document's own file.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Against {
+    /// The document had no file, or the backup does not say.
+    NoFile,
+    /// The file is gone.
+    Missing,
+    /// The file was saved before the backup: the backup has newer work.
+    Older,
+    /// The file was saved after the backup, by this or another program.
+    Newer,
+}
+
+/// Seconds since 1970 of `t`.
+fn secs(t: std::time::SystemTime) -> u64 {
+    t.duration_since(std::time::UNIX_EPOCH)
+        .map_or(0, |d| d.as_secs())
+}
+
+/// How `f` stands against its document's file.
+#[must_use]
+pub fn against(f: &Found) -> Against {
+    let (Some(path), Some(made)) = (&f.path, f.made) else {
+        return Against::NoFile;
+    };
+    match std::fs::metadata(path).and_then(|m| m.modified()) {
+        Err(_) => Against::Missing,
+        Ok(t) if secs(t) > made => Against::Newer,
+        Ok(_) => Against::Older,
+    }
 }
 
 /// Writes `sprite` as backup `id` in `dir`, titled `title`.
@@ -42,13 +80,35 @@ pub struct Found {
 /// # Errors
 ///
 /// The folder or the files could not be written.
-pub fn write(dir: &Path, id: u64, sprite: &Sprite, title: &str) -> std::io::Result<()> {
+pub fn write(
+    dir: &Path,
+    id: u64,
+    sprite: &Sprite,
+    title: &str,
+    path: Option<&Path>,
+) -> std::io::Result<()> {
     std::fs::create_dir_all(dir)?;
-    let file = dir.join(format!("{id}.xda"));
-    let tmp = dir.join(format!("{id}.xda.part"));
-    std::fs::write(&tmp, xda::save(sprite))?;
-    std::fs::rename(&tmp, &file)?;
-    std::fs::write(dir.join(format!("{id}.txt")), title)
+    // Written whole and flushed to the disk before it takes the name, like a save.
+    xd_art_fmt::file::write(&dir.join(format!("{id}.xda")), &xda::save(sprite))?;
+    let note = format!(
+        "{}\n{}\n{}\n",
+        title.replace('\n', " "),
+        path.map(|p| p.display().to_string()).unwrap_or_default(),
+        secs(std::time::SystemTime::now())
+    );
+    xd_art_fmt::file::write(&dir.join(format!("{id}.txt")), note.as_bytes())
+}
+
+/// The title, path and time in a backup's text file.
+fn note(text: &str) -> (String, Option<PathBuf>, Option<u64>) {
+    let mut lines = text.lines();
+    let title = lines.next().unwrap_or_default().to_owned();
+    let path = lines
+        .next()
+        .filter(|l| !l.trim().is_empty())
+        .map(PathBuf::from);
+    let made = lines.next().and_then(|l| l.trim().parse().ok());
+    (title, path, made)
 }
 
 /// Removes backup `id` from `dir`, if there is one.
@@ -68,8 +128,14 @@ pub fn list(dir: &Path) -> Vec<Found> {
         .map(|e| e.path())
         .filter(|p| p.extension().is_some_and(|e| e == "xda"))
         .map(|file| {
-            let title = std::fs::read_to_string(file.with_extension("txt")).unwrap_or_default();
-            Found { file, title }
+            let text = std::fs::read_to_string(file.with_extension("txt")).unwrap_or_default();
+            let (title, path, made) = note(&text);
+            Found {
+                file,
+                title,
+                path,
+                made,
+            }
         })
         .collect();
     out.sort_by(|a, b| a.file.cmp(&b.file));
@@ -111,8 +177,8 @@ impl Studio {
                 let Some(d) = dir() else { continue };
                 cx.background_executor()
                     .spawn(async move {
-                        for (id, sprite, title) in jobs {
-                            write(&d, id, &sprite, &title).ok();
+                        for (id, sprite, title, path) in jobs {
+                            write(&d, id, &sprite, &title, path.as_deref()).ok();
                         }
                     })
                     .await;
@@ -121,7 +187,7 @@ impl Studio {
     }
 
     /// Copies of the documents whose backup is out of date, marked as backed up.
-    fn due_backups(&mut self) -> Vec<(u64, Sprite, String)> {
+    fn due_backups(&mut self) -> Vec<(u64, Sprite, String, Option<PathBuf>)> {
         let s = self.prefs.settings;
         let every = Duration::from_secs(u64::from(s.autosave_minutes) * 60);
         if !s.autosave {
@@ -138,7 +204,7 @@ impl Studio {
                 let id = *d.backup.id.get_or_insert_with(|| new_id(n));
                 d.backup.version = Some(v);
                 d.backup.at = Some(now);
-                out.push((id, d.sprite.snapshot(), d.title()));
+                out.push((id, d.sprite.snapshot(), d.title(), d.path.clone()));
             }
         }
         out
@@ -268,7 +334,7 @@ mod tests {
             .unwrap()
             .set(3, 3, 0xff12_3456);
         s.commit();
-        write(&dir, 7, &s.snapshot(), "walk.xda").unwrap();
+        write(&dir, 7, &s.snapshot(), "walk.xda", None).unwrap();
         // ...and a write cut short by the crash.
         std::fs::write(dir.join("8.xda.part"), b"half").unwrap();
         // The process ends here without cleaning up. The next start finds:
@@ -280,6 +346,40 @@ mod tests {
         assert_eq!(back.image(cel.image).unwrap().get(3, 3), Some(0xff12_3456));
         remove(&dir, 7);
         assert!(list(&dir).is_empty());
+        std::fs::remove_dir_all(&dir).ok();
+    }
+
+    #[test]
+    fn backups_know_their_file_and_how_it_stands() {
+        let dir = std::env::temp_dir().join(format!("xd-art-against-{}", std::process::id()));
+        std::fs::remove_dir_all(&dir).ok();
+        std::fs::create_dir_all(&dir).unwrap();
+        let own = dir.join("walk.xda");
+        std::fs::write(&own, b"saved").unwrap();
+        let s = Sprite::new(4, 4, ColorMode::Rgba).unwrap();
+        write(&dir.join("b"), 1, &s, "walk.xda", Some(&own)).unwrap();
+        let f = list(&dir.join("b")).remove(0);
+        assert_eq!(f.path.as_deref(), Some(own.as_path()));
+        assert!(f.made.is_some());
+        // Saved an hour before the backup: the backup has the newer work.
+        let at = |secs: u64| std::time::UNIX_EPOCH + Duration::from_secs(secs);
+        let made = f.made.unwrap();
+        let file = std::fs::File::options().write(true).open(&own).unwrap();
+        file.set_modified(at(made - 3600)).unwrap();
+        assert_eq!(against(&f), Against::Older);
+        file.set_modified(at(made + 3600)).unwrap();
+        assert_eq!(against(&f), Against::Newer);
+        drop(file);
+        std::fs::remove_file(&own).unwrap();
+        assert_eq!(against(&f), Against::Missing);
+        // A backup from before held the title only.
+        std::fs::write(dir.join("b/1.txt"), "old title").unwrap();
+        let old = list(&dir.join("b")).remove(0);
+        assert_eq!(
+            (old.title.as_str(), old.path.as_ref(), old.made),
+            ("old title", None, None)
+        );
+        assert_eq!(against(&old), Against::NoFile);
         std::fs::remove_dir_all(&dir).ok();
     }
 

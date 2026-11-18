@@ -49,3 +49,22 @@ fails.
 
 The rename is atomic because the temporary file lives in the same folder as the target.
 The code is `xd_art_fmt::file::write`.
+
+## Backups and recovery
+
+Every few minutes (the interval and an off switch are in the settings) each document
+with unsaved changes since its last backup is copied, without its undo history, as an
+`.xda` file in a `backup` folder next to the config file. The copy is made in the
+background and written like a save: to a temporary file, flushed to the disk, then
+renamed, so a crash in the middle leaves no half backup. The user's own file is never
+written by a backup.
+
+A small text file beside each backup holds the document's title, the path of its own
+file if it has one, and when the backup was made. Backups from earlier builds held the
+title only and still open.
+
+Saving or closing a document removes its backup, so a backup still there when Studio
+starts is unsaved work. The welcome screen lists it to open (as a new untitled
+document, so saving asks where) or throw away. A test writes a backup, leaves a
+half-written one next to it as a crash would, and checks that the next start offers
+only the whole one, with its pixels intact.
