@@ -11,7 +11,7 @@
 //! recent documents (may be missing): u8 count, then for each a length (u16, little
 //!   endian) and that many bytes of the path in UTF-8
 //! flags (may be missing): u8, bit 0 keeps undone steps as branches, bit 1 the wheel
-//!   scrolls, bit 2 zoom from the middle, bit 3 invert the wheel
+//!   scrolls, bit 2 zoom from the middle, bit 3 invert the wheel, bit 4 smooth zoom
 //! overlays (may be missing): overlays::Overlays::encode
 //! checkerboard (may be missing): checker::Checker::encode
 //! scroll speed (may be missing): u8
@@ -170,7 +170,8 @@ impl Prefs {
             u8::from(s.history_tree)
                 | u8::from(s.wheel_scrolls) << 1
                 | u8::from(s.zoom_from_middle) << 2
-                | u8::from(s.invert_wheel) << 3,
+                | u8::from(s.invert_wheel) << 3
+                | u8::from(s.smooth_zoom) << 4,
         );
         b.extend(self.overlays.encode());
         b.extend(self.checker.encode());
@@ -213,6 +214,7 @@ impl Prefs {
             settings.wheel_scrolls = flags & 2 != 0;
             settings.zoom_from_middle = flags & 4 != 0;
             settings.invert_wheel = flags & 8 != 0;
+            settings.smooth_zoom = flags & 16 != 0;
         }
         if let Some(&speed) = after.get(13) {
             settings.scroll_speed = speed.clamp(1, 4);

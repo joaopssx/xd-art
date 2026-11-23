@@ -131,6 +131,11 @@ view. The Preferences (Input) change that (`zoom::wheel`):
 - "zoom from the middle": zooming keeps the middle of the view still instead of the
   point under the pointer;
 - "invert the wheel": both directions turn around;
+- "smooth zoom": each zoom step glides there in a tenth of a second instead of
+  jumping, the zoom changing by the same factor in equal times and the point being
+  zoomed around staying still all the way (`zoom::Glide`). It never glides when
+  animations are off in the preferences or the system asks for reduced motion; a step
+  taken during a glide starts from where that glide is going;
 - "scroll speed": the wheel moves the view 1 to 4 times its own distance;
 - "zoom steps per wheel notch", as before.
 
@@ -138,5 +143,6 @@ Holding Ctrl while dragging with Space or the middle button zooms smoothly inste
 moving the view: up zooms in, down zooms out, doubling every 100 pixels, around the
 pointer and between the smallest and largest zoom (`zoom::slide`). Touchpad pinch is
 not handled: the gpui version used here reports no pinch event to the view. Tests
-check what the wheel does with each setting, with and without Ctrl, and that the zoom
-drag doubles every 100 pixels and keeps the point under the pointer.
+check what the wheel does with each setting, with and without Ctrl, that the zoom drag
+doubles every 100 pixels and keeps the point under the pointer, and that a glide keeps
+its point still and ends exactly on the step.

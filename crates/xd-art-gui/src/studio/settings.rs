@@ -34,6 +34,8 @@ pub struct Settings {
     pub zoom_from_middle: bool,
     /// Turn the wheel's directions around.
     pub invert_wheel: bool,
+    /// Zoom steps glide in 100 ms instead of jumping, unless motion is reduced.
+    pub smooth_zoom: bool,
     /// How far the wheel scrolls, 1 to 4 times its own distance. Stored after the
     /// checkerboard.
     pub scroll_speed: u8,
@@ -52,6 +54,7 @@ impl Default for Settings {
             wheel_scrolls: false,
             zoom_from_middle: false,
             invert_wheel: false,
+            smooth_zoom: false,
             scroll_speed: 1,
         }
     }
@@ -127,6 +130,7 @@ enum Knob {
     ZoomMiddle,
     Invert,
     ScrollSpeed,
+    Smooth,
 }
 
 /// `s` with `knob` stepped up or down.
@@ -171,6 +175,10 @@ fn step(s: Settings, knob: Knob, up: bool) -> Settings {
         },
         Knob::Invert => Settings {
             invert_wheel: !s.invert_wheel,
+            ..s
+        },
+        Knob::Smooth => Settings {
+            smooth_zoom: !s.smooth_zoom,
             ..s
         },
         Knob::ScrollSpeed => Settings {
@@ -423,6 +431,15 @@ impl Studio {
                     s.invert_wheel,
                     Knob::Invert,
                     13,
+                ))
+                .child(switch(
+                    mark("smooth zoom"),
+                    mark(
+                        "each zoom step glides for a tenth of a second; never with animations off",
+                    ),
+                    s.smooth_zoom,
+                    Knob::Smooth,
+                    15,
                 ))
                 .child(row(
                     mark("scroll speed"),

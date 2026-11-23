@@ -143,6 +143,8 @@ pub struct Studio {
     filter_dlg: Option<filterdlg::FilterDialog>,
     /// The work grid panel is open.
     grid_panel: bool,
+    /// A smooth zoom step on its way: which document, the step, and when it began.
+    glide: Option<(usize, zoom::Glide, std::time::Instant)>,
     /// The settings each filter was last applied with.
     filter_last: filterdlg::Last,
     /// The swatch area as last drawn.
@@ -288,6 +290,7 @@ impl Studio {
             builtins: None,
             filter_dlg: None,
             grid_panel: false,
+            glide: None,
             filter_last: filterdlg::Last::default(),
             swatch_bounds: std::rc::Rc::default(),
             swatch_anchor: None,
@@ -819,8 +822,25 @@ impl Studio {
             f32::from(b.size.width) / 2.0,
             f32::from(b.size.height) / 2.0,
         );
+        let at = anchor.unwrap_or(center);
+        let smooth = self.prefs.settings.smooth_zoom
+            && !self.reduced_motion
+            && !xd_art_ui::theme::system_reduced_motion();
+        // A step taken while another glides starts from where that one is going.
+        let index = self.active;
+        let pending = self.glide.filter(|g| g.0 == index).map(|g| g.1.to);
         if let Some(c) = self.camera_mut() {
-            *c = c.zoom_at(c.step(up), anchor.unwrap_or(center));
+            let from = pending.unwrap_or(*c);
+            let to = from.zoom_at(from.step(up), at);
+            if smooth {
+                self.glide = Some((
+                    index,
+                    zoom::Glide { from: *c, to, at },
+                    std::time::Instant::now(),
+                ));
+            } else {
+                *c = to;
+            }
         }
         self.track_hover(cx);
         cx.notify();
@@ -1218,6 +1238,17 @@ impl Studio {
             Vec::new()
         };
         let ref_draws = self.ref_draws(cx);
+        if let Some((i, g, started)) = self.glide {
+            let t = started.elapsed().as_secs_f32() / zoom::GLIDE.as_secs_f32();
+            if let Some(d) = self.docs.get_mut(i) {
+                d.camera = g.camera(t);
+            }
+            if t >= 1.0 {
+                self.glide = None;
+            } else {
+                window.request_animation_frame();
+            }
+        }
         let Some(doc) = self.docs.get_mut(self.active) else {
             return self.welcome(t, cx);
         };

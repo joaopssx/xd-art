@@ -7,6 +7,8 @@
 //! - Scrolling moves 1 to 4 times the wheel's own distance.
 //! - Dragging with Space or the middle button while holding Ctrl zooms smoothly: up
 //!   zooms in, down zooms out, doubling every 100 pixels.
+//! - With "smooth zoom" a zoom step glides there in 100 ms instead of jumping, keeping
+//!   the same point still all the way; never when motion is reduced.
 
 use super::canvas::Camera;
 use super::settings::Settings;
@@ -59,6 +61,38 @@ pub fn slide(cam: &Camera, dy: f32, at: (f32, f32)) -> Camera {
     Camera {
         zoom: z,
         origin: (at.0 - s.0 * z, at.1 - s.1 * z),
+    }
+}
+
+/// How long a smooth zoom step takes.
+pub const GLIDE: std::time::Duration = std::time::Duration::from_millis(100);
+
+/// A zoom step on its way.
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub struct Glide {
+    /// The camera it started from.
+    pub from: Camera,
+    /// The camera it ends at.
+    pub to: Camera,
+    /// The canvas point that stays still.
+    pub at: (f32, f32),
+}
+
+impl Glide {
+    /// The camera at `t`, from 0 (start) to 1 (end): the zoom changes by the same
+    /// factor in equal times, and the sprite point under `at` stays under it.
+    #[must_use]
+    pub fn camera(&self, t: f32) -> Camera {
+        if t >= 1.0 {
+            return self.to;
+        }
+        let t = t.max(0.0);
+        let z = self.from.zoom * (self.to.zoom / self.from.zoom).powf(t);
+        let s = self.from.to_sprite(self.at);
+        Camera {
+            zoom: z,
+            origin: (self.at.0 - s.0 * z, self.at.1 - s.1 * z),
+        }
     }
 }
 
@@ -123,6 +157,29 @@ mod tests {
             None,
             "sideways does not zoom"
         );
+    }
+
+    #[test]
+    fn a_glide_keeps_its_point_and_ends_exactly_at_the_step() {
+        let from = Camera {
+            zoom: 2.0,
+            origin: (10.0, 30.0),
+        };
+        let at = (100.0, 80.0);
+        let to = from.zoom_at(8.0, at);
+        let g = Glide { from, to, at };
+        assert_eq!(g.camera(0.0).zoom, 2.0);
+        assert!(
+            (g.camera(0.5).zoom - 4.0).abs() < 1e-4,
+            "halfway in factor, not in amount"
+        );
+        assert_eq!(g.camera(1.0), to);
+        assert_eq!(g.camera(3.0), to);
+        let s = from.to_sprite(at);
+        for t in [0.1, 0.4, 0.9] {
+            let p = g.camera(t).to_sprite(at);
+            assert!((p.0 - s.0).abs() < 1e-3 && (p.1 - s.1).abs() < 1e-3, "{t}");
+        }
     }
 
     #[test]

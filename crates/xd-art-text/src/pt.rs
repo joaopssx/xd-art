@@ -509,6 +509,10 @@ pub(crate) static TABLE: &[(&str, &str)] = &[
         "each tool keeps its own ink",
         "cada ferramenta guarda sua tinta",
     ),
+    (
+        "each zoom step glides for a tenth of a second; never with animations off",
+        "cada passo de zoom desliza por um décimo de segundo; nunca com as animações desligadas",
+    ),
     ("edge strength", "força das bordas"),
     ("edges", "bordas"),
     ("edges along columns", "bordas ao longo das colunas"),
@@ -1310,6 +1314,7 @@ pub(crate) static TABLE: &[(&str, &str)] = &[
     ("slices", "fatias"),
     ("slot {0} is locked", "o espaço {0} está trancado"),
     ("smaller brush", "pincel menor"),
+    ("smooth zoom", "zoom suave"),
     ("smooth, keep edges", "suavizar mantendo bordas"),
     ("smoothing", "suavização"),
     ("smudge", "borrar"),
