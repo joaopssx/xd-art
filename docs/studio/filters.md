@@ -95,3 +95,27 @@ lighter shadows, an S curve and invert. Curves of one's own are kept as text, on
 per channel that is not straight, its name and then its points as input and output
 pairs: `rgb 0 0 64 96 255 255`. A test reads back every preset and a curve of one's own
 from that text.
+
+## Convolution
+
+Each pixel becomes a weighted sum of its neighbourhood (`filter::convolve`). The weights
+are a grid with an odd side from 1 to 9, or a separable kernel: a row across and then a
+column down, which equals their product as a grid at a fraction of the work and allows
+sizes up to 63 for wide blurs. The sum is divided by the divisor (0 means the sum of
+the weights, or 1 when that is 0), the bias is added, and the result is rounded and held
+between 0 and 255.
+
+Past the edge of the picture a kernel reads the nearest edge pixel (repeat), the pixels
+just inside as in a mirror (mirror), or nothing (skip), in which case pixels whose
+neighbourhood leaves the picture keep their value.
+
+Red, green and blue are always filtered and alpha only when asked. With alpha filtered
+and no negative weight, colors are weighed by their alpha, so a blur does not pull clear
+pixels' black into the edge of a sprite. With negative weights, as in edge detection or
+sharpening, each channel is filtered as it is. In an indexed sprite the result takes
+the closest palette colors.
+
+Tests check that the identity kernel changes nothing with every edge mode, that a box
+blur, as a grid and as an 11 wide separable kernel, keeps a flat area, that Sobel on a
+step finds the edge in the two columns on either side of it, each edge mode on a ramp,
+and the alpha weighing.
