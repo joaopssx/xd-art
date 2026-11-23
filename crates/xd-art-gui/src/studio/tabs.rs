@@ -1,8 +1,10 @@
 //! Document tabs (close, drag to reorder) and the split view.
 //!
 //! The split view shows a second document, or the same one, next to the main canvas,
-//! always fitted: the detail in one pane and the whole in the other. It only shows;
-//! drawing happens in the main pane.
+//! with a zoom of its own: fitted (the whole sprite, the default), or wherever the
+//! mouse wheel over it takes it, zooming around the pointer, so the detail can be in
+//! one pane and the whole in the other. It only shows; drawing happens in the main
+//! pane, and an edit there shows in both, since both draw the same composited frame.
 
 use std::cell::Cell;
 use std::rc::Rc;
@@ -51,10 +53,22 @@ pub fn reorder(len: usize, from: usize, to: usize, active: usize) -> Option<(Vec
     Some((order, now))
 }
 
+/// How the second pane is zoomed.
+#[derive(Clone, Copy, Debug, Default, PartialEq)]
+pub enum Zoom {
+    /// The whole sprite, fitted to the pane.
+    #[default]
+    Fit,
+    /// Where the wheel took it.
+    Free(Camera),
+}
+
 /// The second pane.
 pub struct Split {
     /// The document shown.
     pub doc: usize,
+    /// How it is zoomed.
+    pub zoom: Zoom,
     tiles: Tiles,
     bounds: Rc<Cell<Bounds<Pixels>>>,
     /// Rectangles the main pane changed, when both show the same document.
@@ -62,13 +76,37 @@ pub struct Split {
 }
 
 impl Split {
-    /// A pane showing document `doc`.
+    /// A pane showing document `doc`, fitted.
     pub fn new(doc: usize) -> Self {
         Self {
             doc,
+            zoom: Zoom::Fit,
             tiles: Tiles::default(),
             bounds: Rc::default(),
             pending: Vec::new(),
+        }
+    }
+
+    /// The camera for a `w` by `h` sprite in a pane of `area` logical pixels.
+    #[must_use]
+    pub fn camera(&self, (w, h): (u32, u32), area: (f32, f32)) -> Camera {
+        match self.zoom {
+            Zoom::Fit => Camera::fit(w, h, area),
+            Zoom::Free(c) => c,
+        }
+    }
+
+    /// One wheel step over the pane at `at` (pane coordinates), in or out.
+    pub fn wheel(&mut self, size: (u32, u32), area: (f32, f32), at: (f32, f32), up: bool) {
+        let c = self.camera(size, area);
+        self.zoom = Zoom::Free(c.zoom_at(c.step(up), at).kept(size, area));
+    }
+
+    /// Takes the rectangles the main pane changed on document `active`, when this pane
+    /// shows that document too.
+    pub fn follow(&mut self, active: usize, dirty: &[xd_art_doc::image::Rect]) {
+        if self.doc == active {
+            self.pending.extend_from_slice(dirty);
         }
     }
 }
@@ -162,15 +200,19 @@ impl Studio {
     }
 
     /// The split pane, fitted to its size.
-    pub(crate) fn split_view(&mut self, t: Palette, window: &mut Window) -> Option<AnyElement> {
+    pub(crate) fn split_view(
+        &mut self,
+        t: Palette,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) -> Option<AnyElement> {
         let backdrop = super::backdrop(t, self.background, self.tiled);
         let scale = window.scale_factor();
         let sp = self.split.as_mut()?;
         let doc = self.docs.get_mut(sp.doc)?;
         let b = sp.bounds.get();
         let area = (f32::from(b.size.width), f32::from(b.size.height));
-        let (w, h) = doc.sprite.size();
-        let cam: Camera = Camera::fit(w, h, area);
+        let cam = sp.camera(doc.sprite.size(), area);
         // The main pane takes the dirty rectangles of its own document; this one only
         // needs them when it shows another document.
         let dirty = if sp.doc == self.active {
@@ -182,6 +224,8 @@ impl Studio {
             .update(doc.view.image(), cam, area, scale, backdrop, &dirty);
         let (tiles, retired) = sp.tiles.drawable(scale);
         let title = doc.title();
+        let free = matches!(sp.zoom, Zoom::Free(_));
+        let zoom = format!("{}%", (cam.zoom * 100.0).round());
         Some(
             div()
                 .flex_1()
@@ -194,34 +238,112 @@ impl Studio {
                     div()
                         .px_2()
                         .py(px(2.0))
+                        .flex()
+                        .gap_2()
                         .text_size(theme::size::small())
                         .text_color(t.muted)
                         .bg(t.panel)
-                        .child(title),
+                        .child(div().flex_1().child(title))
+                        .child(zoom)
+                        .children(free.then(|| {
+                            div()
+                                .id("split-fit")
+                                .px_1()
+                                .rounded(px(3.0))
+                                .hover(|d| d.bg(t.elevated).text_color(t.text))
+                                .on_click(cx.listener(|s, _, _, cx| s.split_fit(cx)))
+                                .child(xd_art_text::tr("fit").to_owned())
+                        })),
                 )
-                .child(div().flex_1().flex().bg(t.canvas).child(canvas::element(
-                    tiles,
-                    retired,
-                    sp.bounds.clone(),
-                    |_, _, _| {},
-                )))
+                .child(
+                    div()
+                        .id("split-pane")
+                        .flex_1()
+                        .flex()
+                        .bg(t.canvas)
+                        .on_scroll_wheel(
+                            cx.listener(|s, e: &gpui::ScrollWheelEvent, _, cx| {
+                                s.split_wheel(e, cx)
+                            }),
+                        )
+                        .child(canvas::element(
+                            tiles,
+                            retired,
+                            sp.bounds.clone(),
+                            |_, _, _| {},
+                        )),
+                )
                 .into_any_element(),
         )
     }
 
     /// Lets the split pane follow edits made in the main pane on the same document.
     pub(crate) fn split_follow(&mut self, dirty: &[xd_art_doc::image::Rect]) {
-        if let Some(sp) = &mut self.split
-            && sp.doc == self.active
-        {
-            sp.pending.extend_from_slice(dirty);
+        if let Some(sp) = &mut self.split {
+            sp.follow(self.active, dirty);
         }
+    }
+
+    /// A wheel step over the split pane.
+    pub(crate) fn split_wheel(&mut self, e: &gpui::ScrollWheelEvent, cx: &mut Context<Self>) {
+        let dy = match e.delta {
+            gpui::ScrollDelta::Pixels(p) => f32::from(p.y),
+            gpui::ScrollDelta::Lines(l) => l.y * 20.0,
+        };
+        if dy.abs() < 0.5 {
+            return;
+        }
+        let Some(sp) = self.split.as_mut() else {
+            return;
+        };
+        let Some(size) = self.docs.get(sp.doc).map(|d| d.sprite.size()) else {
+            return;
+        };
+        let b = sp.bounds.get();
+        let area = (f32::from(b.size.width), f32::from(b.size.height));
+        let at = (
+            f32::from(e.position.x - b.origin.x),
+            f32::from(e.position.y - b.origin.y),
+        );
+        sp.wheel(size, area, at, dy > 0.0);
+        cx.stop_propagation();
+        cx.notify();
+    }
+
+    /// Fits the split pane again.
+    pub(crate) fn split_fit(&mut self, cx: &mut Context<Self>) {
+        if let Some(sp) = self.split.as_mut() {
+            sp.zoom = Zoom::Fit;
+        }
+        cx.notify();
     }
 }
 
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn the_second_pane_zooms_on_its_own_and_follows_edits() {
+        let mut sp = Split::new(0);
+        let (size, area) = ((32, 16), (424.0, 424.0));
+        assert_eq!(sp.camera(size, area), Camera::fit(32, 16, area));
+        let at = (100.0, 150.0);
+        let before = sp.camera(size, area).to_sprite(at);
+        sp.wheel(size, area, at, true);
+        let c = sp.camera(size, area);
+        assert!(c.zoom > Camera::fit(32, 16, area).zoom);
+        let after = c.to_sprite(at);
+        assert!((before.0 - after.0).abs() < 0.2 && (before.1 - after.1).abs() < 0.2);
+        sp.zoom = Zoom::Fit;
+        assert_eq!(sp.camera(size, area), Camera::fit(32, 16, area));
+        // An edit in the main pane on the same document reaches this one.
+        let r = xd_art_doc::image::Rect::new(1, 2, 3, 4);
+        sp.follow(0, &[r]);
+        assert_eq!(std::mem::take(&mut sp.pending), [r]);
+        sp.follow(1, &[r]);
+        assert!(sp.pending.is_empty(), "another document has its own view");
+    }
 
     #[test]
     fn tabs_reorder_and_the_active_one_follows() {

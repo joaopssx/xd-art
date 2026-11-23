@@ -20,3 +20,15 @@ view, keeping at least 48 logical pixels of it (all of it, when it is smaller) i
 each way, so it can never be lost (`Camera::kept`). The status bar says "crisp" next to
 the zoom when it is a whole number of at least 100%, where every sprite pixel covers a
 whole number of screen pixels.
+
+## Split view
+
+"Split view on or off" shows a second pane next to the canvas with the next document,
+or the same one when only one is open. It has its own zoom: fitted at first, and the
+mouse wheel over it zooms it around the pointer, independently of the main pane; "fit"
+in its header brings it back to the whole sprite. It only shows: drawing happens in
+the main pane, and when both show the same document an edit appears in both, since
+they draw the same composited frame and the second pane takes the main pane's changed
+areas. Closing the pane leaves the document open. A test checks the pane's own zoom,
+that the point under the pointer stays put, and that edits reach it only for the same
+document.

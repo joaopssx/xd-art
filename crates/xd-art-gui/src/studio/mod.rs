@@ -1911,7 +1911,7 @@ impl Render for Studio {
                                         let b = self.body(t, window, cx);
                                         self.with_rulers(b, t, cx)
                                     })
-                                    .children(self.split_view(t, window))
+                                    .children(self.split_view(t, window, cx))
                                     .children(self.mini_rail(t, cx)),
                             )
                             .children(self.dock_view(dock::Side::Bottom, t, cx)),
