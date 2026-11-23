@@ -19,7 +19,9 @@ pub const RULER: f32 = 16.0;
 pub use xd_art_doc::guide::Guides;
 
 /// `at` snapped to the guides and to the grid's lines, each within `reach`; on each
-/// axis the nearer of the two wins.
+/// axis the nearer of the two wins. Like a guide, a grid line pulls the pointer onto
+/// the pixel beside it on the pointer's side, so a drag from one crossing to the next
+/// covers exactly one cell.
 #[must_use]
 pub fn snap_both(
     g: &Guides,
@@ -31,7 +33,17 @@ pub fn snap_both(
     let Some(grid) = grid else {
         return by_guides;
     };
-    let by_grid = xd_art_paint::snap::to_grid(at, grid.cell, grid.offset, reach);
+    let line = xd_art_paint::snap::to_grid(at, grid.cell, grid.offset, reach);
+    let beside = |v: f32, l: f32| {
+        if l == v {
+            v
+        } else if v < l {
+            l - 0.5
+        } else {
+            l + 0.5
+        }
+    };
+    let by_grid = (beside(at.0, line.0), beside(at.1, line.1));
     let pick = |v: f32, a: f32, b: f32| {
         let (da, db) = ((a - v).abs(), (b - v).abs());
         match (a != v, b != v) {
@@ -304,6 +316,45 @@ mod tests {
         assert_eq!(snap(&g, (6.9, 3.2), 2.0), (7.5, 3.2), "left of the edge");
         assert_eq!(snap(&g, (12.0, 3.2), 2.0), (12.0, 3.2), "too far");
         assert_eq!(nearest(&[1, 5, 6], 5.8, 1.0), Some(2));
+    }
+
+    #[test]
+    fn grid_snapping_with_offsets_and_guides() {
+        use xd_art_doc::guide::Grid;
+        let none = Guides::default();
+        let grid = |cell, offset| {
+            Some(Grid {
+                cell,
+                offset,
+                ..Grid::default()
+            })
+        };
+        // Lines at 3 + 8k across and -2 + 8k down.
+        let g = grid((8, 8), (3, -2));
+        assert_eq!(snap_both(&none, g, (10.2, 5.4), 1.0), (10.5, 5.5));
+        assert_eq!(snap_both(&none, g, (11.8, 6.6), 1.0), (11.5, 6.5));
+        // Below zero the lines continue.
+        assert_eq!(snap_both(&none, g, (-5.4, -9.7), 1.0), (-5.5, -9.5));
+        // Too far from any line: that axis stays.
+        assert_eq!(snap_both(&none, g, (7.0, 2.0), 1.0), (7.0, 2.0));
+        // Pressed just inside a cell at both corners, a drag covers that cell: 3 to 10.
+        let a = snap_both(&none, g, (3.2, 0.0), 1.0).0.floor() as i32;
+        let b = snap_both(&none, g, (10.9, 0.0), 1.0).0.floor() as i32;
+        assert_eq!((a, b), (3, 10));
+        // From outside, the pixel on that side, as with guides.
+        assert_eq!(snap_both(&none, g, (2.8, 0.0), 1.0).0.floor() as i32, 2);
+        // With a guide nearer than the grid line, the guide wins on that axis.
+        let guide = Guides {
+            x: vec![10],
+            y: vec![],
+        };
+        assert_eq!(snap_both(&guide, g, (10.3, 5.4), 1.0), (10.5, 5.5));
+        assert_eq!(
+            snap_both(&guide, g, (9.4, 5.4), 1.0).0,
+            9.5,
+            "the guide at 10"
+        );
+        assert_eq!(snap_both(&guide, None, (9.4, 5.4), 1.0), (9.5, 5.4));
     }
 
     #[test]

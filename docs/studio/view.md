@@ -82,6 +82,10 @@ fading.
 
 "Snap to guides and grid on or off" makes the pointer jump to the nearest guide and to
 the nearest line of the work grid when one is within 6 screen pixels; on each axis the
-nearer of the two wins, and an axis with nothing near stays where it is. Selections,
+nearer of the two wins, and an axis with nothing near stays where it is. A grid line,
+like a guide, pulls the pointer onto the pixel beside it on the side the pointer is,
+since tools work in whole pixels: pressed just inside a cell at two of its corners, a
+drag covers exactly that cell. Selections,
 moves and shapes all take the snapped point (`xd_art_paint::snap`). The grid snaps
-whether or not it is shown.
+whether or not it is shown. Tests check snapping with offsets, below zero, too far
+from any line, and against a nearer guide.
