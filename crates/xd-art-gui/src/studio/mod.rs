@@ -41,6 +41,7 @@ pub mod multi;
 
 pub mod newdlg;
 pub mod optbar;
+pub mod overlays;
 
 pub mod copydlg;
 pub mod extdlg;
@@ -112,8 +113,6 @@ pub struct Studio {
     tools: input::Tools,
     input: input::Input,
     canvas_bounds: std::rc::Rc<std::cell::Cell<gpui::Bounds<gpui::Pixels>>>,
-    grid: bool,
-    rulers: bool,
     wheel: Option<wheel::Wheel>,
     last_pointer: gpui::Point<gpui::Pixels>,
     hover: Option<(i32, i32)>,
@@ -263,8 +262,6 @@ impl Studio {
             tools: input::Tools::default(),
             input: input::Input::default(),
             canvas_bounds: std::rc::Rc::default(),
-            grid: true,
-            rulers: true,
             wheel: None,
             last_pointer: gpui::Point::default(),
             hover: None,
@@ -1050,6 +1047,27 @@ impl Studio {
             .border_color(t.border)
             .child(shell::mode_switch(Mode::Studio, t))
             .child(
+                div()
+                    .id("studio-view-menu")
+                    .px_2()
+                    .h(px(24.0))
+                    .flex()
+                    .items_center()
+                    .rounded(px(4.0))
+                    .text_size(theme::size::small())
+                    .text_color(t.muted)
+                    .hover(|d| d.bg(t.elevated).text_color(t.text))
+                    .on_mouse_down(
+                        gpui::MouseButton::Left,
+                        cx.listener(|s, e: &gpui::MouseDownEvent, _, cx| {
+                            cx.stop_propagation();
+                            let at = e.position + gpui::point(px(0.0), px(16.0));
+                            s.open_menu(at, menu::for_view(), cx);
+                        }),
+                    )
+                    .child(tr(mark("view")).to_owned()),
+            )
+            .child(
                 icon_button("studio-new", "new", false, t)
                     .tooltip(Tooltip::text(
                         tr("new sprite"),
@@ -1160,9 +1178,15 @@ impl Studio {
         let loupe = self.loupe_view(t);
         let numbers = self.cell_numbers(t);
         let mode = self.mode_mark(t);
-        let pivot = self.pivot_marker(t);
+        let pivot = self
+            .pivot_marker(t)
+            .filter(|_| self.prefs.overlays.shows(overlays::Overlay::Pivot));
         let zoom_box = self.zoom_box_view(t);
-        let brush = self.brush_outline();
+        let brush = if self.prefs.overlays.shows(overlays::Overlay::BrushPreview) {
+            self.brush_outline()
+        } else {
+            Vec::new()
+        };
         let ref_draws = self.ref_draws(cx);
         let Some(doc) = self.docs.get_mut(self.active) else {
             return self.welcome(t, cx);
@@ -1193,7 +1217,8 @@ impl Studio {
         doc.tiles
             .update(shown, doc.camera, area, scale, backdrop, &dirty);
         let (tiles, retired) = doc.tiles.drawable(scale);
-        let lines = if self.grid {
+        let shows = |o| self.prefs.overlays.shows(o);
+        let lines = if shows(overlays::Overlay::PixelGrid) {
             canvas::grid_lines(&doc.camera, (w, h), area, scale)
         } else {
             Vec::new()
@@ -1227,19 +1252,38 @@ impl Studio {
             .guides
             .x
             .iter()
+            .filter(|_| shows(overlays::Overlay::Guides))
             .map(|&g| (cam.origin.0 + g as f32 * cam.zoom, 0.0, 1.0, area.1))
             .chain(
                 doc.guides
                     .y
                     .iter()
+                    .filter(|_| shows(overlays::Overlay::Guides))
                     .map(|&g| (0.0, cam.origin.1 + g as f32 * cam.zoom, area.0, 1.0)),
             )
             .collect();
         // Symmetry guides: the axes across the whole canvas, in the accent color.
         let sym = self.tools.symmetry_for(doc);
+        let edges = doc
+            .layer
+            .filter(|_| shows(overlays::Overlay::LayerEdges))
+            .and_then(|l| {
+                let c = doc.sprite.cel(l, doc.frame)?;
+                let img = doc.sprite.cel_image(l, doc.frame)?;
+                let r = c.rect(img);
+                Some((
+                    r.x as f32,
+                    r.y as f32,
+                    r.w as f32,
+                    r.h as f32,
+                    [t.muted.r, t.muted.g, t.muted.b].map(|v| (v * 255.0) as u8),
+                    false,
+                ))
+            });
         let slice_lines: Vec<(gpui::Bounds<gpui::Pixels>, gpui::Rgba)> =
             slices::shapes(doc, doc.frame)
                 .into_iter()
+                .chain(edges)
                 .flat_map(|(x, y, w, h, c, thick)| {
                     let color = gpui::Rgba {
                         r: f32::from(c[0]) / 255.0,
@@ -1282,10 +1326,14 @@ impl Studio {
                 Mode::Both | Mode::Radial(_) => vec![v, hz],
             }
         };
-        let mut dashes = selecting::thicker(
-            selecting::ants(doc.outline(), cam.zoom, cam.origin, self.ants),
-            f32::from(self.outline_width),
-        );
+        let mut dashes = if shows(overlays::Overlay::SelectionEdges) {
+            selecting::thicker(
+                selecting::ants(doc.outline(), cam.zoom, cam.origin, self.ants),
+                f32::from(self.outline_width),
+            )
+        } else {
+            Vec::new()
+        };
         dashes.extend(selecting::ants(&brush, cam.zoom, cam.origin, 0));
         let (ant_a, ant_b) = (t.selection, t.base);
         self.split_follow(&dirty);
@@ -1733,8 +1781,8 @@ impl Render for Studio {
                 s.paste(None, window, cx);
             }))
             .on_action(cx.listener(|s, _: &keys::RulersView, _, cx| {
-                s.rulers = !s.rulers;
-                cx.notify();
+                s.prefs.overlays.toggle(overlays::Overlay::Rulers);
+                s.store(cx);
             }))
             .on_action(cx.listener(|s, _: &keys::EditShortcuts, _, cx| s.toggle_key_editor(cx)))
             .on_action(cx.listener(|s, _: &keys::StudioCommands, _, cx| s.toggle_palette(cx)))
@@ -1757,8 +1805,8 @@ impl Render for Studio {
                 cx.notify();
             }))
             .on_action(cx.listener(|s, _: &GridView, _, cx| {
-                s.grid = !s.grid;
-                cx.notify();
+                s.prefs.overlays.toggle(overlays::Overlay::PixelGrid);
+                s.store(cx);
             }))
             .on_key_up(cx.listener(|s, e: &gpui::KeyUpEvent, _, cx| {
                 if e.keystroke.key == wheel::KEY {

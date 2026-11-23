@@ -148,7 +148,10 @@ impl Studio {
         t: Palette,
         cx: &mut Context<Self>,
     ) -> AnyElement {
-        let Some(doc) = self.doc().filter(|_| self.rulers) else {
+        let Some(doc) = self
+            .doc()
+            .filter(|_| self.prefs.overlays.shows(super::overlays::Overlay::Rulers))
+        else {
             return body;
         };
         let cam = doc.camera;

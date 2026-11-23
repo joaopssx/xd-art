@@ -38,6 +38,10 @@ pub enum Item {
     DuplicateColor(usize),
     /// Remove palette color `i`.
     RemoveColor(usize),
+    /// Show or hide an overlay.
+    Overlay(super::overlays::Overlay),
+    /// Hide every overlay, or bring them back.
+    HideOverlays,
 }
 
 /// An open menu.
@@ -55,6 +59,17 @@ fn action(label: &str) -> usize {
         .iter()
         .position(|s| s.2 == label)
         .unwrap_or(0)
+}
+
+/// The view menu: every overlay, then hiding them all.
+#[must_use]
+pub fn for_view() -> Vec<(&'static str, Item)> {
+    let mut v: Vec<(&'static str, Item)> = super::overlays::Overlay::ALL
+        .iter()
+        .map(|&o| (o.name(), Item::Overlay(o)))
+        .collect();
+    v.push((mark("hide all, or show them again"), Item::HideOverlays));
+    v
 }
 
 /// The menu for a layer.
@@ -175,6 +190,14 @@ impl Studio {
                 }
             }
             Item::Background(c) => self.tools.bg = c,
+            Item::Overlay(o) => {
+                self.prefs.overlays.toggle(o);
+                self.store(cx);
+            }
+            Item::HideOverlays => {
+                self.prefs.overlays.hide_all();
+                self.store(cx);
+            }
             Item::DuplicateColor(i) => {
                 if let Some(doc) = self.docs.get_mut(self.active) {
                     let c = doc.sprite.palette().get(i);
@@ -208,6 +231,10 @@ impl Studio {
             .map(|(i, (label, item))| {
                 let k = match &item {
                     Item::Command(c) => pretty(&keys[*c]),
+                    Item::Overlay(o) if self.prefs.overlays.shows(*o) => tr("on").to_owned(),
+                    Item::HideOverlays if self.prefs.overlays.all_hidden() => {
+                        tr("hidden").to_owned()
+                    }
                     _ => String::new(),
                 };
                 div()

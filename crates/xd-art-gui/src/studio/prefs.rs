@@ -11,6 +11,7 @@
 //! recent documents (may be missing): u8 count, then for each a length (u16, little
 //!   endian) and that many bytes of the path in UTF-8
 //! flags (may be missing): u8, bit 0 keeps undone steps as branches
+//! overlays (may be missing): overlays::Overlays::encode
 //! ```
 //!
 //! Anything damaged or of another version gives the defaults, like the rest of the
@@ -118,6 +119,8 @@ pub struct Prefs {
     pub settings: super::settings::Settings,
     /// Documents opened or saved last, most recent first.
     pub recents: Vec<std::path::PathBuf>,
+    /// What is drawn over the sprite.
+    pub overlays: super::overlays::Overlays,
 }
 
 impl Prefs {
@@ -158,6 +161,7 @@ impl Prefs {
             b.extend(p.as_bytes());
         }
         b.push(u8::from(self.settings.history_tree));
+        b.extend(self.overlays.encode());
         b
     }
 
@@ -194,6 +198,10 @@ impl Prefs {
         if let Some(flags) = after.first() {
             settings.history_tree = flags & 1 != 0;
         }
+        let overlays = after
+            .get(1..)
+            .and_then(super::overlays::Overlays::decode)
+            .unwrap_or_default();
         Some(Self {
             preset,
             layout,
@@ -201,6 +209,7 @@ impl Prefs {
             keys,
             settings,
             recents,
+            overlays,
         })
     }
 
@@ -325,7 +334,7 @@ mod tests {
         assert_eq!(back.keys, p.keys);
         // Without the settings block the defaults apply.
         let b = p.encode();
-        let cut = Prefs::decode(&b[..b.len() - super::super::settings::Settings::BYTES - 1]);
+        let cut = Prefs::decode(&b[..b.len() - super::super::settings::Settings::BYTES - 1 - 4]);
         assert_eq!(cut.settings, super::super::settings::Settings::default());
     }
 
@@ -342,6 +351,18 @@ mod tests {
     }
 
     #[test]
+    fn overlays_are_kept_and_older_files_get_the_defaults() {
+        let mut p = Prefs::default();
+        p.overlays.toggle(super::super::overlays::Overlay::Rulers);
+        p.overlays.hide_all();
+        let b = p.encode();
+        assert_eq!(Prefs::decode(&b).overlays, p.overlays);
+        let older = Prefs::decode(&b[..b.len() - 4]);
+        assert_eq!(older.overlays, super::super::overlays::Overlays::default());
+        assert_eq!(older.recents, p.recents);
+    }
+
+    #[test]
     fn recent_documents_are_kept() {
         let p = Prefs {
             recents: vec!["C:/a/b.xda".into(), "d/é.xda".into()],
@@ -350,7 +371,7 @@ mod tests {
         let b = p.encode();
         assert_eq!(Prefs::decode(&b).recents, p.recents);
         assert!(
-            Prefs::decode(&b[..b.len() - 3]).recents.len() < 2,
+            Prefs::decode(&b[..b.len() - 3 - 4]).recents.len() < 2,
             "cut short"
         );
     }

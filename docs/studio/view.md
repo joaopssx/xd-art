@@ -34,3 +34,22 @@ they draw the same composited frame and the second pane takes the main pane's ch
 areas. Closing the pane leaves the document open. A test checks the pane's own zoom,
 that the point under the pointer stays put, and that edits reach it only for the same
 document.
+
+## Overlays
+
+"View" in the top bar lists what can be drawn over the sprite, each on or off by
+itself: the edges of the active layer's cel (off at first), the selection's edges, the
+pixel grid, the brush preview, the rulers, the guides and the pivot mark. The pixel grid
+and the rulers also have their own shortcuts. "Hide all" hides every one of them and,
+chosen again, brings back exactly the ones that were on; turning one on while all are
+hidden brings the others back too. The choices are kept with Studio's preferences, so
+they hold for every document and come back on the next run (`overlays::Overlays`);
+older preference files get the defaults.
+
+Overlays only change what the canvas shows: they are drawn over the composited frame
+and never enter it, so exports and saved files are the same whatever is shown. Tests
+check that each overlay turns on and off by itself, that hiding everything remembers
+what was on, and that the choices survive being saved and read back.
+
+Studio draws no thumbnails, of layers or of cels (`docs/decisions.md`), so there is
+nothing to show or hide there.
