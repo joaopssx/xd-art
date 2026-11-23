@@ -38,6 +38,12 @@ black and white, or in an indexed sprite the first and last palette colors that 
 not the transparent index (`Sprite::default_colors`). Both keys can be changed in the
 shortcuts editor. Neither is a plain letter, because X is the eraser's key.
 
+In an indexed sprite a line under the squares gives the palette index of each color
+("-" when the color is not exactly in the palette). When the two colors are so close
+that one cannot be told from the other, a contrast ratio under 1.1 by the WCAG 2
+formula (`xd_art_doc::color::contrast`, where 1 is the same color and 21 black on
+white), the same line says so. Anything above that shows nothing.
+
 ## The palette
 
 Moving, swapping and adding palette entries keep every indexed pixel's color: the

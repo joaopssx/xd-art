@@ -10,7 +10,7 @@ use gpui::{
     AnyElement, Bounds, Context, Hsla, MouseButton, Pixels, Point, Rgba, canvas, div,
     linear_color_stop, linear_gradient, prelude::*, px,
 };
-use xd_art_text::{mark, tr};
+use xd_art_text::{fill, mark, tr};
 use xd_art_ui::theme::{self, Palette};
 use xd_art_ui::widgets::Tooltip;
 
@@ -378,6 +378,25 @@ impl Studio {
                     cx.notify();
                 }))
         };
+        let (fg, bg) = (self.tools.fg, self.tools.bg);
+        let indexes = self
+            .doc()
+            .filter(|d| d.sprite.mode() == xd_art_doc::color::ColorMode::Indexed)
+            .map(|d| indexes(d.sprite.palette(), fg, bg));
+        let note = (indexes.is_some() || look_alike(fg, bg)).then(|| {
+            let at = |i: Option<usize>| i.map_or_else(|| "-".to_owned(), |i| i.to_string());
+            div()
+                .flex()
+                .gap_2()
+                .font(theme::number_font())
+                .text_color(t.muted)
+                .children(indexes.map(|(a, b)| fill(tr("index {0} and {1}"), &[&at(a), &at(b)])))
+                .children(look_alike(fg, bg).then(|| {
+                    div()
+                        .text_color(t.danger)
+                        .child(tr(mark("the two colors look the same")).to_owned())
+                }))
+        });
         let hex_text = hex(e.rgb);
         let hex_field = self.field_view(Target::Hex, t).unwrap_or_else(|| {
             div()
@@ -516,6 +535,7 @@ impl Studio {
                     )
                     .child(hex_field),
             )
+            .children(note)
             .child(harmony)
             .children(mixes)
             .children(recent)
@@ -523,9 +543,40 @@ impl Studio {
     }
 }
 
+/// Where the foreground and background colors are in the palette, exactly.
+#[must_use]
+pub fn indexes(
+    p: &xd_art_doc::palette::Palette,
+    fg: [u8; 4],
+    bg: [u8; 4],
+) -> (Option<usize>, Option<usize>) {
+    let at = |c: [u8; 4]| p.colors().position(|x| x == c);
+    (at(fg), at(bg))
+}
+
+/// Whether two colors are so close that one cannot be told from the other: a
+/// contrast ratio under 1.1, where 1 is the same color.
+#[must_use]
+pub fn look_alike(a: [u8; 4], b: [u8; 4]) -> bool {
+    xd_art_doc::color::contrast([a[0], a[1], a[2]], [b[0], b[1], b[2]]) < 1.1
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn close_colors_look_alike_and_indexes_are_exact() {
+        assert!(look_alike([40, 40, 40, 255], [42, 41, 40, 255]));
+        assert!(!look_alike([40, 40, 40, 255], [70, 70, 70, 255]));
+        assert!(!look_alike([0, 0, 0, 255], [255, 255, 255, 255]));
+        let p = xd_art_doc::palette::Palette::new([[0; 4], [9, 9, 9, 255], [200, 0, 0, 255]]);
+        assert_eq!(
+            indexes(&p, [200, 0, 0, 255], [9, 9, 9, 255]),
+            (Some(2), Some(1))
+        );
+        assert_eq!(indexes(&p, [201, 0, 0, 255], [0; 4]), (None, Some(0)));
+    }
 
     #[test]
     fn hsv_round_trips_on_primaries_and_grays() {

@@ -589,6 +589,7 @@ pub(crate) static TABLE: &[(&str, &str)] = &[
     ("import", "importar"),
     ("import a sheet by grid", "importar uma folha por grade"),
     ("in front", "na frente"),
+    ("index {0} and {1}", "índice {0} e {1}"),
     ("indexed", "indexado"),
     (
         "indexed PNG, .gpl, .hex and JSON",
@@ -1294,6 +1295,10 @@ pub(crate) static TABLE: &[(&str, &str)] = &[
         "os retoques são de outro tamanho de saída: limpe-os para pintar aqui",
     ),
     ("the selection", "a seleção"),
+    (
+        "the two colors look the same",
+        "as duas cores parecem iguais",
+    ),
     ("theme", "tema"),
     ("theme: {0}", "tema: {0}"),
     (
