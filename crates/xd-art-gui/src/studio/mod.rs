@@ -76,6 +76,7 @@ pub mod tagbar;
 pub mod timeline;
 
 pub mod tool;
+pub mod toolbar;
 pub mod welcome;
 pub mod wheel;
 pub mod workgrid;
@@ -1144,27 +1145,57 @@ impl Studio {
             .child(self.preset_menu(t, cx))
     }
 
-    /// The thin column of tool icons, in groups.
+    /// The tool icons, in groups: a column down the left or right, or a row across the
+    /// top, as the tool bar settings say.
     fn rail(&self, t: Palette, cx: &mut Context<Self>) -> impl IntoElement {
-        let mut col = div()
-            .w(px(34.0))
+        let bar = self.prefs.toolbar;
+        let across = bar.side == toolbar::Side::Top;
+        let side = bar.button();
+        let mut strip = div()
             .flex_none()
             .flex()
-            .flex_col()
             .items_center()
             .gap(px(2.0))
-            .py_1()
             .bg(t.panel)
-            .border_r_1()
             .border_color(t.border);
+        strip = if across {
+            strip.h(px(bar.thickness())).flex_row().px_1().border_b_1()
+        } else {
+            strip.w(px(bar.thickness())).flex_col().py_1()
+        };
+        strip = match bar.side {
+            toolbar::Side::Left => strip.border_r_1(),
+            toolbar::Side::Right => strip.border_l_1(),
+            toolbar::Side::Top => strip,
+        };
         for (g, group) in tool::Tool::GROUPS.iter().enumerate() {
             if g > 0 {
-                col = col.child(div().w(px(18.0)).h(px(1.0)).my_1().bg(t.border));
+                let sep = if across {
+                    div().h(px(side * 0.7)).w(px(1.0)).mx_1()
+                } else {
+                    div().w(px(side * 0.7)).h(px(1.0)).my_1()
+                };
+                strip = strip.child(sep.bg(t.border));
             }
             for &tl in *group {
                 let key = tl.key().to_uppercase();
-                col = col.child(
-                    icon_button(("tool", tl as usize), tl.icon(), self.tools.tool == tl, t)
+                let on = self.tools.tool == tl;
+                strip = strip.child(
+                    div()
+                        .id(("tool", tl as usize))
+                        .size(px(side))
+                        .flex()
+                        .items_center()
+                        .justify_center()
+                        .rounded(px(4.0))
+                        .when(on, |d| d.bg(t.elevated))
+                        .hover(|d| d.bg(t.elevated))
+                        .child(
+                            gpui::svg()
+                                .path(xd_art_ui::assets::icon(tl.icon()))
+                                .size(px((side * 0.54).round()))
+                                .text_color(if on { t.text } else { t.muted }),
+                        )
                         .tooltip(Tooltip::text(tr(tl.name()), Some(&key), t))
                         .on_click(cx.listener(move |s, _, _, cx| {
                             s.tools.select(tl);
@@ -1173,7 +1204,7 @@ impl Studio {
                 );
             }
         }
-        col
+        strip
     }
 
     fn preset_menu(&self, t: Palette, cx: &mut Context<Self>) -> impl IntoElement {
@@ -2066,13 +2097,20 @@ impl Render for Studio {
                     .flex()
                     .flex_row()
                     .children(self.dock_view(dock::Side::Left, t, cx))
-                    .when(!self.focus_mode, |d| d.child(self.rail(t, cx)))
+                    .when(
+                        !self.focus_mode && self.prefs.toolbar.side == toolbar::Side::Left,
+                        |d| d.child(self.rail(t, cx)),
+                    )
                     .child(
                         div()
                             .flex_1()
                             .min_w(px(0.0))
                             .flex()
                             .flex_col()
+                            .when(
+                                !self.focus_mode && self.prefs.toolbar.side == toolbar::Side::Top,
+                                |d| d.child(self.rail(t, cx)),
+                            )
                             .when(!self.focus_mode, |d| {
                                 d.child(
                                     div()
@@ -2097,6 +2135,10 @@ impl Render for Studio {
                                     .children(self.mini_rail(t, cx)),
                             )
                             .children(self.dock_view(dock::Side::Bottom, t, cx)),
+                    )
+                    .when(
+                        !self.focus_mode && self.prefs.toolbar.side == toolbar::Side::Right,
+                        |d| d.child(self.rail(t, cx)),
                     )
                     .children(self.dock_view(dock::Side::Right, t, cx)),
             )

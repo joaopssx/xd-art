@@ -151,3 +151,13 @@ still under it after the step (to within the rounding below 100%, where a pixel 
 smaller than a screen pixel). It found that a zoom could move that pixel by one when
 the sprite started left of or above the view, because halves were rounded away from
 zero; they now round up on both sides.
+
+## The tool bar
+
+"Tool bar side" in the View menu puts the tool bar down the left (the default), down
+the right next to the right dock, or across the top above the options bar; "compact
+tool bar" makes its buttons 20 pixels instead of 26 for more room to draw. Both apply
+at once and are kept with the preferences. The status bar and the footer keep their
+rows whatever the tool bar does, and the canvas always keeps room: a test goes through
+every side and size at the smallest window the app allows (640 by 420) with every dock
+at its default width and finds at least 100 by 100 pixels left for the canvas.
