@@ -6,6 +6,7 @@
 pub mod anim;
 pub mod autosave;
 pub mod brushes;
+pub mod builtins;
 pub mod canvas;
 pub mod canvasdlg;
 pub mod cels;
@@ -131,6 +132,8 @@ pub struct Studio {
     swatch_fit: bool,
     /// A palette file read and waiting to be loaded, with its name.
     pal_load: Option<(xd_art_doc::palette::Palette, String)>,
+    /// The list of built-in palettes, while open.
+    builtins: Option<builtins::Picker>,
     /// The swatch area as last drawn.
     swatch_bounds: std::rc::Rc<std::cell::Cell<gpui::Bounds<gpui::Pixels>>>,
     swatch_anchor: Option<usize>,
@@ -274,6 +277,7 @@ impl Studio {
             swatch_size: 20.0,
             swatch_fit: false,
             pal_load: None,
+            builtins: None,
             swatch_bounds: std::rc::Rc::default(),
             swatch_anchor: None,
             sort: swatches::SortChoice::default(),
@@ -1883,6 +1887,7 @@ impl Render for Studio {
             .children(self.mask_fit_view(t, cx).map(gpui::deferred))
             .children(self.pivot_dialog_view(t, cx).map(gpui::deferred))
             .children(self.transform_dialog_view(t, cx).map(gpui::deferred))
+            .children(self.builtins_view(t, cx).map(gpui::deferred))
             .children(self.palette_load_view(t, cx).map(gpui::deferred))
             .children(self.properties_view(t, cx).map(gpui::deferred))
             .children(self.mode_dialog_view(t, cx).map(gpui::deferred))

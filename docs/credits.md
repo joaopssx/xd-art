@@ -68,29 +68,10 @@ Color values are facts, not creative works, but I still only ship palettes whose
 I can state. The source line of each one is also in `palette.rs` and shown in the
 palette picker.
 
-| name | colors | source |
-|---|---|---|
-| `pico-8` | 16 | the published palette of the PICO-8 fantasy console (Lexaloffle) |
-| `game-boy` | 4 | the four greens commonly used to emulate the original Game Boy screen; the hardware had no RGB values, these are a widespread convention |
-| `cga` | 16 | IBM CGA RGBI colors, with color 6 as brown like the IBM 5153 monitor showed it |
-| `cga-0-high`, `cga-1-high` | 4, 4 | the two four color palettes of CGA 320x200 graphics at high intensity, taken from the 16 CGA colors |
-| `ega-64` | 64 | EGA, two bits per channel, computed; the Sega Master System has the same 64 |
-| `html-16` | 16 | the 16 basic color keywords of HTML 4.01 and CSS, as the W3C specifications define them |
-| `teletext-8` | 8 | teletext and the BBC Micro: each channel fully on or off, computed |
-| `zx-spectrum` | 15 | ZX Spectrum normal and bright colors; the machine had analog levels, so normal is shown at `d7` as many emulators do, a convention and not a measurement |
-| `cpc-27` | 27 | Amstrad CPC, three levels per channel, computed (half shown as 128) |
-| `solarized-16` | 16 | Solarized by Ethan Schoonover, released under the MIT license |
-| `nord-16` | 16 | Nord by Arctic Ice Studio, released under the MIT license |
-| `1-bit` | 2 | black and white |
-| `gray-4`, `gray-16` | 4, 16 | evenly spaced grays, computed |
-| `dungeon-16` | 16 | made for xd-art |
-| `blocks-24` | 24 | made for xd-art, for block game textures |
-| `ember-8` | 8 | made for xd-art, a fire ramp |
-| `tide-12` | 12 | made for xd-art, water from deep to foam |
-| `night-editor-16` | 16 | made for xd-art, in the spirit of dark code editor themes; not a copy of any theme |
-| `console-32` | 32 | made for xd-art, in the spirit of 8-bit console palettes; not a copy of any console's |
-| `web-216` | 216 | the web safe color cube, computed |
-| `rgb-332` | 256 | 3-3-2 bit truecolor, computed |
+The list, with each palette's color count and origin, is in
+[studio/color.md](studio/color.md#built-in-palettes). Two come from other people under
+the MIT license: `solarized-16` (Solarized, Ethan Schoonover) and `nord-16` (Nord,
+Arctic Ice Studio). The ones marked "made for xd-art" are mine.
 
 The Commodore 64 and the NES are not included: neither machine has RGB values of its
 own (both made a video signal), and the RGB palettes in use are measurements or choices

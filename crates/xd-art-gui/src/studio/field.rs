@@ -32,6 +32,8 @@ pub enum Target {
     GoToFrame,
     /// An area to select: x y width height.
     SelectArea,
+    /// The name search of the built-in palette list.
+    PaletteSearch,
 }
 
 /// An open field.
@@ -122,6 +124,11 @@ impl Studio {
                 }
             }
             Target::RecipeName => self.save_recipe(&f.text, cx),
+            Target::PaletteSearch => {
+                if let Some(p) = self.builtins.as_mut() {
+                    p.query = f.text;
+                }
+            }
             Target::GoToFrame => {
                 if let Some(d) = self.doc() {
                     match super::timeline::parse_goto(&f.text, d.frame, d.sprite.frame_count()) {

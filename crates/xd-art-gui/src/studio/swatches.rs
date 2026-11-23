@@ -711,6 +711,16 @@ impl Studio {
                             .on_click(cx.listener(|s, _, _, cx| s.keep_for_new_sprites(cx)))
                             .child(tr("for new sprites").to_owned()),
                     )
+                    .child(
+                        div()
+                            .id("palette-builtins")
+                            .px_1()
+                            .rounded(px(3.0))
+                            .text_color(t.muted)
+                            .hover(|d| d.bg(t.elevated).text_color(t.text))
+                            .on_click(cx.listener(|s, _, _, cx| s.open_builtins(cx)))
+                            .child(tr(mark("built in")).to_owned()),
+                    )
                     .child(file_button("palette-import", mark("import"), false))
                     .child(file_button("palette-export", mark("export"), true)),
             )

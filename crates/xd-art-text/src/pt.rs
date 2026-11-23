@@ -180,6 +180,7 @@ pub(crate) static TABLE: &[(&str, &str)] = &[
     ("analogous", "análogas"),
     ("animations", "animações"),
     ("another", "outra"),
+    ("any", "todas"),
     (
         "area average that keeps edges hard",
         "média da área que mantém as bordas duras",
@@ -241,6 +242,8 @@ pub(crate) static TABLE: &[(&str, &str)] = &[
     ("brush", "pincel"),
     ("brush kept in slot {0}", "pincel guardado no espaço {0}"),
     ("brush saved", "pincel salvo"),
+    ("built in", "embutidas"),
+    ("built-in palettes", "paletas embutidas"),
     ("by channels", "por canais"),
     ("by hue", "por matiz"),
     ("by layer", "por camada"),
@@ -725,6 +728,7 @@ pub(crate) static TABLE: &[(&str, &str)] = &[
     ("mirror left-right", "espelho esquerda-direita"),
     ("mirror top-bottom", "espelho cima-baixo"),
     ("mode", "modo"),
+    ("more", "mais"),
     ("mortar", "rejunte"),
     (
         "most common color of the area; keeps flat colors",
@@ -799,6 +803,7 @@ pub(crate) static TABLE: &[(&str, &str)] = &[
     ("no layer", "nenhuma camada"),
     ("no loop section", "sem trecho de repetição"),
     ("no other layer there", "nenhuma outra camada ali"),
+    ("no palette matches", "nenhuma paleta combina"),
     ("no pivot", "sem pivô"),
     (
         "no preset named {0}, see `xd-art-cli list presets`",
@@ -1066,6 +1071,7 @@ pub(crate) static TABLE: &[(&str, &str)] = &[
     ("scale: {0}x", "escala: {0}x"),
     ("scanlines", "scanlines"),
     ("screen", "tela"),
+    ("search by name", "buscar pelo nome"),
     ("seed", "semente"),
     ("seed {0}", "semente {0}"),
     ("select again", "selecionar de novo"),
@@ -1405,6 +1411,7 @@ pub(crate) static TABLE: &[(&str, &str)] = &[
     ("unlink cel", "desligar cel"),
     ("unlock", "destravar"),
     ("untitled", "sem título"),
+    ("up to {0}", "até {0}"),
     ("use", "usar"),
     ("use as background", "usar como fundo"),
     (
