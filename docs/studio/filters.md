@@ -70,3 +70,22 @@ the largest and smallest trade places around the middle: a dark red becomes a li
 red instead of a light cyan, and a fully saturated color, already at the middle, stays
 as it is. It works in whole numbers, so it too gives back exactly the original when
 done twice.
+
+## Curves
+
+A curve sends each channel value through a line drawn by points, input across and
+output up (`filter::curve`). Between the points it follows a monotone cubic spline,
+the method of Fritsch and Carlson (1980): smooth, through every point, and never past
+its neighbours, so points that only go up make a curve that never dips and never
+overshoots 0 or 255. Before the first point and after the last it stays flat. Each
+curve becomes a table of 256 values once, so applying it is one lookup per channel.
+
+There is one curve for red, green and blue together and one each for red, green, blue
+and alpha; a color goes through the shared curve first and then its own channel's.
+Fully clear pixels stay clear. In an indexed sprite the curves change the palette
+colors, because moving pixels to the closest palette color would lose the smooth
+change; every pixel using a color changes with it.
+
+Tests check that the straight curve changes nothing, that the curve from (0, 255) to
+(255, 0) gives the same picture as the invert filter, and that curves through rising
+points never fall and stay between their first and last values.
