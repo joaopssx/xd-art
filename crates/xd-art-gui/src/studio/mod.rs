@@ -17,6 +17,7 @@ pub mod cursor;
 
 pub mod dock;
 pub mod field;
+pub mod filterdlg;
 pub mod focus;
 pub mod gendlg;
 pub mod genpanel;
@@ -134,6 +135,10 @@ pub struct Studio {
     pal_load: Option<(xd_art_doc::palette::Palette, String)>,
     /// The list of built-in palettes, while open.
     builtins: Option<builtins::Picker>,
+    /// The filter dialog, while open.
+    filter_dlg: Option<filterdlg::FilterDialog>,
+    /// The settings each filter was last applied with.
+    filter_last: filterdlg::Last,
     /// The swatch area as last drawn.
     swatch_bounds: std::rc::Rc<std::cell::Cell<gpui::Bounds<gpui::Pixels>>>,
     swatch_anchor: Option<usize>,
@@ -278,6 +283,8 @@ impl Studio {
             swatch_fit: false,
             pal_load: None,
             builtins: None,
+            filter_dlg: None,
+            filter_last: filterdlg::Last::default(),
             swatch_bounds: std::rc::Rc::default(),
             swatch_anchor: None,
             sort: swatches::SortChoice::default(),
@@ -1169,8 +1176,16 @@ impl Studio {
         doc.view.set_onion(&doc.sprite, onion);
         let dirty = doc.view.update(&doc.sprite);
         doc.tiles.set_refs(ref_draws);
+        // While a filter is open its preview stands in for the frame it was made for.
+        let shown = self
+            .filter_dlg
+            .as_ref()
+            .filter(|d| d.frame == doc.frame)
+            .and_then(|d| d.preview.image())
+            .filter(|i| i.width() == w && i.height() == h)
+            .unwrap_or(doc.view.image());
         doc.tiles
-            .update(doc.view.image(), doc.camera, area, scale, backdrop, &dirty);
+            .update(shown, doc.camera, area, scale, backdrop, &dirty);
         let (tiles, retired) = doc.tiles.drawable(scale);
         let lines = if self.grid {
             canvas::grid_lines(&doc.camera, (w, h), area, scale)
@@ -1661,6 +1676,21 @@ impl Render for Studio {
                 }
                 cx.notify();
             }))
+            .on_action(cx.listener(|s, _: &keys::ReplaceColorFilter, _, cx| {
+                s.open_filter(filterdlg::Kind::Replace, cx);
+            }))
+            .on_action(cx.listener(|s, _: &keys::InvertFilter, _, cx| {
+                s.open_filter(filterdlg::Kind::Invert, cx);
+            }))
+            .on_action(cx.listener(|s, _: &keys::CurvesFilter, _, cx| {
+                s.open_filter(filterdlg::Kind::Curves, cx);
+            }))
+            .on_action(cx.listener(|s, _: &keys::ConvolveFilter, _, cx| {
+                s.open_filter(filterdlg::Kind::Convolve, cx);
+            }))
+            .on_action(cx.listener(|s, _: &keys::DespeckleFilter, _, cx| {
+                s.open_filter(filterdlg::Kind::Despeckle, cx);
+            }))
             .on_action(cx.listener(|s, _: &keys::SwapColors, _, cx| {
                 s.tools.swap_colors();
                 cx.notify();
@@ -1888,6 +1918,7 @@ impl Render for Studio {
             .children(self.pivot_dialog_view(t, cx).map(gpui::deferred))
             .children(self.transform_dialog_view(t, cx).map(gpui::deferred))
             .children(self.builtins_view(t, cx).map(gpui::deferred))
+            .children(self.filter_view(t, cx).map(gpui::deferred))
             .children(self.palette_load_view(t, cx).map(gpui::deferred))
             .children(self.properties_view(t, cx).map(gpui::deferred))
             .children(self.mode_dialog_view(t, cx).map(gpui::deferred))

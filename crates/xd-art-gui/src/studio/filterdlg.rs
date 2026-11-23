@@ -1,0 +1,732 @@
+//! The filter dialog, one for every filter: its settings on the left, the result shown
+//! on the canvas while they change, and apply or cancel.
+//!
+//! The preview filters a copy of the sprite without its history (`Sprite::snapshot`,
+//! which shares the pixels until they change) on a background thread and composites
+//! the frame on screen. Every change asks for a new preview and drops the task of the
+//! one before; a result that arrives after a newer one was asked for is thrown away,
+//! so the canvas only ever shows the latest settings. Applying runs the filter on the
+//! sprite itself, as one undo step named after it. The settings each filter was last
+//! applied with come back the next time it opens.
+
+use std::collections::HashMap;
+
+use gpui::{AnyElement, Context, ElementId, Task, div, prelude::*, px};
+use xd_art_doc::image::Image;
+use xd_art_paint::filter::{
+    Channels, Filter, Target, convolve, curve, invert, kernels, median, replace,
+};
+use xd_art_text::{mark, tr};
+use xd_art_ui::theme::{self, Palette};
+
+use super::Studio;
+
+/// Which filter.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
+pub enum Kind {
+    /// Replace colors.
+    Replace,
+    /// Invert.
+    Invert,
+    /// Curves.
+    Curves,
+    /// Convolution.
+    Convolve,
+    /// Despeckle.
+    Despeckle,
+}
+
+impl Kind {
+    /// The filter's title.
+    #[must_use]
+    pub fn title(self) -> &'static str {
+        match self {
+            Self::Replace => mark("replace color"),
+            Self::Invert => mark("invert"),
+            Self::Curves => mark("curves"),
+            Self::Convolve => mark("convolution"),
+            Self::Despeckle => mark("despeckle"),
+        }
+    }
+
+    /// The kind of `f`.
+    #[must_use]
+    pub fn of(f: &Filter) -> Self {
+        match f {
+            Filter::Replace(_) => Self::Replace,
+            Filter::Invert(..) => Self::Invert,
+            Filter::Curves(_) => Self::Curves,
+            Filter::Convolve(_) => Self::Convolve,
+            Filter::Despeckle(_) => Self::Despeckle,
+        }
+    }
+
+    /// The settings it starts with, the foreground color becoming the background color
+    /// for a replacement.
+    #[must_use]
+    pub fn start(self, fg: [u8; 4], bg: [u8; 4]) -> Filter {
+        match self {
+            Self::Replace => Filter::Replace(vec![replace::Replace::new(fg, bg)]),
+            Self::Invert => Filter::Invert(invert::Invert::Channels, invert::Indexed::Palette),
+            Self::Curves => Filter::Curves(curve::Curves::default()),
+            Self::Convolve => Filter::Convolve(kernels::gaussian(1)),
+            Self::Despeckle => Filter::Despeckle(median::Despeckle::default()),
+        }
+    }
+}
+
+/// Previews asked for and the latest one that arrived.
+#[derive(Debug, Default)]
+pub struct Previews {
+    asked: u64,
+    shown: Option<(u64, Image)>,
+}
+
+impl Previews {
+    /// Asks for a new preview and returns its number. Older ones are dropped when they
+    /// arrive.
+    pub fn ask(&mut self) -> u64 {
+        self.asked += 1;
+        self.asked
+    }
+
+    /// Takes preview `n`. Returns whether it is the latest one asked for and is now
+    /// shown.
+    pub fn arrive(&mut self, n: u64, img: Image) -> bool {
+        if n != self.asked {
+            return false;
+        }
+        self.shown = Some((n, img));
+        true
+    }
+
+    /// What to show on the canvas.
+    #[must_use]
+    pub fn image(&self) -> Option<&Image> {
+        self.shown.as_ref().map(|(_, i)| i)
+    }
+}
+
+/// The open dialog.
+pub struct FilterDialog {
+    /// The filter and its settings.
+    pub filter: Filter,
+    /// Every shown, unlocked image layer instead of the active one.
+    pub all_layers: bool,
+    /// Every frame instead of the one on screen.
+    pub all_frames: bool,
+    /// The channels the filter may change.
+    pub channels: Channels,
+    /// The previews.
+    pub preview: Previews,
+    /// The frame the preview shows.
+    pub frame: usize,
+    task: Option<Task<()>>,
+}
+
+/// The filter target for `doc` and the dialog's choices.
+#[must_use]
+pub fn target(
+    doc: &super::session::Session,
+    all_layers: bool,
+    all_frames: bool,
+    channels: Channels,
+) -> Option<Target> {
+    let s = &doc.sprite;
+    let layers = if all_layers {
+        s.image_layers()
+            .into_iter()
+            .filter(|&l| s.layer(l).is_some_and(|x| x.visible && !x.locked))
+            .collect()
+    } else {
+        vec![doc.layer?]
+    };
+    let frames = if all_frames {
+        (0..s.frame_count()).collect()
+    } else {
+        vec![doc.frame]
+    };
+    Some(Target {
+        layers,
+        frames,
+        channels,
+    })
+}
+
+/// A choice that is on or off.
+fn chip(
+    id: impl Into<ElementId>,
+    label: String,
+    on: bool,
+    t: Palette,
+    cx: &mut Context<Studio>,
+    f: impl Fn(&mut FilterDialog, &mut Studio) + 'static,
+) -> AnyElement {
+    div()
+        .id(id)
+        .px_2()
+        .h(px(22.0))
+        .flex()
+        .items_center()
+        .rounded(px(4.0))
+        .border_1()
+        .border_color(if on { t.accent } else { t.border })
+        .text_color(if on { t.text } else { t.muted })
+        .hover(|d| d.text_color(t.text))
+        .on_click(cx.listener(move |s, _, _, cx| s.tweak_filter(&f, cx)))
+        .child(label)
+        .into_any_element()
+}
+
+/// A number with minus and plus.
+fn stepper(
+    id: &'static str,
+    label: &'static str,
+    value: String,
+    t: Palette,
+    cx: &mut Context<Studio>,
+    f: impl Fn(&mut FilterDialog, i32) + 'static,
+) -> AnyElement {
+    let f = std::rc::Rc::new(f);
+    let button = |sign: i32, text: &'static str| {
+        let f = f.clone();
+        div()
+            .id((id, (sign + 1) as usize))
+            .w(px(18.0))
+            .flex()
+            .justify_center()
+            .rounded(px(3.0))
+            .text_color(t.muted)
+            .hover(|d| d.bg(t.elevated).text_color(t.text))
+            .on_click(cx.listener(move |s, _, _, cx| {
+                s.tweak_filter(&|d: &mut FilterDialog, _: &mut Studio| f(d, sign), cx);
+            }))
+            .child(text)
+    };
+    div()
+        .flex()
+        .items_center()
+        .gap_1()
+        .child(div().text_color(t.muted).child(tr(label).to_owned()))
+        .child(button(-1, "-"))
+        .child(
+            div()
+                .min_w(px(28.0))
+                .flex()
+                .justify_center()
+                .font(theme::number_font())
+                .child(value),
+        )
+        .child(button(1, "+"))
+        .into_any_element()
+}
+
+fn swatch(c: [u8; 4], t: Palette) -> gpui::Div {
+    div()
+        .size(px(16.0))
+        .rounded(px(2.0))
+        .border_1()
+        .border_color(t.border)
+        .bg(gpui::Rgba {
+            r: f32::from(c[0]) / 255.0,
+            g: f32::from(c[1]) / 255.0,
+            b: f32::from(c[2]) / 255.0,
+            a: 1.0,
+        })
+}
+
+impl Studio {
+    /// Opens the dialog for `kind`, with the settings it was last applied with.
+    pub(crate) fn open_filter(&mut self, kind: Kind, cx: &mut Context<Self>) {
+        let Some(frame) = self.doc().map(|d| d.frame) else {
+            return;
+        };
+        let filter = self
+            .filter_last
+            .get(&kind)
+            .cloned()
+            .unwrap_or_else(|| kind.start(self.tools.fg, self.tools.bg));
+        self.filter_dlg = Some(FilterDialog {
+            filter,
+            all_layers: false,
+            all_frames: false,
+            channels: Channels::default(),
+            preview: Previews::default(),
+            frame,
+            task: None,
+        });
+        self.preview_filter(cx);
+    }
+
+    /// Changes the open dialog's settings with `f` and asks for a new preview.
+    fn tweak_filter(&mut self, f: &dyn Fn(&mut FilterDialog, &mut Self), cx: &mut Context<Self>) {
+        let Some(mut d) = self.filter_dlg.take() else {
+            return;
+        };
+        f(&mut d, self);
+        self.filter_dlg = Some(d);
+        self.preview_filter(cx);
+    }
+
+    /// Starts the preview of the open dialog's settings, dropping the one before.
+    fn preview_filter(&mut self, cx: &mut Context<Self>) {
+        let Some(doc) = self.docs.get(self.active) else {
+            return;
+        };
+        let Some(d) = self.filter_dlg.as_mut() else {
+            return;
+        };
+        let Some(target) = target(doc, d.all_layers, d.all_frames, d.channels) else {
+            return;
+        };
+        // Only the frame on screen is previewed.
+        let target = Target {
+            frames: vec![doc.frame],
+            ..target
+        };
+        let n = d.preview.ask();
+        d.frame = doc.frame;
+        let mut copy = doc.sprite.snapshot();
+        let filter = d.filter.clone();
+        let frame = doc.frame;
+        d.task = Some(cx.spawn(async move |this, cx| {
+            let img = cx
+                .background_executor()
+                .spawn(async move {
+                    filter.run(&mut copy, &target).ok();
+                    xd_art_paint::compose::frame_image(&copy, frame)
+                })
+                .await;
+            this.update(cx, |s, cx| {
+                let shown = s
+                    .filter_dlg
+                    .as_mut()
+                    .is_some_and(|d| d.preview.arrive(n, img));
+                if shown && let Some(doc) = s.docs.get_mut(s.active) {
+                    doc.view.invalidate_all(&doc.sprite);
+                }
+                cx.notify();
+            })
+            .ok();
+        }));
+    }
+
+    /// Closes the dialog, applying the filter first when `apply`.
+    pub(crate) fn finish_filter(&mut self, apply: bool, cx: &mut Context<Self>) {
+        let Some(d) = self.filter_dlg.take() else {
+            return;
+        };
+        let Some(doc) = self.docs.get_mut(self.active) else {
+            return;
+        };
+        if apply && let Some(t) = target(doc, d.all_layers, d.all_frames, d.channels) {
+            match d.filter.run(&mut doc.sprite, &t) {
+                Ok(_) => {
+                    self.filter_last
+                        .insert(Kind::of(&d.filter), d.filter.clone());
+                }
+                Err(e) => self.notice = Some(e.to_string().into()),
+            }
+        }
+        doc.refresh();
+        doc.view.invalidate_all(&doc.sprite);
+        cx.notify();
+    }
+
+    /// The settings of the open filter.
+    fn filter_settings(
+        &self,
+        d: &FilterDialog,
+        t: Palette,
+        cx: &mut Context<Self>,
+    ) -> Vec<AnyElement> {
+        let indexed = self
+            .doc()
+            .is_some_and(|d| d.sprite.mode() == xd_art_doc::color::ColorMode::Indexed);
+        let mut out = Vec::new();
+        match &d.filter {
+            Filter::Replace(rules) => {
+                for (i, r) in rules.iter().enumerate() {
+                    out.push(
+                        div()
+                            .flex()
+                            .items_center()
+                            .gap_1()
+                            .child(swatch(r.from, t))
+                            .child("\u{2192}")
+                            .child(swatch(r.to, t))
+                            .children((rules.len() > 1).then(|| {
+                                chip(
+                                    ("replace-remove", i),
+                                    tr("remove").to_owned(),
+                                    false,
+                                    t,
+                                    cx,
+                                    move |d, _| {
+                                        if let Filter::Replace(r) = &mut d.filter {
+                                            r.remove(i);
+                                        }
+                                    },
+                                )
+                            }))
+                            .into_any_element(),
+                    );
+                }
+                let first = rules[0].clone();
+                out.push(stepper(
+                    "replace-tolerance",
+                    mark("tolerance"),
+                    first.tolerance.to_string(),
+                    t,
+                    cx,
+                    |d, by| {
+                        if let Filter::Replace(r) = &mut d.filter {
+                            for x in r {
+                                x.tolerance = (i32::from(x.tolerance) + by * 4).clamp(0, 255) as u8;
+                            }
+                        }
+                    },
+                ));
+                let perceptual = first.distance == replace::Distance::Perceptual;
+                out.push(chip(
+                    "replace-distance",
+                    tr(if perceptual {
+                        mark("distance as the eye sees it")
+                    } else {
+                        mark("distance in rgb")
+                    })
+                    .to_owned(),
+                    perceptual,
+                    t,
+                    cx,
+                    |d, _| {
+                        if let Filter::Replace(r) = &mut d.filter {
+                            for x in r {
+                                x.distance = match x.distance {
+                                    replace::Distance::Rgb => replace::Distance::Perceptual,
+                                    replace::Distance::Perceptual => replace::Distance::Rgb,
+                                };
+                            }
+                        }
+                    },
+                ));
+                out.push(chip(
+                    "replace-alpha",
+                    tr(mark("keep alpha")).to_owned(),
+                    first.keep_alpha,
+                    t,
+                    cx,
+                    |d, _| {
+                        if let Filter::Replace(r) = &mut d.filter {
+                            let on = !r[0].keep_alpha;
+                            for x in r {
+                                x.keep_alpha = on;
+                            }
+                        }
+                    },
+                ));
+                out.push(chip(
+                    "replace-add",
+                    tr(mark("add a pair: foreground to background")).to_owned(),
+                    false,
+                    t,
+                    cx,
+                    |d, s| {
+                        if let Filter::Replace(r) = &mut d.filter {
+                            let like = r[0].clone();
+                            r.push(replace::Replace {
+                                from: s.tools.fg,
+                                to: s.tools.bg,
+                                ..like
+                            });
+                        }
+                    },
+                ));
+            }
+            Filter::Invert(how, way) => {
+                let light = *how == invert::Invert::Lightness;
+                out.push(chip(
+                    "invert-light",
+                    tr(mark("lightness only")).to_owned(),
+                    light,
+                    t,
+                    cx,
+                    |d, _| {
+                        if let Filter::Invert(h, _) = &mut d.filter {
+                            *h = match h {
+                                invert::Invert::Channels => invert::Invert::Lightness,
+                                invert::Invert::Lightness => invert::Invert::Channels,
+                            };
+                        }
+                    },
+                ));
+                if indexed {
+                    let pal = *way == invert::Indexed::Palette;
+                    out.push(chip(
+                        "invert-way",
+                        tr(if pal {
+                            mark("invert the palette")
+                        } else {
+                            mark("invert the pixels")
+                        })
+                        .to_owned(),
+                        pal,
+                        t,
+                        cx,
+                        |d, _| {
+                            if let Filter::Invert(_, w) = &mut d.filter {
+                                *w = match w {
+                                    invert::Indexed::Palette => invert::Indexed::Pixels,
+                                    invert::Indexed::Pixels => invert::Indexed::Palette,
+                                };
+                            }
+                        },
+                    ));
+                }
+            }
+            Filter::Curves(c) => {
+                for (i, (name, preset)) in curve::presets().into_iter().enumerate() {
+                    let on = *c == preset;
+                    out.push(chip(
+                        ("curve-preset", i),
+                        tr(name).to_owned(),
+                        on,
+                        t,
+                        cx,
+                        move |d, _| {
+                            d.filter = Filter::Curves(preset.clone());
+                        },
+                    ));
+                }
+                out.push(chip(
+                    "curve-reset",
+                    tr(mark("straight")).to_owned(),
+                    c.rgb.is_identity(),
+                    t,
+                    cx,
+                    |d, _| {
+                        d.filter = Filter::Curves(curve::Curves::default());
+                    },
+                ));
+                if indexed {
+                    out.push(note(
+                        mark("in an indexed sprite the curves change the palette"),
+                        t,
+                    ));
+                }
+            }
+            Filter::Convolve(c) => {
+                for (i, (name, k)) in kernels::library().into_iter().enumerate() {
+                    let on = c.kernel == k.kernel && c.bias == k.bias && c.divisor == k.divisor;
+                    let alpha = c.alpha;
+                    let edge = c.edge;
+                    out.push(chip(
+                        ("kernel", i),
+                        tr(name).to_owned(),
+                        on,
+                        t,
+                        cx,
+                        move |d, _| {
+                            d.filter = Filter::Convolve(convolve::Convolution {
+                                alpha,
+                                edge,
+                                ..k.clone()
+                            });
+                        },
+                    ));
+                }
+                let edge = match c.edge {
+                    convolve::Edge::Repeat => mark("past the edge: repeat"),
+                    convolve::Edge::Mirror => mark("past the edge: mirror"),
+                    convolve::Edge::Skip => mark("past the edge: skip"),
+                };
+                out.push(chip(
+                    "kernel-edge",
+                    tr(edge).to_owned(),
+                    c.edge != convolve::Edge::Repeat,
+                    t,
+                    cx,
+                    |d, _| {
+                        if let Filter::Convolve(c) = &mut d.filter {
+                            c.edge = match c.edge {
+                                convolve::Edge::Repeat => convolve::Edge::Mirror,
+                                convolve::Edge::Mirror => convolve::Edge::Skip,
+                                convolve::Edge::Skip => convolve::Edge::Repeat,
+                            };
+                        }
+                    },
+                ));
+                out.push(chip(
+                    "kernel-alpha",
+                    tr(mark("filter alpha too")).to_owned(),
+                    c.alpha,
+                    t,
+                    cx,
+                    |d, _| {
+                        if let Filter::Convolve(c) = &mut d.filter {
+                            c.alpha = !c.alpha;
+                        }
+                    },
+                ));
+                if indexed {
+                    out.push(note(
+                        mark("in an indexed sprite the result takes the closest palette colors"),
+                        t,
+                    ));
+                }
+            }
+            Filter::Despeckle(m) => {
+                out.push(stepper(
+                    "despeckle-radius",
+                    mark("radius"),
+                    m.radius.to_string(),
+                    t,
+                    cx,
+                    |d, by| {
+                        if let Filter::Despeckle(m) = &mut d.filter {
+                            m.radius = (i32::from(m.radius) + by).clamp(1, 7) as u8;
+                        }
+                    },
+                ));
+                out.push(stepper(
+                    "despeckle-threshold",
+                    mark("threshold"),
+                    m.threshold.to_string(),
+                    t,
+                    cx,
+                    |d, by| {
+                        if let Filter::Despeckle(m) = &mut d.filter {
+                            m.threshold = (i32::from(m.threshold) + by * 8).clamp(0, 255) as u8;
+                        }
+                    },
+                ));
+                if !indexed {
+                    let light = m.how == median::Median::Lightness;
+                    out.push(chip(
+                        "despeckle-how",
+                        tr(mark("keep to colors already there")).to_owned(),
+                        light,
+                        t,
+                        cx,
+                        |d, _| {
+                            if let Filter::Despeckle(m) = &mut d.filter {
+                                m.how = match m.how {
+                                    median::Median::Channels => median::Median::Lightness,
+                                    median::Median::Lightness => median::Median::Channels,
+                                };
+                            }
+                        },
+                    ));
+                }
+            }
+        }
+        out
+    }
+
+    /// The dialog, when open.
+    pub(crate) fn filter_view(&self, t: Palette, cx: &mut Context<Self>) -> Option<AnyElement> {
+        let d = self.filter_dlg.as_ref()?;
+        let doc = self.doc()?;
+        let settings = self.filter_settings(d, t, cx);
+        let mut target = vec![
+            chip(
+                "filter-layers",
+                tr(if d.all_layers {
+                    mark("every shown layer")
+                } else {
+                    mark("this layer")
+                })
+                .to_owned(),
+                d.all_layers,
+                t,
+                cx,
+                |d, _| d.all_layers = !d.all_layers,
+            ),
+            chip(
+                "filter-frames",
+                tr(if d.all_frames {
+                    mark("every frame")
+                } else {
+                    mark("this frame")
+                })
+                .to_owned(),
+                d.all_frames,
+                t,
+                cx,
+                |d, _| d.all_frames = !d.all_frames,
+            ),
+        ];
+        for (i, name) in ["R", "G", "B", "A"].into_iter().enumerate() {
+            target.push(chip(
+                ("filter-channel", i),
+                name.to_owned(),
+                d.channels.0[i],
+                t,
+                cx,
+                move |d, _| d.channels.0[i] = !d.channels.0[i],
+            ));
+        }
+        let selected = doc.sprite.selection().is_some();
+        let button = |id: &'static str, label: &'static str, apply: bool| {
+            div()
+                .id(id)
+                .px_2()
+                .py(px(2.0))
+                .rounded(px(3.0))
+                .border_1()
+                .border_color(if apply { t.accent } else { t.border })
+                .hover(|d| d.border_color(t.accent))
+                .on_click(cx.listener(move |s, _, _, cx| s.finish_filter(apply, cx)))
+                .child(tr(label).to_owned())
+        };
+        let waiting = d.preview.image().is_none();
+        Some(
+            div()
+                .id("filter-dialog")
+                .absolute()
+                .top(px(48.0))
+                .left(px(12.0))
+                .w(px(300.0))
+                .max_h(px(560.0))
+                .overflow_y_scroll()
+                .flex()
+                .flex_col()
+                .gap_2()
+                .p_3()
+                .rounded(px(6.0))
+                .bg(t.panel)
+                .border_1()
+                .border_color(t.border)
+                .text_size(theme::size::small())
+                .child(
+                    div()
+                        .text_color(t.text)
+                        .child(tr(Kind::of(&d.filter).title()).to_owned()),
+                )
+                .child(div().flex().flex_wrap().gap_1().children(settings))
+                .child(div().text_color(t.muted).child(tr("apply to").to_owned()))
+                .child(div().flex().flex_wrap().gap_1().children(target))
+                .children(selected.then(|| note(mark("only inside the selection"), t)))
+                .children(waiting.then(|| note(mark("working on the preview"), t)))
+                .child(
+                    div()
+                        .flex()
+                        .gap_2()
+                        .child(button("filter-apply", mark("apply"), true))
+                        .child(button("filter-cancel", mark("Cancel"), false)),
+                )
+                .into_any_element(),
+        )
+    }
+}
+
+fn note(text: &'static str, t: Palette) -> AnyElement {
+    div()
+        .w_full()
+        .text_color(t.muted)
+        .child(tr(text).to_owned())
+        .into_any_element()
+}
+
+/// Remembers the settings each filter was last applied with.
+pub type Last = HashMap<Kind, Filter>;

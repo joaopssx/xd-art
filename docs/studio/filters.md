@@ -162,3 +162,27 @@ median from where it was. Rows are split into bands, one per thread; each pixel 
 only on the input, so the result is the same on any number of threads, which a test
 checks against sorting with 1 to 64 threads. The lightness median still sorts, since it
 needs the whole color. Times are in `docs/performance.md`.
+
+## The filter dialog
+
+Every filter opens the same dialog, from the command palette or its shortcut (Ctrl+Alt+I
+for invert; the others have none until one is set in the shortcut editor). Its settings
+are on the left, the result shows on the canvas while they change, and "apply" makes
+the change as one undo step named after the filter; "cancel" leaves the sprite as it
+was. It applies to the active layer or every shown, unlocked layer, to the frame on
+screen or every frame, and to any of red, green, blue and alpha; with a selection, only
+inside it. The settings a filter was last applied with come back the next time it
+opens, while Studio is open.
+
+The preview filters a copy of the sprite on a background thread and shows the frame on
+screen. Each change starts a new preview and drops the one before; a result that
+arrives after a newer one was asked for is thrown away.
+
+What each filter offers in the dialog:
+
+- replace color: from the foreground to the background color, as many pairs as wanted
+  ("add a pair" takes the current colors), tolerance, the distance scale, keep alpha;
+- invert: lightness only, and in an indexed sprite the palette or the pixels;
+- curves: the presets and straight;
+- convolution: the kernel library, the edge mode, and whether alpha is filtered;
+- despeckle: radius, threshold, and keeping to colors already there.

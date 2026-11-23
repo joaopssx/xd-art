@@ -174,6 +174,16 @@ actions!(
         SwapColors,
         /// Foreground and background back to black and white, or to the palette's ends.
         ResetColors,
+        /// Open the replace color filter.
+        ReplaceColorFilter,
+        /// Open the invert filter.
+        InvertFilter,
+        /// Open the curves filter.
+        CurvesFilter,
+        /// Open the convolution filter.
+        ConvolveFilter,
+        /// Open the despeckle filter.
+        DespeckleFilter,
         /// Shift the layer's pixels left, wrapping around the canvas.
         ShiftLeft,
         /// Shift the layer's pixels right, wrapping around the canvas.
@@ -360,6 +370,11 @@ pub const SHORTCUTS: &[(&str, &str, &str)] = &[
     ),
     ("alt-x", "alt-x", mark("swap foreground and background")),
     ("alt-d", "alt-d", mark("default foreground and background")),
+    ("", "", mark("replace color filter")),
+    ("ctrl-alt-i", "cmd-alt-i", mark("invert filter")),
+    ("", "", mark("curves filter")),
+    ("", "", mark("convolution filter")),
+    ("", "", mark("despeckle filter")),
 ];
 
 /// The action of [`SHORTCUTS`] entry `i`.
@@ -453,6 +468,11 @@ pub fn command(i: usize) -> Option<Box<dyn Action>> {
         85 => Box::new(TransformByNumbers),
         86 => Box::new(SwapColors),
         87 => Box::new(ResetColors),
+        88 => Box::new(ReplaceColorFilter),
+        89 => Box::new(InvertFilter),
+        90 => Box::new(CurvesFilter),
+        91 => Box::new(ConvolveFilter),
+        92 => Box::new(DespeckleFilter),
         _ => return None,
     })
 }
@@ -681,6 +701,11 @@ mod tests {
             ("TransformByNumbers", "transform by numbers"),
             ("SwapColors", "swap foreground and background"),
             ("ResetColors", "default foreground and background"),
+            ("ReplaceColorFilter", "replace color filter"),
+            ("InvertFilter", "invert filter"),
+            ("CurvesFilter", "curves filter"),
+            ("ConvolveFilter", "convolution filter"),
+            ("DespeckleFilter", "despeckle filter"),
         ];
         assert_eq!(pairs.len(), SHORTCUTS.len());
         for (i, (action, label)) in pairs.iter().enumerate() {

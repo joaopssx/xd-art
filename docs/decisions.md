@@ -709,3 +709,19 @@ alpha: a white shape on black, a white shape on clear, and a mask saved by anoth
 program all select the shape, and a clear pixel is never selected. A picture of
 another size is placed at the corner, centered, or stretched (nearest pixel), as the
 user picks.
+
+## 2026-11-23: filter previews at full size, and targets without a layer selection
+
+The filter dialog was meant to preview at a reduced size while settings change and at
+full size when they stop. The filters turned out fast enough that this is not needed:
+the median, the slowest, takes about 5 to 8 ms on a 512 by 512 picture on all threads
+(`docs/performance.md`), and every preview runs on a background thread on a copy of
+the sprite that shares its pixels (`Sprite::snapshot`), so the interface does not wait
+for it. Each change asks for a new preview and drops the task of the last one, and a
+result that comes back after a newer one was asked for is thrown away, so the canvas
+always shows the latest settings. Older work is not interrupted halfway; it is only
+ignored, since the filters have no points to stop at and are short.
+
+Studio has no way to select several layers, so "selected layers" is not offered. The
+dialog targets the active layer or every shown and unlocked image layer, the current
+frame or every frame, and any of the four channels.
