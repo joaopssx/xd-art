@@ -47,3 +47,18 @@ says which one it took):
 Tests replace one color of a three color picture and check every pixel, check that
 tolerance 0 takes only the exact color, that a nearby red is taken at tolerance 10 on
 both scales, and the two alpha choices.
+
+## Invert
+
+Each of red, green and blue becomes 255 minus itself; alpha stays, and fully clear
+pixels stay clear (`filter::invert`). Inverting twice gives back exactly the picture
+there was, which a test checks over a grid of colors and on a sprite.
+
+In an indexed sprite there are two ways, chosen with the filter:
+
+- invert the palette: the colors are exact, and every pixel using them changes, in the
+  target or not;
+- invert the pixels: only the targeted pixels change, each to the palette color closest
+  to its inverted color.
+
+The transparent index is never inverted.

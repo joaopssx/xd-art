@@ -8,6 +8,7 @@
 //! sprites take the closest palette color; filters that can do better there (change the
 //! palette instead) say so in their own module.
 
+pub mod invert;
 pub mod replace;
 
 use std::collections::HashSet;
