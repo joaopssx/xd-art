@@ -438,6 +438,8 @@ pub struct Builtin {
     pub name: &'static str,
     /// Where the colors come from, one line.
     pub source: &'static str,
+    /// How many colors it has, known without building it.
+    pub count: u16,
     data: Data,
 }
 
@@ -457,6 +459,7 @@ pub const BUILTINS: &[Builtin] = &[
     Builtin {
         name: "pico-8",
         source: "PICO-8 fantasy console, the 16 colors of its published specification",
+        count: 16,
         data: Data::Hex(
             "000000 1d2b53 7e2553 008751 ab5236 5f574f c2c3c7 fff1e8 \
              ff004d ffa300 ffec27 00e436 29adff 83769c ff77a8 ffccaa",
@@ -465,34 +468,106 @@ pub const BUILTINS: &[Builtin] = &[
     Builtin {
         name: "game-boy",
         source: "the four greens commonly used to emulate the original Game Boy screen",
+        count: 4,
         data: Data::Hex("0f380f 306230 8bac0f 9bbc0f"),
     },
     Builtin {
         name: "cga",
         source: "IBM CGA 16 color RGBI palette, with dark yellow shown as brown as on the 5153 monitor",
+        count: 16,
         data: Data::Hex(
             "000000 0000aa 00aa00 00aaaa aa0000 aa00aa aa5500 aaaaaa \
              555555 5555ff 55ff55 55ffff ff5555 ff55ff ffff55 ffffff",
         ),
     },
     Builtin {
+        name: "cga-0-high",
+        source: "IBM CGA 320x200 graphics, palette 0 at high intensity: black, light green, light red, yellow",
+        count: 4,
+        data: Data::Hex("000000 55ff55 ff5555 ffff55"),
+    },
+    Builtin {
+        name: "cga-1-high",
+        source: "IBM CGA 320x200 graphics, palette 1 at high intensity: black, light cyan, light magenta, white",
+        count: 4,
+        data: Data::Hex("000000 55ffff ff55ff ffffff"),
+    },
+    Builtin {
+        name: "ega-64",
+        source: "IBM EGA, two bits per channel; the Sega Master System has the same 64 colors",
+        count: 64,
+        data: Data::Cube(&[0, 85, 170, 255], &[0, 85, 170, 255], &[0, 85, 170, 255]),
+    },
+    Builtin {
+        name: "html-16",
+        source: "the 16 basic color keywords of HTML 4.01 and CSS, as the W3C defines them",
+        count: 16,
+        data: Data::Hex(
+            "000000 c0c0c0 808080 ffffff 800000 ff0000 800080 ff00ff \
+             008000 00ff00 808000 ffff00 000080 0000ff 008080 00ffff",
+        ),
+    },
+    Builtin {
+        name: "teletext-8",
+        source: "teletext and the BBC Micro: each of red, green and blue fully on or off",
+        count: 8,
+        data: Data::Hex("000000 ff0000 00ff00 ffff00 0000ff ff00ff 00ffff ffffff"),
+    },
+    Builtin {
+        name: "zx-spectrum",
+        source: "ZX Spectrum, 8 colors at normal and bright, black once; the machine gave analog levels, normal shown at d7 as emulators often do",
+        count: 15,
+        data: Data::Hex(
+            "000000 0000d7 d70000 d700d7 00d700 00d7d7 d7d700 d7d7d7 \
+             0000ff ff0000 ff00ff 00ff00 00ffff ffff00 ffffff",
+        ),
+    },
+    Builtin {
+        name: "cpc-27",
+        source: "Amstrad CPC, three levels per channel (off, half, full)",
+        count: 27,
+        data: Data::Cube(&[0, 128, 255], &[0, 128, 255], &[0, 128, 255]),
+    },
+    Builtin {
+        name: "solarized-16",
+        source: "Solarized by Ethan Schoonover, MIT license: eight base tones and eight accents",
+        count: 16,
+        data: Data::Hex(
+            "002b36 073642 586e75 657b83 839496 93a1a1 eee8d5 fdf6e3 \
+             b58900 cb4b16 dc322f d33682 6c71c4 268bd2 2aa198 859900",
+        ),
+    },
+    Builtin {
+        name: "nord-16",
+        source: "Nord by Arctic Ice Studio, MIT license: polar night, snow storm, frost and aurora",
+        count: 16,
+        data: Data::Hex(
+            "2e3440 3b4252 434c5e 4c566a d8dee9 e5e9f0 eceff4 8fbcbb \
+             88c0d0 81a1c1 5e81ac bf616a d08770 ebcb8b a3be8c b48ead",
+        ),
+    },
+    Builtin {
         name: "1-bit",
         source: "black and white",
+        count: 2,
         data: Data::Hex("000000 ffffff"),
     },
     Builtin {
         name: "gray-4",
         source: "4 evenly spaced grays",
+        count: 4,
         data: Data::Gray(4),
     },
     Builtin {
         name: "gray-16",
         source: "16 evenly spaced grays",
+        count: 16,
         data: Data::Gray(16),
     },
     Builtin {
         name: "dungeon-16",
         source: "xd-art, made for this project: browns, reds and stone grays for dark shooter style art",
+        count: 16,
         data: Data::Hex(
             "0b0907 1f1610 3a2a1c 5b4128 7d5a37 a37a4b c9a46c 3b0e0e \
              6e1a14 a8321e e0642a f2b04a 2b2d2f 4f5357 80868c b8bec4",
@@ -501,6 +576,7 @@ pub const BUILTINS: &[Builtin] = &[
     Builtin {
         name: "console-32",
         source: "xd-art, made for this project: a 32 color set in the spirit of 8-bit home consoles",
+        count: 32,
         data: Data::Hex(
             "000000 1c1c1c 4a4a4a 7c7c7c bcbcbc f8f8f8 0a1a6e 2448c8 \
              5c94fc a4c8fc 3c0c74 7c3cd8 b884fc 6c0c2c b82c4c f87c9c \
@@ -511,6 +587,7 @@ pub const BUILTINS: &[Builtin] = &[
     Builtin {
         name: "blocks-24",
         source: "xd-art, made for this project: stone, dirt, wood, leaves, water and ore tones for block game textures",
+        count: 24,
         data: Data::Hex(
             "1a1a1c 3b3b40 5e5e66 8a8a92 b5b5bc 4a3121 6e4a2f 93683f              b88c5a 2f4a1c 4a7028 6f9c3a 9cc95a 1e3a5c 2f5f8f 4f8fc4              8fc4e8 7a1f1f b83a2a e0b040 f2e6b0 3fc0b0 9a6ac0 e8e8e8",
         ),
@@ -518,6 +595,7 @@ pub const BUILTINS: &[Builtin] = &[
     Builtin {
         name: "web-216",
         source: "the 216 color web safe cube, 6 levels per channel",
+        count: 216,
         data: Data::Cube(
             &[0, 51, 102, 153, 204, 255],
             &[0, 51, 102, 153, 204, 255],
@@ -527,6 +605,7 @@ pub const BUILTINS: &[Builtin] = &[
     Builtin {
         name: "rgb-332",
         source: "8-bit truecolor: 8 levels of red and green, 4 of blue",
+        count: 256,
         data: Data::Cube(
             &[0, 36, 73, 109, 146, 182, 219, 255],
             &[0, 36, 73, 109, 146, 182, 219, 255],
@@ -809,14 +888,17 @@ mod tests {
     }
 
     #[test]
-    fn every_builtin_builds() {
-        let expect = [16, 4, 16, 2, 4, 16, 16, 32, 24, 216, 256];
-        for (b, n) in BUILTINS.iter().zip(expect) {
+    fn every_builtin_builds_with_its_count_and_no_repeats() {
+        let mut names = std::collections::HashSet::new();
+        for b in BUILTINS {
             let p = builtin(b.name).unwrap();
-            assert_eq!(p.len(), n, "{}", b.name);
+            assert_eq!(p.len(), usize::from(b.count), "{}", b.name);
             assert!(!b.source.is_empty());
+            assert!(names.insert(b.name), "{} twice", b.name);
+            let distinct: std::collections::HashSet<_> = p.colors().iter().collect();
+            assert_eq!(distinct.len(), p.len(), "{} repeats a color", b.name);
         }
-        assert_eq!(builtin_names().count(), expect.len());
+        assert_eq!(builtin_names().count(), BUILTINS.len());
         assert!(builtin("nope").is_none());
     }
 
@@ -831,6 +913,20 @@ mod tests {
         assert_eq!(cga.colors()[6], [0xaa, 0x55, 0x00]);
         let rgb = builtin("rgb-332").unwrap();
         assert_eq!(rgb.colors()[255], [255, 255, 255]);
+        let ega = builtin("ega-64").unwrap();
+        assert_eq!(ega.colors()[1], [0, 0, 85]);
+        assert_eq!(ega.colors()[63], [255, 255, 255]);
+        let html = builtin("html-16").unwrap();
+        assert_eq!(html.colors()[1], [0xc0, 0xc0, 0xc0], "silver");
+        assert_eq!(html.colors()[10], [0x80, 0x80, 0x00], "olive");
+        let zx = builtin("zx-spectrum").unwrap();
+        assert_eq!(zx.colors()[2], [0xd7, 0, 0]);
+        assert_eq!(zx.colors()[9], [0xff, 0, 0]);
+        let sol = builtin("solarized-16").unwrap();
+        assert_eq!(sol.colors()[0], [0x00, 0x2b, 0x36], "base03");
+        assert_eq!(sol.colors()[13], [0x26, 0x8b, 0xd2], "blue");
+        let nord = builtin("nord-16").unwrap();
+        assert_eq!(nord.colors()[8], [0x88, 0xc0, 0xd0], "nord8");
     }
 
     #[test]
