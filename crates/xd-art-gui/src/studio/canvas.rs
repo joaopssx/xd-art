@@ -223,6 +223,21 @@ pub struct Backdrop {
     pub outside: [u8; 3],
     /// Repeat the sprite across, down or both, as tiled drawing wraps.
     pub tiled: xd_art_paint::tiled::Wrap,
+    /// The side of a checker square: device pixels, or sprite pixels with `follow`.
+    pub square: u32,
+    /// Checker squares are sized in sprite pixels and grow with the zoom.
+    pub follow: bool,
+}
+
+impl Backdrop {
+    /// Which of the two checker colors shows at device pixel `(dx, dy)`, over sprite
+    /// pixel `(sx, sy)`.
+    #[must_use]
+    pub fn square_at(&self, (dx, dy): (i32, i32), (sx, sy): (i32, i32)) -> usize {
+        let s = self.square.max(1) as i32;
+        let (x, y) = if self.follow { (sx, sy) } else { (dx, dy) };
+        ((x.div_euclid(s) + y.div_euclid(s)) & 1) as usize
+    }
 }
 
 /// A reference image as the canvas draws it: under the sprite, over the backdrop.
@@ -299,7 +314,7 @@ pub fn render_tile(
             let c = if sx < 0 || sy < 0 || sx >= w || sy >= h {
                 bd.outside
             } else {
-                let mut under = bd.checker[usize::from(((dx >> 3) + (dy >> 3)) & 1 == 1)];
+                let mut under = bd.checker[bd.square_at((dx, dy), (sx, sy))];
                 if !refs.is_empty() {
                     let fx = (dx as f32 + 0.5 - origin.0) / scale;
                     let fy = (dy as f32 + 0.5 - origin.1) / scale;
@@ -542,7 +557,37 @@ mod tests {
         checker: [[10, 10, 10], [20, 20, 20]],
         outside: [1, 2, 3],
         tiled: xd_art_paint::tiled::Wrap::Off,
+        square: 8,
+        follow: false,
     };
+
+    #[test]
+    fn a_clear_pixel_shows_the_checker_square_for_the_zoom() {
+        let clear = Image::new(64, 64, ColorMode::Rgba).unwrap();
+        let mut buf = Vec::new();
+        // Screen squares of 4 device pixels whatever the zoom.
+        let screen = Backdrop { square: 4, ..BD };
+        render_tile(&clear, (0, 0), (0.0, 0.0), 3.0, &screen, &[], &mut buf);
+        assert_eq!(pixel(&buf, 0, 0), [10, 10, 10]);
+        assert_eq!(pixel(&buf, 4, 0), [20, 20, 20]);
+        assert_eq!(pixel(&buf, 4, 4), [10, 10, 10]);
+        // Squares of 2 sprite pixels at zoom 3: 6 device pixels each.
+        let follow = Backdrop {
+            square: 2,
+            follow: true,
+            ..BD
+        };
+        render_tile(&clear, (0, 0), (0.0, 0.0), 3.0, &follow, &[], &mut buf);
+        assert_eq!(pixel(&buf, 5, 0), [10, 10, 10]);
+        assert_eq!(pixel(&buf, 6, 0), [20, 20, 20]);
+        assert_eq!(pixel(&buf, 6, 6), [10, 10, 10]);
+        render_tile(&clear, (0, 0), (0.0, 0.0), 1.0, &follow, &[], &mut buf);
+        assert_eq!(
+            pixel(&buf, 2, 0),
+            [20, 20, 20],
+            "at zoom 1 the same square is 2 wide"
+        );
+    }
 
     fn pixel(buf: &[u8], x: usize, y: usize) -> [u8; 3] {
         let i = (y * TILE as usize + x) * 4;

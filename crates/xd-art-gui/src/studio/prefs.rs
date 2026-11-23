@@ -12,6 +12,7 @@
 //!   endian) and that many bytes of the path in UTF-8
 //! flags (may be missing): u8, bit 0 keeps undone steps as branches
 //! overlays (may be missing): overlays::Overlays::encode
+//! checkerboard (may be missing): checker::Checker::encode
 //! ```
 //!
 //! Anything damaged or of another version gives the defaults, like the rest of the
@@ -121,6 +122,8 @@ pub struct Prefs {
     pub recents: Vec<std::path::PathBuf>,
     /// What is drawn over the sprite.
     pub overlays: super::overlays::Overlays,
+    /// The checkerboard behind transparent pixels.
+    pub checker: super::checker::Checker,
 }
 
 impl Prefs {
@@ -162,6 +165,7 @@ impl Prefs {
         }
         b.push(u8::from(self.settings.history_tree));
         b.extend(self.overlays.encode());
+        b.extend(self.checker.encode());
         b
     }
 
@@ -202,6 +206,10 @@ impl Prefs {
             .get(1..)
             .and_then(super::overlays::Overlays::decode)
             .unwrap_or_default();
+        let checker = after
+            .get(5..)
+            .and_then(super::checker::Checker::decode)
+            .unwrap_or_default();
         Some(Self {
             preset,
             layout,
@@ -210,6 +218,7 @@ impl Prefs {
             settings,
             recents,
             overlays,
+            checker,
         })
     }
 
@@ -307,7 +316,9 @@ mod tests {
         let b = p.encode();
         assert_eq!(Prefs::decode(&b).keys, p.keys);
         // A file from before shortcuts ends right after the layouts.
-        let old = &b[..b.len() - (1 + 2 + 10 + 2) - super::super::settings::Settings::BYTES - 1];
+        // After the shortcuts: settings, the recents count, flags, overlays, checker.
+        let after = super::super::settings::Settings::BYTES + 1 + 1 + 4 + 8;
+        let old = &b[..b.len() - (1 + 2 + 10 + 2) - after];
         let back = Prefs::decode(old);
         assert!(back.keys.is_empty());
         assert_eq!(back.layout, p.layout);
@@ -334,7 +345,8 @@ mod tests {
         assert_eq!(back.keys, p.keys);
         // Without the settings block the defaults apply.
         let b = p.encode();
-        let cut = Prefs::decode(&b[..b.len() - super::super::settings::Settings::BYTES - 1 - 4]);
+        let cut =
+            Prefs::decode(&b[..b.len() - super::super::settings::Settings::BYTES - 1 - 4 - 8]);
         assert_eq!(cut.settings, super::super::settings::Settings::default());
     }
 
@@ -357,7 +369,7 @@ mod tests {
         p.overlays.hide_all();
         let b = p.encode();
         assert_eq!(Prefs::decode(&b).overlays, p.overlays);
-        let older = Prefs::decode(&b[..b.len() - 4]);
+        let older = Prefs::decode(&b[..b.len() - 4 - 8]);
         assert_eq!(older.overlays, super::super::overlays::Overlays::default());
         assert_eq!(older.recents, p.recents);
     }
@@ -371,7 +383,7 @@ mod tests {
         let b = p.encode();
         assert_eq!(Prefs::decode(&b).recents, p.recents);
         assert!(
-            Prefs::decode(&b[..b.len() - 3 - 4]).recents.len() < 2,
+            Prefs::decode(&b[..b.len() - 3 - 4 - 8]).recents.len() < 2,
             "cut short"
         );
     }

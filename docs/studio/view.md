@@ -108,3 +108,15 @@ mode repeats it (three across, three down, or three by three when tiled both way
 off) as a PNG, to look at a texture's seams outside Studio (`xd_art_fmt::png::tiled`).
 The sprite is not changed. A test checks the size and the repeated pixels for each
 mode.
+
+## Canvas background
+
+Behind transparent pixels the canvas shows a checkerboard, a flat color, or a color of
+one's own; "canvas background: checkerboard, flat, custom" goes from one to the next.
+The View menu sets the checkerboard: the side of its squares (4, 8, 16 or 32), whether
+they keep their size on screen or are sized in sprite pixels and grow with the zoom,
+and its two colors: the theme's, one of four dark pairs (deep, slate, warm, strong), or
+the foreground and background colors. The choice is kept with the preferences. A test
+renders a clear sprite and checks which color shows at given points, with squares
+fixed on screen and growing with the zoom, at two zooms; another checks that every
+preset is dark.

@@ -42,6 +42,14 @@ pub enum Item {
     Overlay(super::overlays::Overlay),
     /// Hide every overlay, or bring them back.
     HideOverlays,
+    /// The next checker square size.
+    CheckerSize,
+    /// Checker squares follow the zoom or stay put.
+    CheckerFollow,
+    /// The next checker colors.
+    CheckerColors,
+    /// The checker in the foreground and background colors.
+    CheckerFromColors,
 }
 
 /// An open menu.
@@ -73,6 +81,15 @@ pub fn for_view() -> Vec<(&'static str, Item)> {
         mark("work grid settings"),
         Item::Command(action("work grid settings")),
     ));
+    v.extend([
+        (mark("checker square size"), Item::CheckerSize),
+        (mark("checker grows with the zoom"), Item::CheckerFollow),
+        (mark("next checker colors"), Item::CheckerColors),
+        (
+            mark("checker in the foreground and background colors"),
+            Item::CheckerFromColors,
+        ),
+    ]);
     v
 }
 
@@ -202,6 +219,23 @@ impl Studio {
                 self.prefs.overlays.hide_all();
                 self.store(cx);
             }
+            Item::CheckerSize => {
+                self.prefs.checker = self.prefs.checker.next_size();
+                self.store(cx);
+            }
+            Item::CheckerFollow => {
+                self.prefs.checker.follow = !self.prefs.checker.follow;
+                self.store(cx);
+            }
+            Item::CheckerColors => {
+                self.prefs.checker = self.prefs.checker.next_colors();
+                self.store(cx);
+            }
+            Item::CheckerFromColors => {
+                let (f, b) = (self.tools.fg, self.tools.bg);
+                self.prefs.checker.colors = Some([[f[0], f[1], f[2]], [b[0], b[1], b[2]]]);
+                self.store(cx);
+            }
             Item::DuplicateColor(i) => {
                 if let Some(doc) = self.docs.get_mut(self.active) {
                     let c = doc.sprite.palette().get(i);
@@ -239,6 +273,14 @@ impl Studio {
                     Item::HideOverlays if self.prefs.overlays.all_hidden() => {
                         tr("hidden").to_owned()
                     }
+                    Item::CheckerSize => format!("{}", self.prefs.checker.size),
+                    Item::CheckerFollow if self.prefs.checker.follow => tr("on").to_owned(),
+                    Item::CheckerColors => self
+                        .prefs
+                        .checker
+                        .colors
+                        .and_then(|c| super::checker::PRESETS.iter().find(|(_, p)| *p == c))
+                        .map_or_else(|| tr("theme").to_owned(), |(n, _)| tr(n).to_owned()),
                     _ => String::new(),
                 };
                 div()

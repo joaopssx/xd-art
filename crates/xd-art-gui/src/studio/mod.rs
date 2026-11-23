@@ -10,6 +10,7 @@ pub mod builtins;
 pub mod canvas;
 pub mod canvasdlg;
 pub mod cels;
+pub mod checker;
 pub mod clip;
 pub mod closing;
 pub mod cmdpal;
@@ -1175,7 +1176,11 @@ impl Studio {
         let bounds = self.canvas_bounds.get();
         let area = (f32::from(bounds.size.width), f32::from(bounds.size.height));
         let scale = window.scale_factor();
-        let backdrop = backdrop(t, self.background, self.tools.wrap);
+        let backdrop = with_checker(
+            backdrop(t, self.background, self.tools.wrap),
+            self.background,
+            self.prefs.checker,
+        );
         let seen = self.canvas_bounds.clone();
         let loupe = self.loupe_view(t);
         let numbers = self.cell_numbers(t);
@@ -1528,7 +1533,24 @@ pub(crate) fn backdrop(
         checker,
         outside: rgb(t.canvas),
         tiled,
+        square: 8,
+        follow: false,
     }
+}
+
+/// `bd` with the user's checkerboard: its squares, and its colors when the background
+/// is the checkerboard.
+pub(crate) fn with_checker(
+    mut bd: canvas::Backdrop,
+    bg: canvas::Background,
+    c: checker::Checker,
+) -> canvas::Backdrop {
+    bd.square = u32::from(c.size);
+    bd.follow = c.follow;
+    if let (canvas::Background::Checker, Some(colors)) = (bg, c.colors) {
+        bd.checker = colors;
+    }
+    bd
 }
 
 /// Reads a file as a sprite: `.xda`, or any image Studio reads as a new sprite. The
