@@ -23,11 +23,14 @@ pub enum Overlay {
     Guides,
     /// The pivot mark.
     Pivot,
+    /// The work grid, when the sprite has one.
+    WorkGrid,
 }
 
 impl Overlay {
     /// Every overlay, in menu order.
-    pub const ALL: [Self; 7] = [
+    /// New ones go at the end: the preferences keep them by position.
+    pub const ALL: [Self; 8] = [
         Self::LayerEdges,
         Self::SelectionEdges,
         Self::PixelGrid,
@@ -35,6 +38,7 @@ impl Overlay {
         Self::Rulers,
         Self::Guides,
         Self::Pivot,
+        Self::WorkGrid,
     ];
 
     /// Its name in the menu.
@@ -48,6 +52,7 @@ impl Overlay {
             Self::Rulers => mark("rulers"),
             Self::Guides => mark("guides"),
             Self::Pivot => mark("pivot"),
+            Self::WorkGrid => mark("work grid"),
         }
     }
 

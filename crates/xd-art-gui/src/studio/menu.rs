@@ -69,6 +69,10 @@ pub fn for_view() -> Vec<(&'static str, Item)> {
         .map(|&o| (o.name(), Item::Overlay(o)))
         .collect();
     v.push((mark("hide all, or show them again"), Item::HideOverlays));
+    v.push((
+        mark("work grid settings"),
+        Item::Command(action("work grid settings")),
+    ));
     v
 }
 

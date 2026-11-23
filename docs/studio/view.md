@@ -63,3 +63,19 @@ two chunks as they are and write them back. Every change is one undo step: a gui
 moved on a copy while it is dragged, and the sprite takes the result when it is let go.
 Tests check the undo steps, that both come back from a saved file, and that a file
 without them has none.
+
+## The work grid
+
+Apart from the pixel grid (the lines between pixels, drawn only when pixels are big on
+screen), a sprite can have a work grid of cells for tiles or animation cells. "Work grid
+settings" (in the View menu and the command palette) opens its panel: cell width and
+height, an offset (the lines run through it and every cell from it), opacity, "use the
+foreground color" for the lines, automatic opacity, "from the selection" (the cell
+becomes the selection's size, starting at its corner), and "remove the grid". Every
+change is an undo step and is saved with the sprite.
+
+With automatic opacity the lines fade as cells get small on screen: shown fully from 24
+screen pixels a cell, gone below 6 (`workgrid::opacity`). The grid is drawn over the
+sprite only, and "work grid" in the View menu hides it like the other overlays. Tests
+check where the lines fall with an offset, that none are drawn off the sprite, and the
+fading.

@@ -77,6 +77,7 @@ pub mod timeline;
 pub mod tool;
 pub mod welcome;
 pub mod wheel;
+pub mod workgrid;
 pub mod xformdlg;
 
 use std::path::PathBuf;
@@ -138,6 +139,8 @@ pub struct Studio {
     builtins: Option<builtins::Picker>,
     /// The filter dialog, while open.
     filter_dlg: Option<filterdlg::FilterDialog>,
+    /// The work grid panel is open.
+    grid_panel: bool,
     /// The settings each filter was last applied with.
     filter_last: filterdlg::Last,
     /// The swatch area as last drawn.
@@ -283,6 +286,7 @@ impl Studio {
             pal_load: None,
             builtins: None,
             filter_dlg: None,
+            grid_panel: false,
             filter_last: filterdlg::Last::default(),
             swatch_bounds: std::rc::Rc::default(),
             swatch_anchor: None,
@@ -1248,6 +1252,20 @@ impl Studio {
             a: 0.8,
             ..t.guide.into()
         };
+        let work = doc
+            .sprite
+            .grid()
+            .filter(|_| shows(overlays::Overlay::WorkGrid))
+            .map(|g| {
+                let c = gpui::Rgba {
+                    r: f32::from(g.color[0]) / 255.0,
+                    g: f32::from(g.color[1]) / 255.0,
+                    b: f32::from(g.color[2]) / 255.0,
+                    a: workgrid::opacity(&g, cam.zoom),
+                };
+                (workgrid::lines(&cam, (w, h), &g, area), c)
+            })
+            .filter(|(_, c)| c.a > 0.0);
         let guide_lines: Vec<(f32, f32, f32, f32)> = doc
             .guides
             .x
@@ -1389,6 +1407,15 @@ impl Studio {
                         gpui::Bounds::new(b.origin + r.origin, r.size),
                         c,
                     ));
+                }
+                if let Some((lines, c)) = work {
+                    for (x, y, w, h) in lines {
+                        let r = gpui::Bounds::new(
+                            b.origin + gpui::point(px(x), px(y)),
+                            gpui::size(px(w), px(h)),
+                        );
+                        window.paint_quad(gpui::fill(r, c));
+                    }
                 }
                 for (x, y, w, h) in guide_lines {
                     let r = gpui::Bounds::new(
@@ -1692,6 +1719,7 @@ impl Render for Studio {
                 }
                 cx.notify();
             }))
+            .on_action(cx.listener(|s, _: &keys::WorkGridSettings, _, cx| s.toggle_grid_panel(cx)))
             .on_action(cx.listener(|s, _: &keys::CenterView, _, cx| {
                 let b = s.canvas_bounds.get();
                 let view = (f32::from(b.size.width), f32::from(b.size.height));
@@ -1986,6 +2014,7 @@ impl Render for Studio {
             .children(self.transform_dialog_view(t, cx).map(gpui::deferred))
             .children(self.builtins_view(t, cx).map(gpui::deferred))
             .children(self.filter_view(t, cx).map(gpui::deferred))
+            .children(self.grid_panel_view(t, cx).map(gpui::deferred))
             .children(self.palette_load_view(t, cx).map(gpui::deferred))
             .children(self.properties_view(t, cx).map(gpui::deferred))
             .children(self.mode_dialog_view(t, cx).map(gpui::deferred))
