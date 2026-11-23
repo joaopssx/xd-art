@@ -62,3 +62,11 @@ In an indexed sprite there are two ways, chosen with the filter:
   to its inverted color.
 
 The transparent index is never inverted.
+
+"Lightness only" keeps the hue and the saturation and flips only the lightness, as HSL
+measures it: the same amount, 255 minus the largest and the smallest channel, is added
+to all three. The channels keep their differences, so the hue and the chroma stay, and
+the largest and smallest trade places around the middle: a dark red becomes a light
+red instead of a light cyan, and a fully saturated color, already at the middle, stays
+as it is. It works in whole numbers, so it too gives back exactly the original when
+done twice.

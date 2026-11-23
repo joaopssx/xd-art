@@ -1,12 +1,20 @@
 //! Invert colors: dark becomes light, alpha stays.
 //!
-//! Each of red, green and blue becomes 255 minus itself. It is its own inverse:
-//! inverting twice gives back exactly the picture there was.
+//! - [`Invert::Channels`] turns each of red, green and blue into 255 minus itself.
+//! - [`Invert::Lightness`] keeps the hue and the saturation and flips only the
+//!   lightness, the way HSL measures it: the same amount, 255 minus the largest and the
+//!   smallest channel, is added to all three. The differences between channels (hue and
+//!   chroma) stay, and the largest and smallest channels trade places around the middle.
+//!   It works in whole numbers, so it never rounds.
+//!
+//! Both are their own inverse: inverting twice gives back exactly the picture there was.
 //!
 //! ```
 //! use xd_art_paint::filter::invert::{Invert, invert_color};
 //!
 //! assert_eq!(invert_color(Invert::Channels, [10, 200, 0, 99]), [245, 55, 255, 99]);
+//! // A dark red becomes a light red; the hue does not turn to cyan.
+//! assert_eq!(invert_color(Invert::Lightness, [100, 0, 0, 255]), [255, 155, 155, 255]);
 //! ```
 
 use xd_art_doc::color::{ColorMode, Rgba, pack, unpack};
@@ -22,6 +30,8 @@ pub enum Invert {
     /// Every color channel.
     #[default]
     Channels,
+    /// Only the lightness, keeping hue and saturation.
+    Lightness,
 }
 
 /// How an indexed sprite is inverted.
@@ -41,6 +51,12 @@ pub enum Indexed {
 pub fn invert_color(how: Invert, c: Rgba) -> Rgba {
     match how {
         Invert::Channels => [255 - c[0], 255 - c[1], 255 - c[2], c[3]],
+        Invert::Lightness => {
+            let (hi, lo) = (c[0].max(c[1]).max(c[2]), c[0].min(c[1]).min(c[2]));
+            let k = 255 - i32::from(hi) - i32::from(lo);
+            let add = |v: u8| (i32::from(v) + k) as u8;
+            [add(c[0]), add(c[1]), add(c[2]), c[3]]
+        }
     }
 }
 
@@ -94,7 +110,7 @@ mod tests {
 
     #[test]
     fn inverting_twice_gives_back_every_color() {
-        for how in [Invert::Channels] {
+        for how in [Invert::Channels, Invert::Lightness] {
             for r in (0..=255u8).step_by(15) {
                 for g in (0..=255u8).step_by(17) {
                     for b in (0..=255u8).step_by(5) {
@@ -106,6 +122,27 @@ mod tests {
                 }
             }
         }
+    }
+
+    #[test]
+    fn lightness_keeps_hue_and_flips_grays() {
+        assert_eq!(invert_color(Invert::Lightness, [0, 0, 0, 255]), [255; 4]);
+        assert_eq!(
+            invert_color(Invert::Lightness, [100, 100, 100, 255]),
+            [155, 155, 155, 255]
+        );
+        // Pure colors sit at the middle lightness and stay as they are.
+        assert_eq!(
+            invert_color(Invert::Lightness, [255, 0, 0, 255]),
+            [255, 0, 0, 255]
+        );
+        let c = [30, 90, 60, 255];
+        let n = invert_color(Invert::Lightness, c);
+        assert_eq!(
+            (n[1] - n[0], n[1] - n[2]),
+            (c[1] - c[0], c[1] - c[2]),
+            "channel differences stay"
+        );
     }
 
     #[test]
