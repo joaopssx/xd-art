@@ -18,6 +18,40 @@ pub const RULER: f32 = 16.0;
 /// The guides of a document, kept in the sprite and saved with it.
 pub use xd_art_doc::guide::Guides;
 
+/// `at` snapped to the guides and to the grid's lines, each within `reach`; on each
+/// axis the nearer of the two wins.
+#[must_use]
+pub fn snap_both(
+    g: &Guides,
+    grid: Option<xd_art_doc::guide::Grid>,
+    at: (f32, f32),
+    reach: f32,
+) -> (f32, f32) {
+    let by_guides = snap(g, at, reach);
+    let Some(grid) = grid else {
+        return by_guides;
+    };
+    let by_grid = xd_art_paint::snap::to_grid(at, grid.cell, grid.offset, reach);
+    let pick = |v: f32, a: f32, b: f32| {
+        let (da, db) = ((a - v).abs(), (b - v).abs());
+        match (a != v, b != v) {
+            (true, true) => {
+                if da <= db {
+                    a
+                } else {
+                    b
+                }
+            }
+            (true, false) => a,
+            (false, _) => b,
+        }
+    };
+    (
+        pick(at.0, by_guides.0, by_grid.0),
+        pick(at.1, by_guides.1, by_grid.1),
+    )
+}
+
 /// The guide in `list` within `reach` of `v`, the nearest one.
 #[must_use]
 pub fn nearest(list: &[i32], v: f32, reach: f32) -> Option<usize> {
@@ -121,10 +155,11 @@ impl Studio {
         doc.sprite.set_guides(doc.guides.clone());
     }
 
-    /// The pointer snapped to the active document's guides, when snapping is on.
+    /// The pointer snapped to the active document's guides and work grid, when
+    /// snapping is on.
     pub(crate) fn snapped(&self, at: (f32, f32)) -> (f32, f32) {
         match self.doc() {
-            Some(d) if self.snap => snap(&d.guides, at, 6.0 / d.camera.zoom),
+            Some(d) if self.snap => snap_both(&d.guides, d.sprite.grid(), at, 6.0 / d.camera.zoom),
             _ => at,
         }
     }

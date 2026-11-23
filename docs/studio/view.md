@@ -79,3 +79,9 @@ screen pixels a cell, gone below 6 (`workgrid::opacity`). The grid is drawn over
 sprite only, and "work grid" in the View menu hides it like the other overlays. Tests
 check where the lines fall with an offset, that none are drawn off the sprite, and the
 fading.
+
+"Snap to guides and grid on or off" makes the pointer jump to the nearest guide and to
+the nearest line of the work grid when one is within 6 screen pixels; on each axis the
+nearer of the two wins, and an axis with nothing near stays where it is. Selections,
+moves and shapes all take the snapped point (`xd_art_paint::snap`). The grid snaps
+whether or not it is shown.

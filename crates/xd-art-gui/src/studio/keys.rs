@@ -250,7 +250,7 @@ pub const SHORTCUTS: &[(&str, &str, &str)] = &[
     (
         "ctrl-shift-r",
         "cmd-shift-r",
-        mark("snap to guides on or off"),
+        mark("snap to guides and grid on or off"),
     ),
     ("ctrl-alt-k", "cmd-alt-k", mark("change shortcuts")),
     ("ctrl-k", "cmd-k", mark("command palette")),
@@ -634,7 +634,7 @@ mod tests {
             ("PasteInPlace", "paste onto the layer"),
             ("PasteAsSprite", "paste as a new sprite"),
             ("RulersView", "show or hide the rulers"),
-            ("SnapView", "snap to guides on or off"),
+            ("SnapView", "snap to guides and grid on or off"),
             ("EditShortcuts", "change shortcuts"),
             ("StudioCommands", "command palette"),
             ("StudioPreferences", "preferences"),

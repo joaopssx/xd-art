@@ -1824,9 +1824,9 @@ impl Render for Studio {
                 s.snap = !s.snap;
                 s.notice = Some(
                     tr(if s.snap {
-                        "snapping to guides on"
+                        "snapping to guides and grid on"
                     } else {
-                        "snapping to guides off"
+                        "snapping to guides and grid off"
                     })
                     .into(),
                 );

@@ -1289,11 +1289,17 @@ pub(crate) static TABLE: &[(&str, &str)] = &[
     ("smoothing", "suavização"),
     ("smudge", "borrar"),
     (
-        "snap to guides on or off",
-        "atrair para as guias ligado ou desligado",
+        "snap to guides and grid on or off",
+        "atrair para as guias e a grade ligado ou desligado",
     ),
-    ("snapping to guides off", "atração às guias desligada"),
-    ("snapping to guides on", "atração às guias ligada"),
+    (
+        "snapping to guides and grid off",
+        "atração às guias e à grade desligada",
+    ),
+    (
+        "snapping to guides and grid on",
+        "atração às guias e à grade ligada",
+    ),
     ("sobel across", "sobel na horizontal"),
     ("sobel down", "sobel na vertical"),
     ("soft light", "luz suave"),

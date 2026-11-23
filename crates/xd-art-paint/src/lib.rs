@@ -38,6 +38,7 @@ pub mod scale;
 pub mod select;
 pub mod shape;
 pub mod smudge;
+pub mod snap;
 pub mod spray;
 pub mod stabilize;
 pub mod stroke;
