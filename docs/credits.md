@@ -85,6 +85,9 @@ palette picker.
 | `gray-4`, `gray-16` | 4, 16 | evenly spaced grays, computed |
 | `dungeon-16` | 16 | made for xd-art |
 | `blocks-24` | 24 | made for xd-art, for block game textures |
+| `ember-8` | 8 | made for xd-art, a fire ramp |
+| `tide-12` | 12 | made for xd-art, water from deep to foam |
+| `night-editor-16` | 16 | made for xd-art, in the spirit of dark code editor themes; not a copy of any theme |
 | `console-32` | 32 | made for xd-art, in the spirit of 8-bit console palettes; not a copy of any console's |
 | `web-216` | 216 | the web safe color cube, computed |
 | `rgb-332` | 256 | 3-3-2 bit truecolor, computed |

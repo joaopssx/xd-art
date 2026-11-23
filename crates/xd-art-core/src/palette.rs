@@ -585,6 +585,28 @@ pub const BUILTINS: &[Builtin] = &[
         ),
     },
     Builtin {
+        name: "ember-8",
+        source: "xd-art, made for this project: a fire ramp from soot to white heat",
+        count: 8,
+        data: Data::Hex("120a08 3a1210 6e1c12 a8321a d85a1e f08c2a f8c45a fff0b4"),
+    },
+    Builtin {
+        name: "tide-12",
+        source: "xd-art, made for this project: deep water to foam, for seas, ice and night skies",
+        count: 12,
+        data: Data::Hex(
+            "06121c 0c2638 123c52 18566c 1f7286 2a8e98 3eaaa4 62c4ae              92dabc c4ecd2 e8f8ec 2e1f4a",
+        ),
+    },
+    Builtin {
+        name: "night-editor-16",
+        source: "xd-art, made for this project: eight dark to light grays and eight soft accents, in the spirit of dark code editor themes",
+        count: 16,
+        data: Data::Hex(
+            "15171c 1e2128 2a2e37 3a3f4b 5c6370 8b92a0 c3c8d2 eef0f4              e06c75 e5a35a e8cf6f 98c379 56c2b8 61a5e8 a98be0 d980b8",
+        ),
+    },
+    Builtin {
         name: "blocks-24",
         source: "xd-art, made for this project: stone, dirt, wood, leaves, water and ore tones for block game textures",
         count: 24,
@@ -925,6 +947,13 @@ mod tests {
         let sol = builtin("solarized-16").unwrap();
         assert_eq!(sol.colors()[0], [0x00, 0x2b, 0x36], "base03");
         assert_eq!(sol.colors()[13], [0x26, 0x8b, 0xd2], "blue");
+        let ember = builtin("ember-8").unwrap();
+        let luma =
+            |c: [u8; 3]| 299 * u32::from(c[0]) + 587 * u32::from(c[1]) + 114 * u32::from(c[2]);
+        assert!(
+            ember.colors().windows(2).all(|w| luma(w[0]) < luma(w[1])),
+            "ember-8 is a ramp"
+        );
         let nord = builtin("nord-16").unwrap();
         assert_eq!(nord.colors()[8], [0x88, 0xc0, 0xd0], "nord8");
     }
