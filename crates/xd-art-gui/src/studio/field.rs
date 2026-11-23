@@ -36,6 +36,14 @@ pub enum Target {
     PaletteSearch,
     /// The name the curves of the filter dialog are kept under.
     CurveName,
+    /// Weight `i` of the convolution kernel being edited.
+    KernelWeight(usize),
+    /// The divisor of the convolution being edited.
+    KernelDivisor,
+    /// The bias of the convolution being edited.
+    KernelBias,
+    /// The name the kernel of the filter dialog is kept under.
+    KernelName,
 }
 
 /// An open field.
@@ -127,6 +135,10 @@ impl Studio {
             }
             Target::RecipeName => self.save_recipe(&f.text, cx),
             Target::CurveName => self.save_curves(f.text.trim(), cx),
+            Target::KernelName => self.save_kernel(f.text.trim(), cx),
+            Target::KernelWeight(_) | Target::KernelDivisor | Target::KernelBias => {
+                self.kernel_typed(&f.target, &f.text, cx);
+            }
             Target::PaletteSearch => {
                 if let Some(p) = self.builtins.as_mut() {
                     p.query = f.text;

@@ -458,6 +458,10 @@ pub(crate) static TABLE: &[(&str, &str)] = &[
     ("divide", "dividir"),
     ("divide by", "dividir por"),
     (
+        "divide by 0 means by the sum of the weights",
+        "dividir por 0 quer dizer pela soma dos pesos",
+    ),
+    (
         "divide: {0} is not like 4 or 4x3",
         "divide: {0} não está no formato 4 ou 4x3",
     ),
@@ -694,6 +698,7 @@ pub(crate) static TABLE: &[(&str, &str)] = &[
     ),
     ("keep the selection's border", "manter a borda da seleção"),
     ("keep these curves as", "guardar estas curvas como"),
+    ("keep this kernel as", "guardar esta matriz como"),
     ("keep this layout as Mine", "guardar este layout como Meu"),
     (
         "keep to colors already there",
@@ -894,6 +899,7 @@ pub(crate) static TABLE: &[(&str, &str)] = &[
     ("none", "nenhuma"),
     ("normal", "normal"),
     ("not a hex color", "não é uma cor hex"),
+    ("not a number", "não é um número"),
     (
         "not a sprite or image Studio can open",
         "não é um sprite nem uma imagem que o Studio abra",
@@ -1393,6 +1399,7 @@ pub(crate) static TABLE: &[(&str, &str)] = &[
     ),
     ("theme", "tema"),
     ("theme: {0}", "tema: {0}"),
+    ("then add", "depois somar"),
     (
         "these settings as a small JSON file",
         "estas configurações num pequeno arquivo JSON",
@@ -1412,6 +1419,10 @@ pub(crate) static TABLE: &[(&str, &str)] = &[
     ("this cel", "este cel"),
     ("this frame", "este quadro"),
     ("this frame only", "só este quadro"),
+    (
+        "this kernel is too wide to edit as a grid",
+        "esta matriz é larga demais para editar como grade",
+    ),
     ("this layer", "esta camada"),
     ("this layer has no cels", "esta camada não tem cels"),
     ("this layer only", "só esta camada"),

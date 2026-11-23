@@ -191,7 +191,13 @@ What each filter offers in the dialog:
   opens, and it can be hidden. Then the presets, the curves kept before, straight, and
   "keep these curves as", which saves them under a name in `curves.txt` next to the
   settings (a `[name]` line, then the text form above);
-- convolution: the kernel library, the edge mode, and whether alpha is filtered;
+- convolution: the kernel library and the kernels kept before, the edge mode, whether
+  alpha is filtered, and the kernel as a grid of numbers: a side of 3, 5, 7 or 9 (a
+  smaller side keeps the middle, a larger one adds zeros around it), and a click on any
+  weight, the divisor or the bias to type it. Library kernels wider than 9, the wide
+  separable blurs, are shown but cannot be edited as a grid. "Keep this kernel as"
+  saves it under a name in `kernels.txt` next to the settings (a `[name]` line, a line
+  with the side, divisor and bias, then the weights row by row);
 - despeckle: radius, threshold, and keeping to colors already there.
 
 Tests check that a preview arriving after a newer one was asked for is dropped and the

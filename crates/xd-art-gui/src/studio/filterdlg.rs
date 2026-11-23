@@ -125,6 +125,8 @@ pub struct FilterDialog {
     pub curves: super::curvedit::Editor,
     /// Curves kept by the user, read when the dialog opened.
     pub saved: Vec<(String, curve::Curves)>,
+    /// Kernels kept by the user, read when the dialog opened.
+    pub kernels: Vec<(String, convolve::Convolution)>,
     task: Option<Task<()>>,
 }
 
@@ -291,6 +293,11 @@ impl Studio {
                 ..super::curvedit::Editor::default()
             },
             saved,
+            kernels: if kind == Kind::Convolve {
+                super::kernedit::load_saved()
+            } else {
+                Vec::new()
+            },
             task: None,
         });
         self.preview_filter(cx);
@@ -660,6 +667,27 @@ impl Studio {
                         },
                     ));
                 }
+                for (i, (name, k)) in d.kernels.iter().enumerate() {
+                    let on = c == k;
+                    let k = k.clone();
+                    out.push(chip(
+                        ("kernel-saved", i),
+                        name.clone(),
+                        on,
+                        t,
+                        cx,
+                        move |d, _| {
+                            if let Filter::Convolve(c) = &mut d.filter {
+                                *c = convolve::Convolution {
+                                    alpha: c.alpha,
+                                    edge: c.edge,
+                                    ..k.clone()
+                                };
+                            }
+                        },
+                    ));
+                }
+                out.extend(self.kernel_editor(c, t, cx));
                 let edge = match c.edge {
                     convolve::Edge::Repeat => mark("past the edge: repeat"),
                     convolve::Edge::Mirror => mark("past the edge: mirror"),

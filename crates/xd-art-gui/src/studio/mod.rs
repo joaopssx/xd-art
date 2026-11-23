@@ -28,6 +28,7 @@ pub mod inks;
 pub mod input;
 #[cfg(test)]
 mod interaction_tests;
+pub mod kernedit;
 
 pub mod keyedit;
 pub mod keys;
