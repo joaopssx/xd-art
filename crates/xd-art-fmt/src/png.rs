@@ -211,6 +211,31 @@ pub fn frame(s: &Sprite, f: usize, factor: u32) -> Result<Vec<u8>> {
     encode(&compose::frame_image(s, f), factor)
 }
 
+/// Frame `f` repeated the way tiled mode shows it, as a PNG: `n` copies across for
+/// [`Wrap::Horizontal`](xd_art_paint::tiled::Wrap), `n` down for `Vertical`, and `n` by
+/// `n` otherwise. For checking a texture's seams outside Studio; the sprite itself is
+/// not changed.
+///
+/// # Errors
+///
+/// The repeated picture would be too large; see [`encode`].
+pub fn tiled(
+    s: &Sprite,
+    f: usize,
+    n: u32,
+    wrap: xd_art_paint::tiled::Wrap,
+    factor: u32,
+) -> Result<Vec<u8>> {
+    use xd_art_paint::tiled::{Wrap, mosaic};
+    let n = n.max(1);
+    let (cols, rows) = match wrap {
+        Wrap::Horizontal => (n, 1),
+        Wrap::Vertical => (1, n),
+        Wrap::Both | Wrap::Off => (n, n),
+    };
+    encode(&mosaic(&compose::frame_image(s, f), cols, rows)?, factor)
+}
+
 /// One layer of frame `f` on its own (its opacity and blend mode applied over
 /// nothing), as a PNG the size of the sprite.
 ///
@@ -366,6 +391,35 @@ fn natural_key(p: &Path) -> (String, u64, String) {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn a_tiled_preview_repeats_the_frame_the_way_tiled_mode_does() {
+        use xd_art_paint::tiled::Wrap;
+        let mut s = Sprite::new(2, 1, xd_art_doc::color::ColorMode::Rgba).unwrap();
+        let l = s.image_layers()[0];
+        s.begin("dot");
+        let id = s
+            .ensure_cel(l, 0, xd_art_doc::image::Rect::new(0, 0, 2, 1))
+            .unwrap();
+        s.edit(id, xd_art_doc::image::Rect::new(0, 0, 2, 1))
+            .unwrap()
+            .set(1, 0, color::pack([9, 8, 7, 255]));
+        s.commit();
+        for (wrap, size) in [
+            (Wrap::Horizontal, (6, 1)),
+            (Wrap::Vertical, (2, 3)),
+            (Wrap::Both, (6, 3)),
+            (Wrap::Off, (6, 3)),
+        ] {
+            let png = tiled(&s, 0, 3, wrap, 1).unwrap();
+            let img = decode(&png, &Limits::default()).unwrap().image;
+            assert_eq!((img.width(), img.height()), size, "{wrap:?}");
+            for c in 0..size.0 / 2 {
+                assert_eq!(color::unpack(img.at(c * 2 + 1, 0)), [9, 8, 7, 255]);
+                assert_eq!(color::unpack(img.at(c * 2, 0))[3], 0);
+            }
+        }
+    }
 
     fn indexed_sprite() -> Sprite {
         let mut s = Sprite::new(5, 3, ColorMode::Indexed).unwrap();

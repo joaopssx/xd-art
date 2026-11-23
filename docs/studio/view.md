@@ -102,3 +102,9 @@ sprite back unchanged, and checks that tiled down the same stroke stops at the e
 
 Before this, the canvas could repeat the sprite but drawing never wrapped, since
 nothing turned the tools' wrapping on.
+
+"Export a tiled preview" saves the frame on screen repeated three times the way the
+mode repeats it (three across, three down, or three by three when tiled both ways or
+off) as a PNG, to look at a texture's seams outside Studio (`xd_art_fmt::png::tiled`).
+The sprite is not changed. A test checks the size and the repeated pixels for each
+mode.

@@ -188,6 +188,8 @@ actions!(
         CenterView,
         /// Open or close the work grid panel.
         WorkGridSettings,
+        /// Save the frame repeated as tiled mode shows it.
+        ExportTiled,
         /// Shift the layer's pixels left, wrapping around the canvas.
         ShiftLeft,
         /// Shift the layer's pixels right, wrapping around the canvas.
@@ -381,6 +383,7 @@ pub const SHORTCUTS: &[(&str, &str, &str)] = &[
     ("", "", mark("despeckle filter")),
     ("alt-c", "alt-c", mark("center the sprite")),
     ("", "", mark("work grid settings")),
+    ("", "", mark("export a tiled preview")),
 ];
 
 /// The action of [`SHORTCUTS`] entry `i`.
@@ -481,6 +484,7 @@ pub fn command(i: usize) -> Option<Box<dyn Action>> {
         92 => Box::new(DespeckleFilter),
         93 => Box::new(CenterView),
         94 => Box::new(WorkGridSettings),
+        95 => Box::new(ExportTiled),
         _ => return None,
     })
 }
@@ -716,6 +720,7 @@ mod tests {
             ("DespeckleFilter", "despeckle filter"),
             ("CenterView", "center the sprite"),
             ("WorkGridSettings", "work grid settings"),
+            ("ExportTiled", "export a tiled preview"),
         ];
         assert_eq!(pairs.len(), SHORTCUTS.len());
         for (i, (action, label)) in pairs.iter().enumerate() {

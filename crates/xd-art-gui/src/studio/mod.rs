@@ -1734,6 +1734,7 @@ impl Render for Studio {
                 cx.notify();
             }))
             .on_action(cx.listener(|s, _: &keys::WorkGridSettings, _, cx| s.toggle_grid_panel(cx)))
+            .on_action(cx.listener(|s, _: &keys::ExportTiled, _, cx| s.export_tiled(cx)))
             .on_action(cx.listener(|s, _: &keys::CenterView, _, cx| {
                 let b = s.canvas_bounds.get();
                 let view = (f32::from(b.size.width), f32::from(b.size.height));

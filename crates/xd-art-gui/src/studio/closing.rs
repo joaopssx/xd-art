@@ -141,6 +141,48 @@ impl Studio {
         }
     }
 
+    /// Asks where to save a tiled preview of the frame on screen, three copies each
+    /// way the tiled mode repeats (three by three when it is off), and writes it as a
+    /// PNG.
+    pub(crate) fn export_tiled(&mut self, cx: &mut Context<Self>) {
+        let Some(doc) = self.doc() else { return };
+        let dir = doc
+            .path
+            .as_ref()
+            .and_then(|p| p.parent())
+            .map_or_else(|| PathBuf::from("."), PathBuf::from);
+        let stem = doc.title();
+        let stem = stem.trim_end_matches(".xda").to_owned();
+        let copy = doc.sprite.snapshot();
+        let (frame, wrap) = (doc.frame, self.tools.wrap);
+        let pick = cx.prompt_for_new_path(&dir, Some(&format!("{stem} tiled.png")));
+        cx.spawn(async move |this, cx| {
+            let Ok(Ok(Some(mut path))) = pick.await else {
+                return;
+            };
+            if path.extension().is_none() {
+                path.set_extension("png");
+            }
+            let done = cx
+                .background_executor()
+                .spawn(async move {
+                    let png = xd_art_fmt::png::tiled(&copy, frame, 3, wrap, 1)
+                        .map_err(|e| e.to_string())?;
+                    std::fs::write(&path, png).map_err(|e| e.to_string())
+                })
+                .await;
+            this.update(cx, |s, cx| {
+                s.notice = Some(match done {
+                    Ok(()) => tr("tiled preview saved").to_owned().into(),
+                    Err(e) => e.into(),
+                });
+                cx.notify();
+            })
+            .ok();
+        })
+        .detach();
+    }
+
     /// Asks where to save a copy of the document on screen and writes it there, in the
     /// format of the extension chosen.
     pub(crate) fn save_copy(&mut self, window: &mut Window, cx: &mut Context<Self>) {

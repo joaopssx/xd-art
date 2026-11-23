@@ -522,6 +522,7 @@ pub(crate) static TABLE: &[(&str, &str)] = &[
     ("exclusion", "exclusão"),
     ("export", "exportar"),
     ("export a sprite sheet", "exportar uma folha de sprites"),
+    ("export a tiled preview", "exportar uma prévia ladrilhada"),
     ("export needs -o <output>", "export precisa de -o <saída>"),
     (
         "export needs an input file",
@@ -1465,6 +1466,7 @@ pub(crate) static TABLE: &[(&str, &str)] = &[
     ("tiled both ways", "ladrilhado nos dois sentidos"),
     ("tiled down", "ladrilhado na vertical"),
     ("tiled mode off", "modo ladrilhado desligado"),
+    ("tiled preview saved", "prévia ladrilhada salva"),
     ("tint", "tingir"),
     ("tint strength", "força da tonalidade"),
     ("tints", "claros"),
