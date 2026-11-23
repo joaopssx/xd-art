@@ -271,3 +271,35 @@ proptest! {
         prop_assert_eq!(state(&d.sprite), end);
     }
 }
+
+#[test]
+fn drawing_past_the_right_edge_comes_back_on_the_left_when_tiled_across() {
+    use xd_art_paint::tiled::Wrap;
+    let mut d = doc();
+    let mut t = Tools {
+        tool: Tool::Pencil,
+        fg: [200, 30, 30, 255],
+        wrap: Wrap::Horizontal,
+        ..Tools::default()
+    };
+    let mut input = Input::default();
+    // From the last column to two past it.
+    drag(&mut input, &mut d, &mut t, (15.0, 4.0), (17.0, 4.0));
+    let seen = xd_art_paint::compose::frame_image(&d.sprite, 0);
+    let red = xd_art_doc::color::pack([200, 30, 30, 255]);
+    assert_eq!(seen.at(15, 4), red);
+    assert_eq!(seen.at(0, 4), red, "column 16 is column 0");
+    assert_eq!(seen.at(1, 4), red, "column 17 is column 1");
+    // The file holds one 16 by 16 picture, exactly as seen: nothing outside it.
+    let back =
+        xd_art_fmt::xda::load(&xd_art_fmt::xda::save(&d.sprite), &Default::default()).unwrap();
+    assert_eq!(
+        xd_art_paint::compose::frame_image(&back, 0).bytes(),
+        seen.bytes()
+    );
+    // Down only, the same stroke stops at the edge.
+    let mut d = doc();
+    t.wrap = Wrap::Vertical;
+    drag(&mut input, &mut d, &mut t, (15.0, 4.0), (17.0, 4.0));
+    assert_eq!(xd_art_paint::compose::frame_image(&d.sprite, 0).at(0, 4), 0);
+}

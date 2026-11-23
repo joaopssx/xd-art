@@ -221,8 +221,8 @@ pub struct Backdrop {
     pub checker: [[u8; 3]; 2],
     /// Outside the sprite.
     pub outside: [u8; 3],
-    /// Repeat the sprite in every direction.
-    pub tiled: bool,
+    /// Repeat the sprite across, down or both, as tiled drawing wraps.
+    pub tiled: xd_art_paint::tiled::Wrap,
 }
 
 /// A reference image as the canvas draws it: under the sprite, over the backdrop.
@@ -295,11 +295,7 @@ pub fn render_tile(
         for (x, &sx) in cols.iter().enumerate() {
             let dx = tile.0 * TILE + x as i32;
             let px = &mut line[x * 4..x * 4 + 4];
-            let (sx, sy) = if bd.tiled {
-                (sx.rem_euclid(w), sy.rem_euclid(h))
-            } else {
-                (sx, sy)
-            };
+            let (sx, sy) = bd.tiled.point((sx, sy), w as u32, h as u32);
             let c = if sx < 0 || sy < 0 || sx >= w || sy >= h {
                 bd.outside
             } else {
@@ -545,7 +541,7 @@ mod tests {
     const BD: Backdrop = Backdrop {
         checker: [[10, 10, 10], [20, 20, 20]],
         outside: [1, 2, 3],
-        tiled: false,
+        tiled: xd_art_paint::tiled::Wrap::Off,
     };
 
     fn pixel(buf: &[u8], x: usize, y: usize) -> [u8; 3] {
@@ -580,7 +576,10 @@ mod tests {
         img.set(0, 0, pack([255, 0, 0, 255]));
         img.set(1, 0, pack([0, 255, 0, 255]));
         let mut buf = Vec::new();
-        let bd = Backdrop { tiled: true, ..BD };
+        let bd = Backdrop {
+            tiled: xd_art_paint::tiled::Wrap::Both,
+            ..BD
+        };
         render_tile(&img, (0, 0), (10.0, 10.0), 1.0, &bd, &[], &mut buf);
         assert_eq!(
             pixel(&buf, 8, 3),

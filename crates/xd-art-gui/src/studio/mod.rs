@@ -210,7 +210,6 @@ pub struct Studio {
     space: bool,
     background: canvas::Background,
     custom_bg: [u8; 3],
-    tiled: bool,
     split: Option<tabs::Split>,
     ants: u32,
     brush_picker: bool,
@@ -345,7 +344,6 @@ impl Studio {
             space: false,
             background: canvas::Background::default(),
             custom_bg: [96, 96, 104],
-            tiled: false,
             split: None,
             ants: 0,
             brush_picker: false,
@@ -1177,7 +1175,7 @@ impl Studio {
         let bounds = self.canvas_bounds.get();
         let area = (f32::from(bounds.size.width), f32::from(bounds.size.height));
         let scale = window.scale_factor();
-        let backdrop = backdrop(t, self.background, self.tiled);
+        let backdrop = backdrop(t, self.background, self.tools.wrap);
         let seen = self.canvas_bounds.clone();
         let loupe = self.loupe_view(t);
         let numbers = self.cell_numbers(t);
@@ -1282,6 +1280,17 @@ impl Studio {
             .collect();
         // Symmetry guides: the axes across the whole canvas, in the accent color.
         let sym = self.tools.symmetry_for(doc);
+        // In tiled mode a faint frame marks the real tile among its copies.
+        let tile_frame = (self.tools.wrap != xd_art_paint::tiled::Wrap::Off).then(|| {
+            (
+                0.0,
+                0.0,
+                w as f32,
+                h as f32,
+                [t.border.r, t.border.g, t.border.b].map(|v| (v * 255.0) as u8),
+                false,
+            )
+        });
         let edges = doc
             .layer
             .filter(|_| shows(overlays::Overlay::LayerEdges))
@@ -1302,6 +1311,7 @@ impl Studio {
             slices::shapes(doc, doc.frame)
                 .into_iter()
                 .chain(edges)
+                .chain(tile_frame)
                 .flat_map(|(x, y, w, h, c, thick)| {
                     let color = gpui::Rgba {
                         r: f32::from(c[0]) / 255.0,
@@ -1497,7 +1507,11 @@ impl Studio {
 }
 
 /// The canvas colors for background `bg` in the current theme, as bytes.
-pub(crate) fn backdrop(t: Palette, bg: canvas::Background, tiled: bool) -> canvas::Backdrop {
+pub(crate) fn backdrop(
+    t: Palette,
+    bg: canvas::Background,
+    tiled: xd_art_paint::tiled::Wrap,
+) -> canvas::Backdrop {
     let rgb = |c: gpui::Rgba| {
         [
             (c.r * 255.0).round() as u8,
@@ -1747,7 +1761,22 @@ impl Render for Studio {
                 cx.notify();
             }))
             .on_action(cx.listener(|s, _: &keys::TiledView, _, cx| {
-                s.tiled = !s.tiled;
+                use xd_art_paint::tiled::Wrap;
+                s.tools.wrap = match s.tools.wrap {
+                    Wrap::Off => Wrap::Horizontal,
+                    Wrap::Horizontal => Wrap::Vertical,
+                    Wrap::Vertical => Wrap::Both,
+                    Wrap::Both => Wrap::Off,
+                };
+                s.notice = Some(
+                    tr(match s.tools.wrap {
+                        Wrap::Off => "tiled mode off",
+                        Wrap::Horizontal => "tiled across",
+                        Wrap::Vertical => "tiled down",
+                        Wrap::Both => "tiled both ways",
+                    })
+                    .into(),
+                );
                 cx.notify();
             }))
             .on_action(cx.listener(|s, _: &keys::SplitView, _, cx| s.toggle_split(cx)))

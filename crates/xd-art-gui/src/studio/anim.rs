@@ -492,7 +492,11 @@ impl Studio {
         };
         let (w, h) = doc.sprite.size();
         let k = fit_scale(w, h, self.anim_scale);
-        let bd = super::backdrop(t, super::canvas::Background::Checker, false);
+        let bd = super::backdrop(
+            t,
+            super::canvas::Background::Checker,
+            xd_art_paint::tiled::Wrap::Off,
+        );
         let (img, retired) = self.anim_shown.borrow_mut().get(
             self.active,
             &doc.sprite,

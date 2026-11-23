@@ -276,7 +276,7 @@ impl Studio {
         let bd = super::backdrop(
             crate::shell::colors(cx),
             super::canvas::Background::Checker,
-            false,
+            xd_art_paint::tiled::Wrap::Off,
         );
         let Some(d) = self.gen_dlg.as_mut() else {
             return;

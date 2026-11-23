@@ -106,7 +106,7 @@ impl Studio {
                         let bd = super::backdrop(
                             crate::shell::colors(cx),
                             super::canvas::Background::Checker,
-                            false,
+                            xd_art_paint::tiled::Wrap::Off,
                         );
                         let side = PREVIEW * s.dpr;
                         let k = (side / img.width() as f32).min(side / img.height() as f32);

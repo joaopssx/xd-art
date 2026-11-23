@@ -82,7 +82,11 @@ impl Studio {
             ((size.0 as f32 * k * dpr).round() as u32).clamp(1, 1024),
             ((size.1 as f32 * k * dpr).round() as u32).clamp(1, 1024),
         );
-        let bd = super::backdrop(t, super::canvas::Background::Checker, false);
+        let bd = super::backdrop(
+            t,
+            super::canvas::Background::Checker,
+            xd_art_paint::tiled::Wrap::Off,
+        );
         let (img, retired) = self.map_shown.borrow_mut().get(
             self.active,
             &doc.sprite,

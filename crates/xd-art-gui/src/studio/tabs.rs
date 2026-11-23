@@ -214,7 +214,7 @@ impl Studio {
         window: &mut Window,
         cx: &mut Context<Self>,
     ) -> Option<AnyElement> {
-        let backdrop = super::backdrop(t, self.background, self.tiled);
+        let backdrop = super::backdrop(t, self.background, self.tools.wrap);
         let scale = window.scale_factor();
         let sp = self.split.as_mut()?;
         let doc = self.docs.get_mut(sp.doc)?;

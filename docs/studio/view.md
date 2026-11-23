@@ -89,3 +89,16 @@ drag covers exactly that cell. Selections,
 moves and shapes all take the snapped point (`xd_art_paint::snap`). The grid snaps
 whether or not it is shown. Tests check snapping with offsets, below zero, too far
 from any line, and against a nearer guide.
+
+## Tiled mode
+
+"Next tiled mode" goes through across, down, both and off. In each, the canvas repeats
+the sprite that way around itself, and drawing wraps the same way: a stroke past the
+right edge comes back in at the left when tiled across, and so on (`tiled::Wrap`), for
+textures that repeat without a seam. A faint frame marks the real tile among the
+copies. The file and exports hold the sprite alone, exactly as drawn. A test draws
+past the right edge tiled across, finds the pixels on the left, saves and reads the
+sprite back unchanged, and checks that tiled down the same stroke stops at the edge.
+
+Before this, the canvas could repeat the sprite but drawing never wrapped, since
+nothing turned the tools' wrapping on.

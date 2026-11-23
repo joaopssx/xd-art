@@ -230,7 +230,7 @@ pub const SHORTCUTS: &[(&str, &str, &str)] = &[
     (
         "ctrl-shift-w",
         "cmd-shift-w",
-        mark("tiled preview on or off"),
+        mark("next tiled mode: across, down, both, off"),
     ),
     ("ctrl-alt-v", "cmd-alt-v", mark("split view on or off")),
     ("ctrl-a", "cmd-a", mark("select everything")),
@@ -622,7 +622,7 @@ mod tests {
                 "BackgroundView",
                 "canvas background: checkerboard, flat, custom",
             ),
-            ("TiledView", "tiled preview on or off"),
+            ("TiledView", "next tiled mode: across, down, both, off"),
             ("SplitView", "split view on or off"),
             ("SelectAll", "select everything"),
             ("Deselect", "select nothing"),
