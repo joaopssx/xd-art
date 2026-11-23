@@ -145,4 +145,9 @@ pointer and between the smallest and largest zoom (`zoom::slide`). Touchpad pinc
 not handled: the gpui version used here reports no pinch event to the view. Tests
 check what the wheel does with each setting, with and without Ctrl, that the zoom drag
 doubles every 100 pixels and keeps the point under the pointer, and that a glide keeps
-its point still and ends exactly on the step.
+its point still and ends exactly on the step. Another goes through every zoom level, in and out, with
+the sprite on either side of the view, and checks that the pixel under the pointer is
+still under it after the step (to within the rounding below 100%, where a pixel is
+smaller than a screen pixel). It found that a zoom could move that pixel by one when
+the sprite started left of or above the view, because halves were rounded away from
+zero; they now round up on both sides.

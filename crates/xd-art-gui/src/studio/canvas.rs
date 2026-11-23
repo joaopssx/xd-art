@@ -134,15 +134,15 @@ impl Camera {
     }
 
     /// The camera zoomed to `zoom`, keeping the sprite point under `anchor` (canvas
-    /// coordinates) where it is.
+    /// coordinates) where it is. The origin goes to a whole logical pixel, halves
+    /// rounded up on both sides of zero, so the pixel under the anchor stays under it
+    /// wherever the sprite is.
     pub fn zoom_at(&self, zoom: f32, anchor: (f32, f32)) -> Self {
         let s = self.to_sprite(anchor);
+        let whole = |v: f32| (v + 0.5).floor();
         Self {
             zoom,
-            origin: (
-                (anchor.0 - s.0 * zoom).round(),
-                (anchor.1 - s.1 * zoom).round(),
-            ),
+            origin: (whole(anchor.0 - s.0 * zoom), whole(anchor.1 - s.1 * zoom)),
         }
     }
 

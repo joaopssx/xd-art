@@ -160,6 +160,34 @@ mod tests {
     }
 
     #[test]
+    fn the_pixel_under_the_cursor_stays_put_when_zooming() {
+        let s = Settings::default();
+        for zoom in crate::preview::LEVELS {
+            for origin in [(0.0, 0.0), (-123.0, 47.0), (311.0, -9.0)] {
+                let c = Camera { zoom, origin };
+                // The pointer on the middle of sprite pixel (7, 3).
+                let at = c.to_canvas((7.5, 3.5));
+                for turn in [30.0, -30.0] {
+                    let Some(Wheel::Zoom(up, p)) = wheel(&s, (0.0, turn), false, at, (0.0, 0.0))
+                    else {
+                        panic!("the wheel zooms");
+                    };
+                    let after = c.zoom_at(c.step(up), p);
+                    if after.zoom >= 1.0 {
+                        assert_eq!(after.pixel(at), (7, 3), "zoom {zoom} to {}", after.zoom);
+                    } else {
+                        // Below 1 a pixel is smaller than the half pixel the origin
+                        // rounds to, so the point can only be close.
+                        let q = after.to_sprite(at);
+                        let reach = 0.5 / after.zoom + 0.5;
+                        assert!((q.0 - 7.5).abs() <= reach && (q.1 - 3.5).abs() <= reach);
+                    }
+                }
+            }
+        }
+    }
+
+    #[test]
     fn a_glide_keeps_its_point_and_ends_exactly_at_the_step() {
         let from = Camera {
             zoom: 2.0,
