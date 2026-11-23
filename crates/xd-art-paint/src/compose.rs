@@ -46,6 +46,31 @@ pub fn frame(s: &Sprite, frame: usize, area: Rect, out: &mut Image) {
     group(s, None, frame, area, out, (0, 0));
 }
 
+/// Composites `frame` inside `area` into a new RGBA image of the area's size, leaving
+/// out layer `skip` when given (it may be a group). For reading a few pixels without a
+/// whole frame.
+#[must_use]
+pub fn area(s: &Sprite, frame: usize, area: Rect, skip: Option<LayerId>) -> Image {
+    let (w, h) = s.size();
+    let area = area.intersect(Rect::new(0, 0, w, h));
+    let Ok(mut out) = Image::new(area.w.max(1), area.h.max(1), ColorMode::Rgba) else {
+        unreachable!("one pixel or a part of the sprite always fits")
+    };
+    if !area.is_empty() {
+        group_faded(
+            s,
+            None,
+            frame,
+            area,
+            &mut out,
+            (-area.x, -area.y),
+            255,
+            skip,
+        );
+    }
+    out
+}
+
 /// Composites only image layer `id` in `frame` into `out` inside `area`, with its
 /// opacity and its cel's, in normal mode, whether it is shown or not.
 pub fn one_layer(s: &Sprite, id: LayerId, frame: usize, area: Rect, out: &mut Image) {
@@ -85,11 +110,11 @@ fn group(
     out: &mut Image,
     origin: (i32, i32),
 ) {
-    group_faded(s, parent, frame, area, out, origin, 255);
+    group_faded(s, parent, frame, area, out, origin, 255, None);
 }
 
 /// [`group`] with every layer's opacity multiplied by `fade`, which is how a pass
-/// through group's own opacity reaches its layers.
+/// through group's own opacity reaches its layers, and without layer `skip`.
 #[allow(clippy::too_many_arguments, reason = "the recursion carries its state")]
 fn group_faded(
     s: &Sprite,
@@ -99,10 +124,11 @@ fn group_faded(
     out: &mut Image,
     origin: (i32, i32),
     fade: u8,
+    skip: Option<LayerId>,
 ) {
     for &id in s.children(parent) {
         let Some(l) = s.layer(id) else { continue };
-        if !l.visible {
+        if !l.visible || skip == Some(id) {
             continue;
         }
         let opacity = mul(l.opacity, fade);
@@ -110,14 +136,14 @@ fn group_faded(
             Kind::Image => layer(s, id, frame, area, out, origin, l.blend, opacity),
             // Its layers go straight onto what is below, each in its own mode.
             Kind::Group(_) if l.pass_through => {
-                group_faded(s, Some(id), frame, area, out, origin, opacity);
+                group_faded(s, Some(id), frame, area, out, origin, opacity, skip);
             }
             Kind::Group(_) => {
                 let Ok(mut tmp) = Image::new(area.w, area.h, ColorMode::Rgba) else {
                     continue;
                 };
                 let local = (-area.x, -area.y);
-                group(s, Some(id), frame, area, &mut tmp, local);
+                group_faded(s, Some(id), frame, area, &mut tmp, local, 255, skip);
                 for y in 0..area.h as i32 {
                     for x in 0..area.w as i32 {
                         let src = color::unpack(tmp.at(x as u32, y as u32));
