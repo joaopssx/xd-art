@@ -13,8 +13,15 @@ file each, and share one way of running:
   filter does something better there, as described with it;
 - nothing is set up before a filter is used.
 
-Tests check that a filter is one undo step, stays inside the selection, runs once on
-linked cels and refuses a locked layer or a missing frame without changing anything.
+A target also names the channels a filter may change, any of red, green, blue and
+alpha. The others keep their values, on pixels and on palette colors alike: a blur of
+the alpha alone softens a sprite's edge without touching its colors, and a curve on red
+alone leaves green and blue. `filter::Filter` holds any filter with its settings and
+runs it the way that filter runs in each color mode.
+
+Tests check that a filter is one undo step named after it, stays inside the selection
+and its channels, runs once on linked cels and refuses a locked layer or a missing
+frame without changing anything.
 
 ## Replace color
 

@@ -42,7 +42,7 @@ use xd_art_doc::color::{ColorMode, Rgba, pack, unpack};
 use xd_art_doc::image::Image;
 use xd_art_doc::sprite::Sprite;
 
-use super::{Target, apply};
+use super::{Target, apply, recolor_palette};
 use crate::Result;
 
 /// How far apart two colors are taken to be.
@@ -194,26 +194,8 @@ fn whole(s: &Sprite, target: &Target) -> bool {
 /// A layer of `target` cannot be drawn on, or a frame is past the end.
 pub fn replace_in(s: &mut Sprite, target: &Target, rules: &[Replace]) -> Result<Done> {
     if s.mode() == ColorMode::Indexed && whole(s, target) {
-        for &l in &target.layers {
-            crate::stroke::drawable(s, l)?;
-        }
-        let clear = s.palette().transparent().map(usize::from);
-        let changes: Vec<(usize, Rgba)> = s
-            .palette()
-            .colors()
-            .enumerate()
-            .filter(|&(i, _)| Some(i) != clear)
-            .filter_map(|(i, c)| {
-                let n = swapped(rules, c);
-                (n != c).then_some((i, n))
-            })
-            .collect();
-        s.begin("replace color");
-        for &(i, c) in &changes {
-            s.set_palette_color(i, c);
-        }
-        s.commit();
-        return Ok(Done::Palette(changes.len()));
+        let n = recolor_palette(s, "replace color", target, |c| swapped(rules, c))?;
+        return Ok(Done::Palette(n));
     }
     apply(s, "replace color", target, |img| replace_all(img, rules)).map(Done::Pixels)
 }
@@ -362,6 +344,7 @@ mod tests {
         let all = Target {
             layers: vec![l],
             frames: vec![0, 1],
+            channels: super::super::Channels::default(),
         };
         let done = replace_in(&mut s, &all, &[Replace::new(BLUE, lime)]).unwrap();
         assert_eq!(done, Done::Palette(1));

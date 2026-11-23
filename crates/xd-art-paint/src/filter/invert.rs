@@ -21,7 +21,7 @@ use xd_art_doc::color::{ColorMode, Rgba, pack, unpack};
 use xd_art_doc::image::Image;
 use xd_art_doc::sprite::Sprite;
 
-use super::{Target, apply};
+use super::{Target, apply, recolor_palette};
 use crate::Result;
 
 /// What inverting flips.
@@ -84,22 +84,7 @@ pub fn invert(img: &Image, how: Invert) -> Image {
 /// A layer of `target` cannot be drawn on, or a frame is past the end.
 pub fn invert_in(s: &mut Sprite, target: &Target, how: Invert, indexed: Indexed) -> Result<usize> {
     if s.mode() == ColorMode::Indexed && indexed == Indexed::Palette {
-        for &l in &target.layers {
-            crate::stroke::drawable(s, l)?;
-        }
-        let clear = s.palette().transparent().map(usize::from);
-        let colors: Vec<(usize, Rgba)> = s
-            .palette()
-            .colors()
-            .enumerate()
-            .filter(|&(i, _)| Some(i) != clear)
-            .collect();
-        s.begin("invert");
-        for &(i, c) in &colors {
-            s.set_palette_color(i, invert_color(how, c));
-        }
-        s.commit();
-        return Ok(colors.len());
+        return recolor_palette(s, "invert", target, |c| invert_color(how, c));
     }
     apply(s, "invert", target, |img| invert(img, how))
 }

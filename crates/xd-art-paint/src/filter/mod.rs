@@ -7,6 +7,10 @@
 //! selection, when there is one) are written back in the sprite's own mode. Indexed
 //! sprites take the closest palette color; filters that can do better there (change the
 //! palette instead) say so in their own module.
+//!
+//! A target also names the channels a filter may change. The others keep the values
+//! they had, on pixels and on palette colors alike, so a blur of the alpha alone or a
+//! curve on the red alone is the same filter with a narrower target.
 
 pub mod convolve;
 pub mod curve;
@@ -17,7 +21,7 @@ pub mod replace;
 
 use std::collections::HashSet;
 
-use xd_art_doc::color::{pack, unpack};
+use xd_art_doc::color::{Rgba, pack, unpack};
 use xd_art_doc::image::{Image, Rect};
 use xd_art_doc::layer::LayerId;
 use xd_art_doc::sprite::Sprite;
@@ -25,22 +29,124 @@ use xd_art_doc::sprite::Sprite;
 use crate::Result;
 use crate::stroke::drawable;
 
-/// The cels a filter changes.
+/// Which of red, green, blue and alpha a filter may change.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
+pub struct Channels(pub [bool; 4]);
+
+impl Default for Channels {
+    fn default() -> Self {
+        Self([true; 4])
+    }
+}
+
+impl Channels {
+    /// `after` in the channels that may change, `before` in the others.
+    #[must_use]
+    pub fn mix(self, before: Rgba, after: Rgba) -> Rgba {
+        [0, 1, 2, 3].map(|i| if self.0[i] { after[i] } else { before[i] })
+    }
+}
+
+/// The cels a filter changes, and which channels.
 #[derive(Clone, Debug, Default, PartialEq, Eq)]
 pub struct Target {
     /// Image layers to filter.
     pub layers: Vec<LayerId>,
     /// Frames to filter.
     pub frames: Vec<usize>,
+    /// The channels that may change.
+    pub channels: Channels,
 }
 
 impl Target {
-    /// One layer in one frame.
+    /// One layer in one frame, every channel.
     #[must_use]
     pub fn cel(layer: LayerId, frame: usize) -> Self {
         Self {
             layers: vec![layer],
             frames: vec![frame],
+            channels: Channels::default(),
+        }
+    }
+}
+
+/// Recolors every palette color but the transparent index with `f`, within the
+/// target's channels, as one undo step called `label`. Returns how many changed.
+///
+/// # Errors
+///
+/// A layer of `target` cannot be drawn on.
+pub fn recolor_palette(
+    s: &mut Sprite,
+    label: &str,
+    target: &Target,
+    f: impl Fn(Rgba) -> Rgba,
+) -> Result<usize> {
+    for &l in &target.layers {
+        drawable(s, l)?;
+    }
+    let clear = s.palette().transparent().map(usize::from);
+    let changes: Vec<(usize, Rgba)> = s
+        .palette()
+        .colors()
+        .enumerate()
+        .filter(|&(i, _)| Some(i) != clear)
+        .filter_map(|(i, old)| {
+            let new = target.channels.mix(old, f(old));
+            (new != old).then_some((i, new))
+        })
+        .collect();
+    s.begin(label);
+    for &(i, c) in &changes {
+        s.set_palette_color(i, c);
+    }
+    s.commit();
+    Ok(changes.len())
+}
+
+/// One of the filters with its settings, so a dialog or a script can hold any of them.
+#[derive(Clone, Debug, PartialEq)]
+pub enum Filter {
+    /// Replace colors.
+    Replace(Vec<replace::Replace>),
+    /// Invert colors, and how in an indexed sprite.
+    Invert(invert::Invert, invert::Indexed),
+    /// Color curves.
+    Curves(curve::Curves),
+    /// Convolution.
+    Convolve(convolve::Convolution),
+    /// Median despeckle.
+    Despeckle(median::Despeckle),
+}
+
+impl Filter {
+    /// The name of its undo step.
+    #[must_use]
+    pub fn name(&self) -> &'static str {
+        match self {
+            Self::Replace(_) => "replace color",
+            Self::Invert(..) => "invert",
+            Self::Curves(_) => "curves",
+            Self::Convolve(_) => "convolution",
+            Self::Despeckle(_) => "despeckle",
+        }
+    }
+
+    /// Runs on the cels of `target` as one undo step, each filter its own way in an
+    /// indexed sprite. Returns how many pixels or palette colors changed.
+    ///
+    /// # Errors
+    ///
+    /// A layer of `target` cannot be drawn on, or a frame is past the end.
+    pub fn run(&self, s: &mut Sprite, target: &Target) -> Result<usize> {
+        match self {
+            Self::Replace(rules) => replace::replace_in(s, target, rules).map(|d| match d {
+                replace::Done::Palette(n) | replace::Done::Pixels(n) => n,
+            }),
+            Self::Invert(how, way) => invert::invert_in(s, target, *how, *way),
+            Self::Curves(c) => curve::curves_in(s, target, c),
+            Self::Convolve(c) => apply(s, self.name(), target, |img| convolve::convolve(img, c)),
+            Self::Despeckle(d) => median::despeckle_in(s, target, d),
         }
     }
 }
@@ -103,7 +209,8 @@ pub fn apply(
                 .flat_map(|y| (0..w as i32).map(move |x| (x, y)))
                 .filter(|&(x, y)| sel.is_none_or(|m| m.contains(x, y)))
                 .filter_map(|(x, y)| {
-                    let (a, b) = (before.at(x as u32, y as u32), after.get(x, y)?);
+                    let a = before.at(x as u32, y as u32);
+                    let b = pack(target.channels.mix(unpack(a), unpack(after.get(x, y)?)));
                     (a != b).then(|| (x, y, s.value(unpack(b))))
                 })
                 .collect();
@@ -184,6 +291,67 @@ mod tests {
     }
 
     #[test]
+    fn only_the_target_channels_change() {
+        let (mut s, l) = sprite(3);
+        let alpha_only = Target {
+            channels: Channels([false, false, false, true]),
+            ..Target::cel(l, 0)
+        };
+        Filter::Invert(invert::Invert::Channels, invert::Indexed::Pixels)
+            .run(&mut s, &alpha_only)
+            .unwrap();
+        assert_eq!(
+            seen(&s, l, 0)[1],
+            [0, 0, 0, 255],
+            "invert keeps alpha anyway"
+        );
+        let blur = convolve::Convolution {
+            alpha: true,
+            ..convolve::Convolution::new(convolve::Kernel::grid(3, vec![1.0; 9]).unwrap())
+        };
+        Filter::Convolve(blur).run(&mut s, &alpha_only).unwrap();
+        let px = seen(&s, l, 0);
+        assert_eq!(px[0], [0, 0, 0, 85], "the alpha spread, the color did not");
+        // On a palette, the red curve alone leaves green and blue.
+        let mut s = Sprite::new(1, 1, ColorMode::Indexed).unwrap();
+        s.set_palette(xd_art_doc::palette::Palette::new([[100, 100, 100, 255]]))
+            .unwrap();
+        let red = Target {
+            channels: Channels([true, false, false, false]),
+            ..Target::cel(s.image_layers()[0], 0)
+        };
+        let darker = curve::Curves {
+            rgb: curve::Curve::new(vec![(0, 0), (255, 128)]),
+            ..curve::Curves::default()
+        };
+        Filter::Curves(darker).run(&mut s, &red).unwrap();
+        assert_eq!(s.palette().get(0), [50, 100, 100, 255]);
+    }
+
+    #[test]
+    fn every_filter_names_its_step() {
+        let (mut s, l) = sprite(3);
+        let all = [
+            Filter::Replace(vec![replace::Replace::new([0, 0, 0, 255], [9, 9, 9, 255])]),
+            Filter::Invert(invert::Invert::Lightness, invert::Indexed::Palette),
+            Filter::Curves(curve::Curves::default()),
+            Filter::Convolve(convolve::Convolution::new(
+                convolve::Kernel::grid(1, vec![1.0]).unwrap(),
+            )),
+            Filter::Despeckle(median::Despeckle::default()),
+        ];
+        for f in all {
+            let before = s.history().done().count();
+            let changed = f.run(&mut s, &Target::cel(l, 0)).unwrap();
+            let after = s.history().done().count();
+            assert!(after <= before + 1, "{}: one step at most", f.name());
+            if changed > 0 {
+                assert_eq!(s.history().done().last(), Some(f.name()));
+            }
+        }
+    }
+
+    #[test]
     fn linked_cels_are_filtered_once_and_empty_cels_stay_empty() {
         let (mut s, l) = sprite(4);
         s.link_cel(l, 0, 1).unwrap();
@@ -194,6 +362,7 @@ mod tests {
             &Target {
                 layers: vec![l],
                 frames: vec![0, 1],
+                channels: Channels::default(),
             },
             |img| {
                 let mut out = img.clone();

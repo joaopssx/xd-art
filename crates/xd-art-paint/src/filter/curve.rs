@@ -29,7 +29,7 @@ use xd_art_doc::color::{ColorMode, Rgba, pack, unpack};
 use xd_art_doc::image::Image;
 use xd_art_doc::sprite::Sprite;
 
-use super::{Target, apply};
+use super::{Target, apply, recolor_palette};
 use crate::Result;
 
 /// A curve through points `(in, out)`.
@@ -320,27 +320,8 @@ pub fn curves_in(s: &mut Sprite, target: &Target, c: &Curves) -> Result<usize> {
     if s.mode() != ColorMode::Indexed {
         return apply(s, "curves", target, |img| curves(img, c));
     }
-    for &l in &target.layers {
-        crate::stroke::drawable(s, l)?;
-    }
     let t = c.tables();
-    let clear = s.palette().transparent().map(usize::from);
-    let changes: Vec<(usize, Rgba)> = s
-        .palette()
-        .colors()
-        .enumerate()
-        .filter(|&(i, _)| Some(i) != clear)
-        .filter_map(|(i, old)| {
-            let new = t.color(old);
-            (new != old).then_some((i, new))
-        })
-        .collect();
-    s.begin("curves");
-    for &(i, new) in &changes {
-        s.set_palette_color(i, new);
-    }
-    s.commit();
-    Ok(changes.len())
+    recolor_palette(s, "curves", target, |old| t.color(old))
 }
 
 #[cfg(test)]
