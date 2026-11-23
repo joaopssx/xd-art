@@ -61,7 +61,11 @@ themselves). Colors that compare equal keep their order either way. "Keep the pi
 on by default, renumbers indexed pixels with their colors so nothing seen changes; off,
 pixels keep their numbers and show the color now there, which recolors the picture,
 and the transparent index stays at its number. With a range marked, "marked only" sorts
-just that range and leaves the rest in place. A sort is one undo step. The order comes
+just that range and leaves the rest in place. A sort is one undo step. A test sorts a
+two-layer, two-frame indexed sprite with a transparent index and a half see-through
+layer by every key, both ways, over the whole palette and over ranges, keeping the
+picture, and checks that every composited frame is unchanged and that undo gives back
+the exact palette. The order comes
 from `xd_art_paint::palette_sort` and is applied by `Sprite::palette_reorder`.
 
 Swatches are 12 to 40 pixels on a side, in steps of 4 with minus and plus. "Fit"

@@ -183,6 +183,66 @@ mod tests {
         assert_eq!(order(&c, &[], SortKey::Rgb, true, None), [0, 2, 1, 3]);
     }
 
+    /// An indexed sprite with a transparent index, two layers (the top one half
+    /// see-through) and two frames, using every palette color.
+    fn layered() -> xd_art_doc::sprite::Sprite {
+        use xd_art_doc::color::ColorMode;
+        use xd_art_doc::image::Rect;
+        use xd_art_doc::palette::Palette;
+        use xd_art_doc::sprite::Sprite;
+
+        let mut s = Sprite::new(8, 8, ColorMode::Indexed).unwrap();
+        let mut p = Palette::new([[0; 4], WHITE, RED, GRAY, BLUE, PINK, [0, 0, 0, 255]]);
+        p.set_transparent(Some(0));
+        s.set_palette(p).unwrap();
+        s.add_frame(1);
+        let top = s.add_layer("top", None, 1).unwrap();
+        let layers = [s.image_layers()[0], top];
+        s.begin("paint");
+        for f in 0..2 {
+            for (n, &l) in layers.iter().enumerate() {
+                let id = s.ensure_cel(l, f, Rect::new(0, 0, 8, 8)).unwrap();
+                let img = s.edit(id, Rect::new(0, 0, 8, 8)).unwrap();
+                for y in 0..8 {
+                    for x in 0..8 {
+                        img.set(x, y, ((x + 2 * y + 3 * n as i32 + f as i32) % 7) as u32);
+                    }
+                }
+            }
+        }
+        s.commit();
+        s.set_layer(top, None, None, Some(110), None).unwrap();
+        s
+    }
+
+    #[test]
+    fn sorting_with_remap_keeps_the_composited_image() {
+        let mut s = layered();
+        let frames = |s: &xd_art_doc::sprite::Sprite| {
+            (0..2)
+                .map(|f| crate::compose::frame_image(s, f))
+                .collect::<Vec<_>>()
+        };
+        let before = frames(&s);
+        let palette = s.palette().clone();
+        let colors: Vec<Rgba> = palette.colors().collect();
+        let usage = [9, 3, 3, 7, 0, 1, 5];
+        for key in SortKey::ALL {
+            for down in [false, true] {
+                for range in [None, Some((1, 5)), Some((6, 2))] {
+                    let o = order(&colors, &usage, key, down, range);
+                    s.palette_reorder(&o, true).unwrap();
+                    assert_eq!(frames(&s), before, "{key:?} down {down} {range:?}");
+                    s.undo();
+                    assert_eq!(s.palette(), &palette, "{key:?} undoes exactly");
+                }
+            }
+        }
+        let o = order(&colors, &usage, SortKey::Whiteness, false, None);
+        s.palette_reorder(&o, false).unwrap();
+        assert_ne!(frames(&s), before, "without remap the picture changes");
+    }
+
     #[test]
     fn only_the_range_moves() {
         let c = [WHITE, RED, GRAY, BLUE, WHITE];
