@@ -50,6 +50,16 @@ impl Camera {
         )
     }
 
+    /// Where sprite position `p` (with fractions) is on the canvas, in logical pixels:
+    /// the inverse of [`Camera::to_sprite`].
+    #[must_use]
+    pub fn to_canvas(&self, p: (f32, f32)) -> (f32, f32) {
+        (
+            self.origin.0 + p.0 * self.zoom,
+            self.origin.1 + p.1 * self.zoom,
+        )
+    }
+
     /// When sprite area `r` is not wholly inside a canvas of `view` logical pixels, the
     /// camera moved (same zoom) so that `r`'s center is in the middle; `None` when it is
     /// already in view.
@@ -628,6 +638,29 @@ mod tests {
         assert_eq!(grid_lines(&c, (4, 2), (100.0, 100.0), 1.0).len(), 5 + 3);
         let small = Camera { zoom: 2.0, ..c };
         assert!(grid_lines(&small, (4, 2), (100.0, 100.0), 1.0).is_empty());
+    }
+
+    #[test]
+    fn screen_and_sprite_positions_round_trip() {
+        for zoom in [0.25, 0.5, 1.0, 3.0, 8.0, 12.5, 64.0] {
+            for origin in [(0.0, 0.0), (-37.0, 12.0), (250.5, -980.25)] {
+                let c = Camera { zoom, origin };
+                for p in [(0.0, 0.0), (13.0, 7.5), (-4.25, 900.0), (511.0, 2.0)] {
+                    let screen = c.to_canvas(p);
+                    let back = c.to_sprite(screen);
+                    assert!(
+                        (back.0 - p.0).abs() < 1e-3 && (back.1 - p.1).abs() < 1e-3,
+                        "zoom {zoom} origin {origin:?}: {p:?} came back as {back:?}"
+                    );
+                    let s = c.to_sprite(p);
+                    let again = c.to_canvas(s);
+                    assert!((again.0 - p.0).abs() < 1e-3 && (again.1 - p.1).abs() < 1e-3);
+                }
+                // A whole pixel's top left corner maps back to that pixel.
+                let corner = c.to_canvas((5.0, 9.0));
+                assert_eq!(c.pixel((corner.0 + 0.01, corner.1 + 0.01)), (5, 9));
+            }
+        }
     }
 
     #[test]
