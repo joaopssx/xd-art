@@ -1069,6 +1069,7 @@ pub(crate) static TABLE: &[(&str, &str)] = &[
     ("radial", "radial"),
     ("radius", "raio"),
     ("ramp", "rampa"),
+    ("real size", "tamanho real"),
     ("recent", "recentes"),
     ("recipe saved to {0}", "receita salva em {0}"),
     ("recipe {0}", "receita {0}"),

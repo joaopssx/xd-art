@@ -26,7 +26,9 @@ whole number of screen pixels.
 "Split view on or off" shows a second pane next to the canvas with the next document,
 or the same one when only one is open. It has its own zoom: fitted at first, and the
 mouse wheel over it zooms it around the pointer, independently of the main pane; "fit"
-in its header brings it back to the whole sprite. It only shows: drawing happens in
+in its header brings it back to the whole sprite. "Real size" pins it at 100%,
+centered, to see the sprite as it will look at its own size while the main pane is
+zoomed in on a detail; the wheel unpins it again. It only shows: drawing happens in
 the main pane, and when both show the same document an edit appears in both, since
 they draw the same composited frame and the second pane takes the main pane's changed
 areas. Closing the pane leaves the document open. A test checks the pane's own zoom,

@@ -59,6 +59,9 @@ pub enum Zoom {
     /// The whole sprite, fitted to the pane.
     #[default]
     Fit,
+    /// At 100%, centered: how the sprite looks at its real size, whatever the main
+    /// pane's zoom.
+    Real,
     /// Where the wheel took it.
     Free(Camera),
 }
@@ -92,6 +95,11 @@ impl Split {
     pub fn camera(&self, (w, h): (u32, u32), area: (f32, f32)) -> Camera {
         match self.zoom {
             Zoom::Fit => Camera::fit(w, h, area),
+            Zoom::Real => Camera {
+                zoom: 1.0,
+                origin: (0.0, 0.0),
+            }
+            .centered((w, h), area),
             Zoom::Free(c) => c,
         }
     }
@@ -224,8 +232,24 @@ impl Studio {
             .update(doc.view.image(), cam, area, scale, backdrop, &dirty);
         let (tiles, retired) = sp.tiles.drawable(scale);
         let title = doc.title();
-        let free = matches!(sp.zoom, Zoom::Free(_));
         let zoom = format!("{}%", (cam.zoom * 100.0).round());
+        let choice = |id: &'static str, label: &'static str, z: Zoom, on: bool| {
+            div()
+                .id(id)
+                .px_1()
+                .rounded(px(3.0))
+                .when(on, |d| d.bg(t.elevated).text_color(t.text))
+                .hover(|d| d.text_color(t.text))
+                .on_click(cx.listener(move |s, _, _, cx| s.split_zoom(z, cx)))
+                .child(xd_art_text::tr(label).to_owned())
+        };
+        let fit = choice("split-fit", "fit", Zoom::Fit, sp.zoom == Zoom::Fit);
+        let real = choice(
+            "split-real",
+            xd_art_text::mark("real size"),
+            Zoom::Real,
+            sp.zoom == Zoom::Real,
+        );
         Some(
             div()
                 .flex_1()
@@ -245,15 +269,8 @@ impl Studio {
                         .bg(t.panel)
                         .child(div().flex_1().child(title))
                         .child(zoom)
-                        .children(free.then(|| {
-                            div()
-                                .id("split-fit")
-                                .px_1()
-                                .rounded(px(3.0))
-                                .hover(|d| d.bg(t.elevated).text_color(t.text))
-                                .on_click(cx.listener(|s, _, _, cx| s.split_fit(cx)))
-                                .child(xd_art_text::tr("fit").to_owned())
-                        })),
+                        .child(fit)
+                        .child(real),
                 )
                 .child(
                     div()
@@ -310,10 +327,10 @@ impl Studio {
         cx.notify();
     }
 
-    /// Fits the split pane again.
-    pub(crate) fn split_fit(&mut self, cx: &mut Context<Self>) {
+    /// Sets how the split pane is zoomed.
+    pub(crate) fn split_zoom(&mut self, zoom: Zoom, cx: &mut Context<Self>) {
         if let Some(sp) = self.split.as_mut() {
-            sp.zoom = Zoom::Fit;
+            sp.zoom = zoom;
         }
         cx.notify();
     }
@@ -337,6 +354,18 @@ mod tests {
         assert!((before.0 - after.0).abs() < 0.2 && (before.1 - after.1).abs() < 0.2);
         sp.zoom = Zoom::Fit;
         assert_eq!(sp.camera(size, area), Camera::fit(32, 16, area));
+        sp.zoom = Zoom::Real;
+        let real = sp.camera(size, area);
+        assert_eq!(
+            (real.zoom, real.origin),
+            (1.0, (196.0, 204.0)),
+            "100%, centered"
+        );
+        sp.wheel(size, area, at, true);
+        assert!(
+            matches!(sp.zoom, Zoom::Free(c) if c.zoom > 1.0),
+            "the wheel unpins it"
+        );
         // An edit in the main pane on the same document reaches this one.
         let r = xd_art_doc::image::Rect::new(1, 2, 3, 4);
         sp.follow(0, &[r]);
