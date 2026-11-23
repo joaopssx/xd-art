@@ -220,6 +220,27 @@ impl Sprite {
         &self.s.palette
     }
 
+    /// The foreground and background colors to go back to: black and white, or in an
+    /// indexed sprite the first and last palette colors that are not the transparent
+    /// index (black and white when there are none).
+    #[must_use]
+    pub fn default_colors(&self) -> (Rgba, Rgba) {
+        let plain = ([0, 0, 0, 255], [255, 255, 255, 255]);
+        if self.s.mode != ColorMode::Indexed {
+            return plain;
+        }
+        let p = &self.s.palette;
+        let mut solid = p
+            .colors()
+            .enumerate()
+            .filter(|&(i, _)| p.transparent() != Some(i as u8))
+            .map(|(_, c)| c);
+        match solid.next() {
+            Some(first) => (first, solid.last().unwrap_or(first)),
+            None => plain,
+        }
+    }
+
     /// Parts of the file this version does not understand (written by a newer one), kept
     /// as they were so saving does not drop them. Not part of the undo history.
     #[must_use]
@@ -1133,6 +1154,16 @@ mod tests {
         assert!(s.palette_reorder(&[0, 0, 1], true).is_err());
         assert!(s.palette_reorder(&[0, 1], true).is_err());
         assert_eq!(s.history().done().count(), steps + 1);
+    }
+
+    #[test]
+    fn default_colors_skip_the_transparent_index() {
+        let mut s = indexed_sprite();
+        assert_eq!(s.default_colors(), ([100, 0, 0, 255], [200, 0, 0, 255]));
+        s.set_transparent(Some(2));
+        assert_eq!(s.default_colors(), ([0; 4], [100, 0, 0, 255]));
+        let rgb = Sprite::new(2, 2, ColorMode::Rgba).unwrap();
+        assert_eq!(rgb.default_colors(), ([0, 0, 0, 255], [255, 255, 255, 255]));
     }
 
     #[test]

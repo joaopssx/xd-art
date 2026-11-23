@@ -364,6 +364,16 @@ impl Studio {
         self.focus.clone()
     }
 
+    /// Foreground and background back to the active sprite's defaults.
+    fn reset_colors(&mut self) {
+        let (fg, bg) = self
+            .doc()
+            .map_or(([0, 0, 0, 255], [255, 255, 255, 255]), |d| {
+                d.sprite.default_colors()
+            });
+        (self.tools.fg, self.tools.bg) = (fg, bg);
+    }
+
     /// The document on screen.
     pub fn doc(&self) -> Option<&Session> {
         self.docs.get(self.active)
@@ -1645,6 +1655,14 @@ impl Render for Studio {
                 if let Some(d) = s.docs.get_mut(s.active) {
                     d.sprite.deselect();
                 }
+                cx.notify();
+            }))
+            .on_action(cx.listener(|s, _: &keys::SwapColors, _, cx| {
+                s.tools.swap_colors();
+                cx.notify();
+            }))
+            .on_action(cx.listener(|s, _: &keys::ResetColors, _, cx| {
+                s.reset_colors();
                 cx.notify();
             }))
             .on_action(cx.listener(|s, _: &keys::InvertSelection, _, cx| {

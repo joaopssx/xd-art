@@ -199,7 +199,7 @@ impl Studio {
             .on_mouse_down(
                 gpui::MouseButton::Left,
                 cx.listener(|st, _, _, cx| {
-                    std::mem::swap(&mut st.tools.fg, &mut st.tools.bg);
+                    st.tools.swap_colors();
                     st.wheel = None;
                     cx.stop_propagation();
                     cx.notify();

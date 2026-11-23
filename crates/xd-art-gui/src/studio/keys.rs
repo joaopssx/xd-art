@@ -170,6 +170,10 @@ actions!(
         OutlineWidth,
         /// Move, scale and skew the selection by numbers.
         TransformByNumbers,
+        /// Exchange the foreground and background colors.
+        SwapColors,
+        /// Foreground and background back to black and white, or to the palette's ends.
+        ResetColors,
         /// Shift the layer's pixels left, wrapping around the canvas.
         ShiftLeft,
         /// Shift the layer's pixels right, wrapping around the canvas.
@@ -354,6 +358,8 @@ pub const SHORTCUTS: &[(&str, &str, &str)] = &[
         "cmd-alt-shift-t",
         mark("transform by numbers"),
     ),
+    ("alt-x", "alt-x", mark("swap foreground and background")),
+    ("alt-d", "alt-d", mark("default foreground and background")),
 ];
 
 /// The action of [`SHORTCUTS`] entry `i`.
@@ -445,6 +451,8 @@ pub fn command(i: usize) -> Option<Box<dyn Action>> {
         83 => Box::new(StillOutline),
         84 => Box::new(OutlineWidth),
         85 => Box::new(TransformByNumbers),
+        86 => Box::new(SwapColors),
+        87 => Box::new(ResetColors),
         _ => return None,
     })
 }
@@ -671,6 +679,8 @@ mod tests {
             ("StillOutline", "still selection outline"),
             ("OutlineWidth", "selection outline width"),
             ("TransformByNumbers", "transform by numbers"),
+            ("SwapColors", "swap foreground and background"),
+            ("ResetColors", "default foreground and background"),
         ];
         assert_eq!(pairs.len(), SHORTCUTS.len());
         for (i, (action, label)) in pairs.iter().enumerate() {

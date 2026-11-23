@@ -90,6 +90,31 @@ pub fn luma(c: [u8; 3]) -> u8 {
     ((sum + 500) / 1000) as u8
 }
 
+/// The contrast ratio of two colors as WCAG 2 defines it, from 1 (the same) to 21
+/// (black on white).
+///
+/// ```
+/// use xd_art_doc::color::contrast;
+/// assert!((contrast([0, 0, 0], [255, 255, 255]) - 21.0).abs() < 1e-4);
+/// assert_eq!(contrast([90, 30, 200], [90, 30, 200]), 1.0);
+/// ```
+#[must_use]
+pub fn contrast(a: [u8; 3], b: [u8; 3]) -> f32 {
+    let lum = |c: [u8; 3]| {
+        let lin = |v: u8| {
+            let v = f32::from(v) / 255.0;
+            if v <= 0.040_45 {
+                v / 12.92
+            } else {
+                ((v + 0.055) / 1.055).powf(2.4)
+            }
+        };
+        0.2126 * lin(c[0]) + 0.7152 * lin(c[1]) + 0.0722 * lin(c[2])
+    };
+    let (x, y) = (lum(a), lum(b));
+    (x.max(y) + 0.05) / (x.min(y) + 0.05)
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -107,6 +132,15 @@ mod tests {
             assert_eq!(ColorMode::from_name(m.name()), Some(m));
         }
         assert_eq!(ColorMode::from_name("cmyk"), None);
+    }
+
+    #[test]
+    fn contrast_is_symmetric_and_known_for_reference_pairs() {
+        // The W3C's examples: white on #767676 is just at 4.5.
+        let r = contrast([255, 255, 255], [0x76, 0x76, 0x76]);
+        assert!((r - 4.54).abs() < 0.01, "{r}");
+        assert!((r - contrast([0x76, 0x76, 0x76], [255, 255, 255])).abs() < 1e-6);
+        assert!(contrast([10, 10, 10], [12, 12, 12]) < 1.05);
     }
 
     #[test]

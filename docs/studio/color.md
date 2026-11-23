@@ -30,6 +30,14 @@ In Studio the color panel shows the harmonies of the color being edited, with
 of six: tints, shades and tones of it. A click on any of them makes it the color being
 edited.
 
+## Foreground and background
+
+The arrows next to the two color squares, Alt+X, or a click in the middle of the tool
+wheel swap the foreground and background colors. "Default", or Alt+D, sets them back:
+black and white, or in an indexed sprite the first and last palette colors that are
+not the transparent index (`Sprite::default_colors`). Both keys can be changed in the
+shortcuts editor. Neither is a plain letter, because X is the eraser's key.
+
 ## The palette
 
 Moving, swapping and adding palette entries keep every indexed pixel's color: the

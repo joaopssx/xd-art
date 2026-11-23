@@ -254,6 +254,11 @@ impl Default for Tools {
 }
 
 impl Tools {
+    /// Exchanges the foreground and background colors.
+    pub fn swap_colors(&mut self) {
+        std::mem::swap(&mut self.fg, &mut self.bg);
+    }
+
     /// The paste mode for `doc`, with the background color's value there for the key.
     #[must_use]
     pub fn paste_for(&self, doc: &Session) -> xd_art_paint::transform::Paste {

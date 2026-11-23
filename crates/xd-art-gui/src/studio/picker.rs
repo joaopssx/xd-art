@@ -489,17 +489,30 @@ impl Studio {
                     .child(swatch("swatch-fg", self.tools.fg, !self.edit_bg, false))
                     .child(swatch("swatch-bg", self.tools.bg, self.edit_bg, true))
                     .child(
+                        xd_art_ui::widgets::icon_button("swap-colors", "swap", false, t)
+                            .tooltip(Tooltip::text(tr("swap foreground and background"), None, t))
+                            .on_click(cx.listener(|s, _, _, cx| {
+                                s.tools.swap_colors();
+                                cx.notify();
+                            })),
+                    )
+                    .child(
                         div()
-                            .id("swap-colors")
+                            .id("reset-colors")
                             .px_1()
                             .rounded(px(3.0))
                             .text_color(t.muted)
                             .hover(|d| d.bg(t.elevated).text_color(t.text))
+                            .tooltip(Tooltip::text(
+                                tr("default foreground and background"),
+                                None,
+                                t,
+                            ))
                             .on_click(cx.listener(|s, _, _, cx| {
-                                std::mem::swap(&mut s.tools.fg, &mut s.tools.bg);
+                                s.reset_colors();
                                 cx.notify();
                             }))
-                            .child(tr(mark("swap")).to_owned()),
+                            .child(tr(mark("default")).to_owned()),
                     )
                     .child(hex_field),
             )

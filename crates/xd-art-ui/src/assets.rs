@@ -55,6 +55,7 @@ icons!(
     "t-lasso",
     "t-wand",
     "t-move",
+    "swap",
 );
 
 /// The embedded files.

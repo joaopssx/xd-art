@@ -413,6 +413,7 @@ pub(crate) static TABLE: &[(&str, &str)] = &[
     ("darken", "escurecer"),
     ("darker", "mais escuro"),
     ("default", "padrão"),
+    ("default foreground and background", "frente e fundo padrão"),
     ("density", "densidade"),
     ("difference", "diferença"),
     ("direction", "direção"),
@@ -1232,6 +1233,7 @@ pub(crate) static TABLE: &[(&str, &str)] = &[
     ("subtract", "subtrair"),
     ("swap", "trocar"),
     ("swap colors", "trocar as cores"),
+    ("swap foreground and background", "trocar frente e fundo"),
     (
         "switch between Convert and Studio",
         "alternar entre Convert e Studio",
