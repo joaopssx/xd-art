@@ -53,3 +53,13 @@ what was on, and that the choices survive being saved and read back.
 
 Studio draws no thumbnails, of layers or of cels (`docs/decisions.md`), so there is
 nothing to show or hide there.
+
+## Guides and the grid in the document
+
+Guides and the work grid belong to the sprite (`xd_art_doc::guide`) and are saved in
+its `.xda` file (`GUID` and `GRID`, see `format-xda.md`), so a tileset keeps its grid
+and a layout its guides from one session to the next. Older builds of xd-art keep the
+two chunks as they are and write them back. Every change is one undo step: a guide is
+moved on a copy while it is dragged, and the sprite takes the result when it is let go.
+Tests check the undo steps, that both come back from a saved file, and that a file
+without them has none.

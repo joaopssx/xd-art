@@ -15,22 +15,8 @@ use super::panels::Drag;
 /// How thick the rulers are, in logical pixels.
 pub const RULER: f32 = 16.0;
 
-/// The guides of a document: positions of vertical guides (`x`) and horizontal ones
-/// (`y`), in sprite pixels.
-#[derive(Clone, Debug, Default, PartialEq, Eq)]
-pub struct Guides {
-    /// Vertical guides.
-    pub x: Vec<i32>,
-    /// Horizontal guides.
-    pub y: Vec<i32>,
-}
-
-impl Guides {
-    /// The list for vertical (`true`) or horizontal guides.
-    pub fn list(&mut self, vertical: bool) -> &mut Vec<i32> {
-        if vertical { &mut self.x } else { &mut self.y }
-    }
-}
+/// The guides of a document, kept in the sprite and saved with it.
+pub use xd_art_doc::guide::Guides;
 
 /// The guide in `list` within `reach` of `v`, the nearest one.
 #[must_use]
@@ -131,6 +117,8 @@ impl Studio {
         if off && i < list.len() {
             list.remove(i);
         }
+        // The drag worked on the session's copy; the sprite takes it as one step.
+        doc.sprite.set_guides(doc.guides.clone());
     }
 
     /// The pointer snapped to the active document's guides, when snapping is on.

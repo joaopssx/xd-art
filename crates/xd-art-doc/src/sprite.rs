@@ -47,6 +47,10 @@ pub(crate) struct Structure {
     pub loop_section: Option<(usize, usize)>,
     /// The sprite's pivot: the pixel a game places it by.
     pub pivot: Option<(i32, i32)>,
+    /// Guides to draw against.
+    pub guides: crate::guide::Guides,
+    /// The work grid.
+    pub grid: Option<crate::guide::Grid>,
 }
 
 impl Structure {
@@ -54,6 +58,7 @@ impl Structure {
     pub(crate) fn bytes(&self) -> usize {
         use std::mem::size_of;
         size_of::<Self>()
+            + (self.guides.x.len() + self.guides.y.len()) * size_of::<i32>()
             + self.palette.len() * size_of::<Entry>()
             + self.frames.len() * size_of::<Frame>()
             + self.cels.len() * (size_of::<(LayerId, usize)>() + size_of::<Cel>() + 16)
@@ -182,6 +187,8 @@ impl Sprite {
                 background: [255, 255, 255, 255],
                 loop_section: None,
                 pivot: None,
+                guides: crate::guide::Guides::default(),
+                grid: None,
             },
             images: BTreeMap::new(),
             next_image: 0,

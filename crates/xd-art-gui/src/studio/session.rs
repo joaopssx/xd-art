@@ -35,7 +35,8 @@ pub struct Session {
     pub fitted: bool,
     /// The canvas tiles.
     pub tiles: super::canvas::Tiles,
-    /// Guides; they belong to the session and are not saved.
+    /// The sprite's guides as they are being dragged; the sprite takes them when the
+    /// drag ends, and they are read back from it after undo.
     pub guides: super::guides::Guides,
     /// Frames marked in the timeline, first and last.
     pub frames: Option<(usize, usize)>,
@@ -64,6 +65,7 @@ impl Session {
     pub fn new(sprite: Sprite, untitled: usize) -> Self {
         let view = View::new(&sprite, 0);
         let layer = sprite.image_layers().last().copied();
+        let guides = sprite.guides().clone();
         Self {
             sprite,
             path: None,
@@ -74,7 +76,7 @@ impl Session {
             camera: super::canvas::Camera::default(),
             fitted: true,
             tiles: super::canvas::Tiles::default(),
-            guides: super::guides::Guides::default(),
+            guides,
             collapsed: std::collections::HashSet::new(),
             last_export: None,
             backup: Backup::default(),
@@ -242,6 +244,7 @@ impl Session {
             self.layer = self.sprite.image_layers().last().copied();
         }
         self.view.set_frame(&self.sprite, self.frame);
+        self.guides = self.sprite.guides().clone();
     }
 }
 
@@ -293,6 +296,24 @@ pub fn load(path: &Path) -> xd_art_fmt::Result<Sprite> {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn the_guides_being_dragged_follow_the_sprite_after_undo() {
+        let mut s = Session::blank(8, 8, ColorMode::Rgba, 1).unwrap();
+        s.guides.list(true).push(3);
+        s.sprite.set_guides(s.guides.clone());
+        s.guides.list(true).push(5);
+        s.sprite.set_guides(s.guides.clone());
+        s.sprite.undo();
+        s.refresh();
+        assert_eq!(s.guides.x, [3]);
+        let again = Session::new(s.sprite.clone(), 2);
+        assert_eq!(
+            again.guides.x,
+            [3],
+            "a session starts with the sprite's guides"
+        );
+    }
 
     #[test]
     fn usage_counts_pixels_per_palette_color() {

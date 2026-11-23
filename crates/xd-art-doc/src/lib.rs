@@ -21,6 +21,7 @@ pub mod cel;
 pub mod color;
 pub mod error;
 pub mod frame;
+pub mod guide;
 pub mod history;
 pub mod image;
 pub mod layer;

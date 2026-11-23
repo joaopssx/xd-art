@@ -69,6 +69,8 @@ files from earlier builds without the later chunks open the same.
 | `LOOP` | only when the sprite has a loop section: first frame `u32`, last frame `u32` |
 | `PIVT` | only when the sprite or a frame has a pivot: has a sprite pivot `u8`, its x `i32` and y `i32` (0 when there is none), count `u32`, then per frame with its own pivot: frame `u32`, x `i32`, y `i32` |
 | `TREP` | only when a tag has a repeat count: count `u32`, then per tag (in `TAGS` order) how many times it plays, `u16`, 0 for over and over. Kept in its own chunk so `TAGS` keeps its layout; older readers keep it as an unknown chunk |
+| `GUID` | only when there are guides: count `u32` and that many x `i32` of the vertical guides, then count `u32` and the y `i32` of the horizontal ones |
+| `GRID` | only when the sprite has a work grid: cell width `u32`, cell height `u32`, offset x `i32`, offset y `i32`, color (4 bytes RGBA, the alpha is the opacity), automatic opacity `u8` |
 | `THMB` | frame 0 shrunk to at most 64 pixels on a side (nearest, never enlarged): width `u32`, height `u32`, RGBA bytes. Only for previews; loading ignores it |
 | `REFS` | only when the sprite has reference images. Count `u32`, then per reference: name, kind `u8` (0 linked: a path string; 1 embedded: width `u32`, height `u32` and the RGBA bytes), x `i32`, y `i32`, scale in percent `u16`, opacity `u8`, visible `u8`, locked `u8`. Readers that do not know `REFS` skip it; the picture is the same without it |
 

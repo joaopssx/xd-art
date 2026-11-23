@@ -110,6 +110,27 @@ pub fn save(s: &Sprite) -> Vec<u8> {
         w.chunk(*b"TREP", &d, false);
     }
     w.chunk(*b"SLIC", &slices(s), true);
+    if !s.guides().is_empty() {
+        let g = s.guides();
+        let mut d = Vec::new();
+        for list in [&g.x, &g.y] {
+            d.put_u32(list.len() as u32);
+            for &v in list {
+                d.put_i32(v);
+            }
+        }
+        w.chunk(*b"GUID", &d, true);
+    }
+    if let Some(g) = s.grid() {
+        let mut d = Vec::new();
+        d.put_u32(g.cell.0);
+        d.put_u32(g.cell.1);
+        d.put_i32(g.offset.0);
+        d.put_i32(g.offset.1);
+        d.extend(g.color);
+        d.push(u8::from(g.auto));
+        w.chunk(*b"GRID", &d, false);
+    }
     let mut meta = Vec::new();
     meta.put_u32(s.meta().len() as u32);
     for (k, v) in s.meta() {
@@ -505,6 +526,27 @@ impl Reader {
                     }
                 }
                 b"SLIC" => read_slices(s, &mut f, c)?,
+                b"GUID" => {
+                    let mut g = xd_art_doc::guide::Guides::default();
+                    for list in [&mut g.x, &mut g.y] {
+                        for _ in 0..count(&mut f, c, 4)? {
+                            list.push(f.i32()?);
+                        }
+                    }
+                    s.set_guides(g);
+                }
+                b"GRID" => {
+                    let cell = (f.u32()?, f.u32()?);
+                    let offset = (f.i32()?, f.i32()?);
+                    let color = [f.u8()?, f.u8()?, f.u8()?, f.u8()?];
+                    let auto = f.u8()? != 0;
+                    s.set_grid(Some(xd_art_doc::guide::Grid {
+                        cell,
+                        offset,
+                        color,
+                        auto,
+                    }));
+                }
                 b"REFS" => read_references(s, &mut f, c, limits)?,
                 b"META" => {
                     for _ in 0..count(&mut f, c, 4)? {
@@ -922,6 +964,28 @@ pub(crate) mod tests {
         s.set_pivot(None);
         let back = load(&save(&s), &Limits::default()).unwrap();
         assert_eq!((back.pivot(0), back.pivot(1)), (None, Some((1, 9))));
+    }
+
+    #[test]
+    fn guides_and_the_grid_are_kept() {
+        let mut s = busy();
+        let plain = save(&s);
+        assert!(!plain.windows(4).any(|w| w == b"GUID" || w == b"GRID"));
+        s.set_guides(xd_art_doc::guide::Guides {
+            x: vec![-3, 8, 400],
+            y: vec![5],
+        });
+        let grid = xd_art_doc::guide::Grid {
+            cell: (16, 8),
+            offset: (-2, 3),
+            color: [10, 20, 30, 40],
+            auto: false,
+        };
+        s.set_grid(Some(grid));
+        let back = load(&save(&s), &Limits::default()).unwrap();
+        assert_eq!(back.guides(), s.guides());
+        assert_eq!(back.grid(), Some(grid));
+        assert_eq!(load(&plain, &Limits::default()).unwrap().grid(), None);
     }
 
     #[test]
