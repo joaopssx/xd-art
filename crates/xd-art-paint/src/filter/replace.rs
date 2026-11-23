@@ -298,6 +298,92 @@ mod tests {
         assert_eq!(colors(&replace_all(&three(), &[])), colors(&three()));
     }
 
+    /// A 3 by 1 sprite in `mode` showing red, blue, red, with a second frame showing
+    /// blue, blue, blue.
+    fn sprite(mode: ColorMode) -> (Sprite, xd_art_doc::layer::LayerId) {
+        use xd_art_doc::image::Rect;
+        use xd_art_doc::palette::Palette;
+        let mut s = Sprite::new(3, 1, mode).unwrap();
+        if mode == ColorMode::Indexed {
+            let mut p = Palette::new([[0; 4], RED, BLUE, [0, 255, 0, 255]]);
+            p.set_transparent(Some(0));
+            s.set_palette(p).unwrap();
+        }
+        s.add_frame(1);
+        let l = s.image_layers()[0];
+        for (f, row) in [[RED, BLUE, RED], [BLUE, BLUE, BLUE]].iter().enumerate() {
+            s.begin("paint");
+            let id = s.ensure_cel(l, f, Rect::new(0, 0, 3, 1)).unwrap();
+            let values: Vec<u32> = row.iter().map(|&c| s.value(c)).collect();
+            let img = s.edit(id, Rect::new(0, 0, 3, 1)).unwrap();
+            for (x, v) in values.into_iter().enumerate() {
+                img.set(x as i32, 0, v);
+            }
+            s.commit();
+        }
+        (s, l)
+    }
+
+    fn row(s: &Sprite, l: xd_art_doc::layer::LayerId, f: usize) -> Vec<Rgba> {
+        super::super::cel_canvas(s, l, f)
+            .pixels()
+            .map(unpack)
+            .collect()
+    }
+
+    #[test]
+    fn replace_on_rgb_and_indexed_sprites() {
+        let g = [0, 255, 0, 255];
+        for mode in [ColorMode::Rgba, ColorMode::Indexed] {
+            let (mut s, l) = sprite(mode);
+            let done = replace_in(&mut s, &Target::cel(l, 0), &[Replace::new(RED, g)]).unwrap();
+            assert_eq!(done, Done::Pixels(2), "{mode:?}");
+            assert_eq!(row(&s, l, 0), [g, BLUE, g], "{mode:?}");
+            assert_eq!(row(&s, l, 1), [BLUE; 3], "{mode:?}: other frame untouched");
+            s.undo();
+            assert_eq!(row(&s, l, 0), [RED, BLUE, RED], "{mode:?}");
+        }
+        // Not in the palette: the pixels take the closest entry, the palette stays.
+        let (mut s, l) = sprite(ColorMode::Indexed);
+        let lime = [40, 250, 40, 255];
+        replace_in(&mut s, &Target::cel(l, 0), &[Replace::new(BLUE, lime)]).unwrap();
+        assert_eq!(row(&s, l, 0), [RED, g, RED]);
+        assert_eq!(s.palette().len(), 4);
+        assert_eq!(row(&s, l, 1), [BLUE; 3]);
+    }
+
+    #[test]
+    fn the_whole_indexed_sprite_changes_its_palette() {
+        let (mut s, l) = sprite(ColorMode::Indexed);
+        let before: Vec<u32> = (0..3)
+            .map(|x| s.cel_image(l, 0).unwrap().at(x, 0))
+            .collect();
+        let lime = [40, 250, 40, 255];
+        let all = Target {
+            layers: vec![l],
+            frames: vec![0, 1],
+        };
+        let done = replace_in(&mut s, &all, &[Replace::new(BLUE, lime)]).unwrap();
+        assert_eq!(done, Done::Palette(1));
+        assert_eq!(row(&s, l, 0), [RED, lime, RED], "the exact new color");
+        assert_eq!(row(&s, l, 1), [lime; 3]);
+        let after: Vec<u32> = (0..3)
+            .map(|x| s.cel_image(l, 0).unwrap().at(x, 0))
+            .collect();
+        assert_eq!(after, before, "pixels keep their numbers");
+        s.undo();
+        assert_eq!(s.palette().get(2), BLUE, "one undo step");
+        // A selection makes the target partial again.
+        s.select(
+            &xd_art_doc::selection::Mask::rect(3, 1, xd_art_doc::image::Rect::new(0, 0, 2, 1)),
+            xd_art_doc::selection::Op::Replace,
+        )
+        .unwrap();
+        let done = replace_in(&mut s, &all, &[Replace::new(BLUE, lime)]).unwrap();
+        assert_eq!(done, Done::Pixels(3));
+        assert_eq!(s.palette().get(2), BLUE);
+    }
+
     #[test]
     fn alpha_is_kept_or_replaced() {
         let half = [200, 30, 30, 128];
