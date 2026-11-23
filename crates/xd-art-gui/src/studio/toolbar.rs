@@ -111,6 +111,15 @@ impl Toolbar {
     }
 }
 
+/// Where the floating column goes with the pointer at `at` holding it `grip` from its
+/// corner: kept so its corner, and a grip's worth of it, stay inside a canvas of
+/// `view` logical pixels.
+#[must_use]
+pub fn place(at: (f32, f32), grip: (f32, f32), view: (f32, f32)) -> (i16, i16) {
+    let axis = |a: f32, g: f32, v: f32| (a - g).clamp(0.0, (v - 32.0).max(0.0)).round() as i16;
+    (axis(at.0, grip.0, view.0), axis(at.1, grip.1, view.1))
+}
+
 /// Heights of the rows above and below the canvas that are always there: the top bar,
 /// the options bar, the status bar and the footer, in logical pixels.
 pub const ROWS: f32 = 36.0 + 28.0 + 22.0 + 22.0;
@@ -173,6 +182,21 @@ mod tests {
             },
         );
         assert!(compact.0 > wide.0, "compact gives room back");
+    }
+
+    #[test]
+    fn the_floating_column_follows_its_grip_and_stays_in_view() {
+        assert_eq!(place((100.0, 50.0), (10.0, 4.0), (800.0, 600.0)), (90, 46));
+        assert_eq!(place((-40.0, 50.0), (10.0, 4.0), (800.0, 600.0)), (0, 46));
+        assert_eq!(
+            place((900.0, 700.0), (0.0, 0.0), (800.0, 600.0)),
+            (768, 568)
+        );
+        assert_eq!(
+            place((5.0, 5.0), (0.0, 0.0), (10.0, 10.0)),
+            (0, 0),
+            "a tiny canvas"
+        );
     }
 
     #[test]

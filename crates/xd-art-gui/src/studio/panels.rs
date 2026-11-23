@@ -24,6 +24,8 @@ pub enum Drag {
     Minimap,
     /// Point `i` of the curve being edited in the filter dialog.
     CurvePoint(usize),
+    /// The floating tool column, held this far from its corner.
+    Rail((f32, f32)),
 }
 
 impl Studio {
@@ -70,6 +72,12 @@ impl Studio {
             Drag::Picker(part) => self.picker_at(part, e.position, cx),
             Drag::Minimap => self.minimap_at(e.position, cx),
             Drag::CurvePoint(i) => self.curve_drag(i, e.position, cx),
+            Drag::Rail(grip) => {
+                let at = self.local(e.position);
+                let b = self.canvas_bounds.get();
+                let view = (f32::from(b.size.width), f32::from(b.size.height));
+                self.prefs.toolbar.float_at = super::toolbar::place(at, grip, view);
+            }
         }
         cx.notify();
     }

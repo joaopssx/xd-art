@@ -494,6 +494,10 @@ pub(crate) static TABLE: &[(&str, &str)] = &[
         "drag a point, press to add one, right click to remove it",
         "arraste um ponto, clique para pôr um, botão direito para tirar",
     ),
+    (
+        "drag to move the tools",
+        "arraste para mover as ferramentas",
+    ),
     ("draw", "desenhar"),
     ("draw text", "desenhar texto"),
     ("drop an image here", "solte uma imagem aqui"),
@@ -592,6 +596,7 @@ pub(crate) static TABLE: &[(&str, &str)] = &[
     ),
     ("flip left to right", "espelhar na horizontal"),
     ("flip top to bottom", "espelhar na vertical"),
+    ("floating tools", "ferramentas flutuantes"),
     ("focus mode on or off", "modo foco liga e desliga"),
     ("font: {0}", "fonte: {0}"),
     ("for an editor", "para um editor"),

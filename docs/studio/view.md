@@ -161,3 +161,9 @@ at once and are kept with the preferences. The status bar and the footer keep th
 rows whatever the tool bar does, and the canvas always keeps room: a test goes through
 every side and size at the smallest window the app allows (640 by 420) with every dock
 at its default width and finds at least 100 by 100 pixels left for the canvas.
+
+"Floating tools" shows the small floating column of the most used tools (pencil,
+eraser, bucket, picker, box selection and move, plus the tool in hand) over the canvas
+outside focus mode too; focus mode always shows it. The bar at its top drags it
+anywhere over the canvas, never past its edges (`toolbar::place`), and where it was
+left is kept with the preferences. Tool buttons answer the same keys as the tool bar.

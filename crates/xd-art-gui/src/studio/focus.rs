@@ -90,11 +90,13 @@ impl Studio {
         }
     }
 
-    /// The floating tool column shown in focus mode.
+    /// The floating tool column: always in focus mode, and outside it when the tool
+    /// bar settings ask for it. Its handle drags it around the canvas.
     pub(crate) fn mini_rail(&self, t: Palette, cx: &mut Context<Self>) -> Option<AnyElement> {
-        if !self.focus_mode {
+        if !self.focus_mode && !self.prefs.toolbar.floating {
             return None;
         }
+        let (x, y) = self.prefs.toolbar.float_at;
         let mut tools: Vec<Tool> = TOOLS.to_vec();
         if !tools.contains(&self.tools.tool) {
             tools.push(self.tools.tool);
@@ -102,8 +104,8 @@ impl Studio {
         Some(
             div()
                 .absolute()
-                .top(px(12.0))
-                .left(px(12.0))
+                .top(px(f32::from(y)))
+                .left(px(f32::from(x)))
                 .flex()
                 .flex_col()
                 .gap(px(2.0))
@@ -112,6 +114,30 @@ impl Studio {
                 .bg(t.panel)
                 .border_1()
                 .border_color(t.border)
+                .child(
+                    div()
+                        .id("mini-rail-handle")
+                        .h(px(8.0))
+                        .mx_1()
+                        .rounded(px(2.0))
+                        .bg(t.border)
+                        .hover(|d| d.bg(t.muted))
+                        .tooltip(xd_art_ui::widgets::Tooltip::text(
+                            tr("drag to move the tools"),
+                            None,
+                            t,
+                        ))
+                        .on_mouse_down(
+                            gpui::MouseButton::Left,
+                            cx.listener(|s, e: &gpui::MouseDownEvent, _, cx| {
+                                cx.stop_propagation();
+                                let at = s.local(e.position);
+                                let (x, y) = s.prefs.toolbar.float_at;
+                                let grip = (at.0 - f32::from(x), at.1 - f32::from(y));
+                                s.drag = Some(super::panels::Drag::Rail(grip));
+                            }),
+                        ),
+                )
                 .children(tools.into_iter().map(|tl| {
                     let key = tl.key().to_uppercase();
                     icon_button(

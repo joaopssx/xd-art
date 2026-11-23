@@ -792,7 +792,7 @@ impl Studio {
     }
 
     /// A point in window coordinates, relative to the canvas.
-    fn local(&self, p: gpui::Point<gpui::Pixels>) -> (f32, f32) {
+    pub(crate) fn local(&self, p: gpui::Point<gpui::Pixels>) -> (f32, f32) {
         let b = self.canvas_bounds.get();
         (f32::from(p.x - b.origin.x), f32::from(p.y - b.origin.y))
     }

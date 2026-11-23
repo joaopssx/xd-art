@@ -54,6 +54,8 @@ pub enum Item {
     ToolbarSide,
     /// Small tool buttons or not.
     ToolbarCompact,
+    /// The floating tool column outside focus mode or not.
+    FloatingTools,
 }
 
 /// An open menu.
@@ -95,6 +97,7 @@ pub fn for_view() -> Vec<(&'static str, Item)> {
         ),
         (mark("tool bar side"), Item::ToolbarSide),
         (mark("compact tool bar"), Item::ToolbarCompact),
+        (mark("floating tools"), Item::FloatingTools),
     ]);
     v
 }
@@ -245,6 +248,10 @@ impl Studio {
                 self.prefs.toolbar.compact = !self.prefs.toolbar.compact;
                 self.store(cx);
             }
+            Item::FloatingTools => {
+                self.prefs.toolbar.floating = !self.prefs.toolbar.floating;
+                self.store(cx);
+            }
             Item::CheckerFromColors => {
                 let (f, b) = (self.tools.fg, self.tools.bg);
                 self.prefs.checker.colors = Some([[f[0], f[1], f[2]], [b[0], b[1], b[2]]]);
@@ -290,6 +297,7 @@ impl Studio {
                     Item::CheckerSize => format!("{}", self.prefs.checker.size),
                     Item::ToolbarSide => tr(self.prefs.toolbar.side.name()).to_owned(),
                     Item::ToolbarCompact if self.prefs.toolbar.compact => tr("on").to_owned(),
+                    Item::FloatingTools if self.prefs.toolbar.floating => tr("on").to_owned(),
                     Item::CheckerFollow if self.prefs.checker.follow => tr("on").to_owned(),
                     Item::CheckerColors => self
                         .prefs
