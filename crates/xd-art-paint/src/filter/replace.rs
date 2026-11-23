@@ -13,6 +13,16 @@
 //! A matching pixel takes the "to" color, or only its red, green and blue when the
 //! pixel's own alpha is kept.
 //!
+//! Several replacements can run at once ([`replace_all`]), for color variants of a
+//! character: each pixel takes the first one that matches its original color, so
+//! swapping red and blue in one go works and nothing is replaced twice.
+//!
+//! In an indexed sprite [`replace_in`] picks the gentler way. When the target is the
+//! whole sprite (every image layer, every frame, no selection) it changes the matching
+//! palette colors themselves: every pixel keeps its number and the new colors are exact.
+//! Otherwise only the targeted pixels change, each to the palette color closest to its
+//! new one, and the palette stays as it is for the rest of the sprite.
+//!
 //! ```
 //! use xd_art_paint::filter::replace::{Distance, Replace, replace};
 //! use xd_art_doc::color::{ColorMode, pack};
@@ -28,8 +38,12 @@
 //! ```
 
 use xd_art_core::color::to_lab;
-use xd_art_doc::color::{Rgba, pack, unpack};
+use xd_art_doc::color::{ColorMode, Rgba, pack, unpack};
 use xd_art_doc::image::Image;
+use xd_art_doc::sprite::Sprite;
+
+use super::{Target, apply};
+use crate::Result;
 
 /// How far apart two colors are taken to be.
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Hash)]
@@ -118,22 +132,90 @@ fn swap(r: &Replace, c: Rgba) -> Rgba {
 /// `img` with every matching pixel replaced.
 #[must_use]
 pub fn replace(img: &Image, r: &Replace) -> Image {
+    replace_all(img, std::slice::from_ref(r))
+}
+
+/// What `c` becomes under `rules`: the first one that matches it, or `c` itself.
+#[must_use]
+pub fn swapped(rules: &[Replace], c: Rgba) -> Rgba {
+    rules
+        .iter()
+        .find(|r| matches(r, c))
+        .map_or(c, |r| swap(r, c))
+}
+
+/// `img` with every pixel replaced by the first of `rules` that matches its color.
+#[must_use]
+pub fn replace_all(img: &Image, rules: &[Replace]) -> Image {
     let mut out = img.clone();
     for y in 0..img.height() {
         for x in 0..img.width() {
             let c = unpack(img.at(x, y));
-            if matches(r, c) {
-                out.put(x, y, pack(swap(r, c)));
+            let n = swapped(rules, c);
+            if n != c {
+                out.put(x, y, pack(n));
             }
         }
     }
     out
 }
 
-/// Which pixels of `img` match, row by row, for showing them before applying.
+/// Which pixels of `img` any of `rules` matches, row by row, for showing them before
+/// applying.
 #[must_use]
-pub fn affected(img: &Image, r: &Replace) -> Vec<bool> {
-    img.pixels().map(|v| matches(r, unpack(v))).collect()
+pub fn affected(img: &Image, rules: &[Replace]) -> Vec<bool> {
+    img.pixels()
+        .map(|v| rules.iter().any(|r| matches(r, unpack(v))))
+        .collect()
+}
+
+/// How [`replace_in`] changed the sprite.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Done {
+    /// This many palette colors changed; every pixel kept its number.
+    Palette(usize),
+    /// This many pixels changed.
+    Pixels(usize),
+}
+
+/// Whether `target` is every image layer of `s` in every frame, with nothing selected.
+fn whole(s: &Sprite, target: &Target) -> bool {
+    s.selection().is_none()
+        && s.image_layers().iter().all(|l| target.layers.contains(l))
+        && (0..s.frame_count()).all(|f| target.frames.contains(&f))
+}
+
+/// Replaces colors on the cels of `target` by `rules`, as one undo step. In an indexed
+/// sprite with the whole sprite as the target, it changes the palette instead (see the
+/// module notes).
+///
+/// # Errors
+///
+/// A layer of `target` cannot be drawn on, or a frame is past the end.
+pub fn replace_in(s: &mut Sprite, target: &Target, rules: &[Replace]) -> Result<Done> {
+    if s.mode() == ColorMode::Indexed && whole(s, target) {
+        for &l in &target.layers {
+            crate::stroke::drawable(s, l)?;
+        }
+        let clear = s.palette().transparent().map(usize::from);
+        let changes: Vec<(usize, Rgba)> = s
+            .palette()
+            .colors()
+            .enumerate()
+            .filter(|&(i, _)| Some(i) != clear)
+            .filter_map(|(i, c)| {
+                let n = swapped(rules, c);
+                (n != c).then_some((i, n))
+            })
+            .collect();
+        s.begin("replace color");
+        for &(i, c) in &changes {
+            s.set_palette_color(i, c);
+        }
+        s.commit();
+        return Ok(Done::Palette(changes.len()));
+    }
+    apply(s, "replace color", target, |img| replace_all(img, rules)).map(Done::Pixels)
 }
 
 #[cfg(test)]
@@ -169,7 +251,7 @@ mod tests {
             [g, NEAR_RED, BLUE, BLUE, g, [0; 4]]
         );
         assert_eq!(
-            affected(&three(), &r),
+            affected(&three(), std::slice::from_ref(&r)),
             [true, false, false, false, true, false]
         );
     }
@@ -193,6 +275,27 @@ mod tests {
         assert!((distance(Distance::Rgb, RED, NEAR_RED) - 5.0 / 3f32.sqrt()).abs() < 1e-4);
         assert!(distance(Distance::Rgb, [0, 0, 0, 255], [255; 4]) > 254.9);
         assert!(distance(Distance::Perceptual, [0, 0, 0, 255], [255; 4]) > 254.0);
+    }
+
+    #[test]
+    fn pairs_apply_at_once_without_chaining() {
+        let g = [0, 255, 0, 255];
+        // Red becomes blue and blue becomes red; then a third rule never sees the result.
+        let rules = [
+            Replace::new(RED, BLUE),
+            Replace::new(BLUE, RED),
+            Replace::new(BLUE, g),
+        ];
+        assert_eq!(
+            colors(&replace_all(&three(), &rules)),
+            [BLUE, NEAR_RED, RED, RED, BLUE, [0; 4]]
+        );
+        assert_eq!(swapped(&rules, NEAR_RED), NEAR_RED);
+        assert_eq!(
+            affected(&three(), &rules),
+            [true, false, true, true, true, false]
+        );
+        assert_eq!(colors(&replace_all(&three(), &[])), colors(&three()));
     }
 
     #[test]

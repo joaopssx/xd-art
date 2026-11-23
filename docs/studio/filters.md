@@ -29,6 +29,21 @@ tolerance runs from 0, only the exact color, to 255, on one of two scales:
 "Keep alpha" gives matching pixels the new red, green and blue and leaves their own
 alpha. `affected` tells which pixels match, for showing them before applying.
 
+Several from and to pairs can run at once, for color variants of a character. Each
+pixel takes the first pair that matches its original color, so red to blue and blue to
+red together swap the two, and no pixel is replaced twice.
+
+In an indexed sprite the filter chooses the gentler of two ways (`replace_in`, which
+says which one it took):
+
+- when the target is the whole sprite (every image layer in every frame, nothing
+  selected), the matching palette colors change. Every pixel keeps its number, the new
+  colors are exact, and nothing else in the sprite is touched, since every pixel is in
+  the target anyway;
+- otherwise only the targeted pixels change, each to the palette color closest to its
+  new color, and the palette stays as it is, because changing a palette color would
+  also change pixels outside the target.
+
 Tests replace one color of a three color picture and check every pixel, check that
 tolerance 0 takes only the exact color, that a nearby red is taken at tolerance 10 on
 both scales, and the two alpha choices.
