@@ -23,6 +23,8 @@
 //! assert_eq!((flipped[0], flipped[100], flipped[255]), (255, 155, 0));
 //! ```
 
+use std::fmt::Write as _;
+
 use xd_art_doc::color::{ColorMode, Rgba, pack, unpack};
 use xd_art_doc::image::Image;
 use xd_art_doc::sprite::Sprite;
@@ -227,6 +229,87 @@ pub fn curves(img: &Image, curves: &Curves) -> Image {
     out
 }
 
+/// The curves that come with xd-art, by name: more contrast, lighter shadows, an S
+/// curve and invert. All on red, green and blue together.
+#[must_use]
+pub fn presets() -> Vec<(&'static str, Curves)> {
+    let rgb = |points: Vec<(u8, u8)>| Curves {
+        rgb: Curve::new(points),
+        ..Curves::default()
+    };
+    vec![
+        (
+            "more contrast",
+            rgb(vec![(0, 0), (64, 48), (192, 208), (255, 255)]),
+        ),
+        ("lighter shadows", rgb(vec![(0, 0), (64, 96), (255, 255)])),
+        (
+            "s curve",
+            rgb(vec![(0, 0), (64, 40), (128, 128), (192, 216), (255, 255)]),
+        ),
+        ("invert", rgb(vec![(0, 255), (255, 0)])),
+    ]
+}
+
+impl Curves {
+    /// The curves as text, one line per channel that is not straight: the channel's
+    /// name and its points as `in out` pairs, for example `rgb 0 0 64 96 255 255`.
+    #[must_use]
+    pub fn to_text(&self) -> String {
+        let mut out = String::new();
+        for (name, c) in self.named() {
+            if c.points() == Curve::identity().points() {
+                continue;
+            }
+            out.push_str(name);
+            for (x, y) in c.points() {
+                let _ = write!(out, " {x} {y}");
+            }
+            out.push('\n');
+        }
+        out
+    }
+
+    /// Curves written by [`Curves::to_text`]. Channels not named are straight. `None`
+    /// when a line names no known channel, a value is not a number from 0 to 255, or a
+    /// point has no output.
+    #[must_use]
+    pub fn from_text(text: &str) -> Option<Self> {
+        let mut out = Self::default();
+        for line in text.lines().map(str::trim).filter(|l| !l.is_empty()) {
+            let mut words = line.split_whitespace();
+            let name = words.next()?;
+            let values: Vec<u8> = words.map(|w| w.parse().ok()).collect::<Option<_>>()?;
+            if !values.len().is_multiple_of(2) || values.is_empty() {
+                return None;
+            }
+            let curve = Curve::new(values.chunks(2).map(|p| (p[0], p[1])).collect());
+            *out.named_mut().into_iter().find(|(n, _)| *n == name)?.1 = curve;
+        }
+        Some(out)
+    }
+
+    fn named(&self) -> [(&'static str, &Curve); 5] {
+        [
+            ("rgb", &self.rgb),
+            ("red", &self.red),
+            ("green", &self.green),
+            ("blue", &self.blue),
+            ("alpha", &self.alpha),
+        ]
+    }
+
+    fn named_mut(&mut self) -> [(&'static str, &mut Curve); 5] {
+        [
+            ("rgb", &mut self.rgb),
+            ("red", &mut self.red),
+            ("green", &mut self.green),
+            ("blue", &mut self.blue),
+            ("alpha", &mut self.alpha),
+        ]
+    }
+}
+
 /// Puts the cels of `target` through `c` as one undo step, or the palette in an
 /// indexed sprite. Returns how many pixels or palette colors changed.
 ///
@@ -342,6 +425,31 @@ mod tests {
         assert_eq!(curves_in(&mut s, &Target::cel(l, 0), &darker).unwrap(), 1);
         assert_eq!(s.palette().get(1), [50, 50, 50, 255]);
         assert_eq!(s.palette().get(0), [0; 4], "the transparent index stays");
+    }
+
+    #[test]
+    fn presets_and_saved_curves_round_trip_as_text() {
+        let mut names = Vec::new();
+        for (name, c) in presets() {
+            names.push(name);
+            assert_eq!(Curves::from_text(&c.to_text()), Some(c), "{name}");
+        }
+        assert_eq!(names.len(), 4);
+        let own = Curves {
+            red: Curve::new(vec![(0, 20), (255, 230)]),
+            alpha: Curve::new(vec![(0, 0), (100, 255)]),
+            ..Curves::default()
+        };
+        let text = own.to_text();
+        assert_eq!(text, "red 0 20 255 230\nalpha 0 0 100 255\n");
+        assert_eq!(Curves::from_text(&text), Some(own));
+        assert_eq!(Curves::from_text(""), Some(Curves::default()));
+        assert_eq!(Curves::from_text("hue 0 0"), None);
+        assert_eq!(Curves::from_text("rgb 0 0 300 1"), None);
+        assert_eq!(Curves::from_text("rgb 0 0 9"), None);
+        // The S curve darkens the shadows and lightens the highlights.
+        let s = &presets()[2].1.rgb.table();
+        assert!(s[64] < 64 && s[192] > 192);
     }
 
     #[test]

@@ -89,3 +89,9 @@ change; every pixel using a color changes with it.
 Tests check that the straight curve changes nothing, that the curve from (0, 255) to
 (255, 0) gives the same picture as the invert filter, and that curves through rising
 points never fall and stay between their first and last values.
+
+Four curves come with xd-art, all on red, green and blue together: more contrast,
+lighter shadows, an S curve and invert. Curves of one's own are kept as text, one line
+per channel that is not straight, its name and then its points as input and output
+pairs: `rgb 0 0 64 96 255 255`. A test reads back every preset and a curve of one's own
+from that text.
