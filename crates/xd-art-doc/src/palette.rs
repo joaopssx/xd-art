@@ -161,6 +161,25 @@ impl Palette {
         self.follow(map)
     }
 
+    /// Puts the entries in a new order: position `k` takes what was at `order[k]`.
+    /// Returns the new index of every old one, or `None` when `order` is not a
+    /// permutation of the indexes.
+    pub fn reorder(&mut self, order: &[usize]) -> Option<Vec<u8>> {
+        let n = self.entries.len();
+        let mut map = vec![u8::MAX; n];
+        if order.len() != n {
+            return None;
+        }
+        for (new, &old) in order.iter().enumerate() {
+            if old >= n || map[old] != u8::MAX {
+                return None;
+            }
+            map[old] = new as u8;
+        }
+        self.entries = order.iter().map(|&o| self.entries[o].clone()).collect();
+        Some(self.follow(map))
+    }
+
     /// Exchanges two colors. Returns the new index of every old one.
     pub fn swap(&mut self, a: usize, b: usize) -> Vec<u8> {
         let n = self.entries.len();

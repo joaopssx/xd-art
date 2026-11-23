@@ -433,6 +433,31 @@ impl Sprite {
         });
     }
 
+    /// Puts the palette in a new order as one undo step: position `k` takes the color
+    /// that was at `order[k]`. With `remap`, indexed pixels follow their colors and the
+    /// picture stays the same; without it they keep their numbers and show the color
+    /// now there, and the transparent index stays where it was.
+    ///
+    /// # Errors
+    ///
+    /// `order` is not a permutation of the palette's indexes.
+    pub fn palette_reorder(&mut self, order: &[usize], remap: bool) -> Result<()> {
+        self.change("sort palette", |this| {
+            let keep = this.s.palette.transparent();
+            let map = this
+                .s
+                .palette
+                .reorder(order)
+                .ok_or(Error::Invalid("palette order"))?;
+            if remap {
+                this.remap(&map);
+            } else {
+                this.s.palette.set_transparent(keep);
+            }
+            Ok(())
+        })
+    }
+
     /// Exchanges two colors. Indexed pixels keep their colors.
     pub fn palette_swap(&mut self, a: usize, b: usize) {
         self.change("swap colors", |this| {
@@ -1090,6 +1115,24 @@ mod tests {
         let i = s.palette().colors().position(|c| c[0] == 100).unwrap();
         s.palette_remove(i).unwrap();
         assert_eq!(colors(&s)[1], [200, 0, 0, 255]);
+    }
+
+    #[test]
+    fn reordering_the_palette_is_one_step_with_or_without_remap() {
+        let mut s = indexed_sprite();
+        let before = colors(&s);
+        let steps = s.history().done().count();
+        s.palette_reorder(&[2, 0, 1], true).unwrap();
+        assert_eq!(colors(&s), before);
+        assert_eq!(s.palette().transparent(), Some(1), "follows its color");
+        assert_eq!(s.history().done().count(), steps + 1);
+        s.undo();
+        s.palette_reorder(&[0, 2, 1], false).unwrap();
+        assert_eq!(colors(&s), [[0; 4], [200, 0, 0, 255], [100, 0, 0, 255]]);
+        assert_eq!(s.palette().transparent(), Some(0), "stays at its number");
+        assert!(s.palette_reorder(&[0, 0, 1], true).is_err());
+        assert!(s.palette_reorder(&[0, 1], true).is_err());
+        assert_eq!(s.history().done().count(), steps + 1);
     }
 
     #[test]

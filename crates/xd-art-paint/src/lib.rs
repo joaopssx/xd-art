@@ -29,6 +29,7 @@ pub mod gradient;
 pub mod ink;
 pub mod line;
 pub mod onion;
+pub mod palette_sort;
 pub mod polygon;
 pub mod retouch;
 pub mod scale;
