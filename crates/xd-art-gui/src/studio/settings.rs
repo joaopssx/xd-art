@@ -27,6 +27,16 @@ pub struct Settings {
     /// Keep undone steps as branches instead of dropping them on a new change. Stored
     /// after the recent files, not in [`Settings::encode`], so older files still read.
     pub history_tree: bool,
+    /// The wheel moves the view and Ctrl and the wheel zoom, instead of the other way
+    /// round. Stored with `history_tree`, like the next two.
+    pub wheel_scrolls: bool,
+    /// Zoom around the middle of the view instead of the pointer.
+    pub zoom_from_middle: bool,
+    /// Turn the wheel's directions around.
+    pub invert_wheel: bool,
+    /// How far the wheel scrolls, 1 to 4 times its own distance. Stored after the
+    /// checkerboard.
+    pub scroll_speed: u8,
 }
 
 impl Default for Settings {
@@ -39,6 +49,10 @@ impl Default for Settings {
             zoom_notch: 1,
             threads: 0,
             history_tree: false,
+            wheel_scrolls: false,
+            zoom_from_middle: false,
+            invert_wheel: false,
+            scroll_speed: 1,
         }
     }
 }
@@ -75,7 +89,7 @@ impl Settings {
             undo_mib: u16::from_le_bytes([b[4], b[5]]).clamp(16, 4096),
             zoom_notch: b[6].clamp(1, 4),
             threads: b[7].min(64),
-            history_tree: false,
+            ..Self::default()
         })
     }
 
@@ -109,6 +123,10 @@ enum Knob {
     Notch,
     Threads,
     Tree,
+    WheelScrolls,
+    ZoomMiddle,
+    Invert,
+    ScrollSpeed,
 }
 
 /// `s` with `knob` stepped up or down.
@@ -141,6 +159,22 @@ fn step(s: Settings, knob: Knob, up: bool) -> Settings {
         },
         Knob::Tree => Settings {
             history_tree: !s.history_tree,
+            ..s
+        },
+        Knob::WheelScrolls => Settings {
+            wheel_scrolls: !s.wheel_scrolls,
+            ..s
+        },
+        Knob::ZoomMiddle => Settings {
+            zoom_from_middle: !s.zoom_from_middle,
+            ..s
+        },
+        Knob::Invert => Settings {
+            invert_wheel: !s.invert_wheel,
+            ..s
+        },
+        Knob::ScrollSpeed => Settings {
+            scroll_speed: d(s.scroll_speed.into(), 1, 1, 4) as u8,
             ..s
         },
     }
@@ -232,6 +266,22 @@ impl Studio {
                         .child(tr(label).to_owned()),
                 )
                 .child(button(("set-choice", k), value))
+        };
+        // A switch with a line saying what it does.
+        let switch = |label: &'static str, hint: &'static str, on: bool, knob: Knob, k: usize| {
+            div()
+                .flex()
+                .flex_col()
+                .child(
+                    choice(label, tr(if on { "on" } else { "off" }).to_owned(), k).on_mouse_down(
+                        gpui::MouseButton::Left,
+                        cx.listener(move |st, _, _, cx| {
+                            st.prefs.settings = step(st.prefs.settings, knob, true);
+                            st.apply_settings(cx);
+                        }),
+                    ),
+                )
+                .child(div().pl_2().text_color(t.muted).child(tr(hint).to_owned()))
         };
         let variant = Theme::get(cx).variant;
         let lang = xd_art_text::current();
@@ -353,6 +403,41 @@ impl Studio {
                     Knob::Notch,
                     6,
                 ))
+                .child(switch(
+                    mark("the wheel scrolls"),
+                    mark("the wheel moves the view; Ctrl and the wheel zoom"),
+                    s.wheel_scrolls,
+                    Knob::WheelScrolls,
+                    11,
+                ))
+                .child(switch(
+                    mark("zoom from the middle"),
+                    mark("zooming keeps the middle of the view still, not the pointer"),
+                    s.zoom_from_middle,
+                    Knob::ZoomMiddle,
+                    12,
+                ))
+                .child(switch(
+                    mark("invert the wheel"),
+                    mark("both directions of the wheel turn around"),
+                    s.invert_wheel,
+                    Knob::Invert,
+                    13,
+                ))
+                .child(row(
+                    mark("scroll speed"),
+                    format!("{}x", s.scroll_speed),
+                    Knob::ScrollSpeed,
+                    14,
+                ))
+                .child(
+                    div().text_color(t.muted).child(
+                        tr(mark(
+                            "Ctrl and a drag with Space or the middle button zoom smoothly",
+                        ))
+                        .to_owned(),
+                    ),
+                )
                 .child(
                     choice(mark("shortcuts"), tr("change").to_owned(), 7).on_mouse_down(
                         gpui::MouseButton::Left,
@@ -397,7 +482,7 @@ mod tests {
             undo_mib: 512,
             zoom_notch: 3,
             threads: 4,
-            history_tree: false,
+            ..Settings::default()
         };
         assert_eq!(Settings::decode(&s.encode()), Some(s));
         assert_eq!(

@@ -35,6 +35,10 @@ pub(crate) static TABLE: &[(&str, &str)] = &[
     ),
     ("Create", "Criar"),
     (
+        "Ctrl and a drag with Space or the middle button zoom smoothly",
+        "Ctrl e arrastar com Espaço ou o botão do meio dão zoom contínuo",
+    ),
+    (
         "Ctrl+N makes a new sprite, Ctrl+O opens one.",
         "Ctrl+N cria um sprite novo, Ctrl+O abre um.",
     ),
@@ -247,6 +251,10 @@ pub(crate) static TABLE: &[(&str, &str)] = &[
     ("blue", "azul"),
     ("blur", "desfoque"),
     ("border", "borda"),
+    (
+        "both directions of the wheel turn around",
+        "as duas direções da roda se invertem",
+    ),
     ("box blur 3", "desfoque de caixa 3"),
     ("box blur 5", "desfoque de caixa 5"),
     ("box blur 9", "desfoque de caixa 9"),
@@ -689,6 +697,7 @@ pub(crate) static TABLE: &[(&str, &str)] = &[
     ("invert the palette", "inverter a paleta"),
     ("invert the pixels", "inverter os pixels"),
     ("invert the selection", "inverter a seleção"),
+    ("invert the wheel", "inverter a roda"),
     ("its file is gone", "o arquivo dele sumiu"),
     (
         "its file was saved after this backup",
@@ -1185,6 +1194,7 @@ pub(crate) static TABLE: &[(&str, &str)] = &[
     ("scale: {0}x", "escala: {0}x"),
     ("scanlines", "scanlines"),
     ("screen", "tela"),
+    ("scroll speed", "velocidade da rolagem"),
     ("search by name", "buscar pelo nome"),
     ("seed", "semente"),
     ("seed {0}", "semente {0}"),
@@ -1436,6 +1446,11 @@ pub(crate) static TABLE: &[(&str, &str)] = &[
         "the two colors look the same",
         "as duas cores parecem iguais",
     ),
+    (
+        "the wheel moves the view; Ctrl and the wheel zoom",
+        "a roda move a vista; Ctrl e a roda dão zoom",
+    ),
+    ("the wheel scrolls", "a roda rola"),
     ("theme", "tema"),
     ("theme: {0}", "tema: {0}"),
     ("then add", "depois somar"),
@@ -1586,11 +1601,16 @@ pub(crate) static TABLE: &[(&str, &str)] = &[
     ("wrote {0} ({1} bytes)", "{0} gravado ({1} bytes)"),
     ("xd-art preview", "prévia do xd-art"),
     ("yes", "sim"),
+    ("zoom from the middle", "zoom a partir do meio"),
     ("zoom in", "aproximar"),
     ("zoom out", "afastar"),
     (
         "zoom steps per wheel notch",
         "passos de zoom por clique da roda",
+    ),
+    (
+        "zooming keeps the middle of the view still, not the pointer",
+        "o zoom deixa parado o meio da vista, não o ponteiro",
     ),
     ("{0}   {1} pixels, {2}%", "{0}   {1} pixels, {2}%"),
     (

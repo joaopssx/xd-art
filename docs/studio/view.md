@@ -121,3 +121,22 @@ renders a clear sprite and checks which color shows at given points, with square
 fixed on screen and growing with the zoom, at two zooms; another checks that every
 preset is dark. The checkerboard is drawn in the same pass as the sprite's tiles; what it costs
 is in `docs/performance.md`.
+
+## The wheel and the zoom drag
+
+By default the mouse wheel zooms, around the pointer, and Ctrl with the wheel moves the
+view. The Preferences (Input) change that (`zoom::wheel`):
+
+- "the wheel scrolls": the wheel moves the view and Ctrl with the wheel zooms;
+- "zoom from the middle": zooming keeps the middle of the view still instead of the
+  point under the pointer;
+- "invert the wheel": both directions turn around;
+- "scroll speed": the wheel moves the view 1 to 4 times its own distance;
+- "zoom steps per wheel notch", as before.
+
+Holding Ctrl while dragging with Space or the middle button zooms smoothly instead of
+moving the view: up zooms in, down zooms out, doubling every 100 pixels, around the
+pointer and between the smallest and largest zoom (`zoom::slide`). Touchpad pinch is
+not handled: the gpui version used here reports no pinch event to the view. Tests
+check what the wheel does with each setting, with and without Ctrl, and that the zoom
+drag doubles every 100 pixels and keeps the point under the pointer.

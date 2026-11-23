@@ -80,6 +80,7 @@ pub mod welcome;
 pub mod wheel;
 pub mod workgrid;
 pub mod xformdlg;
+pub mod zoom;
 
 use std::path::PathBuf;
 
@@ -826,16 +827,32 @@ impl Studio {
     }
 
     fn on_wheel(&mut self, e: &gpui::ScrollWheelEvent, _: &mut Window, cx: &mut Context<Self>) {
-        let dy = match e.delta {
-            gpui::ScrollDelta::Pixels(p) => f32::from(p.y),
-            gpui::ScrollDelta::Lines(l) => l.y * 20.0,
+        let delta = match e.delta {
+            gpui::ScrollDelta::Pixels(p) => (f32::from(p.x), f32::from(p.y)),
+            gpui::ScrollDelta::Lines(l) => (l.x * 20.0, l.y * 20.0),
         };
-        if dy.abs() < 0.5 {
-            return;
-        }
+        let b = self.canvas_bounds.get();
+        let middle = (
+            f32::from(b.size.width) / 2.0,
+            f32::from(b.size.height) / 2.0,
+        );
         let at = self.local(e.position);
-        for _ in 0..self.prefs.settings.zoom_notch {
-            self.zoom_view(dy > 0.0, Some(at), cx);
+        match zoom::wheel(&self.prefs.settings, delta, e.modifiers.control, at, middle) {
+            Some(zoom::Wheel::Zoom(up, at)) => {
+                for _ in 0..self.prefs.settings.zoom_notch {
+                    self.zoom_view(up, Some(at), cx);
+                }
+            }
+            Some(zoom::Wheel::Pan(dx, dy)) => {
+                let view = (f32::from(b.size.width), f32::from(b.size.height));
+                let size = self.doc().map(|d| d.sprite.size());
+                if let (Some(c), Some(size)) = (self.camera_mut(), size) {
+                    c.origin = (c.origin.0 + dx, c.origin.1 + dy);
+                    *c = c.kept(size, view);
+                }
+                cx.notify();
+            }
+            None => {}
         }
     }
 
@@ -1028,8 +1045,14 @@ impl Studio {
         let b = self.canvas_bounds.get();
         let view = (f32::from(b.size.width), f32::from(b.size.height));
         let size = self.doc().map(|d| d.sprite.size());
+        let at = self.local(e.position);
         if let (Some(c), Some(size)) = (self.camera_mut(), size) {
-            c.origin = (c.origin.0 + f32::from(d.x), c.origin.1 + f32::from(d.y));
+            if e.modifiers.control {
+                // The zoom drag: up zooms in, down out, around the pointer.
+                *c = zoom::slide(c, f32::from(d.y), at);
+            } else {
+                c.origin = (c.origin.0 + f32::from(d.x), c.origin.1 + f32::from(d.y));
+            }
             *c = c.kept(size, view);
         }
         cx.notify();

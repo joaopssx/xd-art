@@ -10,9 +10,11 @@
 //! settings (may be missing in older files): settings::Settings::encode
 //! recent documents (may be missing): u8 count, then for each a length (u16, little
 //!   endian) and that many bytes of the path in UTF-8
-//! flags (may be missing): u8, bit 0 keeps undone steps as branches
+//! flags (may be missing): u8, bit 0 keeps undone steps as branches, bit 1 the wheel
+//!   scrolls, bit 2 zoom from the middle, bit 3 invert the wheel
 //! overlays (may be missing): overlays::Overlays::encode
 //! checkerboard (may be missing): checker::Checker::encode
+//! scroll speed (may be missing): u8
 //! ```
 //!
 //! Anything damaged or of another version gives the defaults, like the rest of the
@@ -163,9 +165,16 @@ impl Prefs {
             b.extend((p.len() as u16).to_le_bytes());
             b.extend(p.as_bytes());
         }
-        b.push(u8::from(self.settings.history_tree));
+        let s = &self.settings;
+        b.push(
+            u8::from(s.history_tree)
+                | u8::from(s.wheel_scrolls) << 1
+                | u8::from(s.zoom_from_middle) << 2
+                | u8::from(s.invert_wheel) << 3,
+        );
         b.extend(self.overlays.encode());
         b.extend(self.checker.encode());
+        b.push(self.settings.scroll_speed);
         b
     }
 
@@ -201,6 +210,12 @@ impl Prefs {
             .unwrap_or_default();
         if let Some(flags) = after.first() {
             settings.history_tree = flags & 1 != 0;
+            settings.wheel_scrolls = flags & 2 != 0;
+            settings.zoom_from_middle = flags & 4 != 0;
+            settings.invert_wheel = flags & 8 != 0;
+        }
+        if let Some(&speed) = after.get(13) {
+            settings.scroll_speed = speed.clamp(1, 4);
         }
         let overlays = after
             .get(1..)
@@ -317,7 +332,7 @@ mod tests {
         assert_eq!(Prefs::decode(&b).keys, p.keys);
         // A file from before shortcuts ends right after the layouts.
         // After the shortcuts: settings, the recents count, flags, overlays, checker.
-        let after = super::super::settings::Settings::BYTES + 1 + 1 + 4 + 8;
+        let after = super::super::settings::Settings::BYTES + 1 + 1 + 4 + 8 + 1;
         let old = &b[..b.len() - (1 + 2 + 10 + 2) - after];
         let back = Prefs::decode(old);
         assert!(back.keys.is_empty());
@@ -346,7 +361,7 @@ mod tests {
         // Without the settings block the defaults apply.
         let b = p.encode();
         let cut =
-            Prefs::decode(&b[..b.len() - super::super::settings::Settings::BYTES - 1 - 4 - 8]);
+            Prefs::decode(&b[..b.len() - super::super::settings::Settings::BYTES - 1 - 4 - 8 - 1]);
         assert_eq!(cut.settings, super::super::settings::Settings::default());
     }
 
@@ -369,9 +384,25 @@ mod tests {
         p.overlays.hide_all();
         let b = p.encode();
         assert_eq!(Prefs::decode(&b).overlays, p.overlays);
-        let older = Prefs::decode(&b[..b.len() - 4 - 8]);
+        let older = Prefs::decode(&b[..b.len() - 4 - 8 - 1]);
         assert_eq!(older.overlays, super::super::overlays::Overlays::default());
         assert_eq!(older.recents, p.recents);
+    }
+
+    #[test]
+    fn wheel_settings_are_kept() {
+        let mut p = Prefs::default();
+        p.settings.wheel_scrolls = true;
+        p.settings.invert_wheel = true;
+        p.settings.scroll_speed = 3;
+        let back = Prefs::decode(&p.encode());
+        assert_eq!(back.settings, p.settings);
+        let older = Prefs::decode(&p.encode()[..p.encode().len() - 1]);
+        assert_eq!(
+            older.settings.scroll_speed, 1,
+            "a file from before has the default"
+        );
+        assert!(older.settings.wheel_scrolls);
     }
 
     #[test]
@@ -383,7 +414,7 @@ mod tests {
         let b = p.encode();
         assert_eq!(Prefs::decode(&b).recents, p.recents);
         assert!(
-            Prefs::decode(&b[..b.len() - 3 - 4 - 8]).recents.len() < 2,
+            Prefs::decode(&b[..b.len() - 3 - 4 - 8 - 1]).recents.len() < 2,
             "cut short"
         );
     }
