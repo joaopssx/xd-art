@@ -147,6 +147,50 @@ mod tests {
     }
 
     #[test]
+    fn a_mirrored_stroke_is_an_exact_mirror_image_in_one_step() {
+        use crate::stroke::{Options, Stroke};
+        use xd_art_doc::color::{ColorMode, pack};
+        use xd_art_doc::sprite::Sprite;
+        // An even width (axis on an edge) and an odd one (axis through a column).
+        for w in [12u32, 13] {
+            for mode in [Mode::Horizontal, Mode::Vertical, Mode::Both] {
+                let mut s = Sprite::new(w, 9, ColorMode::Rgba).unwrap();
+                let l = s.image_layers()[0];
+                let opts = Options {
+                    color: pack([200, 40, 10, 255]),
+                    symmetry: Symmetry::centered(mode, w, 9),
+                    ..Options::default()
+                };
+                let steps = s.history().done().count();
+                let mut st = Stroke::begin(&mut s, l, 0, &opts, "pencil").unwrap();
+                for p in [(1, 1), (3, 2), (4, 6), (2, 7), (5, 8)] {
+                    st.to(&mut s, p);
+                }
+                st.end(&mut s);
+                assert_eq!(
+                    s.history().done().count(),
+                    steps + 1,
+                    "one step, not one per copy"
+                );
+                let img = crate::compose::frame_image(&s, 0);
+                let check = |flip: bool| {
+                    let m = img.flipped(flip);
+                    assert_eq!(m.bytes(), img.bytes(), "w {w} {mode:?} flipped {flip}");
+                };
+                match mode {
+                    Mode::Horizontal => check(true),
+                    Mode::Vertical => check(false),
+                    _ => {
+                        check(true);
+                        check(false);
+                    }
+                }
+                assert!(img.pixels().any(|v| v != 0), "something was drawn");
+            }
+        }
+    }
+
+    #[test]
     fn radial_copies() {
         let r = Symmetry::centered(Mode::Radial(4), 8, 8);
         assert_eq!(r.points((1, 1)), [(1, 1), (1, 6), (6, 1), (6, 6)]);

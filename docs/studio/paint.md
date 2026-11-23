@@ -167,7 +167,9 @@ none doubled), or go through the middle of the view with "center of the view"
 (`Symmetry::around`), for working on one part of a large sprite. The axis is drawn
 across the canvas; it is moved with the steppers rather than dragged, since a press on
 the canvas draws. Tests check that 2 and 4 radial copies are exact half and quarter
-turns, so every pixel of a square, odd or even, is some pixel's turn.
+turns, so every pixel of a square, odd or even, is some pixel's turn, and that a stroke
+mirrored left-right, top-bottom or both, on an even and an odd width, gives a picture
+exactly equal to its own mirror image, as one undo step.
 
 ## Selections and transforms
 
