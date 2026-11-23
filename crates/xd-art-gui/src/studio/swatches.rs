@@ -3,13 +3,14 @@
 //! remove), and hovering shows the
 //! hex value and how many pixels use it. Shift and click marks a ramp, the range the
 //! shading ink and gradients use. Swatches can be dragged to a new place, and the
-//! palette sorted by hue, lightness or use; indexed pixels keep their colors. Palette
+//! palette sorted (see `xd_art_paint::palette_sort`), keeping the picture or not. Palette
 //! files (GIMP, hex lists, JASC-PAL and PNG) can be imported, exported, or dropped on
 //! the panel; an indexed sprite's pixels take the closest new color.
 
 use gpui::{AnyElement, Context, MouseButton, Rgba, Window, div, prelude::*, px};
-use xd_art_doc::color::{Rgba as Color, luma};
+use xd_art_doc::color::Rgba as Color;
 use xd_art_doc::sprite::Sprite;
+use xd_art_paint::palette_sort::{SortKey, order};
 use xd_art_text::{fill, mark, tr};
 use xd_art_ui::theme::{self, Palette};
 use xd_art_ui::widgets::Tooltip;
@@ -50,68 +51,16 @@ pub fn fit(count: usize, w: f32, h: f32) -> f32 {
     SIZES.0
 }
 
-/// What the palette can be sorted by.
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub enum SortBy {
-    /// Hue around the circle, grays first.
-    Hue,
-    /// Dark to light.
-    Lightness,
-    /// Most used first.
-    Use,
-}
-
-impl SortBy {
-    /// Every order, as the buttons show them.
-    pub const ALL: [Self; 3] = [Self::Hue, Self::Lightness, Self::Use];
-
-    fn name(self) -> &'static str {
-        match self {
-            Self::Hue => mark("hue"),
-            Self::Lightness => mark("lightness"),
-            Self::Use => mark("most used"),
-        }
+/// A sort key's name on its button.
+fn key_name(k: SortKey) -> &'static str {
+    match k {
+        SortKey::Hue => mark("hue"),
+        SortKey::Saturation => mark("saturation"),
+        SortKey::Lightness => mark("lightness"),
+        SortKey::Rgb => mark("rgb"),
+        SortKey::Use => mark("most used"),
+        SortKey::Whiteness => mark("whiteness"),
     }
-}
-
-/// The palette's indexes in their new order. Ties keep their order.
-#[must_use]
-pub fn order(colors: &[Color], usage: &[u64], by: SortBy) -> Vec<usize> {
-    let mut idx: Vec<usize> = (0..colors.len()).collect();
-    match by {
-        SortBy::Hue => idx.sort_by(|&a, &b| {
-            let key = |i: usize| {
-                let (h, s, v) = super::picker::to_hsv([colors[i][0], colors[i][1], colors[i][2]]);
-                // Grays have no hue; they go first, dark to light.
-                (s > 0.0, if s > 0.0 { h } else { 0.0 }, v)
-            };
-            key(a)
-                .partial_cmp(&key(b))
-                .unwrap_or(std::cmp::Ordering::Equal)
-        }),
-        SortBy::Lightness => {
-            idx.sort_by_key(|&i| luma([colors[i][0], colors[i][1], colors[i][2]]));
-        }
-        SortBy::Use => idx.sort_by_key(|&i| std::cmp::Reverse(usage.get(i).copied().unwrap_or(0))),
-    }
-    idx
-}
-
-/// Moves palette colors so that position `k` holds what was at `order[k]`, as one
-/// undo step.
-pub fn reorder(s: &mut Sprite, order: &[usize]) {
-    s.begin("sort palette");
-    let mut now: Vec<usize> = (0..order.len()).collect();
-    for (k, &want) in order.iter().enumerate() {
-        if let Some(p) = now.iter().position(|&o| o == want)
-            && p != k
-        {
-            s.palette_move(p, k);
-            let v = now.remove(p);
-            now.insert(k, v);
-        }
-    }
-    s.commit();
 }
 
 /// `n` colors from `a` to `b`, both ends included, as one undo step at the end of the
@@ -263,7 +212,57 @@ pub fn summary(usage: &[u64]) -> String {
     fill(tr("{0} colors, {1} used"), &[&usage.len(), &used])
 }
 
+/// How the sort buttons sort.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct SortChoice {
+    /// The order the other way round.
+    pub down: bool,
+    /// Indexed pixels follow their colors, so the picture stays the same.
+    pub remap: bool,
+    /// Only the marked range moves, when one is marked.
+    pub marked: bool,
+}
+
+impl Default for SortChoice {
+    fn default() -> Self {
+        Self {
+            down: false,
+            remap: true,
+            marked: false,
+        }
+    }
+}
+
+/// The palette's new order for `choice`, with `ramp` the marked range if any.
+#[must_use]
+pub fn sort_order(
+    colors: &[Color],
+    usage: &[u64],
+    key: SortKey,
+    choice: SortChoice,
+    ramp: Option<(u8, u8)>,
+) -> Vec<usize> {
+    let range = ramp
+        .filter(|_| choice.marked)
+        .map(|(a, b)| (usize::from(a), usize::from(b)));
+    order(colors, usage, key, choice.down, range)
+}
+
 impl Studio {
+    /// Sorts the active document's palette by `key` as one undo step.
+    fn sort_palette(&mut self, key: SortKey) {
+        let (choice, ramp) = (self.sort, self.tools.ramp);
+        let Some(doc) = self.docs.get_mut(self.active) else {
+            return;
+        };
+        let colors: Vec<Color> = doc.sprite.palette().colors().collect();
+        let o = sort_order(&colors, &doc.usage(), key, choice, ramp);
+        if let Err(e) = doc.sprite.palette_reorder(&o, choice.remap) {
+            self.notice = Some(tr(&e.to_string()).to_owned().into());
+        }
+        doc.refresh();
+    }
+
     /// Reads a palette file and asks how to load it into the active document.
     pub(crate) fn palette_file(&mut self, path: &std::path::Path, cx: &mut Context<Self>) {
         if self.doc().is_none() {
@@ -546,23 +545,61 @@ impl Studio {
                 }))
                 .child(if up { "+" } else { "-" })
         };
-        let sorts = SortBy::ALL.map(|by| {
+        let sorts = SortKey::ALL.map(|key| {
             div()
-                .id(("sort", by as usize))
+                .id(("sort", key as usize))
                 .px_1()
                 .rounded(px(3.0))
                 .text_color(t.muted)
                 .hover(|d| d.bg(t.elevated).text_color(t.text))
                 .on_click(cx.listener(move |s, _, _, cx| {
-                    if let Some(doc) = s.docs.get_mut(s.active) {
-                        let colors: Vec<Color> = doc.sprite.palette().colors().collect();
-                        let o = order(&colors, &doc.usage(), by);
-                        reorder(&mut doc.sprite, &o);
-                        doc.refresh();
-                    }
+                    s.sort_palette(key);
                     cx.notify();
                 }))
-                .child(tr(by.name()).to_owned())
+                .child(tr(key_name(key)).to_owned())
+        });
+        let toggle = |id: &'static str, on: bool, label: &'static str, tip: &'static str| {
+            div()
+                .id(id)
+                .px_1()
+                .rounded(px(3.0))
+                .when(on, |d| d.bg(t.elevated).text_color(t.text))
+                .when(!on, |d| d.text_color(t.muted))
+                .hover(|d| d.text_color(t.text))
+                .tooltip(Tooltip::text(tr(tip), None, t))
+                .child(tr(label).to_owned())
+        };
+        let sort_down = toggle(
+            "sort-down",
+            self.sort.down,
+            mark("reverse"),
+            mark("the order the other way round"),
+        )
+        .on_click(cx.listener(|s, _, _, cx| {
+            s.sort.down = !s.sort.down;
+            cx.notify();
+        }));
+        let sort_remap = toggle(
+            "sort-remap",
+            self.sort.remap,
+            mark("keep the picture"),
+            mark("pixels follow their colors; off, they keep their numbers"),
+        )
+        .on_click(cx.listener(|s, _, _, cx| {
+            s.sort.remap = !s.sort.remap;
+            cx.notify();
+        }));
+        let sort_marked = self.tools.ramp.filter(|(a, b)| a != b).map(|_| {
+            toggle(
+                "sort-marked",
+                self.sort.marked,
+                mark("marked only"),
+                mark("sort only the marked range"),
+            )
+            .on_click(cx.listener(|s, _, _, cx| {
+                s.sort.marked = !s.sort.marked;
+                cx.notify();
+            }))
         });
         let ramp_button = div()
             .id("make-ramp")
@@ -658,6 +695,9 @@ impl Studio {
                     .border_color(t.border)
                     .child(div().text_color(t.muted).child(tr("sort").to_owned()))
                     .children(sorts)
+                    .child(sort_down)
+                    .child(sort_remap)
+                    .children(sort_marked)
                     .child(div().flex_1())
                     .child(ramp_button)
                     .children(blend)
@@ -850,24 +890,27 @@ mod tests {
     }
 
     #[test]
-    fn sorting_keeps_what_pixels_show() {
+    fn sorting_keeps_what_pixels_show_unless_asked() {
         let mut s = indexed();
         let before = seen(&s);
         let colors: Vec<Color> = s.palette().colors().collect();
-        let o = order(&colors, &[], SortBy::Hue);
+        let choice = SortChoice::default();
+        let o = sort_order(&colors, &[], SortKey::Hue, choice, Some((1, 3)));
         // Gray, then red (0), green (120), blue (240).
         assert_eq!(o, vec![0, 2, 3, 1]);
-        reorder(&mut s, &o);
+        s.palette_reorder(&o, true).unwrap();
         assert_eq!(s.palette().get(1), [255, 0, 0, 255]);
         assert_eq!(seen(&s), before);
-        let steps = s.history().done().count();
         s.undo();
-        assert_eq!(s.history().done().count(), steps - 1, "one undo step");
-        assert_eq!(s.palette().get(1), [0, 0, 255, 255]);
-        let o = order(&colors, &[0, 5, 9, 1], SortBy::Use);
-        assert_eq!(o, vec![2, 1, 3, 0]);
-        let o = order(&colors, &[], SortBy::Lightness);
-        assert_eq!(o[0], 1, "blue is darkest");
+        let marked = SortChoice {
+            marked: true,
+            down: true,
+            ..choice
+        };
+        let o = sort_order(&colors, &[], SortKey::Hue, marked, Some((2, 3)));
+        assert_eq!(o, vec![0, 1, 3, 2], "only 2 and 3, other way round");
+        s.palette_reorder(&o, false).unwrap();
+        assert_ne!(seen(&s), before, "pixels kept their numbers");
     }
 
     #[test]

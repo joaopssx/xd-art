@@ -134,6 +134,8 @@ pub struct Studio {
     /// The swatch area as last drawn.
     swatch_bounds: std::rc::Rc<std::cell::Cell<gpui::Bounds<gpui::Pixels>>>,
     swatch_anchor: Option<usize>,
+    /// How the palette sort buttons sort.
+    sort: swatches::SortChoice,
     timeline_bounds: std::rc::Rc<std::cell::Cell<gpui::Bounds<gpui::Pixels>>>,
     cel_clip: Option<cels::Copied>,
     player: anim::Player,
@@ -274,6 +276,7 @@ impl Studio {
             pal_load: None,
             swatch_bounds: std::rc::Rc::default(),
             swatch_anchor: None,
+            sort: swatches::SortChoice::default(),
             timeline_bounds: std::rc::Rc::default(),
             cel_clip: None,
             player: anim::Player::default(),

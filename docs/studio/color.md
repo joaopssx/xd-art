@@ -45,6 +45,25 @@ on two swatches), "blend" recolors the entries strictly between its ends as an e
 blend from one end to the other, in place, as one undo step; in an indexed sprite the
 pixels using them change with them.
 
+The sort buttons order the palette by:
+
+- hue: grays first, dark to light, then around the wheel from red, so the grays do not
+  scatter through the colors;
+- saturation: HSV saturation, grayest first;
+- lightness: Rec. 601 luma, dark first;
+- rgb: the color as one number, red, then green, then blue;
+- most used: by how many pixels use each color;
+- whiteness: the smallest of the three channels, the white mixed into the color, least
+  first.
+
+"Reverse" turns the order around (with hue the grays stay first, reversed among
+themselves). Colors that compare equal keep their order either way. "Keep the picture",
+on by default, renumbers indexed pixels with their colors so nothing seen changes; off,
+pixels keep their numbers and show the color now there, which recolors the picture,
+and the transparent index stays at its number. With a range marked, "marked only" sorts
+just that range and leaves the rest in place. A sort is one undo step. The order comes
+from `xd_art_paint::palette_sort` and is applied by `Sprite::palette_reorder`.
+
 Swatches are 12 to 40 pixels on a side, in steps of 4 with minus and plus. "Fit"
 instead picks the largest whole size at which the whole palette fits the panel's area
 as last drawn, with the 2 pixel gaps (`swatches::fit`); a palette too large for the
