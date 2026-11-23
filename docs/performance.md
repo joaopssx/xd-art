@@ -450,3 +450,21 @@ five runs, measured on an AMD Ryzen 9 7950X (16 cores, 32 threads) under Windows
 | 7 (15 by 15) | 495.0 ms | 78.7 ms | 7.6 ms |
 
 The histogram wins at every size, even 3 by 3, so it is used for every channel median.
+
+## Studio: the checkerboard
+
+The canvas is built on the CPU in tiles of 256 by 256 device pixels, the checkerboard
+under the sprite in the same pass as the sprite itself, so it is not a texture of its
+own. With squares of any size (4 to 32, fixed on screen or growing with the zoom), the
+square a pixel falls in is worked out once per column and once per row of a tile, and
+each pixel only adds the two. Measured on an AMD Ryzen 9 7950X under Windows 11, 16 tiles
+of a clear 1024 by 1024 sprite at zoom 1, best of nine, with
+`cargo test --release -p xd-art-gui canvas::tests::checker_timing -- --ignored --nocapture`:
+
+| checkerboard | 16 tiles |
+|---|---|
+| fixed 8 pixel squares, two shifts per pixel (before sizes could change) | 5.72 ms |
+| any size, a division per pixel | 6.33 ms |
+| any size, worked out per column and row | 6.04 ms |
+
+Choosing the square size costs about 5% of the time to build a tile of a clear sprite.

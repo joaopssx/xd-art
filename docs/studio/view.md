@@ -119,4 +119,5 @@ and its two colors: the theme's, one of four dark pairs (deep, slate, warm, stro
 the foreground and background colors. The choice is kept with the preferences. A test
 renders a clear sprite and checks which color shows at given points, with squares
 fixed on screen and growing with the zoom, at two zooms; another checks that every
-preset is dark.
+preset is dark. The checkerboard is drawn in the same pass as the sprite's tiles; what it costs
+is in `docs/performance.md`.

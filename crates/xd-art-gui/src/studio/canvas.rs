@@ -230,13 +230,11 @@ pub struct Backdrop {
 }
 
 impl Backdrop {
-    /// Which of the two checker colors shows at device pixel `(dx, dy)`, over sprite
-    /// pixel `(sx, sy)`.
-    #[must_use]
-    pub fn square_at(&self, (dx, dy): (i32, i32), (sx, sy): (i32, i32)) -> usize {
-        let s = self.square.max(1) as i32;
-        let (x, y) = if self.follow { (sx, sy) } else { (dx, dy) };
-        ((x.div_euclid(s) + y.div_euclid(s)) & 1) as usize
+    /// The checker square counted along one axis at device position `d` over sprite
+    /// position `s`.
+    fn square(&self, d: i32, s: i32) -> i32 {
+        let side = self.square.max(1) as i32;
+        if self.follow { s } else { d }.div_euclid(side)
     }
 }
 
@@ -303,18 +301,27 @@ pub fn render_tile(
     let col = |d: i32| ((d as f32 + 0.5 - origin.0) / scale).floor() as i32;
     let row = |d: i32| ((d as f32 + 0.5 - origin.1) / scale).floor() as i32;
     let cols: Vec<i32> = (0..TILE).map(|x| col(tile.0 * TILE + x)).collect();
+    // The checker pattern for the tile, worked out once: the square each column and
+    // each row falls in. A pixel's color is then the parity of the two, with no
+    // division per pixel.
+    let squares: Vec<i32> = cols
+        .iter()
+        .enumerate()
+        .map(|(x, &sx)| bd.square(tile.0 * TILE + x as i32, sx))
+        .collect();
     for y in 0..TILE {
         let dy = tile.1 * TILE + y;
         let sy = row(dy);
+        let row_square = bd.square(dy, sy);
         let line = &mut out[y as usize * n * 4..(y as usize + 1) * n * 4];
-        for (x, &sx) in cols.iter().enumerate() {
+        for ((x, &sx), &col_square) in cols.iter().enumerate().zip(&squares) {
             let dx = tile.0 * TILE + x as i32;
             let px = &mut line[x * 4..x * 4 + 4];
             let (sx, sy) = bd.tiled.point((sx, sy), w as u32, h as u32);
             let c = if sx < 0 || sy < 0 || sx >= w || sy >= h {
                 bd.outside
             } else {
-                let mut under = bd.checker[bd.square_at((dx, dy), (sx, sy))];
+                let mut under = bd.checker[((col_square + row_square) & 1) as usize];
                 if !refs.is_empty() {
                     let fx = (dx as f32 + 0.5 - origin.0) / scale;
                     let fy = (dy as f32 + 0.5 - origin.1) / scale;
@@ -560,6 +567,38 @@ mod tests {
         square: 8,
         follow: false,
     };
+
+    /// Prints how long 16 tiles of a clear sprite take, best of nine.
+    /// `cargo test --release -p xd-art-gui canvas::tests::checker_timing -- --ignored --nocapture`
+    #[test]
+    #[ignore = "a timing, not a check"]
+    fn checker_timing() {
+        let clear = Image::new(1024, 1024, ColorMode::Rgba).unwrap();
+        let mut buf = Vec::new();
+        for (name, bd) in [
+            ("on screen", Backdrop { square: 8, ..BD }),
+            (
+                "with the zoom",
+                Backdrop {
+                    square: 8,
+                    follow: true,
+                    ..BD
+                },
+            ),
+        ] {
+            let mut best = f64::MAX;
+            for _ in 0..9 {
+                let t = std::time::Instant::now();
+                for ty in 0..4 {
+                    for tx in 0..4 {
+                        render_tile(&clear, (tx, ty), (0.0, 0.0), 1.0, &bd, &[], &mut buf);
+                    }
+                }
+                best = best.min(t.elapsed().as_secs_f64() * 1000.0);
+            }
+            println!("checker {name}: {best:.2} ms for 16 tiles");
+        }
+    }
 
     #[test]
     fn a_clear_pixel_shows_the_checker_square_for_the_zoom() {
