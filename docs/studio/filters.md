@@ -119,3 +119,14 @@ Tests check that the identity kernel changes nothing with every edge mode, that 
 blur, as a grid and as an 11 wide separable kernel, keeps a flat area, that Sobel on a
 step finds the edge in the two columns on either side of it, each edge mode on a ramp,
 and the alpha weighing.
+
+The library (`filter::kernels`) computes every kernel from its formula: box blurs (3, 5
+and 9 wide), Gaussian blurs with weights `exp(-d² / 2σ²)`, σ half the radius, as
+separable kernels (radius 1, 2, 4 and 8), motion blurs along a line across, down or
+diagonal, two sharpen strengths (the pixel pushed away from its four neighbours), Sobel
+and Prewitt across and down (on middle gray, so both directions of change show), the 4
+and 8 neighbour Laplacians, edges along rows and along columns, emboss, outline (dark
+edges on white) and brightness and contrast (a one pixel kernel that keeps middle gray
+where it is). Tests check that every blur and sharpen keeps a flat area, what each edge
+kernel gives on one, that Gaussian weights are even and rise to the middle, and the
+lines of the motion blurs.
