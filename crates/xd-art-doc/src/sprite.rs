@@ -1167,6 +1167,31 @@ mod tests {
     }
 
     #[test]
+    fn swapping_colors_twice_is_identity_in_rgb_and_indexed_modes() {
+        let mut rgb = Sprite::new(2, 2, ColorMode::Rgba).unwrap();
+        rgb.set_palette(Palette::new([[0; 4], [100, 0, 0, 255], [200, 0, 0, 255]]))
+            .unwrap();
+        for s in [indexed_sprite(), rgb] {
+            let (fg, bg) = s.default_colors();
+            let start = (s.value(fg), s.value(bg));
+            let mut pair = (fg, bg);
+            std::mem::swap(&mut pair.0, &mut pair.1);
+            assert_eq!(
+                (s.value(pair.0), s.value(pair.1)),
+                (start.1, start.0),
+                "{:?}: one swap exchanges the pixel values",
+                s.mode()
+            );
+            std::mem::swap(&mut pair.0, &mut pair.1);
+            assert_eq!(pair, (fg, bg), "{:?}", s.mode());
+            assert_eq!((s.value(pair.0), s.value(pair.1)), start);
+        }
+        let s = indexed_sprite();
+        let (fg, bg) = s.default_colors();
+        assert_eq!((s.value(fg), s.value(bg)), (1, 2), "the palette's ends");
+    }
+
+    #[test]
     fn a_new_palette_maps_by_closest_color() {
         let mut s = indexed_sprite();
         let mut p = Palette::new([[210, 0, 0, 255], [0, 0, 0, 0], [90, 0, 0, 255]]);
