@@ -1,0 +1,34 @@
+# Filters
+
+Filters change a whole picture at once. They live in `xd-art-paint/src/filter/`, one
+file each, and share one way of running:
+
+- each is a pure function: an RGBA image and its settings in, a new RGBA image out;
+- `filter::apply` runs one on the cels of a target (layers and frames) as one undo step
+  named after the filter. Each cel is laid on a transparent image the size of the
+  canvas, filtered, and only the pixels that changed are written back, and only inside
+  the selection when there is one. Cels that share pixels (linked cels) are filtered
+  once, and empty cels stay empty;
+- in an indexed sprite the written colors take the closest palette color, unless the
+  filter does something better there, as described with it;
+- nothing is set up before a filter is used.
+
+Tests check that a filter is one undo step, stays inside the selection, runs once on
+linked cels and refuses a locked layer or a missing frame without changing anything.
+
+## Replace color
+
+Pixels close to the "from" color become the "to" color (`filter::replace`). A pixel
+matches when both its color and its alpha are within the tolerance of "from". The
+tolerance runs from 0, only the exact color, to 255, on one of two scales:
+
+- RGB: the straight line distance in RGB, scaled so black to white is 255;
+- perceptual: the CIELAB distance (CIE76), scaled so black to white, 100 apart in
+  lightness, is 255. Colors the eye sees as close count as close.
+
+"Keep alpha" gives matching pixels the new red, green and blue and leaves their own
+alpha. `affected` tells which pixels match, for showing them before applying.
+
+Tests replace one color of a three color picture and check every pixel, check that
+tolerance 0 takes only the exact color, that a nearby red is taken at tolerance 10 on
+both scales, and the two alpha choices.

@@ -25,6 +25,7 @@ pub mod curve;
 pub mod dirty;
 pub mod error;
 pub mod fill;
+pub mod filter;
 pub mod gradient;
 pub mod ink;
 pub mod line;
