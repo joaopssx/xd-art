@@ -1025,8 +1025,12 @@ impl Studio {
         }
         let d = e.position - last;
         self.pan = Some(e.position);
-        if let Some(c) = self.camera_mut() {
+        let b = self.canvas_bounds.get();
+        let view = (f32::from(b.size.width), f32::from(b.size.height));
+        let size = self.doc().map(|d| d.sprite.size());
+        if let (Some(c), Some(size)) = (self.camera_mut(), size) {
             c.origin = (c.origin.0 + f32::from(d.x), c.origin.1 + f32::from(d.y));
+            *c = c.kept(size, view);
         }
         cx.notify();
         true
@@ -1637,6 +1641,15 @@ impl Render for Studio {
             .on_action(cx.listener(|s, _: &FitView, _, cx| {
                 if let Some(d) = s.docs.get_mut(s.active) {
                     d.fitted = true;
+                }
+                cx.notify();
+            }))
+            .on_action(cx.listener(|s, _: &keys::CenterView, _, cx| {
+                let b = s.canvas_bounds.get();
+                let view = (f32::from(b.size.width), f32::from(b.size.height));
+                let size = s.doc().map(|d| d.sprite.size());
+                if let (Some(c), Some(size)) = (s.camera_mut(), size) {
+                    *c = c.centered(size, view);
                 }
                 cx.notify();
             }))

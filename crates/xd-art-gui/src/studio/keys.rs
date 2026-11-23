@@ -184,6 +184,8 @@ actions!(
         ConvolveFilter,
         /// Open the despeckle filter.
         DespeckleFilter,
+        /// Put the sprite in the middle of the view, keeping the zoom.
+        CenterView,
         /// Shift the layer's pixels left, wrapping around the canvas.
         ShiftLeft,
         /// Shift the layer's pixels right, wrapping around the canvas.
@@ -375,6 +377,7 @@ pub const SHORTCUTS: &[(&str, &str, &str)] = &[
     ("", "", mark("curves filter")),
     ("", "", mark("convolution filter")),
     ("", "", mark("despeckle filter")),
+    ("alt-c", "alt-c", mark("center the sprite")),
 ];
 
 /// The action of [`SHORTCUTS`] entry `i`.
@@ -473,6 +476,7 @@ pub fn command(i: usize) -> Option<Box<dyn Action>> {
         90 => Box::new(CurvesFilter),
         91 => Box::new(ConvolveFilter),
         92 => Box::new(DespeckleFilter),
+        93 => Box::new(CenterView),
         _ => return None,
     })
 }
@@ -706,6 +710,7 @@ mod tests {
             ("CurvesFilter", "curves filter"),
             ("ConvolveFilter", "convolution filter"),
             ("DespeckleFilter", "despeckle filter"),
+            ("CenterView", "center the sprite"),
         ];
         assert_eq!(pairs.len(), SHORTCUTS.len());
         for (i, (action, label)) in pairs.iter().enumerate() {

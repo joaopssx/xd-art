@@ -22,6 +22,10 @@ use xd_art_doc::image::{Image, Rect};
 /// Side of a tile in device pixels.
 pub const TILE: i32 = 256;
 
+/// How much of the sprite, in logical pixels each way, stays in view however far it is
+/// moved: the rest of the view is room to work past the edges.
+pub const KEEP: f32 = 48.0;
+
 /// Where the sprite is on screen.
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub struct Camera {
@@ -58,6 +62,43 @@ impl Camera {
             self.origin.0 + p.0 * self.zoom,
             self.origin.1 + p.1 * self.zoom,
         )
+    }
+
+    /// The camera moved as little as needed so that at least [`KEEP`] logical pixels
+    /// of a `w` by `h` sprite (or all of it, when smaller) stay inside `view` each way.
+    #[must_use]
+    pub fn kept(&self, (w, h): (u32, u32), view: (f32, f32)) -> Self {
+        let axis = |o: f32, size: f32, view: f32| {
+            let keep = KEEP.min(size).min(view);
+            let (lo, hi) = (keep - size, view - keep);
+            if lo > hi { o } else { o.clamp(lo, hi) }
+        };
+        Self {
+            zoom: self.zoom,
+            origin: (
+                axis(self.origin.0, w as f32 * self.zoom, view.0),
+                axis(self.origin.1, h as f32 * self.zoom, view.1),
+            ),
+        }
+    }
+
+    /// The camera with the same zoom and a `w` by `h` sprite in the middle of `view`.
+    #[must_use]
+    pub fn centered(&self, (w, h): (u32, u32), view: (f32, f32)) -> Self {
+        Self {
+            zoom: self.zoom,
+            origin: (
+                ((view.0 - w as f32 * self.zoom) / 2.0).round(),
+                ((view.1 - h as f32 * self.zoom) / 2.0).round(),
+            ),
+        }
+    }
+
+    /// Whether every sprite pixel covers a whole number of screen pixels, so it shows
+    /// sharp.
+    #[must_use]
+    pub fn crisp(&self) -> bool {
+        self.zoom >= 1.0 && self.zoom.fract() == 0.0
     }
 
     /// When sprite area `r` is not wholly inside a canvas of `view` logical pixels, the
@@ -661,6 +702,54 @@ mod tests {
                 assert_eq!(c.pixel((corner.0 + 0.01, corner.1 + 0.01)), (5, 9));
             }
         }
+    }
+
+    #[test]
+    fn moving_far_keeps_some_of_the_sprite_in_view() {
+        let c = Camera {
+            zoom: 4.0,
+            origin: (5000.0, -9000.0),
+        };
+        let k = c.kept((100, 50), (800.0, 600.0));
+        assert_eq!(k.origin, (800.0 - KEEP, KEEP - 200.0));
+        let inside = Camera {
+            zoom: 4.0,
+            origin: (100.0, 100.0),
+        };
+        assert_eq!(
+            inside.kept((100, 50), (800.0, 600.0)),
+            inside,
+            "nothing to do"
+        );
+        // A tiny sprite stays whole.
+        let tiny = Camera {
+            zoom: 2.0,
+            origin: (-50.0, 900.0),
+        };
+        assert_eq!(tiny.kept((4, 4), (800.0, 600.0)).origin, (0.0, 592.0));
+        let mid = inside.centered((100, 50), (800.0, 600.0));
+        assert_eq!(mid.origin, (200.0, 200.0));
+        assert!(
+            Camera {
+                zoom: 3.0,
+                origin: (0.0, 0.0)
+            }
+            .crisp()
+        );
+        assert!(
+            !Camera {
+                zoom: 2.5,
+                origin: (0.0, 0.0)
+            }
+            .crisp()
+        );
+        assert!(
+            !Camera {
+                zoom: 0.5,
+                origin: (0.0, 0.0)
+            }
+            .crisp()
+        );
     }
 
     #[test]

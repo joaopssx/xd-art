@@ -20,6 +20,8 @@ pub struct Info {
     pub selection: Option<(u32, u32)>,
     /// Zoom in percent.
     pub zoom: u32,
+    /// Whether the zoom is a whole number, so pixels show sharp.
+    pub crisp: bool,
     /// The frame shown, from 1, and how many there are.
     pub frame: (usize, usize),
     /// The active layer's name.
@@ -43,6 +45,7 @@ impl Info {
                 .and_then(xd_art_doc::selection::Mask::bounds)
                 .map(|b| (b.w, b.h)),
             zoom: (doc.camera.zoom * 100.0).round() as u32,
+            crisp: doc.camera.crisp(),
             frame: (doc.frame + 1, s.frame_count()),
             layer: doc.layer.and_then(|l| s.layer(l)).map(|l| l.name.clone()),
             tag: super::timeline::tag_at(s, doc.frame).map(|i| {
@@ -69,7 +72,11 @@ impl Info {
         if let Some((w, h)) = self.selection {
             out.push(fill(tr("selection {0} x {1}"), &[&w, &h]));
         }
-        out.push(format!("{}%", self.zoom));
+        out.push(if self.crisp {
+            fill(tr("{0}% crisp"), &[&self.zoom])
+        } else {
+            format!("{}%", self.zoom)
+        });
         out.push(fill(tr("frame {0}/{1}"), &[&self.frame.0, &self.frame.1]));
         if let Some((name, at, len)) = &self.tag {
             out.push(fill(tr("{0} {1}/{2}"), &[name, at, len]));
