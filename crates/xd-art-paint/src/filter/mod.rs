@@ -12,6 +12,7 @@ pub mod convolve;
 pub mod curve;
 pub mod invert;
 pub mod kernels;
+pub mod median;
 pub mod replace;
 
 use std::collections::HashSet;

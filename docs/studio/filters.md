@@ -130,3 +130,21 @@ edges on white) and brightness and contrast (a one pixel kernel that keeps middl
 where it is). Tests check that every blur and sharpen keeps a flat area, what each edge
 kernel gives on one, that Gaussian weights are even and rise to the middle, and the
 lines of the motion blurs.
+
+## Despeckle
+
+Each pixel becomes the median of the square around it, 3 by 3 or 5 by 5 (radius 1 or 2,
+up to 7), with edge pixels repeated past the picture (`filter::median`). A lone pixel
+unlike its neighbours is outvoted, while the edge between two areas stays sharp, since
+the median is always one of the values there and never a blend.
+
+- By channel: the median of each channel on its own, alpha included.
+- By lightness: the neighbour of median lightness (Rec. 601 luma) gives its whole color,
+  so the result only has colors already in the picture. Indexed sprites always use this,
+  so they keep to their palette.
+
+A threshold limits the change to pixels that differ from their median by more than it
+(the largest difference in any channel), which keeps faint detail drawn on purpose.
+Tests check that a lone pixel disappears in every mode and size, that with a threshold
+a faint one pixel line stays while a bright speck still goes, and that the lightness
+median gives only colors that were there.
