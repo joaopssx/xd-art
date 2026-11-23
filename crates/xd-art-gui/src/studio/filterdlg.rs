@@ -121,6 +121,10 @@ pub struct FilterDialog {
     pub preview: Previews,
     /// The frame the preview shows.
     pub frame: usize,
+    /// The curve editor, for the curves filter.
+    pub curves: super::curvedit::Editor,
+    /// Curves kept by the user, read when the dialog opened.
+    pub saved: Vec<(String, curve::Curves)>,
     task: Option<Task<()>>,
 }
 
@@ -260,6 +264,20 @@ impl Studio {
             .get(&kind)
             .cloned()
             .unwrap_or_else(|| kind.start(self.tools.fg, self.tools.bg));
+        let counts = (kind == Kind::Curves)
+            .then(|| self.doc().and_then(|d| Some((d.layer?, d))))
+            .flatten()
+            .map(|(l, d)| {
+                let img = xd_art_paint::filter::cel_canvas(&d.sprite, l, d.frame);
+                Box::new(std::array::from_fn(|ch| {
+                    super::curvedit::histogram(&img, ch)
+                }))
+            });
+        let saved = if kind == Kind::Curves {
+            super::curvedit::load_saved()
+        } else {
+            Vec::new()
+        };
         self.filter_dlg = Some(FilterDialog {
             filter,
             all_layers: false,
@@ -267,6 +285,12 @@ impl Studio {
             channels: Channels::default(),
             preview: Previews::default(),
             frame,
+            curves: super::curvedit::Editor {
+                counts,
+                histogram: true,
+                ..super::curvedit::Editor::default()
+            },
+            saved,
             task: None,
         });
         self.preview_filter(cx);
@@ -282,8 +306,29 @@ impl Studio {
         self.preview_filter(cx);
     }
 
+    /// Keeps the dialog's curves under `name`.
+    pub(crate) fn save_curves(&mut self, name: &str, cx: &mut Context<Self>) {
+        let Some(d) = self.filter_dlg.as_mut() else {
+            return;
+        };
+        let Filter::Curves(c) = &d.filter else {
+            return;
+        };
+        if name.is_empty() {
+            return;
+        }
+        match super::curvedit::save(name, c) {
+            Ok(()) => {
+                d.saved.retain(|(n, _)| n != name);
+                d.saved.push((name.to_owned(), c.clone()));
+            }
+            Err(e) => self.notice = Some(e.into()),
+        }
+        cx.notify();
+    }
+
     /// Starts the preview of the open dialog's settings, dropping the one before.
-    fn preview_filter(&mut self, cx: &mut Context<Self>) {
+    pub(crate) fn preview_filter(&mut self, cx: &mut Context<Self>) {
         let Some(doc) = self.docs.get(self.active) else {
             return;
         };
@@ -496,6 +541,40 @@ impl Studio {
                 }
             }
             Filter::Curves(c) => {
+                let names = [
+                    mark("rgb"),
+                    mark("red"),
+                    mark("green"),
+                    mark("blue"),
+                    mark("alpha"),
+                ];
+                for (i, name) in names.into_iter().enumerate() {
+                    out.push(chip(
+                        ("curve-channel", i),
+                        tr(name).to_owned(),
+                        d.curves.channel == i,
+                        t,
+                        cx,
+                        move |d, _| {
+                            d.curves.channel = i;
+                        },
+                    ));
+                }
+                out.push(chip(
+                    "curve-histogram",
+                    tr(mark("histogram")).to_owned(),
+                    d.curves.histogram,
+                    t,
+                    cx,
+                    |d, _| {
+                        d.curves.histogram = !d.curves.histogram;
+                    },
+                ));
+                out.push(self.curve_editor(c, &d.curves, t, cx));
+                out.push(note(
+                    mark("drag a point, press to add one, right click to remove it"),
+                    t,
+                ));
                 for (i, (name, preset)) in curve::presets().into_iter().enumerate() {
                     let on = *c == preset;
                     out.push(chip(
@@ -509,16 +588,51 @@ impl Studio {
                         },
                     ));
                 }
+                for (i, (name, kept)) in d.saved.iter().enumerate() {
+                    let on = c == kept;
+                    let kept = kept.clone();
+                    out.push(chip(
+                        ("curve-saved", i),
+                        name.clone(),
+                        on,
+                        t,
+                        cx,
+                        move |d, _| {
+                            d.filter = Filter::Curves(kept.clone());
+                        },
+                    ));
+                }
                 out.push(chip(
                     "curve-reset",
                     tr(mark("straight")).to_owned(),
-                    c.rgb.is_identity(),
+                    *c == curve::Curves::default(),
                     t,
                     cx,
                     |d, _| {
                         d.filter = Filter::Curves(curve::Curves::default());
                     },
                 ));
+                out.push(
+                    self.field_view(super::field::Target::CurveName, t)
+                        .unwrap_or_else(|| {
+                            div()
+                                .id("curve-save")
+                                .px_2()
+                                .h(px(22.0))
+                                .flex()
+                                .items_center()
+                                .rounded(px(4.0))
+                                .border_1()
+                                .border_color(t.border)
+                                .text_color(t.muted)
+                                .hover(|d| d.text_color(t.text))
+                                .on_click(cx.listener(|s, _, _, cx| {
+                                    s.open_field(super::field::Target::CurveName, "", cx);
+                                }))
+                                .child(tr(mark("keep these curves as")).to_owned())
+                                .into_any_element()
+                        }),
+                );
                 if indexed {
                     out.push(note(
                         mark("in an indexed sprite the curves change the palette"),

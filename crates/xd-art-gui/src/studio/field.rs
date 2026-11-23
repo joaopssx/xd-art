@@ -34,6 +34,8 @@ pub enum Target {
     SelectArea,
     /// The name search of the built-in palette list.
     PaletteSearch,
+    /// The name the curves of the filter dialog are kept under.
+    CurveName,
 }
 
 /// An open field.
@@ -124,6 +126,7 @@ impl Studio {
                 }
             }
             Target::RecipeName => self.save_recipe(&f.text, cx),
+            Target::CurveName => self.save_curves(f.text.trim(), cx),
             Target::PaletteSearch => {
                 if let Some(p) = self.builtins.as_mut() {
                     p.query = f.text;

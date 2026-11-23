@@ -14,6 +14,7 @@ pub mod clip;
 pub mod closing;
 pub mod cmdpal;
 pub mod cursor;
+pub mod curvedit;
 
 pub mod dock;
 pub mod field;
@@ -1840,7 +1841,11 @@ impl Render for Studio {
                     s.finish_zoom_box(cx);
                     s.release(e, cx);
                     match s.drag.take() {
-                        Some(panels::Drag::Picker(_) | panels::Drag::Minimap) => {}
+                        Some(
+                            panels::Drag::Picker(_)
+                            | panels::Drag::Minimap
+                            | panels::Drag::CurvePoint(_),
+                        ) => {}
                         Some(panels::Drag::Guide(v, i)) => {
                             s.guide_dropped(v, i, e.position);
                             cx.notify();

@@ -242,6 +242,7 @@ pub(crate) static TABLE: &[(&str, &str)] = &[
         "mistura de dezesseis pixels; suave, com algum contraste nas bordas",
     ),
     ("block texture", "textura de bloco"),
+    ("blue", "azul"),
     ("blur", "desfoque"),
     ("border", "borda"),
     ("box blur 3", "desfoque de caixa 3"),
@@ -464,6 +465,10 @@ pub(crate) static TABLE: &[(&str, &str)] = &[
     ("dots 4x4", "pontos 4x4"),
     ("dots 8x8", "pontos 8x8"),
     ("double click resets to", "clique duplo volta para"),
+    (
+        "drag a point, press to add one, right click to remove it",
+        "arraste um ponto, clique para pôr um, botão direito para tirar",
+    ),
     ("draw", "desenhar"),
     ("draw text", "desenhar texto"),
     ("drop an image here", "solte uma imagem aqui"),
@@ -606,6 +611,7 @@ pub(crate) static TABLE: &[(&str, &str)] = &[
     ("go to frame", "ir para o quadro"),
     ("gradient", "degradê"),
     ("gray", "cinza"),
+    ("green", "verde"),
     ("grid", "grade"),
     ("group {0}", "grupo {0}"),
     (
@@ -620,6 +626,7 @@ pub(crate) static TABLE: &[(&str, &str)] = &[
     ("harmony", "harmonia"),
     ("harmony: {0}", "harmonia: {0}"),
     ("height", "altura"),
+    ("histogram", "histograma"),
     ("hue", "matiz"),
     ("hue shift", "desvio de matiz"),
     (
@@ -686,6 +693,7 @@ pub(crate) static TABLE: &[(&str, &str)] = &[
         "guardar os pixels no documento",
     ),
     ("keep the selection's border", "manter a borda da seleção"),
+    ("keep these curves as", "guardar estas curvas como"),
     ("keep this layout as Mine", "guardar este layout como Meu"),
     (
         "keep to colors already there",
@@ -1062,6 +1070,7 @@ pub(crate) static TABLE: &[(&str, &str)] = &[
         "recolorir as cores dentro da faixa marcada como mistura das pontas",
     ),
     ("rectangle", "retângulo"),
+    ("red", "vermelho"),
     ("redo", "refazer"),
     ("redo: {0}", "refazer: {0}"),
     ("remove", "remover"),

@@ -22,6 +22,8 @@ pub enum Drag {
     Picker(super::picker::Part),
     /// The minimap.
     Minimap,
+    /// Point `i` of the curve being edited in the filter dialog.
+    CurvePoint(usize),
 }
 
 impl Studio {
@@ -67,6 +69,7 @@ impl Studio {
             Drag::Guide(vertical, i) => self.guide_moved(vertical, i, e.position),
             Drag::Picker(part) => self.picker_at(part, e.position, cx),
             Drag::Minimap => self.minimap_at(e.position, cx),
+            Drag::CurvePoint(i) => self.curve_drag(i, e.position, cx),
         }
         cx.notify();
     }

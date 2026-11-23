@@ -183,7 +183,14 @@ What each filter offers in the dialog:
 - replace color: from the foreground to the background color, as many pairs as wanted
   ("add a pair" takes the current colors), tolerance, the distance scale, keep alpha;
 - invert: lightness only, and in an indexed sprite the palette or the pixels;
-- curves: the presets and straight;
+- curves: an editor for each of red, green and blue together, red, green, blue and
+  alpha, input across and output up. A press near a point picks it up and drags it,
+  between its neighbours and never past them; a press elsewhere adds a point there;
+  a right click removes one, down to two. Behind the curve is the histogram of that
+  channel on the active cel (lightness for the shared curve), counted when the dialog
+  opens, and it can be hidden. Then the presets, the curves kept before, straight, and
+  "keep these curves as", which saves them under a name in `curves.txt` next to the
+  settings (a `[name]` line, then the text form above);
 - convolution: the kernel library, the edge mode, and whether alpha is filtered;
 - despeckle: radius, threshold, and keeping to colors already there.
 
