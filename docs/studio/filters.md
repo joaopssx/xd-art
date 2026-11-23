@@ -186,3 +186,8 @@ What each filter offers in the dialog:
 - curves: the presets and straight;
 - convolution: the kernel library, the edge mode, and whether alpha is filtered;
 - despeckle: radius, threshold, and keeping to colors already there.
+
+Tests check that a preview arriving after a newer one was asked for is dropped and the
+last one shown stays until the new one comes, that a preview changes neither the sprite
+nor its history and shows exactly what applying gives, and that "every shown layer"
+leaves out hidden and locked layers.

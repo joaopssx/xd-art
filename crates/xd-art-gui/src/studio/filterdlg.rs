@@ -153,6 +153,20 @@ pub fn target(
     })
 }
 
+/// What the canvas shows for `filter` on `target` in `frame`: the frame of a copy of
+/// `s` with the filter run on it. `s` itself is left as it is.
+#[must_use]
+pub fn preview_image(
+    s: &xd_art_doc::sprite::Sprite,
+    filter: &Filter,
+    target: &Target,
+    frame: usize,
+) -> Image {
+    let mut copy = s.snapshot();
+    filter.run(&mut copy, target).ok();
+    xd_art_paint::compose::frame_image(&copy, frame)
+}
+
 /// A choice that is on or off.
 fn chip(
     id: impl Into<ElementId>,
@@ -286,16 +300,13 @@ impl Studio {
         };
         let n = d.preview.ask();
         d.frame = doc.frame;
-        let mut copy = doc.sprite.snapshot();
+        let copy = doc.sprite.snapshot();
         let filter = d.filter.clone();
         let frame = doc.frame;
         d.task = Some(cx.spawn(async move |this, cx| {
             let img = cx
                 .background_executor()
-                .spawn(async move {
-                    filter.run(&mut copy, &target).ok();
-                    xd_art_paint::compose::frame_image(&copy, frame)
-                })
+                .spawn(async move { preview_image(&copy, &filter, &target, frame) })
                 .await;
             this.update(cx, |s, cx| {
                 let shown = s
@@ -730,3 +741,102 @@ fn note(text: &'static str, t: Palette) -> AnyElement {
 
 /// Remembers the settings each filter was last applied with.
 pub type Last = HashMap<Kind, Filter>;
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use xd_art_doc::color::{ColorMode, pack};
+    use xd_art_doc::image::Rect;
+
+    fn image(v: u8) -> Image {
+        let mut i = Image::new(1, 1, ColorMode::Rgba).unwrap();
+        i.fill(pack([v, v, v, 255]));
+        i
+    }
+
+    #[test]
+    fn a_late_preview_is_dropped_and_only_the_latest_shows() {
+        let mut p = Previews::default();
+        let first = p.ask();
+        let second = p.ask();
+        assert!(!p.arrive(first, image(1)), "older than the last asked");
+        assert!(p.image().is_none());
+        assert!(p.arrive(second, image(2)));
+        assert_eq!(p.image().map(|i| i.at(0, 0)), Some(pack([2, 2, 2, 255])));
+        let third = p.ask();
+        assert!(!p.arrive(second, image(9)), "the same one twice");
+        assert_eq!(
+            p.image().map(|i| i.at(0, 0)),
+            Some(pack([2, 2, 2, 255])),
+            "kept until the new one"
+        );
+        assert!(p.arrive(third, image(3)));
+    }
+
+    /// A 2 by 1 document, black then white, on one layer.
+    fn doc() -> super::super::session::Session {
+        let mut d = super::super::input::tests::doc();
+        let l = d.layer.unwrap();
+        d.sprite.begin("paint");
+        let id = d.sprite.ensure_cel(l, 0, Rect::new(0, 0, 2, 1)).unwrap();
+        let img = d.sprite.edit(id, Rect::new(0, 0, 2, 1)).unwrap();
+        img.set(0, 0, pack([0, 0, 0, 255]));
+        img.set(1, 0, pack([255, 255, 255, 255]));
+        d.sprite.commit();
+        d
+    }
+
+    #[test]
+    fn the_preview_is_what_applying_gives_and_changes_nothing() {
+        let mut d = doc();
+        let before = xd_art_paint::compose::frame_image(&d.sprite, 0);
+        let steps = d.sprite.history().done().count();
+        let f = Kind::Invert.start([0; 4], [0; 4]);
+        let t = target(&d, false, false, Channels::default()).unwrap();
+        let shown = preview_image(&d.sprite, &f, &t, 0);
+        assert_eq!(
+            xd_art_paint::compose::frame_image(&d.sprite, 0).bytes(),
+            before.bytes()
+        );
+        assert_eq!(d.sprite.history().done().count(), steps);
+        f.run(&mut d.sprite, &t).unwrap();
+        assert_eq!(
+            xd_art_paint::compose::frame_image(&d.sprite, 0).bytes(),
+            shown.bytes()
+        );
+        assert_ne!(shown.bytes(), before.bytes());
+    }
+
+    #[test]
+    fn every_shown_layer_leaves_out_hidden_and_locked_ones() {
+        let mut d = doc();
+        let a = d.layer.unwrap();
+        let b = d.sprite.add_layer("b", None, 1).unwrap();
+        let c = d.sprite.add_layer("c", None, 2).unwrap();
+        d.sprite
+            .set_layer(b, Some(false), None, None, None)
+            .unwrap();
+        d.sprite.set_layer(c, None, Some(true), None, None).unwrap();
+        d.sprite.add_frame(1);
+        let t = target(&d, true, true, Channels::default()).unwrap();
+        assert_eq!(t.layers, [a]);
+        assert_eq!(t.frames, [0, 1]);
+        let one = target(&d, false, false, Channels([true, false, false, false])).unwrap();
+        assert_eq!((one.layers, one.frames), (vec![a], vec![0]));
+        d.layer = None;
+        assert!(target(&d, false, false, Channels::default()).is_none());
+    }
+
+    #[test]
+    fn every_kind_starts_with_its_own_filter() {
+        for k in [
+            Kind::Replace,
+            Kind::Invert,
+            Kind::Curves,
+            Kind::Convolve,
+            Kind::Despeckle,
+        ] {
+            assert_eq!(Kind::of(&k.start([1; 4], [2; 4])), k);
+        }
+    }
+}
