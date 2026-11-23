@@ -434,3 +434,19 @@ they are shared out among the cores with scoped threads (no thread pool is kept
 around). A sprite with a single image takes the one thread path. A test checks that
 many images turned together come out the same as one at a time. Scaling the whole
 sprite goes through the same path (`Sprite::remake`).
+
+## Despeckle
+
+The channel median of `filter::median` on a 512 by 512 picture of random colors, best of
+five runs, measured on an AMD Ryzen 9 7950X (16 cores, 32 threads) under Windows 11 with
+`cargo test --release -p xd-art-paint median::tests::timing -- --ignored --nocapture`:
+
+| radius | sorting each window, 1 thread | sliding histogram, 1 thread | sliding histogram, every thread |
+|---|---|---|---|
+| 1 (3 by 3) | 70.1 ms | 31.4 ms | 5.4 ms |
+| 2 (5 by 5) | 132.1 ms | 36.5 ms | 5.4 ms |
+| 3 (7 by 7) | 176.9 ms | 43.9 ms | 5.7 ms |
+| 5 (11 by 11) | 312.6 ms | 60.3 ms | 6.7 ms |
+| 7 (15 by 15) | 495.0 ms | 78.7 ms | 7.6 ms |
+
+The histogram wins at every size, even 3 by 3, so it is used for every channel median.

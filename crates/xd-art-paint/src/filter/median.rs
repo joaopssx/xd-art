@@ -13,6 +13,12 @@
 //! - With a threshold, only pixels that differ from their median by more than it (the
 //!   largest difference of any channel) change, which keeps fine detail drawn on
 //!   purpose when it is less contrasted than the noise.
+//!
+//! The channel median keeps a histogram of each channel for the window and slides it
+//! along the row: one column comes in, one goes out, and the median moves
+//! from where it was instead of being sorted again. Rows are split into bands, one per
+//! thread; every pixel depends only on the input, so the result is the same with any
+//! number of threads.
 
 use xd_art_doc::color::{ColorMode, Rgba, luma, pack, unpack};
 use xd_art_doc::image::Image;
@@ -85,22 +91,144 @@ fn median_of(n: &mut [Rgba], how: Median) -> Rgba {
     }
 }
 
-/// `img` despeckled.
+/// One channel's histogram over the window, with the median found by moving from
+/// the last one.
+struct Window {
+    count: [u16; 256],
+    /// The current median.
+    med: usize,
+    /// How many values in the window are below `med`.
+    below: usize,
+}
+
+impl Window {
+    fn new() -> Self {
+        Self {
+            count: [0; 256],
+            med: 0,
+            below: 0,
+        }
+    }
+
+    fn add(&mut self, v: u8) {
+        self.count[usize::from(v)] += 1;
+        if usize::from(v) < self.med {
+            self.below += 1;
+        }
+    }
+
+    fn remove(&mut self, v: u8) {
+        self.count[usize::from(v)] -= 1;
+        if usize::from(v) < self.med {
+            self.below -= 1;
+        }
+    }
+
+    /// The value at position `mid` once sorted.
+    fn median(&mut self, mid: usize) -> u8 {
+        while self.below > mid {
+            self.med -= 1;
+            self.below -= usize::from(self.count[self.med]);
+        }
+        while self.below + usize::from(self.count[self.med]) <= mid {
+            self.below += usize::from(self.count[self.med]);
+            self.med += 1;
+        }
+        self.med as u8
+    }
+}
+
+/// The channel medians of `rows`, by sliding histograms.
+fn sliding_rows(px: &[Rgba], (w, h): (i32, i32), r: i32, rows: std::ops::Range<i32>) -> Vec<Rgba> {
+    let mid = (((2 * r + 1) * (2 * r + 1)) / 2) as usize;
+    let at = |x: i32, y: i32| px[(y.clamp(0, h - 1) * w + x.clamp(0, w - 1)) as usize];
+    let mut out = Vec::with_capacity(rows.len() * w as usize);
+    for y in rows {
+        let mut win: [Window; 4] = std::array::from_fn(|_| Window::new());
+        for i in -r..=r {
+            for j in -r..=r {
+                let p = at(i, y + j);
+                for (c, wn) in win.iter_mut().enumerate() {
+                    wn.add(p[c]);
+                }
+            }
+        }
+        for x in 0..w {
+            if x > 0 {
+                for j in -r..=r {
+                    let (gone, new) = (at(x - r - 1, y + j), at(x + r, y + j));
+                    for (c, wn) in win.iter_mut().enumerate() {
+                        wn.remove(gone[c]);
+                        wn.add(new[c]);
+                    }
+                }
+            }
+            out.push([0, 1, 2, 3].map(|c| win[c].median(mid)));
+        }
+    }
+    out
+}
+
+/// The medians of `rows`, sorting one window at a time.
+fn sorted_rows(
+    px: &[Rgba],
+    (w, h): (i32, i32),
+    r: i32,
+    how: Median,
+    rows: std::ops::Range<i32>,
+) -> Vec<Rgba> {
+    let mut n = Vec::with_capacity(((2 * r + 1) * (2 * r + 1)) as usize);
+    let mut out = Vec::with_capacity(rows.len() * w as usize);
+    for y in rows {
+        for x in 0..w {
+            around(px, (w, h), (x, y), r, &mut n);
+            out.push(median_of(&mut n, how));
+        }
+    }
+    out
+}
+
+/// `img` despeckled, on as many threads as the machine has.
 #[must_use]
 pub fn despeckle(img: &Image, d: &Despeckle) -> Image {
+    let threads = std::thread::available_parallelism().map_or(1, std::num::NonZero::get);
+    despeckle_on(img, d, threads)
+}
+
+/// `img` despeckled with its rows split into `threads` bands, each on its own thread.
+/// The result does not depend on `threads`.
+#[must_use]
+pub fn despeckle_on(img: &Image, d: &Despeckle, threads: usize) -> Image {
     let (w, h) = (img.width() as i32, img.height() as i32);
     let px: Vec<Rgba> = img.pixels().map(unpack).collect();
     let r = i32::from(d.radius.clamp(1, 7));
+    let band = img
+        .height()
+        .div_ceil(threads.clamp(1, h.max(1) as usize) as u32)
+        .max(1) as i32;
+    let medians: Vec<Rgba> = std::thread::scope(|scope| {
+        let jobs: Vec<_> = (0..h)
+            .step_by(band as usize)
+            .map(|y0| {
+                let rows = y0..(y0 + band).min(h);
+                let px = &px;
+                scope.spawn(move || {
+                    if d.how == Median::Channels {
+                        sliding_rows(px, (w, h), r, rows)
+                    } else {
+                        sorted_rows(px, (w, h), r, d.how, rows)
+                    }
+                })
+            })
+            .collect();
+        jobs.into_iter()
+            .flat_map(|j| j.join().unwrap_or_else(|e| std::panic::resume_unwind(e)))
+            .collect()
+    });
     let mut out = img.clone();
-    let mut n = Vec::with_capacity(((2 * r + 1) * (2 * r + 1)) as usize);
-    for y in 0..h {
-        for x in 0..w {
-            around(&px, (w, h), (x, y), r, &mut n);
-            let m = median_of(&mut n, d.how);
-            let old = px[(y * w + x) as usize];
-            if m != old && differs(m, old) > d.threshold {
-                out.put(x as u32, y as u32, pack(m));
-            }
+    for (i, (&m, &old)) in medians.iter().zip(&px).enumerate() {
+        if m != old && differs(m, old) > d.threshold {
+            out.put(i as u32 % w as u32, i as u32 / w as u32, pack(m));
         }
     }
     out
@@ -192,6 +320,51 @@ mod tests {
         assert_eq!(unpack(all.at(4, 6)), GROUND);
     }
 
+    fn noise(w: u32, h: u32) -> Image {
+        let mut img = Image::new(w, h, ColorMode::Rgba).unwrap();
+        let mut seed = 0x2545_f491_u32;
+        for y in 0..h as i32 {
+            for x in 0..w as i32 {
+                seed ^= seed << 13;
+                seed ^= seed >> 17;
+                seed ^= seed << 5;
+                img.set(x, y, seed);
+            }
+        }
+        img
+    }
+
+    #[test]
+    fn the_sliding_histogram_matches_sorting_on_any_number_of_threads() {
+        let img = noise(23, 17);
+        let (w, h) = (23, 17);
+        let px: Vec<Rgba> = img.pixels().map(unpack).collect();
+        for r in [1, 3, 5, 7] {
+            assert_eq!(
+                sliding_rows(&px, (w, h), r, 0..h),
+                sorted_rows(&px, (w, h), r, Median::Channels, 0..h),
+                "radius {r}"
+            );
+            let d = Despeckle {
+                radius: r as u8,
+                ..Despeckle::default()
+            };
+            let one = despeckle_on(&img, &d, 1);
+            for threads in [2, 3, 8, 64] {
+                assert_eq!(
+                    despeckle_on(&img, &d, threads).bytes(),
+                    one.bytes(),
+                    "{r} {threads}"
+                );
+            }
+        }
+        let tiny = noise(1, 1);
+        assert_eq!(
+            despeckle_on(&tiny, &Despeckle::default(), 4).bytes(),
+            tiny.bytes()
+        );
+    }
+
     #[test]
     fn by_lightness_only_colors_already_there_come_out() {
         let img = picture(|x, y| {
@@ -205,5 +378,36 @@ mod tests {
             ..Despeckle::default()
         };
         assert!(despeckle(&img, &d).pixels().all(|v| had.contains(&v)));
+    }
+
+    /// Prints how long each way takes on a 512 by 512 picture of noise, best of five.
+    /// `cargo test --release -p xd-art-paint median::tests::timing -- --ignored --nocapture`
+    #[test]
+    #[ignore = "a timing, not a check"]
+    fn timing() {
+        let img = noise(512, 512);
+        let px: Vec<Rgba> = img.pixels().map(unpack).collect();
+        for r in [1, 2, 3, 5, 7] {
+            let mut best = [f64::MAX; 3];
+            for _ in 0..5 {
+                let t = std::time::Instant::now();
+                let _ = sorted_rows(&px, (512, 512), r, Median::Channels, 0..512);
+                best[0] = best[0].min(t.elapsed().as_secs_f64() * 1000.0);
+                let t = std::time::Instant::now();
+                let _ = sliding_rows(&px, (512, 512), r, 0..512);
+                best[1] = best[1].min(t.elapsed().as_secs_f64() * 1000.0);
+                let d = Despeckle {
+                    radius: r as u8,
+                    ..Despeckle::default()
+                };
+                let t = std::time::Instant::now();
+                let _ = despeckle(&img, &d);
+                best[2] = best[2].min(t.elapsed().as_secs_f64() * 1000.0);
+            }
+            println!(
+                "radius {r}: sorting {:.1} ms, sliding {:.1} ms, sliding on every thread {:.1} ms",
+                best[0], best[1], best[2]
+            );
+        }
     }
 }

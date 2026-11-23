@@ -148,3 +148,10 @@ A threshold limits the change to pixels that differ from their median by more th
 Tests check that a lone pixel disappears in every mode and size, that with a threshold
 a faint one pixel line stays while a bright speck still goes, and that the lightness
 median gives only colors that were there.
+
+The channel median does not sort each window. It keeps a histogram of every channel for
+the window and slides it along the row, one column in and one out, and moves the
+median from where it was. Rows are split into bands, one per thread; each pixel depends
+only on the input, so the result is the same on any number of threads, which a test
+checks against sorting with 1 to 64 threads. The lightness median still sorts, since it
+needs the whole color. Times are in `docs/performance.md`.
