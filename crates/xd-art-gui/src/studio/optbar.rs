@@ -240,6 +240,36 @@ impl Studio {
                 cx,
                 |t| t.axis = None,
             ));
+            // Through the middle of the view instead, for working on a part of a big
+            // sprite.
+            let b = self.canvas_bounds.get();
+            let mid = (
+                f32::from(b.size.width) / 2.0,
+                f32::from(b.size.height) / 2.0,
+            );
+            let at = self.doc().map(|d| d.camera.to_sprite(mid));
+            items.push(
+                div()
+                    .id("axis-view")
+                    .px_2()
+                    .h(px(22.0))
+                    .flex()
+                    .items_center()
+                    .rounded(px(4.0))
+                    .border_1()
+                    .border_color(t.border)
+                    .text_color(t.muted)
+                    .hover(|d| d.text_color(t.text))
+                    .on_click(cx.listener(move |s, _, _, cx| {
+                        if let Some(p) = at {
+                            s.tools.axis =
+                                Some(xd_art_paint::symmetry::Symmetry::around(mode, p).axis);
+                        }
+                        cx.notify();
+                    }))
+                    .child(tr(mark("center of the view")).to_owned())
+                    .into_any_element(),
+            );
         }
     }
 

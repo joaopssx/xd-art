@@ -295,6 +295,7 @@ pub(crate) static TABLE: &[(&str, &str)] = &[
     ("cell width", "largura da célula"),
     ("cels", "cels"),
     ("center", "centro"),
+    ("center of the view", "centro da vista"),
     ("center the sprite", "centralizar o sprite"),
     ("centered", "centralizada"),
     ("change", "mudar"),

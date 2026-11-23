@@ -160,6 +160,15 @@ brings pixels drawn past one edge back in from the opposite edge, for textures t
 repeat without seams. Both happen inside the stroke, so every tool that draws through a
 stroke has them.
 
+In Studio the options bar sets the axes: they start through the middle of the sprite
+("center"), move a pixel at a time with the axis steppers, go through pixel centers
+instead of edges (so an odd width has a middle column of its own, and an even one has
+none doubled), or go through the middle of the view with "center of the view"
+(`Symmetry::around`), for working on one part of a large sprite. The axis is drawn
+across the canvas; it is moved with the steppers rather than dragged, since a press on
+the canvas draws. Tests check that 2 and 4 radial copies are exact half and quarter
+turns, so every pixel of a square, odd or even, is some pixel's turn.
+
 ## Selections and transforms
 
 Selections are made as rectangles, ellipses, lassos and polygons, with the magic wand

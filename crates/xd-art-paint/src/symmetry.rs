@@ -44,6 +44,16 @@ impl Symmetry {
         }
     }
 
+    /// `mode` with its axes through sprite position `p` (with fractions), on the
+    /// nearest pixel edge or center: for putting them where the view is looking.
+    #[must_use]
+    pub fn around(mode: Mode, p: (f32, f32)) -> Self {
+        Self {
+            mode,
+            axis: ((2.0 * p.0).round() as i32, (2.0 * p.1).round() as i32),
+        }
+    }
+
     /// `p` and its mirror images, without repeats.
     #[must_use]
     pub fn points(&self, p: (i32, i32)) -> Vec<(i32, i32)> {
@@ -94,6 +104,46 @@ mod tests {
         let both = Symmetry::centered(Mode::Both, 4, 4);
         assert_eq!(both.points((0, 0)), [(0, 0), (0, 3), (3, 0), (3, 3)]);
         assert_eq!(Symmetry::default().points((5, 5)), [(5, 5)]);
+    }
+
+    #[test]
+    fn axes_go_through_the_nearest_edge_or_center() {
+        assert_eq!(Symmetry::around(Mode::Both, (4.1, 7.6)).axis, (8, 15));
+        assert_eq!(Symmetry::around(Mode::Both, (4.3, -1.0)).axis, (9, -2));
+    }
+
+    #[test]
+    fn two_and_four_radial_copies_turn_pixels_exactly() {
+        // On an even and an odd square, around its middle.
+        for side in [8u32, 9] {
+            let s = side as i32;
+            let two = Symmetry::centered(Mode::Radial(2), side, side);
+            let four = Symmetry::centered(Mode::Radial(4), side, side);
+            let mut hit = std::collections::HashSet::new();
+            for y in 0..s {
+                for x in 0..s {
+                    let half = two.points((x, y));
+                    assert!(
+                        half.contains(&(s - 1 - x, s - 1 - y)),
+                        "half turn of {x},{y}"
+                    );
+                    let quarter = four.points((x, y));
+                    // A quarter turn about the middle: (x, y) goes to (s-1-y, x).
+                    assert!(quarter.contains(&(s - 1 - y, x)), "quarter turn of {x},{y}");
+                    assert!(
+                        quarter
+                            .iter()
+                            .all(|&(a, b)| (0..s).contains(&a) && (0..s).contains(&b))
+                    );
+                    hit.extend(quarter);
+                }
+            }
+            assert_eq!(
+                hit.len(),
+                (s * s) as usize,
+                "every pixel is some pixel's turn"
+            );
+        }
     }
 
     #[test]
