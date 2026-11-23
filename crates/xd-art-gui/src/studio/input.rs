@@ -150,8 +150,12 @@ pub struct Tools {
     pub align: xd_art_paint::brush::Align,
     /// How filled polygons that cross themselves are filled.
     pub fill_rule: xd_art_paint::polygon::Rule,
-    /// The picker reads what is seen, not only the active layer.
-    pub pick_seen: bool,
+    /// Which pixels the picker reads.
+    pub pick_from: xd_art_paint::pick::Source,
+    /// What the picker takes from them.
+    pub pick_channel: xd_art_paint::pick::Channel,
+    /// The side of the square the picker averages: 1, 3 or 5.
+    pub pick_size: u8,
     /// Where the bucket spreads.
     pub fill: Area,
     /// Rectangles and ellipses are filled.
@@ -221,7 +225,9 @@ impl Default for Tools {
             steady: xd_art_paint::stabilize::Mode::Off,
             align: xd_art_paint::brush::Align::Dab,
             fill_rule: xd_art_paint::polygon::Rule::EvenOdd,
-            pick_seen: true,
+            pick_from: xd_art_paint::pick::Source::Seen,
+            pick_channel: xd_art_paint::pick::Channel::Both,
+            pick_size: 1,
             fill: Area {
                 contiguous: true,
                 ..Area::default()
@@ -330,7 +336,11 @@ impl Tools {
                 self.smudge = d.smudge;
                 self.retouch = d.retouch;
             }
-            Tool::Picker => self.pick_seen = d.pick_seen,
+            Tool::Picker => {
+                self.pick_from = d.pick_from;
+                self.pick_channel = d.pick_channel;
+                self.pick_size = d.pick_size;
+            }
             Tool::Bucket => self.fill = d.fill,
             Tool::Gradient => {
                 self.gradient = d.gradient;
@@ -978,26 +988,25 @@ impl Input {
     }
 }
 
-/// The picker: the color under `p` becomes the foreground (primary button) or the
-/// background color.
+/// The picker: the color under `p`, read and averaged as the picker's options say,
+/// goes to the foreground (primary button) or the background color.
 fn pick(doc: &Session, tools: &mut Tools, p: Pointer) {
-    let (x, y) = p.pixel();
-    let c = if tools.pick_seen {
-        doc.view.image().get(x, y).map(xd_art_doc::color::unpack)
-    } else {
-        let s = &doc.sprite;
-        doc.layer.and_then(|l| {
-            let c = s.cel(l, doc.frame)?;
-            let v = s.cel_image(l, doc.frame)?.get(x - c.x, y - c.y)?;
-            Some(s.rgba(v))
-        })
+    use xd_art_paint::pick::{sample, take};
+    let Some(c) = sample(
+        &doc.sprite,
+        doc.layer,
+        doc.frame,
+        p.pixel(),
+        tools.pick_from,
+        tools.pick_size,
+    ) else {
+        return;
     };
-    if let Some(c) = c {
-        match p.button {
-            Button::Primary => tools.fg = c,
-            Button::Secondary => tools.bg = c,
-        }
-    }
+    let to = match p.button {
+        Button::Primary => &mut tools.fg,
+        Button::Secondary => &mut tools.bg,
+    };
+    *to = take(tools.pick_channel, c, *to);
 }
 
 #[cfg(test)]

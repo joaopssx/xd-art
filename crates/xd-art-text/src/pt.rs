@@ -167,6 +167,7 @@ pub(crate) static TABLE: &[(&str, &str)] = &[
     ("all frames", "todos os quadros"),
     ("all visible layers", "todas as camadas visíveis"),
     ("alpha", "alfa"),
+    ("alpha only", "só o alfa"),
     ("alpha threshold", "limite de alfa"),
     (
         "also works by dropping the file",
@@ -188,6 +189,8 @@ pub(crate) static TABLE: &[(&str, &str)] = &[
     ("as in Convert", "como no Convert"),
     ("asking lospec.com for {0}", "pedindo {0} ao lospec.com"),
     ("at the corner", "no canto"),
+    ("average of 3x3", "média de 3x3"),
+    ("average of 5x5", "média de 5x5"),
     (
         "average of the whole area; clean, a bit blurry",
         "média da área inteira; limpo, um pouco borrado",
@@ -327,6 +330,7 @@ pub(crate) static TABLE: &[(&str, &str)] = &[
         "pontos agrupados, como retícula de impressão",
     ),
     ("color", "cor"),
+    ("color and alpha", "cor e alfa"),
     ("color burn", "superexposição de cor"),
     ("color dodge", "subexposição de cor"),
     ("color mode", "modo de cor"),
@@ -335,6 +339,7 @@ pub(crate) static TABLE: &[(&str, &str)] = &[
         "color {0}: {1}   enter applies, escape cancels",
         "cor {0}: {1}   enter aplica, esc cancela",
     ),
+    ("color, keep alpha", "cor, mantém o alfa"),
     (
         "colored brush, original colors",
         "pincel colorido, cores originais",
@@ -549,6 +554,7 @@ pub(crate) static TABLE: &[(&str, &str)] = &[
     ),
     ("frames {0} to {1}", "quadros {0} a {1}"),
     ("free height", "altura livre"),
+    ("from all but this layer", "de tudo menos esta camada"),
     ("from color", "da cor"),
     ("from every cel", "de todas as células"),
     (
@@ -559,6 +565,8 @@ pub(crate) static TABLE: &[(&str, &str)] = &[
     ("from the image", "da imagem"),
     ("from the selection", "a partir da seleção"),
     ("from the sprite", "do sprite"),
+    ("from this layer", "desta camada"),
+    ("from what is seen", "do que se vê"),
     ("gamma", "gama"),
     ("generate from image", "gerar a partir de imagem"),
     (
@@ -867,6 +875,7 @@ pub(crate) static TABLE: &[(&str, &str)] = &[
         "one palette color per region of the image; poster look",
         "uma cor da paleta por região da imagem; cara de pôster",
     ),
+    ("one pixel", "um pixel"),
     ("one sheet", "uma folha"),
     (
         "one source pixel per output pixel; sharp, can miss thin lines",
@@ -1256,6 +1265,10 @@ pub(crate) static TABLE: &[(&str, &str)] = &[
     (
         "the animation, skipped frames left out",
         "a animação, sem os quadros pulados",
+    ),
+    (
+        "the average takes the closest palette color",
+        "a média vira a cor mais próxima da paleta",
     ),
     (
         "the bottom layer is the background",

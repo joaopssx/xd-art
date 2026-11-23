@@ -54,8 +54,23 @@ In Studio the eraser's options are "all visible layers" and "only this color".
 
 ## Picker
 
-The picker takes the color under the pointer, from what is seen or from the active
-layer only, into the current color (the background color with the second button).
+The picker takes the color under the pointer into the current color (the background
+color with the second button). Its three buttons in the options bar each go to the next
+choice when clicked, and are kept with the tool:
+
+- where it reads: from what is seen (the default), from this layer only, or from all but
+  this layer, everything shown composited without the active layer;
+- what it takes: color and alpha (the default), the color keeping the current alpha,
+  or the alpha only, keeping the current color;
+- how much: one pixel, or the average of the 3 by 3 or 5 by 5 square around it, to get
+  the color in the middle of noisy pixels. The average weighs each pixel's color by its
+  alpha, so transparent pixels do not darken it, and pixels past the sprite's edge are
+  not counted. In an indexed sprite an average is usually not a palette color, so it
+  becomes the closest one, and the options bar says so while an average is chosen.
+
+Reading what is seen composites only the square it needs (`xd_art_paint::pick`), not
+the whole frame. A test checks averages over a known area from each source, at a
+corner, and in an indexed sprite.
 Holding Alt turns the pencil, eraser, spray, bucket and smudge into the picker for a
 press, and back when Alt is let go; shapes keep Alt for drawing from the center and
 selections for taking away. While picking, a loupe in the canvas's top-right corner

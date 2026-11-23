@@ -86,6 +86,41 @@ pub(crate) fn stepper(
         .into_any_element()
 }
 
+/// The entry after `now` in `all`, back to the first after the last.
+fn next<T: Copy + PartialEq>(all: &[T], now: T) -> T {
+    let i = all.iter().position(|x| *x == now).unwrap_or(0);
+    all[(i + 1) % all.len()]
+}
+
+/// The picker's source on its button.
+fn source_name(s: xd_art_paint::pick::Source) -> &'static str {
+    use xd_art_paint::pick::Source;
+    match s {
+        Source::Layer => mark("from this layer"),
+        Source::Seen => mark("from what is seen"),
+        Source::Others => mark("from all but this layer"),
+    }
+}
+
+/// The picker's channel on its button.
+fn channel_name(c: xd_art_paint::pick::Channel) -> &'static str {
+    use xd_art_paint::pick::Channel;
+    match c {
+        Channel::Color => mark("color, keep alpha"),
+        Channel::Alpha => mark("alpha only"),
+        Channel::Both => mark("color and alpha"),
+    }
+}
+
+/// The picker's square on its button.
+fn size_name(n: u8) -> &'static str {
+    match n {
+        3 => mark("average of 3x3"),
+        5 => mark("average of 5x5"),
+        _ => mark("one pixel"),
+    }
+}
+
 /// Brush size up or down by one, within limits.
 pub fn resize_brush(t: &mut Tools, by: i32) {
     t.brush.size = (t.brush.size as i32 + by).clamp(1, MAX_SIZE as i32) as u32;
@@ -666,14 +701,46 @@ impl Studio {
                     |t| t.move_wrap = !t.move_wrap,
                 ));
             }
-            Tool::Picker => items.push(toggle(
-                "pick-seen",
-                mark("what is seen"),
-                tools.pick_seen,
-                t,
-                cx,
-                |t| t.pick_seen = !t.pick_seen,
-            )),
+            Tool::Picker => {
+                use xd_art_paint::pick::{Channel, SIZES, Source};
+                items.push(toggle(
+                    "pick-from",
+                    source_name(tools.pick_from),
+                    tools.pick_from != Source::Seen,
+                    t,
+                    cx,
+                    move |t| t.pick_from = next(&Source::ALL, t.pick_from),
+                ));
+                items.push(toggle(
+                    "pick-channel",
+                    channel_name(tools.pick_channel),
+                    tools.pick_channel != Channel::Both,
+                    t,
+                    cx,
+                    move |t| t.pick_channel = next(&Channel::ALL, t.pick_channel),
+                ));
+                items.push(toggle(
+                    "pick-size",
+                    size_name(tools.pick_size),
+                    tools.pick_size > 1,
+                    t,
+                    cx,
+                    move |t| t.pick_size = next(&SIZES, t.pick_size),
+                ));
+                let indexed = self
+                    .doc()
+                    .is_some_and(|d| d.sprite.mode() == xd_art_doc::color::ColorMode::Indexed);
+                if indexed && tools.pick_size > 1 {
+                    items.push(
+                        div()
+                            .text_color(t.muted)
+                            .child(
+                                tr(mark("the average takes the closest palette color")).to_owned(),
+                            )
+                            .into_any_element(),
+                    );
+                }
+            }
             _ => {}
         }
         // What the right button does here; Shift and a click sets it for every tool.
