@@ -45,7 +45,7 @@ Hovering a dither mode in its menu shows a small preview of it on the current im
 | Ctrl+= / Ctrl+- | zoom in / out |
 | Ctrl+G | pixel grid (only drawn when pixels are big enough) |
 | Ctrl+B | before and after: a divider you can drag, then the source alone, then off |
-| F11 | only the image, full screen; Escape leaves |
+| F11 | only the image and the footer, full screen; Escape leaves |
 
 Pixels are drawn with nearest neighbor scaling on the CPU at the screen's own
 resolution, so they stay square at every zoom and on high DPI screens.
@@ -146,7 +146,7 @@ of Ctrl.
 | Ctrl+/ | list every shortcut |
 | Ctrl+T | next theme |
 | Ctrl+Shift+T | accent color from the image on or off |
-| F11 (Cmd+Ctrl+F) | image only, full screen |
+| F11 (Cmd+Ctrl+F) | image only (the footer stays), full screen |
 | Ctrl+Shift+M | transitions off or on |
 | Ctrl+S | export, recipes and palette import |
 | Ctrl+Shift+D | startup and conversion times |

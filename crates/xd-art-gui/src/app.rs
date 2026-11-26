@@ -1718,9 +1718,9 @@ impl Render for Root {
             )
             .when(!image_only, |d| d.child(self.top_bar(t, cx)))
             .child(middle)
-            .when(!image_only, |d| {
-                d.child(self.status_bar(t, cx)).child(widgets::footer(t))
-            })
+            .when(!image_only, |d| d.child(self.status_bar(t, cx)))
+            // The footer stays in full screen too: nothing may take it off the window.
+            .child(widgets::footer(t))
             .when(image_only && self.edge_hover, |d| {
                 d.child(
                     div()
