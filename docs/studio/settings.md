@@ -13,8 +13,14 @@ changes apply at once, with nothing to confirm. The sections:
 - Performance: threads for conversions.
 - Experimental, set apart in its own color: keeping undone steps as history branches.
 
+The box at the top filters the list as it is typed, by name or explanation in either
+language, any case. A preference that is not at its default has "default" next to it,
+which puts it back; "reset all" asks once more and then puts every one of Studio's own
+preferences back (theme, language and animations belong to the app and are left).
+
 Studio's own preferences are kept in a small binary block of the app's config file,
 with a version and a layout described in `prefs.rs`; every later addition goes at the
 end, so files from older builds still read and give the defaults for what they lack.
-A test checks that every preference is listed once, shows a value at its default and
-stays readable after stepping either way.
+Tests check that every preference is listed once, shows a value at its default, stays
+readable after stepping either way and comes back to its default with "default", and
+what the search finds.

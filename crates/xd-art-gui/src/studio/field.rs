@@ -44,6 +44,8 @@ pub enum Target {
     KernelBias,
     /// The name the kernel of the filter dialog is kept under.
     KernelName,
+    /// The search of the preferences dialog.
+    PrefSearch,
 }
 
 /// An open field.
@@ -136,6 +138,7 @@ impl Studio {
             Target::RecipeName => self.save_recipe(&f.text, cx),
             Target::CurveName => self.save_curves(f.text.trim(), cx),
             Target::KernelName => self.save_kernel(f.text.trim(), cx),
+            Target::PrefSearch => self.pref_query = f.text,
             Target::KernelWeight(_) | Target::KernelDivisor | Target::KernelBias => {
                 self.kernel_typed(&f.target, &f.text, cx);
             }

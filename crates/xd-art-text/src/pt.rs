@@ -565,6 +565,10 @@ pub(crate) static TABLE: &[(&str, &str)] = &[
     ),
     ("every default", "todos os padrões"),
     ("every frame", "todos os quadros"),
+    (
+        "every preference to its default?",
+        "todas as preferências para o padrão?",
+    ),
     ("every shown layer", "todas as camadas à mostra"),
     ("exclusion", "exclusão"),
     ("export", "exportar"),
@@ -1012,6 +1016,7 @@ pub(crate) static TABLE: &[(&str, &str)] = &[
         "nada na imagem seleciona algo",
     ),
     ("nothing is selected", "nada selecionado"),
+    ("nothing matches", "nada combina"),
     ("nothing to copy", "nada para copiar"),
     (
         "nothing to make a brush from",
@@ -1208,6 +1213,7 @@ pub(crate) static TABLE: &[(&str, &str)] = &[
         "replacing, pixels keep their numbers",
         "substituindo, os pixels mantêm seus números",
     ),
+    ("reset all", "restaurar tudo"),
     ("reset this tool", "restaurar esta ferramenta"),
     ("resize canvas", "redimensionar a tela"),
     (
@@ -1262,6 +1268,7 @@ pub(crate) static TABLE: &[(&str, &str)] = &[
     ("screen", "tela"),
     ("scroll speed", "velocidade da rolagem"),
     ("search by name", "buscar pelo nome"),
+    ("search the preferences", "buscar nas preferências"),
     ("seed", "semente"),
     ("seed {0}", "semente {0}"),
     ("select again", "selecionar de novo"),

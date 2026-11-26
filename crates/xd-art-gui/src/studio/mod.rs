@@ -145,6 +145,10 @@ pub struct Studio {
     filter_dlg: Option<filterdlg::FilterDialog>,
     /// The work grid panel is open.
     grid_panel: bool,
+    /// What the preferences are filtered by.
+    pref_query: String,
+    /// "Reset all" was pressed and waits for yes or no.
+    pref_confirm: bool,
     /// A smooth zoom step on its way: which document, the step, and when it began.
     glide: Option<(usize, zoom::Glide, std::time::Instant)>,
     /// The settings each filter was last applied with.
@@ -292,6 +296,8 @@ impl Studio {
             builtins: None,
             filter_dlg: None,
             grid_panel: false,
+            pref_query: String::new(),
+            pref_confirm: false,
             glide: None,
             filter_last: filterdlg::Last::default(),
             swatch_bounds: std::rc::Rc::default(),

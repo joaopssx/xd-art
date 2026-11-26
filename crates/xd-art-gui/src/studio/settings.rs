@@ -373,6 +373,83 @@ pub fn value(s: &Settings, knob: Knob) -> String {
     }
 }
 
+/// `s` with `knob` back at its default.
+#[must_use]
+pub fn reset(s: Settings, knob: Knob) -> Settings {
+    let d = Settings::default();
+    match knob {
+        Knob::Autosave => Settings {
+            autosave: d.autosave,
+            ..s
+        },
+        Knob::Minutes => Settings {
+            autosave_minutes: d.autosave_minutes,
+            ..s
+        },
+        Knob::Steps => Settings {
+            undo_steps: d.undo_steps,
+            ..s
+        },
+        Knob::Memory => Settings {
+            undo_mib: d.undo_mib,
+            ..s
+        },
+        Knob::Notch => Settings {
+            zoom_notch: d.zoom_notch,
+            ..s
+        },
+        Knob::Threads => Settings {
+            threads: d.threads,
+            ..s
+        },
+        Knob::Tree => Settings {
+            history_tree: d.history_tree,
+            ..s
+        },
+        Knob::WheelScrolls => Settings {
+            wheel_scrolls: d.wheel_scrolls,
+            ..s
+        },
+        Knob::ZoomMiddle => Settings {
+            zoom_from_middle: d.zoom_from_middle,
+            ..s
+        },
+        Knob::Invert => Settings {
+            invert_wheel: d.invert_wheel,
+            ..s
+        },
+        Knob::Smooth => Settings {
+            smooth_zoom: d.smooth_zoom,
+            ..s
+        },
+        Knob::ScrollSpeed => Settings {
+            scroll_speed: d.scroll_speed,
+            ..s
+        },
+        Knob::Language | Knob::Theme | Knob::Animations | Knob::Shortcuts => s,
+    }
+}
+
+/// Whether `knob` is at its default in `s`.
+#[must_use]
+pub fn is_default(s: &Settings, knob: Knob) -> bool {
+    reset(*s, knob) == *s
+}
+
+/// The preferences whose name or explanation holds `query`, any case, in its words.
+#[must_use]
+pub fn matching(query: &str) -> Vec<usize> {
+    let q = query.trim().to_lowercase();
+    (0..ITEMS.len())
+        .filter(|&i| {
+            q.is_empty()
+                || [ITEMS[i].label, ITEMS[i].hint]
+                    .iter()
+                    .any(|t| t.contains(&q) || tr(t).to_lowercase().contains(&q))
+        })
+        .collect()
+}
+
 /// `s` with `knob` stepped up or down, or turned around for a switch. The app's own
 /// preferences are not in [`Settings`] and leave it as it is.
 fn step(s: Settings, knob: Knob, up: bool) -> Settings {
@@ -534,6 +611,7 @@ impl Studio {
                                 cx.listener(move |st, _, _, cx| st.press_knob(knob, true, cx)),
                             ))
                     };
+                let changed = knob.own() && !is_default(&s, knob);
                 div()
                     .flex()
                     .items_center()
@@ -547,6 +625,83 @@ impl Studio {
                             .child(div().text_color(t.muted).child(tr(it.hint).to_owned())),
                     )
                     .child(control)
+                    .child(
+                        div()
+                            .id(("set-default", k))
+                            .w(px(54.0))
+                            .text_color(t.muted)
+                            .when(changed, |d| {
+                                d.hover(|d| d.text_color(t.text))
+                                    .on_click(cx.listener(move |st, _, _, cx| {
+                                        st.prefs.settings = reset(st.prefs.settings, knob);
+                                        st.apply_settings(cx);
+                                    }))
+                                    .child(tr("default").to_owned())
+                            }),
+                    )
+            };
+        let query = match &self.field {
+            Some(f) if f.target == super::field::Target::PrefSearch => f.text.clone(),
+            _ => self.pref_query.clone(),
+        };
+        let found = matching(&query);
+        let search = self
+            .field_view(super::field::Target::PrefSearch, t)
+            .unwrap_or_else(|| {
+                let q = query.clone();
+                div()
+                    .id("settings-search")
+                    .flex_1()
+                    .px_1()
+                    .h(px(20.0))
+                    .rounded(px(3.0))
+                    .border_1()
+                    .border_color(t.border)
+                    .text_color(if query.is_empty() { t.muted } else { t.text })
+                    .on_click(cx.listener(move |st, _, _, cx| {
+                        st.open_field(super::field::Target::PrefSearch, &q, cx);
+                    }))
+                    .child(if query.is_empty() {
+                        tr(mark("search the preferences")).to_owned()
+                    } else {
+                        query.clone()
+                    })
+                    .into_any_element()
+            });
+        let reset_all =
+            if self.pref_confirm {
+                div()
+                    .flex()
+                    .gap_1()
+                    .child(
+                        div()
+                            .text_color(t.danger)
+                            .child(tr(mark("every preference to its default?")).to_owned()),
+                    )
+                    .child(button(("set-reset-yes", 0), tr("yes").to_owned()).on_click(
+                        cx.listener(|st, _, _, cx| {
+                            st.prefs.settings = Settings::default();
+                            st.pref_confirm = false;
+                            st.apply_settings(cx);
+                        }),
+                    ))
+                    .child(
+                        button(("set-reset-no", 0), tr("no").to_owned()).on_click(cx.listener(
+                            |st, _, _, cx| {
+                                st.pref_confirm = false;
+                                cx.notify();
+                            },
+                        )),
+                    )
+            } else {
+                div().child(
+                    button(("set-reset-all", 0), tr(mark("reset all")).to_owned()).on_click(
+                        cx.listener(|st, _, _, cx| {
+                            st.pref_confirm = true;
+                            cx.notify();
+                        }),
+                    ),
+                )
             };
         let mut body = div()
             .id("settings-body")
@@ -554,11 +709,18 @@ impl Studio {
             .flex_col()
             .gap_1()
             .overflow_y_scroll();
+        if found.is_empty() {
+            body = body.child(
+                div()
+                    .text_color(t.muted)
+                    .child(tr(mark("nothing matches")).to_owned()),
+            );
+        }
         for sec in Section::ALL {
             let items: Vec<_> = ITEMS
                 .iter()
                 .enumerate()
-                .filter(|(_, it)| it.section == sec)
+                .filter(|(i, it)| it.section == sec && found.contains(i))
                 .collect();
             if items.is_empty() {
                 continue;
@@ -609,6 +771,14 @@ impl Studio {
                             button(("set-close", 0), tr("close").to_owned())
                                 .on_click(cx.listener(|st, _, _, cx| st.toggle_settings(cx))),
                         ),
+                )
+                .child(
+                    div()
+                        .flex()
+                        .items_center()
+                        .gap_2()
+                        .child(search)
+                        .child(reset_all),
                 )
                 .child(body)
                 .into_any_element(),
@@ -664,6 +834,25 @@ mod tests {
         for sec in Section::ALL {
             assert!(ITEMS.iter().any(|i| i.section == sec), "{sec:?} is empty");
         }
+    }
+
+    #[test]
+    fn resets_and_search() {
+        let d = Settings::default();
+        for it in ITEMS {
+            let moved = step(step(d, it.knob, true), it.knob, true);
+            assert_eq!(reset(moved, it.knob), d, "{:?}", it.knob);
+            assert!(is_default(&d, it.knob));
+        }
+        assert!(!is_default(&step(d, Knob::Steps, true), Knob::Steps));
+        assert_eq!(matching("").len(), ITEMS.len());
+        let wheel = matching("WHEEL");
+        assert!(wheel.iter().all(|&i| {
+            let it = ITEMS[i];
+            it.label.contains("wheel") || it.hint.contains("wheel")
+        }));
+        assert!(wheel.len() >= 3);
+        assert!(matching("no such preference").is_empty());
     }
 
     #[test]
