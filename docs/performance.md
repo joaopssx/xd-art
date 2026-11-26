@@ -468,3 +468,14 @@ of a clear 1024 by 1024 sprite at zoom 1, best of nine, with
 | any size, worked out per column and row | 6.04 ms |
 
 Choosing the square size costs about 5% of the time to build a tile of a clear sprite.
+
+## Startup after the view and interface points
+
+`scripts/measure-startup.sh 15` on the same machine (AMD Ryzen 9 7950X, Windows 11),
+release builds, the median first frame: 277.28 ms with the view and interface work
+(tool bar settings, overlays, quick actions, themes and language files), against
+274.88 ms for the build just before it, measured the same day. The build before had
+measured 271.43 ms some days earlier, so about 3.5 ms of the difference is the machine
+and about 2 ms is the new work. Hiding the quick actions bar made no difference
+(279.17 ms). A theme or language file of one's own is read at startup only when one was
+chosen; none was for these runs.
