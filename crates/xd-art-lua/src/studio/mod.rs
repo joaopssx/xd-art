@@ -8,12 +8,16 @@
 //!
 //! - `app`: `app.apiVersion` (the version of this API, see [`API_VERSION`]),
 //!   `app.version` (xd-art's), `app.transaction(name, fn)`.
-//! - `sprite`: the document, with its layers, cels and frames (`doc` module).
+//! - `sprite`: the document, with its layers, cels and frames (`doc` module), its
+//!   `palette` and `selection` (`color` module).
+//! - `color`, for making and reading colors, and `tools`, the colors and brush size
+//!   drawing uses (`color` module).
 //!
 //! Layers, frames and the like are numbered from 1, as Lua numbers lists; pixel
 //! positions start at 0, as images do. A wrong value is a script error that names the
 //! script and the line, never a crash.
 
+mod color;
 mod doc;
 
 use std::cell::RefCell;
@@ -31,6 +35,33 @@ pub const API_VERSION: u32 = 1;
 /// The longest a script may run unless told otherwise.
 pub const TIME_LIMIT: Duration = Duration::from_secs(30);
 
+/// Where the user is when a script starts, and what it draws with.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct Start {
+    /// The frame shown, from 0.
+    pub frame: usize,
+    /// The active layer.
+    pub layer: Option<LayerId>,
+    /// The foreground color.
+    pub fg: xd_art_doc::color::Rgba,
+    /// The background color.
+    pub bg: xd_art_doc::color::Rgba,
+    /// The brush size.
+    pub brush: u32,
+}
+
+impl Default for Start {
+    fn default() -> Self {
+        Self {
+            frame: 0,
+            layer: None,
+            fg: [0, 0, 0, 255],
+            bg: [255, 255, 255, 255],
+            brush: 1,
+        }
+    }
+}
+
 /// What a script works on: the sprite and where the user is in it.
 #[derive(Debug)]
 pub struct Ctx {
@@ -40,6 +71,12 @@ pub struct Ctx {
     pub frame: usize,
     /// The active layer.
     pub layer: Option<LayerId>,
+    /// The foreground color.
+    pub fg: xd_art_doc::color::Rgba,
+    /// The background color.
+    pub bg: xd_art_doc::color::Rgba,
+    /// The brush size.
+    pub brush: u32,
     /// What the script printed, line by line.
     pub log: Vec<String>,
 }
@@ -47,15 +84,14 @@ pub struct Ctx {
 /// The shared handle every script object holds.
 pub type Shared = Rc<RefCell<Ctx>>;
 
-/// A script's result: the sprite with its changes, and what it printed.
+/// A script's result: the sprite with its changes, where the user is left, and what it
+/// printed.
 #[derive(Debug)]
 pub struct Outcome {
     /// The document after the script.
     pub sprite: Sprite,
-    /// The frame shown when it ended.
-    pub frame: usize,
-    /// The active layer when it ended.
-    pub layer: Option<LayerId>,
+    /// The frame, layer, colors and brush size when it ended.
+    pub at: Start,
     /// What it printed.
     pub log: Vec<String>,
 }
@@ -133,10 +169,12 @@ fn install(lua: &Lua, ctx: &Shared) -> mlua::Result<()> {
         })?,
     )?;
     lua.globals().set("sprite", doc::LSprite(ctx.clone()))?;
+    lua.globals().set("tools", color::LTools(ctx.clone()))?;
+    color::install(lua)?;
     Ok(())
 }
 
-/// Runs `code` on `sprite`, `frame` and `layer` being where the user is. The script's
+/// Runs `code` on `sprite`, `at` being where the user is. The script's
 /// changes are one undo step called "script: `name`". `name` also names the script in
 /// error messages, with the line.
 ///
@@ -146,16 +184,18 @@ fn install(lua: &Lua, ctx: &Shared) -> mlua::Result<()> {
 /// keeps its own.
 pub fn run(
     sprite: Sprite,
-    frame: usize,
-    layer: Option<LayerId>,
+    at: Start,
     code: &str,
     name: &str,
     limit: Duration,
 ) -> Result<Outcome, Failure> {
     let ctx: Shared = Rc::new(RefCell::new(Ctx {
         sprite,
-        frame,
-        layer,
+        frame: at.frame,
+        layer: at.layer,
+        fg: at.fg,
+        bg: at.bg,
+        brush: at.brush,
         log: Vec::new(),
     }));
     let lua = state(limit);
@@ -175,9 +215,14 @@ pub fn run(
         Ok(()) => {
             c.sprite.commit();
             Ok(Outcome {
+                at: Start {
+                    frame: c.frame,
+                    layer: c.layer,
+                    fg: c.fg,
+                    bg: c.bg,
+                    brush: c.brush,
+                },
                 sprite: c.sprite,
-                frame: c.frame,
-                layer: c.layer,
                 log: c.log,
             })
         }
@@ -232,7 +277,11 @@ pub(crate) mod tests {
     pub fn go(code: &str) -> Result<Outcome, Failure> {
         let s = sprite();
         let top = s.image_layers().last().copied();
-        run(s, 0, top, code, "test.lua", TIME_LIMIT)
+        let at = Start {
+            layer: top,
+            ..Start::default()
+        };
+        run(s, at, code, "test.lua", TIME_LIMIT)
     }
 
     #[test]
@@ -259,8 +308,7 @@ pub(crate) mod tests {
         let t = Instant::now();
         let f = run(
             s,
-            0,
-            None,
+            Start::default(),
             "while true do end",
             "loop.lua",
             Duration::from_millis(200),

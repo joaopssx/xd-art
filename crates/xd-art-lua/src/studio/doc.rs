@@ -101,6 +101,10 @@ impl UserData for LSprite {
             Ok(())
         });
         f.add_field_method_get("frame", |_, s| Ok(LFrame(s.0.clone(), s.0.borrow().frame)));
+        f.add_field_method_get("palette", |_, s| Ok(super::color::LPalette(s.0.clone())));
+        f.add_field_method_get("selection", |_, s| {
+            Ok(super::color::LSelection(s.0.clone()))
+        });
         f.add_field_method_set("frame", |_, s, v: Value| {
             let i = frame_of(&v, &s.0)?;
             s.0.borrow_mut().frame = i;
@@ -316,7 +320,7 @@ mod tests {
         let l = s.layer(top).unwrap();
         assert_eq!((l.name.as_str(), l.opacity, l.visible), ("ink", 128, false));
         assert_eq!(s.frames()[1].duration, 250);
-        assert_eq!(o.frame, 1);
+        assert_eq!(o.at.frame, 1);
         assert_eq!(o.log, ["rgba\tsprite 4x3 rgba"]);
     }
 

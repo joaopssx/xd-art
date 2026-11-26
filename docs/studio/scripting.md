@@ -134,4 +134,8 @@ globals so far:
   `index` and `layer:cel(frame)`; a frame's `index` and `duration` (settable) and
   `frame:cel(layer)`; a cel's `layer`, `frame`, `x`, `y`, `opacity` (settable) and
   `bounds`;
+- `sprite.palette` (`#palette`, `get`, `set`, `add`, `remove`, `transparent`) and
+  `sprite.selection` (`bounds`, `contains`, `all`, `none`, `invert`, `rect`);
+- `color.rgba`, `color.unpack`, `color.hex`: colors travel as packed numbers;
+- `tools.color`, `tools.background`, `tools.brushSize`;
 - `print`, which writes to the script's log.
