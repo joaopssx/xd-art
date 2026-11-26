@@ -170,6 +170,12 @@ pub(crate) static TABLE: &[(&str, &str)] = &[
     ("add to palette", "pôr na paleta"),
     ("added at the end", "adicionadas no fim"),
     ("addition", "adição"),
+    ("advanced options hidden", "opções avançadas escondidas"),
+    (
+        "advanced options on or off",
+        "opções avançadas, ligar ou desligar",
+    ),
+    ("advanced options shown", "opções avançadas à mostra"),
     ("after", "depois"),
     ("all cores", "todos os núcleos"),
     ("all frames", "todos os quadros"),

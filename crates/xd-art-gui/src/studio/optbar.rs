@@ -310,12 +310,14 @@ impl Studio {
                     .child(tr(shape_name(&tools.brush.shape)).to_owned())
                     .into_any_element(),
             );
-            items.push(self.slot_bar(t, cx));
+            if self.prefs.advanced {
+                items.push(self.slot_bar(t, cx));
+            }
             let colored = matches!(
                 &tools.brush.shape,
                 xd_art_paint::brush::Shape::Custom(m) if !m.colors.is_empty()
             );
-            if colored {
+            if colored && self.prefs.advanced {
                 use xd_art_paint::brush::Align;
                 items.push(toggle(
                     "brush-align",
@@ -332,7 +334,9 @@ impl Studio {
                 ));
             }
         }
-        if tools.tool.uses_brush() || matches!(tools.tool, Tool::Spray | Tool::Bucket) {
+        if self.prefs.advanced
+            && (tools.tool.uses_brush() || matches!(tools.tool, Tool::Spray | Tool::Bucket))
+        {
             if tools.tool != Tool::Eraser {
                 let name = tools.inks.kind.name();
                 items.push(
@@ -352,7 +356,7 @@ impl Studio {
             }
             self.symmetry_options(&mut items, t, cx);
         }
-        if matches!(tools.tool, Tool::Pencil | Tool::Eraser) {
+        if self.prefs.advanced && matches!(tools.tool, Tool::Pencil | Tool::Eraser) {
             use xd_art_paint::stabilize::Mode;
             let (lag, rope) = match tools.steady {
                 Mode::Smooth(l) => (u32::from(l), 0),

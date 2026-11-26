@@ -1842,6 +1842,18 @@ impl Render for Studio {
             }))
             .on_action(cx.listener(|s, _: &keys::WorkGridSettings, _, cx| s.toggle_grid_panel(cx)))
             .on_action(cx.listener(|s, _: &keys::ExportTiled, _, cx| s.export_tiled(cx)))
+            .on_action(cx.listener(|s, _: &keys::AdvancedMode, _, cx| {
+                s.prefs.advanced = !s.prefs.advanced;
+                s.notice = Some(
+                    tr(if s.prefs.advanced {
+                        "advanced options shown"
+                    } else {
+                        "advanced options hidden"
+                    })
+                    .into(),
+                );
+                s.store(cx);
+            }))
             .on_action(cx.listener(|s, _: &keys::CenterView, _, cx| {
                 let b = s.canvas_bounds.get();
                 let view = (f32::from(b.size.width), f32::from(b.size.height));

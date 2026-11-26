@@ -473,21 +473,23 @@ impl Studio {
                         )
                         .child(step(1, OPACITY_STEP))
                         .child(div().flex_1())
-                        .child(
-                            div()
-                                .id("blend-open")
-                                .px_1()
-                                .rounded(px(3.0))
-                                .text_color(t.text)
-                                .hover(|d| d.bg(t.elevated))
-                                .on_click(cx.listener(|s, _, _, cx| {
-                                    s.blend_menu = !s.blend_menu;
-                                    cx.notify();
-                                }))
-                                .child(tr(blend_name(blend)).to_owned()),
-                        ),
+                        .when(self.prefs.advanced, |d| {
+                            d.child(
+                                div()
+                                    .id("blend-open")
+                                    .px_1()
+                                    .rounded(px(3.0))
+                                    .text_color(t.text)
+                                    .hover(|d| d.bg(t.elevated))
+                                    .on_click(cx.listener(|s, _, _, cx| {
+                                        s.blend_menu = !s.blend_menu;
+                                        cx.notify();
+                                    }))
+                                    .child(tr(blend_name(blend)).to_owned()),
+                            )
+                        }),
                 )
-                .children(menu)
+                .children(menu.filter(|_| self.prefs.advanced))
                 .into_any_element(),
         )
     }

@@ -16,6 +16,7 @@
 //! checkerboard (may be missing): checker::Checker::encode
 //! scroll speed (may be missing): u8
 //! tool bar (may be missing): toolbar::Toolbar::encode
+//! modes (may be missing): u8, bit 0 advanced options shown
 //! ```
 //!
 //! Anything damaged or of another version gives the defaults, like the rest of the
@@ -109,7 +110,7 @@ impl Preset {
 }
 
 /// Everything Studio keeps between runs.
-#[derive(Clone, Debug, Default, PartialEq)]
+#[derive(Clone, Debug, PartialEq)]
 pub struct Prefs {
     /// The preset the layout came from.
     pub preset: Preset,
@@ -129,6 +130,26 @@ pub struct Prefs {
     pub checker: super::checker::Checker,
     /// Where the tool bar is and how big.
     pub toolbar: super::toolbar::Toolbar,
+    /// Show the options beginners do not need: blend modes, inks, brush slots,
+    /// smoothing. On unless turned off.
+    pub advanced: bool,
+}
+
+impl Default for Prefs {
+    fn default() -> Self {
+        Self {
+            preset: Preset::default(),
+            layout: Layout::default(),
+            own: None,
+            keys: Vec::new(),
+            settings: super::settings::Settings::default(),
+            recents: Vec::new(),
+            overlays: super::overlays::Overlays::default(),
+            checker: super::checker::Checker::default(),
+            toolbar: super::toolbar::Toolbar::default(),
+            advanced: true,
+        }
+    }
 }
 
 impl Prefs {
@@ -180,6 +201,7 @@ impl Prefs {
         b.extend(self.checker.encode());
         b.push(self.settings.scroll_speed);
         b.extend(self.toolbar.encode());
+        b.push(u8::from(self.advanced));
         b
     }
 
@@ -227,6 +249,7 @@ impl Prefs {
             .get(14..)
             .and_then(super::toolbar::Toolbar::decode)
             .unwrap_or_default();
+        let advanced = after.get(20).is_none_or(|m| m & 1 != 0);
         let overlays = after
             .get(1..)
             .and_then(super::overlays::Overlays::decode)
@@ -245,6 +268,7 @@ impl Prefs {
             overlays,
             checker,
             toolbar,
+            advanced,
         })
     }
 
@@ -343,7 +367,7 @@ mod tests {
         assert_eq!(Prefs::decode(&b).keys, p.keys);
         // A file from before shortcuts ends right after the layouts.
         // After the shortcuts: settings, the recents count, flags, overlays, checker.
-        let after = super::super::settings::Settings::BYTES + 1 + 1 + 4 + 8 + 1 + 6;
+        let after = super::super::settings::Settings::BYTES + 1 + 1 + 4 + 8 + 1 + 6 + 1;
         let old = &b[..b.len() - (1 + 2 + 10 + 2) - after];
         let back = Prefs::decode(old);
         assert!(back.keys.is_empty());
@@ -372,7 +396,7 @@ mod tests {
         // Without the settings block the defaults apply.
         let b = p.encode();
         let cut = Prefs::decode(
-            &b[..b.len() - super::super::settings::Settings::BYTES - 1 - 4 - 8 - 1 - 6],
+            &b[..b.len() - super::super::settings::Settings::BYTES - 1 - 4 - 8 - 1 - 6 - 1],
         );
         assert_eq!(cut.settings, super::super::settings::Settings::default());
     }
@@ -396,9 +420,22 @@ mod tests {
         p.overlays.hide_all();
         let b = p.encode();
         assert_eq!(Prefs::decode(&b).overlays, p.overlays);
-        let older = Prefs::decode(&b[..b.len() - 4 - 8 - 1 - 6]);
+        let older = Prefs::decode(&b[..b.len() - 4 - 8 - 1 - 6 - 1]);
         assert_eq!(older.overlays, super::super::overlays::Overlays::default());
         assert_eq!(older.recents, p.recents);
+    }
+
+    #[test]
+    fn the_advanced_options_switch_is_kept_and_on_for_older_files() {
+        let mut p = Prefs::default();
+        assert!(p.advanced);
+        p.advanced = false;
+        let b = p.encode();
+        assert!(!Prefs::decode(&b).advanced);
+        assert!(
+            Prefs::decode(&b[..b.len() - 1]).advanced,
+            "older files show everything"
+        );
     }
 
     #[test]
@@ -409,7 +446,7 @@ mod tests {
         p.settings.scroll_speed = 3;
         let back = Prefs::decode(&p.encode());
         assert_eq!(back.settings, p.settings);
-        let older = Prefs::decode(&p.encode()[..p.encode().len() - 1 - 6]);
+        let older = Prefs::decode(&p.encode()[..p.encode().len() - 1 - 6 - 1]);
         assert_eq!(
             older.settings.scroll_speed, 1,
             "a file from before has the default"
@@ -426,7 +463,7 @@ mod tests {
         let b = p.encode();
         assert_eq!(Prefs::decode(&b).recents, p.recents);
         assert!(
-            Prefs::decode(&b[..b.len() - 3 - 4 - 8 - 1 - 6])
+            Prefs::decode(&b[..b.len() - 3 - 4 - 8 - 1 - 6 - 1])
                 .recents
                 .len()
                 < 2,

@@ -167,3 +167,11 @@ eraser, bucket, picker, box selection and move, plus the tool in hand) over the 
 outside focus mode too; focus mode always shows it. The bar at its top drags it
 anywhere over the canvas, never past its edges (`toolbar::place`), and where it was
 left is kept with the preferences. Tool buttons answer the same keys as the tool bar.
+
+## Advanced options and focus mode
+
+"Advanced options on or off" (command palette, no key until one is set) hides what a
+beginner does not need: in the options bar the brush slots, "pattern from the canvas",
+the ink chooser and the line smoothing; in the layers panel the blend mode. Tools keep
+the settings they had; only the controls go away. It is on unless turned off, so
+nothing changes for anyone used to Studio, and it is kept with the preferences.

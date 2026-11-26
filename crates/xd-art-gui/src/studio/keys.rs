@@ -190,6 +190,8 @@ actions!(
         WorkGridSettings,
         /// Save the frame repeated as tiled mode shows it.
         ExportTiled,
+        /// Show or hide the options beginners do not need.
+        AdvancedMode,
         /// Shift the layer's pixels left, wrapping around the canvas.
         ShiftLeft,
         /// Shift the layer's pixels right, wrapping around the canvas.
@@ -384,6 +386,7 @@ pub const SHORTCUTS: &[(&str, &str, &str)] = &[
     ("alt-c", "alt-c", mark("center the sprite")),
     ("", "", mark("work grid settings")),
     ("", "", mark("export a tiled preview")),
+    ("", "", mark("advanced options on or off")),
 ];
 
 /// The action of [`SHORTCUTS`] entry `i`.
@@ -485,6 +488,7 @@ pub fn command(i: usize) -> Option<Box<dyn Action>> {
         93 => Box::new(CenterView),
         94 => Box::new(WorkGridSettings),
         95 => Box::new(ExportTiled),
+        96 => Box::new(AdvancedMode),
         _ => return None,
     })
 }
@@ -721,6 +725,7 @@ mod tests {
             ("CenterView", "center the sprite"),
             ("WorkGridSettings", "work grid settings"),
             ("ExportTiled", "export a tiled preview"),
+            ("AdvancedMode", "advanced options on or off"),
         ];
         assert_eq!(pairs.len(), SHORTCUTS.len());
         for (i, (action, label)) in pairs.iter().enumerate() {
