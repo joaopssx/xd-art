@@ -725,3 +725,12 @@ ignored, since the filters have no points to stop at and are short.
 Studio has no way to select several layers, so "selected layers" is not offered. The
 dialog targets the active layer or every shown and unlocked image layer, the current
 frame or every frame, and any of the four channels.
+
+## 2026-11-26: keymap files in JSON, with serde_json in the GUI crate
+
+Studio's shortcuts can be written to a file and read back. The point asked for a small
+JSON file; `serde_json` 1.0.145 was already in the tree (`xd-art-core`, `xd-art-gen`
+and `xd-art-lua` use it), so the GUI crate now names it too, at the same version, and
+no new package comes in. Actions are named by their action names, not their positions,
+so a keymap still reads after actions are added; names a version does not know are
+skipped and counted, and a value that is not keys refuses the whole file.

@@ -204,3 +204,10 @@ Space, Escape, Enter), shows in red next to both and is not bound until one of t
 changes; the top of the list counts how many clash. Changes are kept with the
 preferences. A test checks that no default shortcut clashes or takes a reserved key,
 on Windows and Linux and on macOS alike.
+
+"Export" in the shortcut editor writes every action's keys to a small JSON file and
+"import" reads one back, replacing the changes made so far (`keymap`): an object with
+`"xd-art keymap": 1` and `"keys"`, each action by its name (`"NewSprite": "ctrl-n"`, an
+empty string for none). Actions it does not name keep their defaults, names this
+version does not know are skipped and counted in the message, and keys that do not
+read refuse the whole file. Tests round trip a keymap and refuse broken ones.

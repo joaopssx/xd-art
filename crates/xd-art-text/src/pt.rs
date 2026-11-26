@@ -755,6 +755,12 @@ pub(crate) static TABLE: &[(&str, &str)] = &[
         "guardar passos desfeitos como ramificações",
     ),
     ("key here", "chave aqui"),
+    ("keymap loaded", "mapa de atalhos carregado"),
+    (
+        "keymap loaded; {0} unknown actions skipped",
+        "mapa de atalhos carregado; {0} ações desconhecidas puladas",
+    ),
+    ("keymap saved", "mapa de atalhos salvo"),
     ("language", "idioma"),
     (
         "language: English or Portuguese",

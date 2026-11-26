@@ -102,6 +102,70 @@ impl Studio {
     }
 
     /// The editor overlay.
+    /// Asks where to save the shortcuts as a keymap file and writes it there.
+    pub(crate) fn export_keymap(&mut self, cx: &mut Context<Self>) {
+        let text = super::keymap::write(&self.prefs.keys);
+        let pick = cx.prompt_for_new_path(std::path::Path::new("."), Some("keymap.json"));
+        cx.spawn(async move |this, cx| {
+            let Ok(Ok(Some(path))) = pick.await else {
+                return;
+            };
+            let done = std::fs::write(&path, text).map_err(|e| e.to_string());
+            this.update(cx, |s, cx| {
+                s.notice = Some(match done {
+                    Ok(()) => tr("keymap saved").to_owned().into(),
+                    Err(e) => e.into(),
+                });
+                cx.notify();
+            })
+            .ok();
+        })
+        .detach();
+    }
+
+    /// Asks for a keymap file and takes its shortcuts, replacing every change made so
+    /// far.
+    pub(crate) fn import_keymap(&mut self, cx: &mut Context<Self>) {
+        let pick = cx.prompt_for_paths(gpui::PathPromptOptions {
+            files: true,
+            directories: false,
+            multiple: false,
+            prompt: Some(tr("Open").into()),
+        });
+        cx.spawn(async move |this, cx| {
+            let Ok(Ok(Some(paths))) = pick.await else {
+                return;
+            };
+            let Some(path) = paths.into_iter().next() else {
+                return;
+            };
+            let read = std::fs::read_to_string(&path)
+                .map_err(|e| e.to_string())
+                .and_then(|t| super::keymap::read(&t));
+            this.update(cx, |s, cx| {
+                match read {
+                    Ok((over, unknown)) => {
+                        s.prefs.keys = over;
+                        s.notice = Some(if unknown == 0 {
+                            tr("keymap loaded").to_owned().into()
+                        } else {
+                            fill(
+                                tr("keymap loaded; {0} unknown actions skipped"),
+                                &[&unknown],
+                            )
+                            .into()
+                        });
+                        s.rebind(cx);
+                    }
+                    Err(e) => s.notice = Some(e.into()),
+                }
+                cx.notify();
+            })
+            .ok();
+        })
+        .detach();
+    }
+
     pub(crate) fn key_editor_view(&self, t: Palette, cx: &mut Context<Self>) -> Option<AnyElement> {
         if !self.key_editor {
             return None;
@@ -199,6 +263,26 @@ impl Studio {
                                 .child(tr("Shortcuts").to_owned()),
                         )
                         .child(div().flex_1())
+                        .child(
+                            div()
+                                .id("key-export")
+                                .px_2()
+                                .rounded(px(3.0))
+                                .text_color(t.muted)
+                                .hover(|d| d.bg(t.elevated).text_color(t.text))
+                                .on_click(cx.listener(|s, _, _, cx| s.export_keymap(cx)))
+                                .child(tr(mark("export")).to_owned()),
+                        )
+                        .child(
+                            div()
+                                .id("key-import")
+                                .px_2()
+                                .rounded(px(3.0))
+                                .text_color(t.muted)
+                                .hover(|d| d.bg(t.elevated).text_color(t.text))
+                                .on_click(cx.listener(|s, _, _, cx| s.import_keymap(cx)))
+                                .child(tr(mark("import")).to_owned()),
+                        )
                         .child(
                             div()
                                 .id("key-reset-all")

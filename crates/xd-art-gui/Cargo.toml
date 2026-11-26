@@ -30,6 +30,8 @@ xd-art-lua = { path = "../xd-art-lua" }
 gpui = "=0.2.2"
 # Only for the frame type gpui draws images from; the same version gpui uses.
 image = { version = "0.25.10", default-features = false }
+# Keymap files. Already in the tree through xd-art-core, -gen and -lua; same version.
+serde_json = "1.0.145"
 
 [dev-dependencies]
 # Random sequences of user actions in the interaction tests.

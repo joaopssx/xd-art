@@ -7123,6 +7123,7 @@ dependencies = [
  "gpui",
  "image",
  "proptest",
+ "serde_json",
  "xd-art-core",
  "xd-art-doc",
  "xd-art-fmt",

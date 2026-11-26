@@ -32,6 +32,7 @@ mod interaction_tests;
 pub mod kernedit;
 
 pub mod keyedit;
+pub mod keymap;
 pub mod keys;
 pub mod layers;
 pub mod maskdlg;
