@@ -37,11 +37,14 @@ pub fn list() -> Vec<String> {
 ///
 /// # Errors
 ///
-/// The file cannot be read or is not a theme; the message says why.
+/// The file cannot be read, is not a theme, or is too light or hard to read; the
+/// message says why.
 pub fn load(name: &str) -> Result<UserTheme, String> {
     let path = dir()
         .ok_or("no settings folder")?
         .join(format!("{name}.txt"));
     let text = std::fs::read_to_string(&path).map_err(|e| format!("{}: {e}", path.display()))?;
-    parse(&text).map_err(|e| format!("{name}: {e}"))
+    let t = parse(&text).map_err(|e| format!("{name}: {e}"))?;
+    xd_art_ui::usertheme::check(&t).map_err(|e| format!("{name}: {e}"))?;
+    Ok(t)
 }

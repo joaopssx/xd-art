@@ -57,5 +57,11 @@ color left out. The colors, each `#rrggbb`: `base` (behind the picture), `panel`
 `accent`, `danger`, `success`, `canvas` (around the sprite), `checker-light`,
 `checker-dark`, `grid`, `selection`, `active-layer` and `guide`. A line that does not
 read refuses the file with its line number, and the theme in use stays.
+
+xd-art keeps to dark themes, so a file is also refused, with the reason, when its
+`base`, `panel` or `elevated` is lighter than a relative luminance of 0.08 (WCAG's
+measure, 0 black to 1 white), when `text` has less than 7:1 contrast on `base` or 4.5:1
+on `panel`, or when `muted` has less than 3:1 on `panel`. The four built-in themes and
+the example pass; tests check that a light theme and two hard to read ones do not.
 `examples/themes/ember.txt` is a complete example, which a test reads. Convert's
 "accent from the image" keeps a theme of one's own and changes only its accent.

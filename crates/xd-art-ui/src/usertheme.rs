@@ -114,6 +114,44 @@ pub fn parse(text: &str) -> Result<UserTheme, String> {
     Ok(t)
 }
 
+/// Darkest background a theme may have: the relative luminance (WCAG) of `base`,
+/// `panel` and `elevated` may not pass this.
+pub const MAX_SURFACE: f32 = 0.08;
+
+/// Whether `t` is dark and readable: its surfaces at most [`MAX_SURFACE`], text on the
+/// background at least 7:1, text on panels at least 4.5:1, muted text on panels at
+/// least 3:1.
+///
+/// # Errors
+///
+/// The first thing that fails, in words.
+pub fn check(t: &UserTheme) -> Result<(), String> {
+    use crate::theme::{contrast, luminance};
+    let c = &t.colors;
+    for (name, v) in [
+        ("base", c.base),
+        ("panel", c.panel),
+        ("elevated", c.elevated),
+    ] {
+        if luminance(v) > MAX_SURFACE {
+            return Err(format!("{name} is too light: xd-art keeps to dark themes"));
+        }
+    }
+    for (what, a, b, min) in [
+        ("text on base", c.text, c.base, 7.0),
+        ("text on panel", c.text, c.panel, 4.5),
+        ("muted on panel", c.muted, c.panel, 3.0),
+    ] {
+        let r = contrast(a, b);
+        if r < min {
+            return Err(format!(
+                "{what} has a contrast of {r:.1}, at least {min} is needed"
+            ));
+        }
+    }
+    Ok(())
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -146,8 +184,23 @@ mod tests {
     }
 
     #[test]
-    fn the_example_theme_reads() {
+    fn the_example_theme_reads_and_passes() {
         let t = parse(include_str!("../../../examples/themes/ember.txt")).unwrap();
         assert_eq!(t.name, "Ember");
+        assert_eq!(check(&t), Ok(()));
+    }
+
+    #[test]
+    fn light_or_hard_to_read_themes_are_refused() {
+        for v in Variant::ALL {
+            let t = parse(&format!("from = {}", v.name())).unwrap();
+            assert_eq!(check(&t), Ok(()), "{v:?}");
+        }
+        let light = parse("base = #f4f4f4\npanel = #eeeeee\ntext = #111111").unwrap();
+        assert!(check(&light).unwrap_err().contains("too light"));
+        let dim = parse("text = #3a3a3a").unwrap();
+        assert!(check(&dim).unwrap_err().contains("contrast"));
+        let muted = parse("muted = #202020").unwrap();
+        assert!(check(&muted).unwrap_err().contains("muted"));
     }
 }
