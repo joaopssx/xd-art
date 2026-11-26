@@ -39,6 +39,9 @@ pub struct Settings {
     /// How far the wheel scrolls, 1 to 4 times its own distance. Stored after the
     /// checkerboard.
     pub scroll_speed: u8,
+    /// Interface text size in percent, one of `theme::size::SCALES`. Stored after the
+    /// modes.
+    pub text_scale: u8,
 }
 
 impl Default for Settings {
@@ -56,6 +59,7 @@ impl Default for Settings {
             invert_wheel: false,
             smooth_zoom: false,
             scroll_speed: 1,
+            text_scale: 100,
         }
     }
 }
@@ -143,6 +147,8 @@ pub enum Knob {
     ScrollSpeed,
     /// Smooth zoom.
     Smooth,
+    /// Interface text size.
+    TextScale,
     /// The app's language, shared with Convert.
     Language,
     /// The app's theme, shared with Convert.
@@ -222,7 +228,7 @@ const fn item(section: Section, label: &'static str, hint: &'static str, knob: K
 }
 
 /// Every preference, in the order shown.
-pub const ITEMS: [Item; 16] = [
+pub const ITEMS: [Item; 17] = [
     item(
         Section::General,
         mark("back up changed documents"),
@@ -303,6 +309,12 @@ pub const ITEMS: [Item; 16] = [
     ),
     item(
         Section::Look,
+        mark("text size"),
+        mark("the size of all the interface's text; boxes keep their size"),
+        Knob::TextScale,
+    ),
+    item(
+        Section::Look,
         mark("animations"),
         mark("moving selection edges and smooth zoom"),
         Knob::Animations,
@@ -369,6 +381,7 @@ pub fn value(s: &Settings, knob: Knob) -> String {
         Knob::Invert => on(s.invert_wheel),
         Knob::Smooth => on(s.smooth_zoom),
         Knob::ScrollSpeed => format!("{}x", s.scroll_speed),
+        Knob::TextScale => format!("{}%", s.text_scale),
         Knob::Language | Knob::Theme | Knob::Animations | Knob::Shortcuts => String::new(),
     }
 }
@@ -424,6 +437,10 @@ pub fn reset(s: Settings, knob: Knob) -> Settings {
         },
         Knob::ScrollSpeed => Settings {
             scroll_speed: d.scroll_speed,
+            ..s
+        },
+        Knob::TextScale => Settings {
+            text_scale: d.text_scale,
             ..s
         },
         Knob::Language | Knob::Theme | Knob::Animations | Knob::Shortcuts => s,
@@ -503,6 +520,18 @@ fn step(s: Settings, knob: Knob, up: bool) -> Settings {
             scroll_speed: d(s.scroll_speed.into(), 1, 1, 4) as u8,
             ..s
         },
+        Knob::TextScale => {
+            let all = xd_art_ui::theme::size::SCALES;
+            let at = all
+                .iter()
+                .position(|&p| p == u32::from(s.text_scale))
+                .unwrap_or(0) as i32;
+            let i = (at + if up { 1 } else { -1 }).clamp(0, all.len() as i32 - 1) as usize;
+            Settings {
+                text_scale: all[i] as u8,
+                ..s
+            }
+        }
         Knob::Language | Knob::Theme | Knob::Animations | Knob::Shortcuts => s,
     }
 }
@@ -517,6 +546,7 @@ impl Studio {
     /// Uses the settings: undo limits on every open document, then saves them.
     pub(crate) fn apply_settings(&mut self, cx: &mut Context<Self>) {
         let s = self.prefs.settings;
+        xd_art_ui::theme::size::set_scale(u32::from(s.text_scale));
         for d in &mut self.docs {
             d.sprite
                 .set_history_limits(usize::from(s.undo_steps), s.undo_bytes());

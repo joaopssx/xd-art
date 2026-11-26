@@ -260,6 +260,8 @@ impl Studio {
                 }
             }
         });
+        let prefs = prefs::Prefs::decode(saved);
+        xd_art_ui::theme::size::set_scale(u32::from(prefs.settings.text_scale));
         let mut studio = Self {
             focus: cx.focus_handle(),
             docs: Vec::new(),
@@ -268,7 +270,7 @@ impl Studio {
             notice: None,
             new_dialog: None,
             new_spec: newdlg::Spec::default(),
-            prefs: prefs::Prefs::decode(saved),
+            prefs,
             drag: None,
             focus_mode: false,
             tools: input::Tools::default(),

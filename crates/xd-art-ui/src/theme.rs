@@ -138,24 +138,68 @@ impl Variant {
     }
 }
 
-/// Text sizes. Four, and nothing in between.
+/// Text sizes. Four, and nothing in between, all times the text scale.
 pub mod size {
+    use std::sync::atomic::{AtomicU32, Ordering};
+
     use super::{Pixels, px};
+
+    /// The text scales offered, in percent.
+    pub const SCALES: [u32; 4] = [100, 125, 150, 200];
+
+    static SCALE: AtomicU32 = AtomicU32::new(100);
+
+    /// Sets the text scale, in percent; values not offered fall back to 100.
+    pub fn set_scale(percent: u32) {
+        let p = if SCALES.contains(&percent) {
+            percent
+        } else {
+            100
+        };
+        SCALE.store(p, Ordering::Relaxed);
+    }
+
+    /// The text scale, in percent.
+    #[must_use]
+    pub fn scale() -> u32 {
+        SCALE.load(Ordering::Relaxed)
+    }
+
+    /// `base` logical pixels times the text scale.
+    #[must_use]
+    pub fn scaled(base: f32) -> Pixels {
+        px(base * scale() as f32 / 100.0)
+    }
+
     /// Footer, status bar, hints.
     pub fn small() -> Pixels {
-        px(11.0)
+        scaled(11.0)
     }
     /// Labels and values.
     pub fn body() -> Pixels {
-        px(12.5)
+        scaled(12.5)
     }
     /// Panel titles.
     pub fn title() -> Pixels {
-        px(13.5)
+        scaled(13.5)
     }
     /// The empty state.
     pub fn large() -> Pixels {
-        px(17.0)
+        scaled(17.0)
+    }
+
+    #[cfg(test)]
+    mod tests {
+        use super::*;
+
+        #[test]
+        fn text_follows_the_scale_and_unknown_scales_fall_back() {
+            set_scale(150);
+            assert_eq!(body(), px(18.75));
+            set_scale(133);
+            assert_eq!(scale(), 100);
+            assert_eq!(small(), px(11.0));
+        }
     }
 }
 

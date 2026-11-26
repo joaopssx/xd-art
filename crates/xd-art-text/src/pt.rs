@@ -1460,6 +1460,7 @@ pub(crate) static TABLE: &[(&str, &str)] = &[
     ("tags", "etiquetas"),
     ("target colors", "cores-alvo"),
     ("tetrad", "tétrade"),
+    ("text size", "tamanho do texto"),
     (
         "that area is outside the sprite",
         "essa área fica fora do sprite",
@@ -1524,6 +1525,10 @@ pub(crate) static TABLE: &[(&str, &str)] = &[
         "os retoques são de outro tamanho de saída: limpe-os para pintar aqui",
     ),
     ("the selection", "a seleção"),
+    (
+        "the size of all the interface's text; boxes keep their size",
+        "o tamanho de todo o texto da interface; as caixas ficam do mesmo tamanho",
+    ),
     (
         "the two colors look the same",
         "as duas cores parecem iguais",

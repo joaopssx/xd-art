@@ -10,6 +10,10 @@ changes apply at once, with nothing to confirm. The sections:
 - Tools: the shortcut editor.
 - Theme and language: language, theme (all dark) and animations, which Studio shares
   with Convert.
+- Theme and language also has the text size: 100, 125, 150 or 200% for all of the
+  interface's text, in Studio and Convert, at once. Panels, buttons and boxes keep
+  their size, since xd-art sizes them in fixed logical pixels and the framework does
+  not scale a window by itself (see `docs/decisions.md`).
 - Performance: threads for conversions.
 - Experimental, set apart in its own color: keeping undone steps as history branches.
 
