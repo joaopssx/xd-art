@@ -42,6 +42,9 @@ pub struct Settings {
     /// Interface text size in percent, one of `theme::size::SCALES`. Stored after the
     /// modes.
     pub text_scale: u8,
+    /// Zoom steps and fitting keep sprite pixels on whole device pixels. Stored with
+    /// `history_tree`.
+    pub device_pixels: bool,
 }
 
 impl Default for Settings {
@@ -60,6 +63,7 @@ impl Default for Settings {
             smooth_zoom: false,
             scroll_speed: 1,
             text_scale: 100,
+            device_pixels: true,
         }
     }
 }
@@ -149,6 +153,8 @@ pub enum Knob {
     Smooth,
     /// Interface text size.
     TextScale,
+    /// Sprite pixels on whole device pixels.
+    DevicePixels,
     /// The app's language, shared with Convert.
     Language,
     /// The app's theme, shared with Convert.
@@ -228,7 +234,7 @@ const fn item(section: Section, label: &'static str, hint: &'static str, knob: K
 }
 
 /// Every preference, in the order shown.
-pub const ITEMS: [Item; 17] = [
+pub const ITEMS: [Item; 18] = [
     item(
         Section::General,
         mark("back up changed documents"),
@@ -282,6 +288,14 @@ pub const ITEMS: [Item; 17] = [
         mark("smooth zoom"),
         mark("each zoom step glides for a tenth of a second; never with animations off"),
         Knob::Smooth,
+    ),
+    item(
+        Section::Editor,
+        mark("whole screen pixels"),
+        mark(
+            "on screens that scale, zoom keeps each sprite pixel on whole screen pixels, so it stays sharp",
+        ),
+        Knob::DevicePixels,
     ),
     item(
         Section::Editor,
@@ -345,6 +359,7 @@ impl Knob {
                 | Self::ZoomMiddle
                 | Self::Invert
                 | Self::Smooth
+                | Self::DevicePixels
         )
     }
 
@@ -382,6 +397,7 @@ pub fn value(s: &Settings, knob: Knob) -> String {
         Knob::Smooth => on(s.smooth_zoom),
         Knob::ScrollSpeed => format!("{}x", s.scroll_speed),
         Knob::TextScale => format!("{}%", s.text_scale),
+        Knob::DevicePixels => on(s.device_pixels),
         Knob::Language | Knob::Theme | Knob::Animations | Knob::Shortcuts => String::new(),
     }
 }
@@ -441,6 +457,10 @@ pub fn reset(s: Settings, knob: Knob) -> Settings {
         },
         Knob::TextScale => Settings {
             text_scale: d.text_scale,
+            ..s
+        },
+        Knob::DevicePixels => Settings {
+            device_pixels: d.device_pixels,
             ..s
         },
         Knob::Language | Knob::Theme | Knob::Animations | Knob::Shortcuts => s,
@@ -518,6 +538,10 @@ fn step(s: Settings, knob: Knob, up: bool) -> Settings {
         },
         Knob::ScrollSpeed => Settings {
             scroll_speed: d(s.scroll_speed.into(), 1, 1, 4) as u8,
+            ..s
+        },
+        Knob::DevicePixels => Settings {
+            device_pixels: !s.device_pixels,
             ..s
         },
         Knob::TextScale => {

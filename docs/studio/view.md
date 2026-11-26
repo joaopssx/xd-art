@@ -212,3 +212,15 @@ which is made from the same table.
 empty string for none). Actions it does not name keep their defaults, names this
 version does not know are skipped and counted in the message, and keys that do not
 read refuse the whole file. Tests round trip a keymap and refuse broken ones.
+
+## Screens that scale
+
+On a screen set to 125%, 150% or more, a logical pixel is not a whole number of the
+screen's own pixels, so a sprite at 100% would put each of its pixels on one and a half
+screen pixels and blur. "Whole screen pixels" (Preferences, Editor; on by default)
+moves every zoom step to the nearest zoom where a sprite pixel covers a whole number of
+screen pixels, keeping the point being zoomed around still, and fitting goes down to
+such a zoom so the sprite still fits (`canvas::whole_device_zoom`). Below one screen
+pixel per sprite pixel zooms are left alone. On a screen at 100% nothing changes. A
+test goes through scales from 100% to 300% and zooms from 1 to 16 and checks that the
+result is always whole on the screen and the nearest such zoom.

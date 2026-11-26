@@ -1039,6 +1039,10 @@ pub(crate) static TABLE: &[(&str, &str)] = &[
         "offset: {0} não está no formato 0.25,-0.1",
     ),
     ("on", "ligado"),
+    (
+        "on screens that scale, zoom keeps each sprite pixel on whole screen pixels, so it stays sharp",
+        "em telas com escala, o zoom deixa cada pixel do sprite em pixels inteiros da tela, para ficar nítido",
+    ),
     ("on this cel, or the selection", "neste cel, ou na seleção"),
     ("one palette", "uma paleta"),
     (
@@ -1685,6 +1689,7 @@ pub(crate) static TABLE: &[(&str, &str)] = &[
     ("white", "branco"),
     ("whiteness", "brancura"),
     ("whole cells of", "células inteiras de"),
+    ("whole screen pixels", "pixels inteiros na tela"),
     ("width", "largura"),
     ("window", "janela"),
     ("work grid", "grade de trabalho"),

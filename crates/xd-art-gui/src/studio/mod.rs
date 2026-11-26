@@ -839,9 +839,13 @@ impl Studio {
         // A step taken while another glides starts from where that one is going.
         let index = self.active;
         let pending = self.glide.filter(|g| g.0 == index).map(|g| g.1.to);
+        let (device, dpr) = (self.prefs.settings.device_pixels, self.dpr);
         if let Some(c) = self.camera_mut() {
             let from = pending.unwrap_or(*c);
-            let to = from.zoom_at(from.step(up), at);
+            let mut to = from.zoom_at(from.step(up), at);
+            if device {
+                to = to.on_device_pixels(dpr, at);
+            }
             if smooth {
                 self.glide = Some((
                     index,
@@ -1295,6 +1299,17 @@ impl Studio {
         let (w, h) = doc.sprite.size();
         if doc.fitted && area.0 > 0.0 {
             doc.camera = canvas::Camera::fit(w, h, area);
+            if self.prefs.settings.device_pixels {
+                // Down to whole device pixels, so the sprite still fits.
+                let d = doc.camera.zoom * self.dpr;
+                if d >= 1.0 {
+                    doc.camera = canvas::Camera {
+                        zoom: d.floor() / self.dpr,
+                        ..doc.camera
+                    }
+                    .centered((w, h), area);
+                }
+            }
         }
         // "This layer only" follows the active layer.
         let onion = self.onion.map(|o| match o.layer {

@@ -101,6 +101,20 @@ impl Camera {
         self.zoom >= 1.0 && self.zoom.fract() == 0.0
     }
 
+    /// The camera at the zoom nearest its own where a sprite pixel covers a whole
+    /// number of device pixels on a screen of `dpr` device pixels per logical pixel,
+    /// keeping the sprite point under `anchor` still. Zooms where a sprite pixel is
+    /// smaller than a device pixel stay as they are.
+    #[must_use]
+    pub fn on_device_pixels(&self, dpr: f32, anchor: (f32, f32)) -> Self {
+        let z = whole_device_zoom(self.zoom, dpr);
+        if z == self.zoom {
+            *self
+        } else {
+            self.zoom_at(z, anchor)
+        }
+    }
+
     /// When sprite area `r` is not wholly inside a canvas of `view` logical pixels, the
     /// camera moved (same zoom) so that `r`'s center is in the middle; `None` when it is
     /// already in view.
@@ -188,6 +202,19 @@ impl Camera {
             ),
         }
     }
+}
+
+/// The zoom nearest `zoom` at which a sprite pixel covers a whole number of device
+/// pixels at `dpr`: `k / dpr` for a whole `k`. Below one device pixel a sprite pixel,
+/// `zoom` itself.
+#[must_use]
+pub fn whole_device_zoom(zoom: f32, dpr: f32) -> f32 {
+    let dpr = if dpr > 0.0 { dpr } else { 1.0 };
+    let device = zoom * dpr;
+    if device < 1.0 {
+        return zoom;
+    }
+    device.round().max(1.0) / dpr
 }
 
 /// What shows behind transparent pixels.
@@ -833,6 +860,48 @@ mod tests {
             }
             .crisp()
         );
+    }
+
+    #[test]
+    fn logical_and_device_pixels_at_the_usual_scales() {
+        for dpr in [1.0f32, 1.25, 1.5, 1.75, 2.0, 3.0] {
+            for zoom in [1.0f32, 1.3, 2.0, 2.6, 4.0, 7.9, 16.0] {
+                let z = whole_device_zoom(zoom, dpr);
+                let device = z * dpr;
+                assert!(
+                    (device - device.round()).abs() < 1e-4,
+                    "{zoom} at {dpr}: {device}"
+                );
+                assert!(
+                    (z - zoom).abs() <= 0.5 / dpr + 1e-4,
+                    "nearest: {zoom} at {dpr} gave {z}"
+                );
+            }
+            // A sprite pixel smaller than a device pixel is left alone.
+            assert_eq!(whole_device_zoom(0.25, dpr.min(2.0)), 0.25);
+        }
+        assert!(
+            (whole_device_zoom(1.0, 1.5) - 2.0 / 1.5).abs() < 1e-6,
+            "1.5 device pixels to 2"
+        );
+        assert!(
+            (whole_device_zoom(2.0, 1.25) - 3.0 / 1.25).abs() < 1e-6,
+            "2.5 device pixels to 3"
+        );
+        let c = Camera {
+            zoom: 1.0,
+            origin: (10.0, 10.0),
+        };
+        let at = (50.0, 40.0);
+        let d = c.on_device_pixels(1.5, at);
+        assert!(
+            (d.zoom * 1.5 - 2.0).abs() < 1e-4,
+            "100% at 150% is 1.5 device pixels; 2 is nearest"
+        );
+        let p = c.to_sprite(at);
+        let q = d.to_sprite(at);
+        assert!((p.0 - q.0).abs() < 1.0 && (p.1 - q.1).abs() < 1.0);
+        assert_eq!(c.on_device_pixels(1.0, at), c);
     }
 
     #[test]
