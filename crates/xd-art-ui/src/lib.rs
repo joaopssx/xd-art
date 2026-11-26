@@ -5,4 +5,5 @@
 pub mod assets;
 pub mod slider;
 pub mod theme;
+pub mod usertheme;
 pub mod widgets;

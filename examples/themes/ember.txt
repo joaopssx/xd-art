@@ -1,0 +1,16 @@
+# Ember: a warm dark theme for xd-art, an example of a theme file.
+# Copy it into the "themes" folder next to xd-art's settings and pick it under
+# Preferences, Theme and language, theme. Every color left out comes from "from".
+name = Ember
+from = darker
+base = #141012
+panel = #1b1618
+elevated = #262022
+border = #3a3034
+text = #eee4dc
+muted = #a89890
+accent = #e8834a
+canvas = #0f0c0d
+checker-light = #2a2326
+checker-dark = #221c1e
+selection = #f0a060

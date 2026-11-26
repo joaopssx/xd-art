@@ -34,3 +34,28 @@ defaults, and what can is kept. Tests cut a real preferences block at every leng
 change each of its bytes to four other values, and feed random bytes with and without
 the right version byte, checking each time that the result reads without failing and
 writes back to the same preferences; a block of another version gives the defaults.
+
+## Themes of one's own
+
+A theme is a small text file in the `themes` folder next to xd-art's settings (on
+Windows `%APPDATA%\xd-art\themes`), its name the file's name without `.txt`. The theme
+choice in the preferences goes through the four built-in themes and then these files,
+which are only listed when it is pressed; the file picked is remembered, and at the
+next start that one file is read, nothing else. One setting per line, `key = value`,
+with `#` starting a comment:
+
+```text
+name = Ember
+from = darker
+base = #141012
+accent = #e8834a
+```
+
+`from` is the built-in theme (`dark`, `darker`, `midnight`, `plum`) that gives every
+color left out. The colors, each `#rrggbb`: `base` (behind the picture), `panel`,
+`elevated` (controls on panels), `border`, `text`, `muted` (labels, the footer),
+`accent`, `danger`, `success`, `canvas` (around the sprite), `checker-light`,
+`checker-dark`, `grid`, `selection`, `active-layer` and `guide`. A line that does not
+read refuses the file with its line number, and the theme in use stays.
+`examples/themes/ember.txt` is a complete example, which a test reads. Convert's
+"accent from the image" keeps a theme of one's own and changes only its accent.

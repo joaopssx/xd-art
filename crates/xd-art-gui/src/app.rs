@@ -749,11 +749,13 @@ impl Root {
     }
 
     pub(crate) fn apply_theme(&mut self, cx: &mut Context<Self>) {
-        let variant = Theme::get(cx).variant;
+        let now = Theme::get(cx);
+        let variant = now.variant;
+        let base = now.custom.unwrap_or_else(|| variant.palette());
         let accent = self
             .config
             .accent_from_image
-            .then(|| theme::accent_from(&self.strip.colors, &variant.palette()))
+            .then(|| theme::accent_from(&self.strip.colors, &base))
             .flatten();
         Theme::set_accent(variant, accent, cx);
         cx.notify();

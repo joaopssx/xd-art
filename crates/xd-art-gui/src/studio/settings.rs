@@ -590,10 +590,27 @@ impl Studio {
                 cx.notify();
             }
             Knob::Theme => {
-                let variant = Theme::get(cx).variant;
-                let next = Variant::from_index((variant.index() + 1) % Variant::ALL.len() as u8);
-                cx.emit(AppChange::Theme(next));
-                cx.notify();
+                // The built-in themes, then the theme files, listed only now.
+                let files = super::themes::list();
+                let at = match &self.prefs.theme_file {
+                    Some(n) => Variant::ALL.len() + files.iter().position(|f| f == n).unwrap_or(0),
+                    None => usize::from(Theme::get(cx).variant.index()),
+                };
+                let next = (at + 1) % (Variant::ALL.len() + files.len());
+                if next < Variant::ALL.len() {
+                    self.prefs.theme_file = None;
+                    cx.emit(AppChange::Theme(Variant::ALL[next]));
+                } else {
+                    let name = files[next - Variant::ALL.len()].clone();
+                    match super::themes::load(&name) {
+                        Ok(t) => {
+                            Theme::set_custom(t.from, t.colors, cx);
+                            self.prefs.theme_file = Some(name);
+                        }
+                        Err(e) => self.notice = Some(e.into()),
+                    }
+                }
+                self.store(cx);
             }
             Knob::Animations => {
                 self.reduced_motion = !self.reduced_motion;
@@ -632,7 +649,11 @@ impl Studio {
         let lang = xd_art_text::current();
         let shown = |knob: Knob| match knob {
             Knob::Language => lang.name().to_owned(),
-            Knob::Theme => tr(variant.name()).to_owned(),
+            Knob::Theme => self
+                .prefs
+                .theme_file
+                .clone()
+                .unwrap_or_else(|| tr(variant.name()).to_owned()),
             Knob::Animations => tr(if self.reduced_motion { "off" } else { "on" }).to_owned(),
             Knob::Shortcuts => tr("change").to_owned(),
             k => value(&s, k),

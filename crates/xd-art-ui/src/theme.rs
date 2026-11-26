@@ -233,6 +233,8 @@ pub struct Theme {
     pub variant: Variant,
     /// Its colors.
     pub c: Palette,
+    /// The colors of a theme of one's own, before any accent taken from an image.
+    pub custom: Option<Palette>,
 }
 
 impl Global for Theme {}
@@ -243,16 +245,28 @@ impl Theme {
         cx.set_global(Theme {
             variant,
             c: variant.palette(),
+            custom: None,
         });
     }
 
     /// Installs `variant` with `accent` in place of its own accent color.
+    /// A theme of one's own in use keeps its colors, with only the accent changed.
     pub fn set_accent(variant: Variant, accent: Option<Rgba>, cx: &mut App) {
-        let mut c = variant.palette();
+        let custom = Self::get(cx).custom;
+        let mut c = custom.unwrap_or_else(|| variant.palette());
         if let Some(a) = accent {
             c.accent = a;
         }
-        cx.set_global(Theme { variant, c });
+        cx.set_global(Theme { variant, c, custom });
+    }
+
+    /// Installs colors of one's own, `variant` being the built-in theme they came from.
+    pub fn set_custom(variant: Variant, c: Palette, cx: &mut App) {
+        cx.set_global(Theme {
+            variant,
+            c,
+            custom: Some(c),
+        });
     }
 
     /// The current theme.
@@ -260,6 +274,7 @@ impl Theme {
         cx.try_global::<Theme>().copied().unwrap_or(Theme {
             variant: Variant::Dark,
             c: Variant::Dark.palette(),
+            custom: None,
         })
     }
 }

@@ -71,6 +71,7 @@ pub mod status;
 pub mod steps;
 pub mod swatches;
 pub mod textdlg;
+pub mod themes;
 
 pub mod tabs;
 pub mod tagbar;
@@ -262,6 +263,14 @@ impl Studio {
         });
         let prefs = prefs::Prefs::decode(saved);
         xd_art_ui::theme::size::set_scale(u32::from(prefs.settings.text_scale));
+        // The theme of one's own chosen last: one small file, only when there is one.
+        if let Some(t) = prefs
+            .theme_file
+            .as_deref()
+            .and_then(|n| themes::load(n).ok())
+        {
+            xd_art_ui::theme::Theme::set_custom(t.from, t.colors, cx);
+        }
         let mut studio = Self {
             focus: cx.focus_handle(),
             docs: Vec::new(),
