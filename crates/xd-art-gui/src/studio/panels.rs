@@ -114,11 +114,10 @@ impl Studio {
         t: Palette,
         cx: &mut Context<Self>,
     ) -> Option<AnyElement> {
-        let dock = self.prefs.layout.dock(side);
-        let hidden = self.focus_mode && self.reveal != Some(side);
-        if !dock.open || dock.stacks.is_empty() || hidden {
+        if !super::focus::dock_shown(&self.prefs.layout, side, self.focus_mode, self.reveal) {
             return None;
         }
+        let dock = self.prefs.layout.dock(side);
         let total: f32 = dock.stacks.iter().map(|s| s.weight).sum();
         let mut body = div().flex().bg(t.panel).overflow_hidden();
         body = match side {

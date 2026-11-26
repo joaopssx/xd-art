@@ -175,3 +175,10 @@ beginner does not need: in the options bar the brush slots, "pattern from the ca
 the ink chooser and the line smoothing; in the layers panel the blend mode. Tools keep
 the settings they had; only the controls go away. It is on unless turned off, so
 nothing changes for anyone used to Studio, and it is kept with the preferences.
+
+Focus mode (its own shortcut, editable) hides the docks, the tool bar and the options
+bar and leaves the canvas, the floating tools and the status line; moving the pointer
+to a window edge brings that dock back while the pointer is over it. It never changes
+the layout: which docks are open and how wide stay as they were, so leaving it brings
+back exactly the same layout (`focus::dock_shown`). A test checks that with a resized
+dock and a closed one.

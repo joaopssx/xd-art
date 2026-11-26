@@ -59,6 +59,20 @@ pub fn reveal(
     }
 }
 
+/// Whether the dock on `side` of `layout` is drawn: open and holding something, and in
+/// focus mode only while revealed. Focus mode never changes the layout itself, so
+/// leaving it shows exactly what was there before.
+#[must_use]
+pub fn dock_shown(
+    layout: &super::dock::Layout,
+    side: Side,
+    focus: bool,
+    reveal: Option<Side>,
+) -> bool {
+    let d = layout.dock(side);
+    d.open && !d.stacks.is_empty() && (!focus || reveal == Some(side))
+}
+
 impl Studio {
     /// Turns focus mode on or off.
     pub(crate) fn toggle_focus(&mut self, cx: &mut Context<Self>) {
@@ -161,6 +175,30 @@ impl Studio {
 mod tests {
     use super::*;
     use gpui::{point, size};
+
+    #[test]
+    fn focus_mode_restores_the_previous_layout_exactly() {
+        let mut l = super::super::dock::Layout::default();
+        l.resize(Side::Left, 37.0);
+        l.bottom.open = false;
+        let before = l.clone();
+        let shown = |focus, reveal| Side::ALL.map(|s| dock_shown(&l, s, focus, reveal));
+        let normal = shown(false, None);
+        assert_eq!(normal, [true, true, false]);
+        assert_eq!(shown(true, None), [false; 3], "focus hides every dock");
+        assert_eq!(shown(true, Some(Side::Right)), [false, true, false]);
+        assert_eq!(
+            shown(true, Some(Side::Bottom)),
+            [false; 3],
+            "a closed dock stays closed"
+        );
+        assert_eq!(
+            shown(false, None),
+            normal,
+            "leaving focus shows the same docks"
+        );
+        assert_eq!(l, before, "widths and visibility untouched");
+    }
 
     #[test]
     fn edges_show_docks_that_stay_while_hovered() {
