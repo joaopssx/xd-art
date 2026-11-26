@@ -65,3 +65,11 @@ on `panel`, or when `muted` has less than 3:1 on `panel`. The four built-in them
 the example pass; tests check that a light theme and two hard to read ones do not.
 `examples/themes/ember.txt` is a complete example, which a test reads. Convert's
 "accent from the image" keeps a theme of one's own and changes only its accent.
+
+A theme can also set the interface font: `font = Fira Sans` uses that installed family,
+and `font-file = C:\fonts\FiraSans-Regular.ttf` loads a font file first, for a family
+that is not installed (`font` still names the family inside it). When the family cannot
+be found, Studio says so and keeps the platform's interface font; the colors apply
+either way. Back on a built-in theme the platform font returns. "Reload the theme"
+(command palette) reads the theme file in use again and applies it at once, for working
+on a theme with Studio open.

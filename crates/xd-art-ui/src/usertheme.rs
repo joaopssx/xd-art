@@ -15,8 +15,9 @@
 //! every color the file leaves out. The colors are `base`, `panel`, `elevated`,
 //! `border`, `text`, `muted`, `accent`, `danger`, `success`, `canvas`, `checker-light`,
 //! `checker-dark`, `grid`, `selection`, `active-layer` and `guide`, each `#rrggbb`.
-//! `font` names an installed font family for the interface; it is optional and a family
-//! that is not there falls back to the built-in choice.
+//! `font` names a font family for the interface, and `font-file` a font file to load
+//! first, for a family that is not installed. Both are optional; a family that cannot
+//! be found falls back to the platform's interface font.
 
 use gpui::{Rgba, rgb};
 
@@ -33,6 +34,8 @@ pub struct UserTheme {
     pub colors: Palette,
     /// The interface font family it asks for, if any.
     pub font: Option<String>,
+    /// A font file to load before using `font`, if any.
+    pub font_file: Option<String>,
 }
 
 fn color(v: &str) -> Option<Rgba> {
@@ -78,6 +81,7 @@ pub fn parse(text: &str) -> Result<UserTheme, String> {
         from,
         colors: from.palette(),
         font: None,
+        font_file: None,
     };
     for (n, k, v) in lines {
         if k == "name" {
@@ -86,6 +90,10 @@ pub fn parse(text: &str) -> Result<UserTheme, String> {
         }
         if k == "font" {
             t.font = (!v.is_empty()).then_some(v);
+            continue;
+        }
+        if k == "font-file" {
+            t.font_file = (!v.is_empty()).then_some(v);
             continue;
         }
         let c = color(&v).ok_or_else(|| format!("line {n}: {v} is not #rrggbb"))?;

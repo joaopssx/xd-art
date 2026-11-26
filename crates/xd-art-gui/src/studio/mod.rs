@@ -269,7 +269,7 @@ impl Studio {
             .as_deref()
             .and_then(|n| themes::load(n).ok())
         {
-            xd_art_ui::theme::Theme::set_custom(t.from, t.colors, cx);
+            themes::apply(&t, cx);
         }
         let mut studio = Self {
             focus: cx.focus_handle(),
@@ -1878,6 +1878,19 @@ impl Render for Studio {
             .on_action(cx.listener(|_, _: &keys::StudioFullscreen, window, cx| {
                 // The platform keeps the window's size and place and puts them back.
                 window.toggle_fullscreen();
+                cx.notify();
+            }))
+            .on_action(cx.listener(|s, _: &keys::ReloadTheme, window, cx| {
+                s.notice = Some(match s.prefs.theme_file.clone() {
+                    None => tr("the theme in use is built in").into(),
+                    Some(n) => match themes::load(&n) {
+                        Ok(t) => themes::apply(&t, cx)
+                            .unwrap_or_else(|| xd_art_text::fill(tr("{0} reloaded"), &[&n]))
+                            .into(),
+                        Err(e) => e.into(),
+                    },
+                });
+                window.refresh();
                 cx.notify();
             }))
             .on_action(cx.listener(|s, _: &keys::AdvancedMode, _, cx| {

@@ -194,6 +194,8 @@ actions!(
         AdvancedMode,
         /// The window full screen or back.
         StudioFullscreen,
+        /// Read the theme file in use again.
+        ReloadTheme,
         /// Shift the layer's pixels left, wrapping around the canvas.
         ShiftLeft,
         /// Shift the layer's pixels right, wrapping around the canvas.
@@ -390,6 +392,7 @@ pub const SHORTCUTS: &[(&str, &str, &str)] = &[
     ("", "", mark("export a tiled preview")),
     ("", "", mark("advanced options on or off")),
     ("f11", "cmd-ctrl-f", mark("full screen on or off")),
+    ("", "", mark("reload the theme")),
 ];
 
 /// `docs/studio/shortcuts.md`, made from [`SHORTCUTS`] and the tool keys, so the page
@@ -535,6 +538,7 @@ pub fn command(i: usize) -> Option<Box<dyn Action>> {
         95 => Box::new(ExportTiled),
         96 => Box::new(AdvancedMode),
         97 => Box::new(StudioFullscreen),
+        98 => Box::new(ReloadTheme),
         _ => return None,
     })
 }
@@ -812,6 +816,7 @@ mod tests {
             ("ExportTiled", "export a tiled preview"),
             ("AdvancedMode", "advanced options on or off"),
             ("StudioFullscreen", "full screen on or off"),
+            ("ReloadTheme", "reload the theme"),
         ];
         assert_eq!(pairs.len(), SHORTCUTS.len());
         for (i, (action, label)) in pairs.iter().enumerate() {

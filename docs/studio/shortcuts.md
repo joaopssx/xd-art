@@ -107,6 +107,7 @@ command palette (Ctrl+K) runs any of them, with or without keys.
 | export a tiled preview | none | none |
 | advanced options on or off | none | none |
 | full screen on or off | `f11` | `cmd-ctrl-f` |
+| reload the theme | none | none |
 
 ## Tools
 

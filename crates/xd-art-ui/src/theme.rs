@@ -203,10 +203,29 @@ pub mod size {
     }
 }
 
-/// The interface font: the platform's own UI font. See `docs/decisions.md` for why no
-/// font is embedded.
+/// A font family chosen by a theme of one's own, in place of the platform's.
+static FAMILY: std::sync::RwLock<Option<gpui::SharedString>> = std::sync::RwLock::new(None);
+
+/// Uses `family` for the interface, or the platform's UI font again with `None`. A
+/// family that is not installed falls back to gpui's fallback fonts.
+pub fn set_ui_family(family: Option<&str>) {
+    if let Ok(mut f) = FAMILY.write() {
+        *f = family.map(|s| gpui::SharedString::from(s.to_owned()));
+    }
+}
+
+fn family() -> gpui::SharedString {
+    FAMILY
+        .read()
+        .ok()
+        .and_then(|f| f.clone())
+        .unwrap_or_else(|| UI_FAMILY.into())
+}
+
+/// The interface font: the platform's own UI font, or a theme's. See
+/// `docs/decisions.md` for why no font is embedded.
 pub fn ui_font() -> Font {
-    gpui::font(UI_FAMILY)
+    gpui::font(family())
 }
 
 /// The UI font with tabular figures, so numbers in fields do not jump around as they
@@ -215,7 +234,7 @@ pub fn number_font() -> Font {
     Font {
         features: FontFeatures(Arc::new(vec![("tnum".into(), 1)])),
         weight: FontWeight::NORMAL,
-        ..gpui::font(UI_FAMILY)
+        ..gpui::font(family())
     }
 }
 

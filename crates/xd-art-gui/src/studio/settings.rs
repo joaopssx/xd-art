@@ -599,12 +599,15 @@ impl Studio {
                 let next = (at + 1) % (Variant::ALL.len() + files.len());
                 if next < Variant::ALL.len() {
                     self.prefs.theme_file = None;
+                    xd_art_ui::theme::set_ui_family(None);
                     cx.emit(AppChange::Theme(Variant::ALL[next]));
                 } else {
                     let name = files[next - Variant::ALL.len()].clone();
                     match super::themes::load(&name) {
                         Ok(t) => {
-                            Theme::set_custom(t.from, t.colors, cx);
+                            if let Some(w) = super::themes::apply(&t, cx) {
+                                self.notice = Some(w.into());
+                            }
                             self.prefs.theme_file = Some(name);
                         }
                         Err(e) => self.notice = Some(e.into()),

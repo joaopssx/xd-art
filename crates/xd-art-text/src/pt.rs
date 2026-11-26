@@ -1190,6 +1190,7 @@ pub(crate) static TABLE: &[(&str, &str)] = &[
     ("red", "vermelho"),
     ("redo", "refazer"),
     ("redo: {0}", "refazer: {0}"),
+    ("reload the theme", "recarregar o tema"),
     ("remove", "remover"),
     ("remove color", "remover cor"),
     ("remove frame", "remover quadro"),
@@ -1533,6 +1534,7 @@ pub(crate) static TABLE: &[(&str, &str)] = &[
         "the size of all the interface's text; boxes keep their size",
         "o tamanho de todo o texto da interface; as caixas ficam do mesmo tamanho",
     ),
+    ("the theme in use is built in", "o tema em uso é embutido"),
     (
         "the two colors look the same",
         "as duas cores parecem iguais",
@@ -1803,6 +1805,7 @@ pub(crate) static TABLE: &[(&str, &str)] = &[
         "{0} px, {1} by {2}, {3} degrees",
         "{0} px, {1} por {2}, {3} graus",
     ),
+    ("{0} reloaded", "{0} recarregado"),
     ("{0} s of {1} s", "{0} s de {1} s"),
     (
         "{0} shortcuts clash and are not bound until changed",

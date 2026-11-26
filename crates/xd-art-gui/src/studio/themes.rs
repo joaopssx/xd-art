@@ -4,6 +4,7 @@
 
 use std::path::PathBuf;
 
+use xd_art_ui::theme::{Theme, set_ui_family};
 use xd_art_ui::usertheme::{UserTheme, parse};
 
 /// The folder of theme files.
@@ -31,6 +32,33 @@ pub fn list() -> Vec<String> {
         .collect();
     names.sort();
     names
+}
+
+/// Puts `t` in use: its colors, and its font when it names one, loading its font file
+/// first. Returns a warning when the font could not be used; the colors are in use
+/// either way.
+pub fn apply(t: &UserTheme, cx: &mut gpui::App) -> Option<String> {
+    Theme::set_custom(t.from, t.colors, cx);
+    let mut warning = None;
+    if let Some(file) = &t.font_file {
+        match std::fs::read(file) {
+            Ok(bytes) => {
+                if let Err(e) = cx.text_system().add_fonts(vec![bytes.into()]) {
+                    warning = Some(format!("{file}: {e}"));
+                }
+            }
+            Err(e) => warning = Some(format!("{file}: {e}")),
+        }
+    }
+    if let Some(f) = &t.font
+        && !cx.text_system().all_font_names().iter().any(|n| n == f)
+    {
+        warning.get_or_insert_with(|| format!("no font called {f}; the interface keeps its own"));
+        set_ui_family(None);
+    } else {
+        set_ui_family(t.font.as_deref());
+    }
+    warning
 }
 
 /// The theme in file `name`.
