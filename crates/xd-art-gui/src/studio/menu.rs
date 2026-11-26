@@ -56,6 +56,10 @@ pub enum Item {
     ToolbarCompact,
     /// The floating tool column outside focus mode or not.
     FloatingTools,
+    /// Put action `.1` in slot `.0` of the quick actions bar.
+    Quick(usize, u8),
+    /// Show or hide the quick actions bar.
+    QuickBar,
 }
 
 /// An open menu.
@@ -98,6 +102,7 @@ pub fn for_view() -> Vec<(&'static str, Item)> {
         (mark("tool bar side"), Item::ToolbarSide),
         (mark("compact tool bar"), Item::ToolbarCompact),
         (mark("floating tools"), Item::FloatingTools),
+        (mark("quick actions bar"), Item::QuickBar),
     ]);
     v
 }
@@ -248,6 +253,16 @@ impl Studio {
                 self.prefs.toolbar.compact = !self.prefs.toolbar.compact;
                 self.store(cx);
             }
+            Item::Quick(slot, a) => {
+                if let Some(s) = self.prefs.quick.actions.get_mut(slot) {
+                    *s = a;
+                }
+                self.store(cx);
+            }
+            Item::QuickBar => {
+                self.prefs.quick.shown = !self.prefs.quick.shown;
+                self.store(cx);
+            }
             Item::FloatingTools => {
                 self.prefs.toolbar.floating = !self.prefs.toolbar.floating;
                 self.store(cx);
@@ -298,6 +313,7 @@ impl Studio {
                     Item::ToolbarSide => tr(self.prefs.toolbar.side.name()).to_owned(),
                     Item::ToolbarCompact if self.prefs.toolbar.compact => tr("on").to_owned(),
                     Item::FloatingTools if self.prefs.toolbar.floating => tr("on").to_owned(),
+                    Item::QuickBar if self.prefs.quick.shown => tr("on").to_owned(),
                     Item::CheckerFollow if self.prefs.checker.follow => tr("on").to_owned(),
                     Item::CheckerColors => self
                         .prefs

@@ -56,6 +56,7 @@ pub mod pivotdlg;
 pub mod prefs;
 pub mod procpanel;
 pub mod propdlg;
+pub mod quick;
 pub mod rangedlg;
 pub mod recipes;
 pub mod refs;
@@ -1169,6 +1170,7 @@ impl Studio {
                     .on_click(cx.listener(|s, _, window, cx| s.save(false, window, cx))),
             )
             .child(div().flex().flex_1().gap_1().ml_2().children(tabs))
+            .children(self.quick_bar(t, cx))
             .child(self.preset_menu(t, cx))
     }
 

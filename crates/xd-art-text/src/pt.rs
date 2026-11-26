@@ -1174,6 +1174,7 @@ pub(crate) static TABLE: &[(&str, &str)] = &[
         "pôr a pixel art numa camada nova",
     ),
     ("quality", "qualidade"),
+    ("quick actions bar", "barra de ações rápidas"),
     ("quit", "sair"),
     ("radial", "radial"),
     ("radius", "raio"),

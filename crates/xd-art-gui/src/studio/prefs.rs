@@ -22,6 +22,7 @@
 //! theme file (may be missing): u8 length, then the name of the theme file in UTF-8,
 //!   empty for a built-in theme
 //! language file (may be missing): the same, for the language file in use
+//! quick actions (may be missing): quick::Quick::encode
 //! ```
 //!
 //! Anything damaged or of another version gives the defaults, like the rest of the
@@ -142,6 +143,8 @@ pub struct Prefs {
     pub theme_file: Option<String>,
     /// The language file in use, by name, or `None` for a built-in language.
     pub lang_file: Option<String>,
+    /// The quick actions bar.
+    pub quick: super::quick::Quick,
 }
 
 impl Default for Prefs {
@@ -159,6 +162,7 @@ impl Default for Prefs {
             advanced: true,
             theme_file: None,
             lang_file: None,
+            quick: super::quick::Quick::default(),
         }
     }
 }
@@ -229,6 +233,7 @@ impl Prefs {
             .unwrap_or_default();
         b.push(lang.len() as u8);
         b.extend(lang.as_bytes());
+        b.extend(self.quick.encode());
         b
     }
 
@@ -295,6 +300,11 @@ impl Prefs {
         let theme_file = name_at(22);
         let theme_len = after.get(22).map_or(0, |&n| usize::from(n));
         let lang_file = name_at(23 + theme_len);
+        let lang_len = after.get(23 + theme_len).map_or(0, |&n| usize::from(n));
+        let quick = after
+            .get(24 + theme_len + lang_len..)
+            .and_then(super::quick::Quick::decode)
+            .unwrap_or_default();
         let overlays = after
             .get(1..)
             .and_then(super::overlays::Overlays::decode)
@@ -316,6 +326,7 @@ impl Prefs {
             advanced,
             theme_file,
             lang_file,
+            quick,
         })
     }
 
@@ -414,7 +425,8 @@ mod tests {
         assert_eq!(Prefs::decode(&b).keys, p.keys);
         // A file from before shortcuts ends right after the layouts.
         // After the shortcuts: settings, the recents count, flags, overlays, checker.
-        let after = super::super::settings::Settings::BYTES + 1 + 1 + 4 + 8 + 1 + 6 + 1 + 1 + 1 + 1;
+        let after =
+            super::super::settings::Settings::BYTES + 1 + 1 + 4 + 8 + 1 + 6 + 1 + 1 + 1 + 1 + 6;
         let old = &b[..b.len() - (1 + 2 + 10 + 2) - after];
         let back = Prefs::decode(old);
         assert!(back.keys.is_empty());
@@ -477,7 +489,7 @@ mod tests {
         p.overlays.hide_all();
         let b = p.encode();
         assert_eq!(Prefs::decode(&b).overlays, p.overlays);
-        let older = Prefs::decode(&b[..b.len() - 4 - 8 - 1 - 6 - 1 - 1 - 1 - 1]);
+        let older = Prefs::decode(&b[..b.len() - 4 - 8 - 1 - 6 - 1 - 1 - 1 - 1 - 6]);
         assert_eq!(older.overlays, super::super::overlays::Overlays::default());
         assert_eq!(older.recents, p.recents);
     }
@@ -538,7 +550,7 @@ mod tests {
         let b = p.encode();
         assert!(!Prefs::decode(&b).advanced);
         assert!(
-            Prefs::decode(&b[..b.len() - 4]).advanced,
+            Prefs::decode(&b[..b.len() - 10]).advanced,
             "older files show everything"
         );
     }
@@ -572,7 +584,7 @@ mod tests {
         p.settings.scroll_speed = 3;
         let back = Prefs::decode(&p.encode());
         assert_eq!(back.settings, p.settings);
-        let older = Prefs::decode(&p.encode()[..p.encode().len() - 1 - 6 - 1 - 1 - 1 - 1]);
+        let older = Prefs::decode(&p.encode()[..p.encode().len() - 1 - 6 - 1 - 1 - 1 - 1 - 6]);
         assert_eq!(
             older.settings.scroll_speed, 1,
             "a file from before has the default"
@@ -589,7 +601,7 @@ mod tests {
         let b = p.encode();
         assert_eq!(Prefs::decode(&b).recents, p.recents);
         assert!(
-            Prefs::decode(&b[..b.len() - 3 - 4 - 8 - 1 - 6 - 1 - 1 - 1 - 1])
+            Prefs::decode(&b[..b.len() - 3 - 4 - 8 - 1 - 6 - 1 - 1 - 1 - 1 - 6])
                 .recents
                 .len()
                 < 2,

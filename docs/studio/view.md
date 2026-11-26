@@ -224,3 +224,13 @@ such a zoom so the sprite still fits (`canvas::whole_device_zoom`). Below one sc
 pixel per sprite pixel zooms are left alone. On a screen at 100% nothing changes. A
 test goes through scales from 100% to 300% and zooms from 1 to 16 and checks that the
 result is always whole on the screen and the nearest such zoom.
+
+## Quick actions
+
+The top bar holds five actions, one click each: at first undo, redo, fit the sprite in
+the view, swap the colors and the command palette. A right click on one offers a
+dozen common actions to put there instead (save, the sheet export, 100%, select all or
+nothing, the pixel grid, the tiled mode and the five above). Their keys show in the
+tooltip, the choice is kept with the preferences, and "quick actions bar" in the View
+menu hides the bar. It is there on every system, in place of the Touch Bar Studio does
+not use (`docs/decisions.md`).
