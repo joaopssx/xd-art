@@ -182,3 +182,14 @@ to a window edge brings that dock back while the pointer is over it. It never ch
 the layout: which docks are open and how wide stay as they were, so leaving it brings
 back exactly the same layout (`focus::dock_shown`). A test checks that with a resized
 dock and a closed one.
+
+## Full screen
+
+F11 (Ctrl+Cmd+F on macOS) puts the window full screen and back; Escape also leaves it
+when no drawing, selection or shape is in progress (Escape cancels that first). The
+status bar and the footer stay in full screen, as everywhere. Combined with focus mode
+it leaves the canvas alone with the floating tools, and everything stays reachable
+from the keyboard and the command palette. The window's size and place before full
+screen come back on leaving: gpui keeps and restores them itself (on Windows it saves
+the window rectangle and style when entering, seen in its source). This was not tried
+with several monitors or on macOS and Linux.

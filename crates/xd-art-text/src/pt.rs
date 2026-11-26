@@ -638,6 +638,7 @@ pub(crate) static TABLE: &[(&str, &str)] = &[
     ("from the sprite", "do sprite"),
     ("from this layer", "desta camada"),
     ("from what is seen", "do que se vê"),
+    ("full screen on or off", "tela cheia, ligar ou desligar"),
     ("gamma", "gama"),
     ("gaussian blur 1", "desfoque gaussiano 1"),
     ("gaussian blur 2", "desfoque gaussiano 2"),

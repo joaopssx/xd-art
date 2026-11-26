@@ -192,6 +192,8 @@ actions!(
         ExportTiled,
         /// Show or hide the options beginners do not need.
         AdvancedMode,
+        /// The window full screen or back.
+        StudioFullscreen,
         /// Shift the layer's pixels left, wrapping around the canvas.
         ShiftLeft,
         /// Shift the layer's pixels right, wrapping around the canvas.
@@ -387,6 +389,7 @@ pub const SHORTCUTS: &[(&str, &str, &str)] = &[
     ("", "", mark("work grid settings")),
     ("", "", mark("export a tiled preview")),
     ("", "", mark("advanced options on or off")),
+    ("f11", "cmd-ctrl-f", mark("full screen on or off")),
 ];
 
 /// The action of [`SHORTCUTS`] entry `i`.
@@ -489,6 +492,7 @@ pub fn command(i: usize) -> Option<Box<dyn Action>> {
         94 => Box::new(WorkGridSettings),
         95 => Box::new(ExportTiled),
         96 => Box::new(AdvancedMode),
+        97 => Box::new(StudioFullscreen),
         _ => return None,
     })
 }
@@ -726,6 +730,7 @@ mod tests {
             ("WorkGridSettings", "work grid settings"),
             ("ExportTiled", "export a tiled preview"),
             ("AdvancedMode", "advanced options on or off"),
+            ("StudioFullscreen", "full screen on or off"),
         ];
         assert_eq!(pairs.len(), SHORTCUTS.len());
         for (i, (action, label)) in pairs.iter().enumerate() {

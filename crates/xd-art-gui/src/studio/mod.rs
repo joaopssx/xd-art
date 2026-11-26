@@ -1842,6 +1842,11 @@ impl Render for Studio {
             }))
             .on_action(cx.listener(|s, _: &keys::WorkGridSettings, _, cx| s.toggle_grid_panel(cx)))
             .on_action(cx.listener(|s, _: &keys::ExportTiled, _, cx| s.export_tiled(cx)))
+            .on_action(cx.listener(|_, _: &keys::StudioFullscreen, window, cx| {
+                // The platform keeps the window's size and place and puts them back.
+                window.toggle_fullscreen();
+                cx.notify();
+            }))
             .on_action(cx.listener(|s, _: &keys::AdvancedMode, _, cx| {
                 s.prefs.advanced = !s.prefs.advanced;
                 s.notice = Some(
@@ -2038,6 +2043,11 @@ impl Render for Studio {
                     }
                     if s.focus_mode && !s.input.busy() {
                         s.toggle_focus(cx);
+                        return;
+                    }
+                    if window.is_fullscreen() && !s.input.busy() {
+                        window.toggle_fullscreen();
+                        cx.notify();
                         return;
                     }
                     if let Some(d) = s.docs.get_mut(s.active) {
