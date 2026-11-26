@@ -775,3 +775,15 @@ makes. gpui 0.2.2 has no API for it: nothing in its sources mentions `NSTouchBar
 touch bar. Driving it would mean xd-art talking to AppKit directly, on one platform,
 for hardware on its way out. It is not done. In its place Studio has a quick actions
 bar inside the window, on every system: five actions of one's choosing, one click each.
+
+## 2026-11-26: pen pressure, which the framework does not report
+
+gpui 0.2.2 gives a view the pointer's position, its button and the modifier keys
+(`MouseDownEvent`, `MouseMoveEvent`, `MouseUpEvent` in `interactive.rs`), and nothing
+in its sources reads pen pressure or tilt on any system. A pen therefore draws in
+Studio like a mouse. Studio still keeps what pressure needs on its side, so it can be
+fed once the framework reports it: a stroke sample with an optional pressure, a
+response curve that maps pressure to brush size and opacity, and strokes that keep
+each sample's pressure so they redraw the same and stay one undo step
+(`xd_art_paint::pressure`). Meanwhile pressure can come from the speed of the stroke,
+which works with a mouse: slow is heavy, fast is light. It is off by default.
