@@ -30,6 +30,10 @@
 
 ## Left out on purpose
 
+- **Android, iOS and the whole app in a browser.** gpui draws on Windows, macOS and
+  Linux desktops only, and Studio is built on it, so there is no interface to take to a
+  phone or a web page; the browser build stays the engine with a small page.
+
 - **A GPU path.** Measured and decided against (`docs/decisions.md`): setup costs more
   than it saves, and results would differ slightly from the CPU ones.
 - **A light theme.** The interface is built around dark surfaces next to the artwork.

@@ -78,3 +78,30 @@ gpui 0.2.2 depends (through its HTTP client) on `xattr 0.2.3`, which uses
 ## macOS
 
 gpui supports macOS through Metal. I have no Mac to test on, so this is unverified.
+
+## Where files go
+
+| | settings | backups and crash reports |
+|---|---|---|
+| Windows | `%APPDATA%\xd-art` | `%LOCALAPPDATA%\xd-art` |
+| macOS | `~/Library/Application Support/xd-art` | the same |
+| Linux and others | `$XDG_CONFIG_HOME/xd-art` or `~/.config/xd-art` | `$XDG_STATE_HOME/xd-art` or `~/.local/state/xd-art` |
+
+An `XDG_*` variable that is empty or not an absolute path is ignored. Themes, language
+files, format scripts and saved curves and kernels live in folders next to the
+settings. The folders are made when something is first written there, with the
+system's default permissions (on Linux, the user's umask). File names Studio makes from
+layer, tag or slice names never hold `/ \ : * ? " < > |`, never end in a dot or a space,
+and never are a name Windows keeps for a device (`CON`, `NUL`, `COM1` and the like),
+so an export made on one system opens on another. Paths are joined with the system's
+own separator throughout.
+
+## Limits, in one place
+
+- The GUI on Linux cannot be a static binary: gpui needs the display server's and the
+  GPU's libraries (above). The CLI only needs libc.
+- The GUI has run on Windows only. On Linux it is built and tested in CI, never run on a
+  desktop; on macOS it is built only by the release workflow and the CI job added for
+  the tests, never run.
+- The browser build is the engine alone (`docs/web.md`): converting images, with a
+  small page. Studio and the rest of the gpui interface do not run in a browser.
