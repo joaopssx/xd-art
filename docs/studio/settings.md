@@ -24,3 +24,9 @@ end, so files from older builds still read and give the defaults for what they l
 Tests check that every preference is listed once, shows a value at its default, stays
 readable after stepping either way and comes back to its default with "default", and
 what the search finds.
+
+A damaged or unknown config file never stops Studio: what cannot be read gives the
+defaults, and what can is kept. Tests cut a real preferences block at every length,
+change each of its bytes to four other values, and feed random bytes with and without
+the right version byte, checking each time that the result reads without failing and
+writes back to the same preferences; a block of another version gives the defaults.

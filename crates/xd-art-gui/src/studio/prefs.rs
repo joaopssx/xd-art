@@ -425,6 +425,54 @@ mod tests {
         assert_eq!(older.recents, p.recents);
     }
 
+    /// Whatever the bytes, reading gives preferences that write and read back the same.
+    fn sound(b: &[u8]) {
+        let p = Prefs::decode(b);
+        assert_eq!(Prefs::decode(&p.encode()), p);
+    }
+
+    #[test]
+    fn a_corrupted_file_gives_working_preferences() {
+        let p = Prefs {
+            keys: vec![(2, "ctrl-alt-q".into())],
+            recents: vec!["C:/a.xda".into()],
+            toolbar: super::super::toolbar::Toolbar {
+                side: super::super::toolbar::Side::Top,
+                ..Default::default()
+            },
+            ..Prefs::default()
+        };
+        let good = p.encode();
+        for n in 0..=good.len() {
+            sound(&good[..n]);
+        }
+        for i in 0..good.len() {
+            for v in [0u8, 1, 0x7f, 0xff] {
+                let mut b = good.clone();
+                b[i] = v;
+                sound(&b);
+            }
+        }
+        let mut other = good.clone();
+        other[0] = VERSION.wrapping_add(1);
+        assert_eq!(
+            Prefs::decode(&other),
+            Prefs::default(),
+            "another version gives the defaults"
+        );
+        sound(&[]);
+    }
+
+    proptest::proptest! {
+        #[test]
+        fn random_bytes_never_break_the_preferences(b in proptest::collection::vec(proptest::prelude::any::<u8>(), 0..400)) {
+            sound(&b);
+            let mut v = b.clone();
+            v.insert(0, VERSION);
+            sound(&v);
+        }
+    }
+
     #[test]
     fn the_advanced_options_switch_is_kept_and_on_for_older_files() {
         let mut p = Prefs::default();
