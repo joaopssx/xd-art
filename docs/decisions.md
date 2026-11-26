@@ -734,3 +734,20 @@ and `xd-art-lua` use it), so the GUI crate now names it too, at the same version
 no new package comes in. Actions are named by their action names, not their positions,
 so a keymap still reads after actions are added; names a version does not know are
 skipped and counted, and a value that is not keys refuses the whole file.
+
+## 2026-11-26: what the UI framework leaves out for scale and the GPU
+
+Looked for in gpui 0.2.2, the version xd-art uses:
+
+- The device scale is the system's: `Window::scale_factor` can be read but not set, so
+  xd-art cannot make a window larger or smaller than the system draws it.
+- Every box in xd-art is sized in fixed logical pixels. A scale for the whole interface
+  would mean sizing all of them from one factor; the preferences offer a text size
+  instead (100 to 200%), which every text size goes through (`theme::size`).
+- There is no choice of renderer and no switch for GPU drawing. gpui draws with
+  DirectX on Windows (`platform/windows/directx_renderer.rs`), Metal on macOS, or
+  Blade, which uses Vulkan, on Linux (blade-graphics 0.7.1; the `macos-blade` feature
+  puts Blade on macOS too, at build time). A machine without a working GPU driver is
+  the framework's to handle; xd-art has no fallback of its own to switch to.
+- What xd-art can do on its side is keep pixel art sharp on scaled screens: zoom steps
+  and fitting land on whole device pixels ("whole screen pixels", on by default).
