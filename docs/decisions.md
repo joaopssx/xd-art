@@ -767,3 +767,11 @@ Arabic would not lay out right: gpui 0.2.2 sends every run of text to DirectWrit
 a bidi level of 0, left to right (`platform/windows/direct_write.rs`), and has no
 direction for a layout, so text and panels would read left to right whatever the
 language. A right to left language needs that in the framework first.
+
+## 2026-11-26: no Touch Bar
+
+The Touch Bar was a strip of touch keys on some MacBook Pro models, which Apple no longer
+makes. gpui 0.2.2 has no API for it: nothing in its sources mentions `NSTouchBar` or a
+touch bar. Driving it would mean xd-art talking to AppKit directly, on one platform,
+for hardware on its way out. It is not done. In its place Studio has a quick actions
+bar inside the window, on every system: five actions of one's choosing, one click each.
