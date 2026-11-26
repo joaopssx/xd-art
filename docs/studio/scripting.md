@@ -110,3 +110,28 @@ enabled extensions are used like the ones in the formats folder, after them.
 script and a four color palette. A test of `xd-art-gui` installs it into a temporary
 folder, opens and saves a PGM through it and loads the palette, so the example keeps
 working. To try it, pick `examples/extension/extension.json` in "install from a file".
+
+## Scripting a document
+
+A document script runs on a sprite (`xd_art_lua::studio::run`). Studio runs it away
+from the interface thread on a copy of the document and takes the result only when the
+script ends well, so the interface never waits for a script and a failing or stopped
+script leaves the document as it was. Everything the script changes is one undo step
+named after it. A script that runs longer than its time limit (30 seconds unless set
+otherwise) is stopped with a message saying so. Errors name the script and the line:
+`shadow.lua:12: opacity runs from 0 to 255`.
+
+Lists are numbered from 1, as in Lua; pixel positions start at 0, as in images. The
+globals so far:
+
+- `app.apiVersion` (1 now; it grows when the API grows, and a change that breaks
+  scripts would only come with a new major version, noted in the roadmap),
+  `app.version`, `app.transaction(name, fn)`;
+- `sprite`, with `width`, `height`, `mode`, `layers` (bottom to top, groups too),
+  `frames`, the active `layer` and `frame` (both settable) and `sprite:cel(layer,
+  frame)`;
+- a layer's `name`, `visible`, `locked`, `opacity`, `blend` (settable), `kind`, `parent`,
+  `index` and `layer:cel(frame)`; a frame's `index` and `duration` (settable) and
+  `frame:cel(layer)`; a cel's `layer`, `frame`, `x`, `y`, `opacity` (settable) and
+  `bounds`;
+- `print`, which writes to the script's log.

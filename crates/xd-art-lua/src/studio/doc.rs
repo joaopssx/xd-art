@@ -1,0 +1,337 @@
+//! The document objects: `sprite`, and the layers, frames and cels it hands out.
+//!
+//! - `sprite.width`, `sprite.height`, `sprite.mode` (`"rgba"`, `"indexed"`, `"gray"`)
+//! - `sprite.layers`: every layer, groups too, bottom to top, as a list;
+//!   `sprite.frames`: every frame, as a list
+//! - `sprite.layer` and `sprite.frame`: the active ones, which can be set
+//! - `sprite:cel(layer, frame)`: the cel there, or `nil`
+//! - a layer: `name`, `visible`, `locked`, `opacity` (0 to 255), `blend` (a blend mode's
+//!   name, like `"multiply"`), all settable; `kind` (`"image"` or `"group"`), `parent`
+//!   (a group or `nil`), `index` (its place in `sprite.layers`), `layer:cel(frame)`
+//! - a frame: `index`, `duration` (milliseconds, settable), `frame:cel(layer)`
+//! - a cel: `layer`, `frame`, `x` and `y` (settable, they move the cel), `opacity`
+//!   (settable), `bounds` (a table with `x`, `y`, `width`, `height`)
+//!
+//! Objects stand for a place in the document, not a copy: a layer object reads the
+//! layer as it is now, and fails clearly once the layer is gone.
+
+use mlua::{FromLua, Lua, UserData, UserDataFields, UserDataMethods, Value};
+use xd_art_doc::layer::{Blend, Kind, LayerId};
+
+use super::{Shared, fail};
+
+/// The document.
+#[derive(Clone)]
+pub struct LSprite(pub Shared);
+
+/// A layer.
+#[derive(Clone)]
+pub struct LLayer(pub Shared, pub LayerId);
+
+/// A frame, numbered from 0 inside.
+#[derive(Clone)]
+pub struct LFrame(pub Shared, pub usize);
+
+/// A cel: a layer in a frame.
+#[derive(Clone)]
+pub struct LCel(pub Shared, pub LayerId, pub usize);
+
+/// Every layer bottom to top, groups too.
+fn order(c: &super::Ctx) -> Vec<LayerId> {
+    let mut v: Vec<LayerId> = c.sprite.tree().into_iter().map(|(id, _)| id).collect();
+    v.reverse();
+    v
+}
+
+impl FromLua for LLayer {
+    fn from_lua(v: Value, _: &Lua) -> mlua::Result<Self> {
+        match v {
+            Value::UserData(u) => Ok(u.borrow::<Self>()?.clone()),
+            _ => Err(fail("a layer was expected")),
+        }
+    }
+}
+
+impl FromLua for LFrame {
+    fn from_lua(v: Value, _: &Lua) -> mlua::Result<Self> {
+        match v {
+            Value::UserData(u) => Ok(u.borrow::<Self>()?.clone()),
+            _ => Err(fail("a frame was expected")),
+        }
+    }
+}
+
+/// A frame given as a frame object or a number from 1.
+fn frame_of(v: &Value, ctx: &Shared) -> mlua::Result<usize> {
+    let n = ctx.borrow().sprite.frame_count();
+    let i = match v {
+        Value::UserData(u) => u.borrow::<LFrame>()?.1,
+        Value::Integer(i) if *i >= 1 => (*i - 1) as usize,
+        Value::Number(f) if *f >= 1.0 && f.fract() == 0.0 => (*f as usize) - 1,
+        _ => return Err(fail("a frame or a frame number from 1 was expected")),
+    };
+    if i >= n {
+        return Err(fail(format!("no frame {} (the sprite has {n})", i + 1)));
+    }
+    Ok(i)
+}
+
+impl UserData for LSprite {
+    fn add_fields<F: UserDataFields<Self>>(f: &mut F) {
+        f.add_field_method_get("width", |_, s| Ok(s.0.borrow().sprite.size().0));
+        f.add_field_method_get("height", |_, s| Ok(s.0.borrow().sprite.size().1));
+        f.add_field_method_get("mode", |_, s| Ok(s.0.borrow().sprite.mode().name()));
+        f.add_field_method_get("layers", |lua, s| {
+            let ids = order(&s.0.borrow());
+            lua.create_sequence_from(ids.into_iter().map(|id| LLayer(s.0.clone(), id)))
+        });
+        f.add_field_method_get("frames", |lua, s| {
+            let n = s.0.borrow().sprite.frame_count();
+            lua.create_sequence_from((0..n).map(|i| LFrame(s.0.clone(), i)))
+        });
+        f.add_field_method_get("layer", |_, s| {
+            Ok(s.0.borrow().layer.map(|id| LLayer(s.0.clone(), id)))
+        });
+        f.add_field_method_set("layer", |_, s, l: LLayer| {
+            let mut c = s.0.borrow_mut();
+            if c.sprite.layer(l.1).is_none() {
+                return Err(fail("that layer is gone"));
+            }
+            c.layer = Some(l.1);
+            Ok(())
+        });
+        f.add_field_method_get("frame", |_, s| Ok(LFrame(s.0.clone(), s.0.borrow().frame)));
+        f.add_field_method_set("frame", |_, s, v: Value| {
+            let i = frame_of(&v, &s.0)?;
+            s.0.borrow_mut().frame = i;
+            Ok(())
+        });
+    }
+
+    fn add_methods<M: UserDataMethods<Self>>(m: &mut M) {
+        m.add_method("cel", |_, s, (l, f): (LLayer, Value)| {
+            let i = frame_of(&f, &s.0)?;
+            Ok(s.0
+                .borrow()
+                .sprite
+                .cel(l.1, i)
+                .map(|_| LCel(s.0.clone(), l.1, i)))
+        });
+        m.add_meta_method("__tostring", |_, s, ()| {
+            let c = s.0.borrow();
+            let (w, h) = c.sprite.size();
+            Ok(format!("sprite {w}x{h} {}", c.sprite.mode().name()))
+        });
+    }
+}
+
+impl LLayer {
+    /// The layer, or an error when it is gone.
+    fn get<R>(&self, f: impl FnOnce(&xd_art_doc::layer::Layer) -> R) -> mlua::Result<R> {
+        let c = self.0.borrow();
+        c.sprite
+            .layer(self.1)
+            .map(f)
+            .ok_or_else(|| fail("that layer is gone"))
+    }
+
+    /// Changes the layer's visibility, lock, opacity or blend mode.
+    fn set(
+        &self,
+        visible: Option<bool>,
+        locked: Option<bool>,
+        opacity: Option<u8>,
+        blend: Option<Blend>,
+    ) -> mlua::Result<()> {
+        self.0
+            .borrow_mut()
+            .sprite
+            .set_layer(self.1, visible, locked, opacity, blend)
+            .map_err(fail)
+    }
+}
+
+impl UserData for LLayer {
+    fn add_fields<F: UserDataFields<Self>>(f: &mut F) {
+        f.add_field_method_get("name", |_, l| l.get(|x| x.name.clone()));
+        f.add_field_method_set("name", |_, l, v: String| {
+            l.0.borrow_mut().sprite.rename_layer(l.1, &v).map_err(fail)
+        });
+        f.add_field_method_get("visible", |_, l| l.get(|x| x.visible));
+        f.add_field_method_set("visible", |_, l, v: bool| l.set(Some(v), None, None, None));
+        f.add_field_method_get("locked", |_, l| l.get(|x| x.locked));
+        f.add_field_method_set("locked", |_, l, v: bool| l.set(None, Some(v), None, None));
+        f.add_field_method_get("opacity", |_, l| l.get(|x| x.opacity));
+        f.add_field_method_set("opacity", |_, l, v: i64| {
+            let v = u8::try_from(v).map_err(|_| fail("opacity runs from 0 to 255"))?;
+            l.set(None, None, Some(v), None)
+        });
+        f.add_field_method_get("blend", |_, l| l.get(|x| x.blend.name()));
+        f.add_field_method_set("blend", |_, l, v: String| {
+            let b =
+                Blend::from_name(&v).ok_or_else(|| fail(format!("no blend mode called {v}")))?;
+            l.set(None, None, None, Some(b))
+        });
+        f.add_field_method_get("kind", |_, l| {
+            l.get(|x| match x.kind {
+                Kind::Image => "image",
+                Kind::Group(_) => "group",
+            })
+        });
+        f.add_field_method_get("parent", |_, l| {
+            let p = l.get(|x| x.parent)?;
+            Ok(p.map(|p| LLayer(l.0.clone(), p)))
+        });
+        f.add_field_method_get("index", |_, l| {
+            l.get(|_| ())?;
+            let at = order(&l.0.borrow()).iter().position(|&i| i == l.1);
+            Ok(at.map(|i| i + 1))
+        });
+    }
+
+    fn add_methods<M: UserDataMethods<Self>>(m: &mut M) {
+        m.add_method("cel", |_, l, f: Value| {
+            let i = frame_of(&f, &l.0)?;
+            Ok(l.0
+                .borrow()
+                .sprite
+                .cel(l.1, i)
+                .map(|_| LCel(l.0.clone(), l.1, i)))
+        });
+        m.add_meta_method("__eq", |_, a, b: LLayer| Ok(a.1 == b.1));
+        m.add_meta_method("__tostring", |_, l, ()| {
+            l.get(|x| format!("layer {}", x.name))
+        });
+    }
+}
+
+impl UserData for LFrame {
+    fn add_fields<F: UserDataFields<Self>>(f: &mut F) {
+        f.add_field_method_get("index", |_, fr| Ok(fr.1 + 1));
+        f.add_field_method_get("duration", |_, fr| {
+            let c = fr.0.borrow();
+            c.sprite
+                .frames()
+                .get(fr.1)
+                .map(|x| x.duration)
+                .ok_or_else(|| fail("that frame is gone"))
+        });
+        f.add_field_method_set("duration", |_, fr, ms: i64| {
+            let ms = u16::try_from(ms)
+                .ok()
+                .filter(|&m| m > 0)
+                .ok_or_else(|| fail("a duration runs from 1 to 65535 milliseconds"))?;
+            fr.0.borrow_mut()
+                .sprite
+                .set_duration(fr.1..=fr.1, ms)
+                .map_err(fail)
+        });
+    }
+
+    fn add_methods<M: UserDataMethods<Self>>(m: &mut M) {
+        m.add_method("cel", |_, fr, l: LLayer| {
+            Ok(fr
+                .0
+                .borrow()
+                .sprite
+                .cel(l.1, fr.1)
+                .map(|_| LCel(fr.0.clone(), l.1, fr.1)))
+        });
+        m.add_meta_method("__eq", |_, a, b: LFrame| Ok(a.1 == b.1));
+    }
+}
+
+impl LCel {
+    fn get<R>(
+        &self,
+        f: impl FnOnce(&xd_art_doc::cel::Cel, &xd_art_doc::image::Image) -> R,
+    ) -> mlua::Result<R> {
+        let c = self.0.borrow();
+        match (
+            c.sprite.cel(self.1, self.2),
+            c.sprite.cel_image(self.1, self.2),
+        ) {
+            (Some(cel), Some(img)) => Ok(f(cel, img)),
+            _ => Err(fail("that cel is gone")),
+        }
+    }
+
+    fn move_to(&self, x: Option<i32>, y: Option<i32>) -> mlua::Result<()> {
+        let (cx, cy) = self.get(|c, _| (c.x, c.y))?;
+        self.0
+            .borrow_mut()
+            .sprite
+            .set_cel_position(self.1, self.2, x.unwrap_or(cx), y.unwrap_or(cy))
+            .map_err(fail)
+    }
+}
+
+impl UserData for LCel {
+    fn add_fields<F: UserDataFields<Self>>(f: &mut F) {
+        f.add_field_method_get("layer", |_, c| Ok(LLayer(c.0.clone(), c.1)));
+        f.add_field_method_get("frame", |_, c| Ok(LFrame(c.0.clone(), c.2)));
+        f.add_field_method_get("x", |_, c| c.get(|cel, _| cel.x));
+        f.add_field_method_set("x", |_, c, v: i32| c.move_to(Some(v), None));
+        f.add_field_method_get("y", |_, c| c.get(|cel, _| cel.y));
+        f.add_field_method_set("y", |_, c, v: i32| c.move_to(None, Some(v)));
+        f.add_field_method_get("opacity", |_, c| c.get(|cel, _| cel.opacity));
+        f.add_field_method_set("opacity", |_, c, v: i64| {
+            let v = u8::try_from(v).map_err(|_| fail("opacity runs from 0 to 255"))?;
+            c.get(|_, _| ())?;
+            c.0.borrow_mut().sprite.set_cel_opacity(c.1, c.2, v);
+            Ok(())
+        });
+        f.add_field_method_get("bounds", |lua, c| {
+            let r = c.get(|cel, img| cel.rect(img))?;
+            let t = lua.create_table()?;
+            t.set("x", r.x)?;
+            t.set("y", r.y)?;
+            t.set("width", r.w)?;
+            t.set("height", r.h)?;
+            Ok(t)
+        });
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::super::tests::go;
+
+    #[test]
+    fn layers_frames_and_cels_read_and_write() {
+        let o = go(r#"
+            assert(#sprite.layers == 2 and #sprite.frames == 2)
+            local top = sprite.layers[2]
+            assert(sprite.layer == top and top.index == 2 and top.kind == "image")
+            top.name = "ink"; top.opacity = 128; top.blend = "multiply"; top.visible = false
+            sprite.frames[2].duration = 250
+            sprite.frame = 2
+            assert(sprite.frame.index == 2 and sprite.frames[2].duration == 250)
+            assert(sprite:cel(top, 1) == nil)
+            print(sprite.mode, tostring(sprite))
+        "#)
+        .unwrap();
+        let s = &o.sprite;
+        let top = s.image_layers()[1];
+        let l = s.layer(top).unwrap();
+        assert_eq!((l.name.as_str(), l.opacity, l.visible), ("ink", 128, false));
+        assert_eq!(s.frames()[1].duration, 250);
+        assert_eq!(o.frame, 1);
+        assert_eq!(o.log, ["rgba\tsprite 4x3 rgba"]);
+    }
+
+    #[test]
+    fn bad_values_are_clear_errors() {
+        for (code, says) in [
+            ("sprite.layers[1].opacity = 300", "0 to 255"),
+            ("sprite.layers[1].blend = 'glow'", "glow"),
+            ("sprite.frame = 7", "no frame 7"),
+            ("sprite.frames[1].duration = 0", "1 to 65535"),
+            ("sprite:cel(5, 1)", "layer"),
+        ] {
+            let f = go(code).unwrap_err();
+            assert!(f.message.contains(says), "{code}: {}", f.message);
+            assert!(f.message.contains("test.lua:1"), "{code}: {}", f.message);
+        }
+    }
+}

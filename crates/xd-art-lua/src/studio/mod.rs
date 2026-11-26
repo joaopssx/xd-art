@@ -1,0 +1,272 @@
+//! Scripting Studio's documents.
+//!
+//! A script runs on a document of its own: [`run`] takes a sprite, runs the script with
+//! the globals below, and gives the sprite back with the script's changes, which make up
+//! one undo step named after the script. Studio runs it away from the interface thread
+//! on a copy of the document and takes the result only when the script ends well, so a
+//! failing or stopped script leaves the document as it was.
+//!
+//! - `app`: `app.apiVersion` (the version of this API, see [`API_VERSION`]),
+//!   `app.version` (xd-art's), `app.transaction(name, fn)`.
+//! - `sprite`: the document, with its layers, cels and frames (`doc` module).
+//!
+//! Layers, frames and the like are numbered from 1, as Lua numbers lists; pixel
+//! positions start at 0, as images do. A wrong value is a script error that names the
+//! script and the line, never a crash.
+
+mod doc;
+
+use std::cell::RefCell;
+use std::rc::Rc;
+use std::time::{Duration, Instant};
+
+use mlua::{HookTriggers, Lua, VmState};
+use xd_art_doc::layer::LayerId;
+use xd_art_doc::sprite::Sprite;
+
+/// The version of the scripting API. It grows by one for additions; a change that
+/// breaks scripts would only come with a new major version, recorded in the roadmap.
+pub const API_VERSION: u32 = 1;
+
+/// The longest a script may run unless told otherwise.
+pub const TIME_LIMIT: Duration = Duration::from_secs(30);
+
+/// What a script works on: the sprite and where the user is in it.
+#[derive(Debug)]
+pub struct Ctx {
+    /// The document.
+    pub sprite: Sprite,
+    /// The frame shown, from 0.
+    pub frame: usize,
+    /// The active layer.
+    pub layer: Option<LayerId>,
+    /// What the script printed, line by line.
+    pub log: Vec<String>,
+}
+
+/// The shared handle every script object holds.
+pub type Shared = Rc<RefCell<Ctx>>;
+
+/// A script's result: the sprite with its changes, and what it printed.
+#[derive(Debug)]
+pub struct Outcome {
+    /// The document after the script.
+    pub sprite: Sprite,
+    /// The frame shown when it ended.
+    pub frame: usize,
+    /// The active layer when it ended.
+    pub layer: Option<LayerId>,
+    /// What it printed.
+    pub log: Vec<String>,
+}
+
+/// A script error with what it printed before it.
+#[derive(Debug)]
+pub struct Failure {
+    /// The message, naming the script and the line.
+    pub message: String,
+    /// What it printed before failing.
+    pub log: Vec<String>,
+}
+
+/// Turns any error into a Lua runtime error.
+pub(crate) fn fail(e: impl std::fmt::Display) -> mlua::Error {
+    mlua::Error::runtime(e.to_string())
+}
+
+/// A Lua state that stops with an error once `limit` has passed.
+fn state(limit: Duration) -> Lua {
+    let lua = Lua::new();
+    let start = Instant::now();
+    lua.set_hook(
+        HookTriggers::new().every_nth_instruction(10_000),
+        move |_, _| {
+            if start.elapsed() > limit {
+                Err(mlua::Error::runtime(format!(
+                    "the script ran longer than {} seconds and was stopped",
+                    limit.as_secs()
+                )))
+            } else {
+                Ok(VmState::Continue)
+            }
+        },
+    )
+    .ok();
+    lua
+}
+
+/// Puts the globals in `lua`.
+fn install(lua: &Lua, ctx: &Shared) -> mlua::Result<()> {
+    let app = lua.create_table()?;
+    app.set("apiVersion", API_VERSION)?;
+    app.set("version", env!("CARGO_PKG_VERSION"))?;
+    let c = ctx.clone();
+    app.set(
+        "transaction",
+        lua.create_function(move |_, (label, f): (String, mlua::Function)| {
+            // An open transaction takes in the inner one; only the outermost commits.
+            let outer = c.borrow().sprite.history().is_open();
+            if outer {
+                return f.call::<mlua::MultiValue>(());
+            }
+            c.borrow_mut().sprite.begin(&label);
+            let r = f.call::<mlua::MultiValue>(());
+            let mut x = c.borrow_mut();
+            match &r {
+                Ok(_) => x.sprite.commit(),
+                Err(_) => x.sprite.rollback(),
+            }
+            r
+        })?,
+    )?;
+    lua.globals().set("app", app)?;
+    let c = ctx.clone();
+    lua.globals().set(
+        "print",
+        lua.create_function(move |_, args: mlua::Variadic<mlua::Value>| {
+            let line: Vec<String> = args
+                .iter()
+                .map(|v| v.to_string().unwrap_or_else(|_| format!("{v:?}")))
+                .collect();
+            c.borrow_mut().log.push(line.join("\t"));
+            Ok(())
+        })?,
+    )?;
+    lua.globals().set("sprite", doc::LSprite(ctx.clone()))?;
+    Ok(())
+}
+
+/// Runs `code` on `sprite`, `frame` and `layer` being where the user is. The script's
+/// changes are one undo step called "script: `name`". `name` also names the script in
+/// error messages, with the line.
+///
+/// # Errors
+///
+/// The script failed or ran past `limit`; the document is left out, since a caller
+/// keeps its own.
+pub fn run(
+    sprite: Sprite,
+    frame: usize,
+    layer: Option<LayerId>,
+    code: &str,
+    name: &str,
+    limit: Duration,
+) -> Result<Outcome, Failure> {
+    let ctx: Shared = Rc::new(RefCell::new(Ctx {
+        sprite,
+        frame,
+        layer,
+        log: Vec::new(),
+    }));
+    let lua = state(limit);
+    let label = format!("script: {name}");
+    ctx.borrow_mut().sprite.begin(&label);
+    let done =
+        install(&lua, &ctx).and_then(|()| lua.load(code).set_name(format!("@{name}")).exec());
+    drop(lua);
+    let Ok(cell) = Rc::try_unwrap(ctx) else {
+        return Err(Failure {
+            message: "the script kept a reference to the document".into(),
+            log: Vec::new(),
+        });
+    };
+    let mut c = cell.into_inner();
+    match done {
+        Ok(()) => {
+            c.sprite.commit();
+            Ok(Outcome {
+                sprite: c.sprite,
+                frame: c.frame,
+                layer: c.layer,
+                log: c.log,
+            })
+        }
+        Err(e) => {
+            c.sprite.rollback();
+            Err(Failure {
+                message: message(&e, name),
+                log: c.log,
+            })
+        }
+    }
+}
+
+/// The error as a person reads it: the message with the script's place, and for an
+/// error raised inside an API call, the line of script `name` that made the call.
+pub(crate) fn message(e: &mlua::Error, name: &str) -> String {
+    match e {
+        mlua::Error::CallbackError { traceback, cause } => {
+            let mine = format!("{name}:");
+            let place = traceback
+                .lines()
+                .map(str::trim)
+                .find(|l| l.starts_with(&mine))
+                .and_then(|l| l.split_once(": in ").map(|(p, _)| p.to_owned()))
+                .unwrap_or_default();
+            let inner = message(cause, name);
+            if place.is_empty() || inner.starts_with(&mine) {
+                inner
+            } else {
+                format!("{place}: {inner}")
+            }
+        }
+        mlua::Error::RuntimeError(m) => m.clone(),
+        other => other.to_string(),
+    }
+}
+
+#[cfg(test)]
+pub(crate) mod tests {
+    use super::*;
+    use xd_art_doc::color::ColorMode;
+
+    /// A 4 by 3 RGBA sprite with two layers and two frames.
+    pub fn sprite() -> Sprite {
+        let mut s = Sprite::new(4, 3, ColorMode::Rgba).unwrap();
+        s.add_layer("top", None, 1).unwrap();
+        s.add_frame(1);
+        s.clear_history();
+        s
+    }
+
+    pub fn go(code: &str) -> Result<Outcome, Failure> {
+        let s = sprite();
+        let top = s.image_layers().last().copied();
+        run(s, 0, top, code, "test.lua", TIME_LIMIT)
+    }
+
+    #[test]
+    fn a_script_sees_the_app_and_is_one_undo_step() {
+        let o = go("print(app.apiVersion, sprite.width) sprite.layers[1].name = 'base' sprite.layers[2].name = 'ink'").unwrap();
+        assert_eq!(o.log, ["1\t4"]);
+        assert_eq!(
+            o.sprite.history().done().collect::<Vec<_>>(),
+            ["script: test.lua"]
+        );
+    }
+
+    #[test]
+    fn errors_name_the_script_and_line_and_change_nothing() {
+        let f = go("\n\nsprite.layers[9].name = 'x'").unwrap_err();
+        assert!(f.message.contains("test.lua:3"), "{}", f.message);
+        let f = go("local x = nil\nx.y = 1").unwrap_err();
+        assert!(f.message.contains("test.lua:2"), "{}", f.message);
+    }
+
+    #[test]
+    fn a_script_in_a_loop_is_stopped() {
+        let s = sprite();
+        let t = Instant::now();
+        let f = run(
+            s,
+            0,
+            None,
+            "while true do end",
+            "loop.lua",
+            Duration::from_millis(200),
+        )
+        .unwrap_err();
+        assert!(f.message.contains("stopped"), "{}", f.message);
+        assert!(t.elapsed() < Duration::from_secs(5));
+    }
+}

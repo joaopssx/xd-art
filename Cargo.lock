@@ -7141,6 +7141,9 @@ dependencies = [
  "mlua",
  "serde_json",
  "xd-art-core",
+ "xd-art-doc",
+ "xd-art-fmt",
+ "xd-art-paint",
 ]
 
 [[package]]
