@@ -190,19 +190,17 @@ impl<'a> Reader<'a> {
     }
 }
 
-/// Where the config file lives: `%APPDATA%\xd-art` on Windows, the macOS application
-/// support folder, `$XDG_CONFIG_HOME/xd-art` or `~/.config/xd-art` elsewhere.
+/// Where the config file lives, by the system's rules (`xd_art_fmt::places`).
 pub fn path() -> Option<PathBuf> {
-    let dir = if cfg!(windows) {
-        std::env::var_os("APPDATA").map(PathBuf::from)
-    } else if cfg!(target_os = "macos") {
-        std::env::var_os("HOME").map(|h| PathBuf::from(h).join("Library/Application Support"))
-    } else {
-        std::env::var_os("XDG_CONFIG_HOME")
-            .map(PathBuf::from)
-            .or_else(|| std::env::var_os("HOME").map(|h| PathBuf::from(h).join(".config")))
-    }?;
-    Some(dir.join("xd-art").join("config.bin"))
+    use xd_art_fmt::places::{Os, config_dir};
+    config_dir(Os::current(), &|k| std::env::var_os(k)).map(|d| d.join("config.bin"))
+}
+
+/// Where backups and crash reports go: the machine's own data folder, which on Windows
+/// does not roam with the profile (`xd_art_fmt::places`).
+pub fn data_path() -> Option<PathBuf> {
+    use xd_art_fmt::places::{Os, data_dir};
+    data_dir(Os::current(), &|k| std::env::var_os(k))
 }
 
 /// Reads the config: one file read, defaults on any problem.

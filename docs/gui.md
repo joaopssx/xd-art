@@ -186,8 +186,12 @@ Details and memory numbers in `docs/performance.md`.
 
 The preferences file is a few hundred bytes: `%APPDATA%\xd-art\config.bin` on Windows,
 `~/Library/Application Support/xd-art/config.bin` on macOS,
-`$XDG_CONFIG_HOME/xd-art/config.bin` or `~/.config/xd-art/config.bin` elsewhere. It is
-read once at startup and written in the background after changes settle; a damaged
+`$XDG_CONFIG_HOME/xd-art/config.bin` or `~/.config/xd-art/config.bin` elsewhere (an
+`XDG_CONFIG_HOME` that is empty or not an absolute path is ignored, as the XDG rules
+say). Backups and crash reports go in the machine's own data folder instead:
+`%LOCALAPPDATA%\xd-art` on Windows, which does not roam with the profile, the same
+folder as the settings on macOS, `$XDG_STATE_HOME/xd-art` or `~/.local/state/xd-art`
+elsewhere (`xd_art_fmt::places`). It is read once at startup and written in the background after changes settle; a damaged
 file is replaced by the defaults. Resident mode adds `resident.txt` next to it, and
 Lospec downloads are cached in a `lospec` folder there.
 

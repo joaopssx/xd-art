@@ -27,7 +27,16 @@ use super::Studio;
 /// The backup folder, next to the config file.
 #[must_use]
 pub fn dir() -> Option<PathBuf> {
-    crate::config::path().and_then(|p| p.parent().map(|d| d.join("backup")))
+    crate::config::data_path().map(|d| d.join("backup"))
+}
+
+/// Where earlier builds kept backups, next to the settings; still read, so nothing they
+/// left is lost.
+#[must_use]
+pub fn old_dir() -> Option<PathBuf> {
+    crate::config::path()
+        .and_then(|p| p.parent().map(|d| d.join("backup")))
+        .filter(|d| Some(d) != dir().as_ref())
 }
 
 /// A backup found on disk.
@@ -184,7 +193,11 @@ pub fn new_id(n: usize) -> u64 {
 impl Studio {
     /// Starts the backup loop and reads what an earlier run left behind.
     pub(crate) fn start_autosave(&mut self, cx: &mut Context<Self>) {
-        self.backups = dir().map(|d| list(&d)).unwrap_or_default();
+        self.backups = [dir(), old_dir()]
+            .into_iter()
+            .flatten()
+            .flat_map(|d| list(&d))
+            .collect();
         self._autosave = Some(cx.spawn(async move |this, cx| {
             loop {
                 cx.background_executor()

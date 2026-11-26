@@ -54,7 +54,9 @@ The code is `xd_art_fmt::file::write`.
 
 Every few minutes (the interval and an off switch are in the settings) each document
 with unsaved changes since its last backup is copied, without its undo history, as an
-`.xda` file in a `backup` folder next to the config file. The copy is made in the
+`.xda` file in a `backup` folder in the machine's data folder (see `docs/gui.md`,
+Files). Backups that earlier builds left next to the config file are still offered
+for recovery. The copy is made in the
 background and written like a save: to a temporary file, flushed to the disk, then
 renamed, so a crash in the middle leaves no half backup. The user's own file is never
 written by a backup.

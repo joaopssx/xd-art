@@ -13,7 +13,7 @@ use std::path::{Path, PathBuf};
 /// The folder reports go in.
 #[must_use]
 pub fn dir() -> Option<PathBuf> {
-    crate::config::path().and_then(|p| p.parent().map(|d| d.join("crash")))
+    crate::config::data_path().map(|d| d.join("crash"))
 }
 
 /// The text of a report.

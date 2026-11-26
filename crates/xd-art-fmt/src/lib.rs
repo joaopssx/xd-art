@@ -27,6 +27,7 @@ pub mod grid;
 pub mod maskfile;
 pub mod pack;
 pub mod palette;
+pub mod places;
 pub mod png;
 pub mod sheet;
 pub mod split;

@@ -91,8 +91,10 @@ pub fn fill_template(template: &str, fields: &[(&str, &str)]) -> String {
     out
 }
 
-/// `name` made safe as a file name: path and reserved characters become `_`, spaces at
-/// the ends go, and an empty name becomes `untitled`.
+/// `name` made safe as a file name on every system: path and reserved characters
+/// become `_`, spaces and dots at the end go, an empty name becomes `untitled`, and the
+/// names Windows keeps for devices (`CON`, `NUL`, `COM1` and the like, also before an
+/// extension) get a `_` in front.
 #[must_use]
 pub fn safe_name(name: &str) -> String {
     let clean: String = name
@@ -107,7 +109,22 @@ pub fn safe_name(name: &str) -> String {
         .collect();
     let clean = clean.trim().trim_end_matches('.').trim();
     if clean.is_empty() {
-        "untitled".to_owned()
+        return "untitled".to_owned();
+    }
+    // Windows keeps these names for devices, with or without an extension.
+    let stem = clean
+        .split('.')
+        .next()
+        .unwrap_or_default()
+        .trim_end()
+        .to_ascii_uppercase();
+    let device = matches!(stem.as_str(), "CON" | "PRN" | "AUX" | "NUL")
+        || (stem.len() == 4
+            && (stem.starts_with("COM") || stem.starts_with("LPT"))
+            && stem.as_bytes()[3].is_ascii_digit()
+            && stem.as_bytes()[3] != b'0');
+    if device {
+        format!("_{clean}")
     } else {
         clean.to_owned()
     }
@@ -561,6 +578,12 @@ mod tests {
         assert_eq!(safe_name(" a/b\\c:d*e?. "), "a_b_c_d_e_");
         assert_eq!(safe_name("..."), "untitled");
         assert_eq!(safe_name(""), "untitled");
+        assert_eq!(safe_name("con"), "_con");
+        assert_eq!(safe_name("NUL.png"), "_NUL.png");
+        assert_eq!(safe_name("com7"), "_com7");
+        assert_eq!(safe_name("com0"), "com0");
+        assert_eq!(safe_name("console"), "console");
+        assert_eq!(safe_name("lpt1 walk"), "lpt1 walk");
         assert_eq!(
             fill_template("{name}-{name}{nope}", &[("name", "n")]),
             "n-n{nope}"
