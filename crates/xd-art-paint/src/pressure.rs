@@ -7,7 +7,9 @@
 //! opacity, or both. [`draw`] draws a whole stroke of samples as one undo step; since
 //! the samples hold their pressures, the same samples always draw the same stroke.
 //!
-//! The framework does not report pen pressure yet (`docs/decisions.md`).
+//! The framework does not report pen pressure yet (`docs/decisions.md`), so
+//! [`from_speed`] makes pressure out of how fast the stroke moves, which works with a
+//! mouse: slow is heavy, fast is light.
 
 use xd_art_doc::color::ColorMode;
 use xd_art_doc::image::Rect;
@@ -124,6 +126,58 @@ pub fn draw(
     Ok(st.end(s))
 }
 
+/// Pressure made from speed, a point at a time: slow is heavy, fast is light.
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub struct Speed {
+    /// Pixels per millisecond at which pressure is at its lightest.
+    pub fast: f32,
+    /// The lightest pressure, 0 to 1.
+    pub light: f32,
+    last: Option<((i32, i32), f64)>,
+    pressure: f32,
+}
+
+impl Speed {
+    /// Lightest at `fast` pixels per millisecond and above, with pressure `light`.
+    #[must_use]
+    pub fn new(fast: f32, light: f32) -> Self {
+        Self {
+            fast,
+            light,
+            last: None,
+            pressure: 1.0,
+        }
+    }
+
+    /// The pressure at `at`, reached at `t` milliseconds. The first point is full
+    /// pressure; after that each pressure moves a third of the way toward what the speed
+    /// asks, so a jerk of the hand does not jump the size.
+    pub fn next(&mut self, at: (i32, i32), t: f64) -> f32 {
+        if let Some((pa, pt)) = self.last {
+            let d = ((at.0 - pa.0) as f32).hypot((at.1 - pa.1) as f32);
+            let dt = (t - pt).max(1.0) as f32;
+            let want = 1.0 - (d / dt / self.fast.max(1e-3)).min(1.0) * (1.0 - self.light);
+            self.pressure += (want - self.pressure) / 3.0;
+        }
+        self.last = Some((at, t));
+        self.pressure
+    }
+}
+
+/// Pressure made from speed for a whole stroke: `points` with the time each was reached,
+/// in milliseconds (see [`Speed`]).
+#[must_use]
+pub fn from_speed(points: &[((i32, i32), f64)], fast: f32, light: f32) -> Vec<Sample> {
+    let mut sp = Speed::new(fast, light);
+    points
+        .iter()
+        .map(|&(at, t)| Sample {
+            at,
+            pressure: Some(sp.next(at, t)),
+        })
+        .collect()
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -195,5 +249,30 @@ mod tests {
             seen.push(img.bytes().to_vec());
         }
         assert_eq!(seen[0], seen[1], "the same samples draw the same stroke");
+    }
+
+    #[test]
+    fn speed_makes_slow_heavy_and_fast_light() {
+        // Slow for five steps, then fast.
+        let mut pts = Vec::new();
+        let mut t = 0.0;
+        for i in 0..5 {
+            pts.push(((i, 0), t));
+            t += 100.0;
+        }
+        for i in 0..8 {
+            pts.push(((5 + i * 40, 0), t));
+            t += 10.0;
+        }
+        let s = from_speed(&pts, 2.0, 0.2);
+        assert_eq!(s[0].pressure, Some(1.0));
+        assert!(s[4].pressure.unwrap() > 0.95, "slow stays heavy");
+        let end = s.last().unwrap().pressure.unwrap();
+        assert!((0.2..0.3).contains(&end), "fast gets light: {end}");
+        assert!(
+            s.windows(2)
+                .all(|w| (w[0].pressure.unwrap() - w[1].pressure.unwrap()).abs() <= 0.3),
+            "no jumps"
+        );
     }
 }

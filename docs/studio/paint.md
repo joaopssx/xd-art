@@ -213,3 +213,11 @@ or both. The whole stroke is one undo step, and since every sample keeps its pre
 the same samples always draw the same stroke. Tests check the mapping, a softer curve,
 and that a stroke pressed harder toward its end comes out thicker there, the same both
 times it is drawn. gpui does not report pen pressure (`docs/decisions.md`).
+
+Without pen pressure, pressure can come from speed (`pressure::Speed`): each point's
+pressure follows how fast the stroke moves, full when still and down to 0.2 at 2 pixels
+per millisecond and faster, moving a third of the way at each point so a jerk of the
+hand does not jump the size. In Studio, "thinner when fast" in the options bar of the
+pencil and the eraser (with a brush larger than one pixel, and the advanced options
+shown) turns it on; it is off by default, and the stroke is still one undo step. A test
+checks that a slow start stays heavy, a fast end gets light, and no step jumps.

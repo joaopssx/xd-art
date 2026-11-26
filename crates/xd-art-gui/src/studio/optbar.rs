@@ -388,6 +388,19 @@ impl Studio {
             }));
         }
         match tools.tool {
+            Tool::Pencil | Tool::Eraser if tools.brush.size > 1 && self.prefs.advanced => {
+                items.push(toggle(
+                    "speed-pressure",
+                    mark("thinner when fast"),
+                    tools.speed_pressure,
+                    t,
+                    cx,
+                    |t| t.speed_pressure = !t.speed_pressure,
+                ));
+            }
+            _ => {}
+        }
+        match tools.tool {
             Tool::Pencil => items.push(toggle(
                 "pixel-perfect",
                 mark("pixel perfect"),

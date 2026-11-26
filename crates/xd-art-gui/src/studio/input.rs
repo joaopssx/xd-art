@@ -150,6 +150,9 @@ pub struct Tools {
     pub align: xd_art_paint::brush::Align,
     /// How filled polygons that cross themselves are filled.
     pub fill_rule: xd_art_paint::polygon::Rule,
+    /// Pencil and eraser strokes get thinner the faster they go, a pressure made from
+    /// speed for mouse users. Off unless turned on.
+    pub speed_pressure: bool,
     /// Which pixels the picker reads.
     pub pick_from: xd_art_paint::pick::Source,
     /// What the picker takes from them.
@@ -225,6 +228,7 @@ impl Default for Tools {
             steady: xd_art_paint::stabilize::Mode::Off,
             align: xd_art_paint::brush::Align::Dab,
             fill_rule: xd_art_paint::polygon::Rule::EvenOdd,
+            speed_pressure: false,
             pick_from: xd_art_paint::pick::Source::Seen,
             pick_channel: xd_art_paint::pick::Channel::Both,
             pick_size: 1,
@@ -449,6 +453,13 @@ pub struct Input {
     pub error: Option<String>,
     /// The brush's place in a stabilized freehand stroke.
     pub steady: Option<xd_art_paint::stabilize::Stabilizer>,
+    /// Pressure from speed in a freehand stroke: the speed so far, when the stroke
+    /// began, and the brush it varies.
+    pub speed: Option<(
+        xd_art_paint::pressure::Speed,
+        std::time::Instant,
+        xd_art_paint::brush::Brush,
+    )>,
 }
 
 /// The whole sprite pixel at `p`.
@@ -664,6 +675,11 @@ impl Input {
                 let mut steady = xd_art_paint::stabilize::Stabilizer::new(tools.steady);
                 let at = floor(steady.follow(p.at));
                 self.steady = Some(steady);
+                self.speed = tools.speed_pressure.then(|| {
+                    let mut sp = xd_art_paint::pressure::Speed::new(2.0, 0.2);
+                    sp.next(at, 0.0);
+                    (sp, std::time::Instant::now(), tools.brush.clone())
+                });
                 match (p.shift, self.last) {
                     (true, Some(from)) => st.line(&mut doc.sprite, from, at),
                     _ => st.to(&mut doc.sprite, at),
@@ -716,6 +732,16 @@ impl Input {
                     Some(s) => s.follow(p.at),
                     None => p.at,
                 };
+                if let Some((sp, start, brush)) = &mut self.speed {
+                    let t = start.elapsed().as_secs_f64() * 1000.0;
+                    let pressure = sp.next(floor(q), t);
+                    let size = xd_art_paint::pressure::Response::default()
+                        .size_at(brush.size, Some(pressure));
+                    st.set_brush(&xd_art_paint::brush::Brush {
+                        size,
+                        ..brush.clone()
+                    });
+                }
                 st.to(&mut doc.sprite, floor(q));
                 st.take_dirty()
             }

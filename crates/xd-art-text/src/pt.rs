@@ -1552,6 +1552,7 @@ pub(crate) static TABLE: &[(&str, &str)] = &[
         "these settings as a small JSON file",
         "estas configurações num pequeno arquivo JSON",
     ),
+    ("thinner when fast", "mais fino quando rápido"),
     (
         "this build cannot write the format",
         "esta versão não grava esse formato",
