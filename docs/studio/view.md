@@ -203,7 +203,8 @@ another action, or by a key Studio reads itself (the tool letters, the tool whee
 Space, Escape, Enter), shows in red next to both and is not bound until one of them
 changes; the top of the list counts how many clash. Changes are kept with the
 preferences. A test checks that no default shortcut clashes or takes a reserved key,
-on Windows and Linux and on macOS alike.
+on Windows and Linux and on macOS alike. Every default shortcut is listed in [shortcuts.md](shortcuts.md),
+which is made from the same table.
 
 "Export" in the shortcut editor writes every action's keys to a small JSON file and
 "import" reads one back, replacing the changes made so far (`keymap`): an object with

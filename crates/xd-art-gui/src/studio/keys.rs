@@ -392,6 +392,48 @@ pub const SHORTCUTS: &[(&str, &str, &str)] = &[
     ("f11", "cmd-ctrl-f", mark("full screen on or off")),
 ];
 
+/// `docs/studio/shortcuts.md`, made from [`SHORTCUTS`] and the tool keys, so the page
+/// lists exactly what the code binds. `scripts/gen-shortcuts.sh` writes it.
+#[must_use]
+pub fn shortcuts_markdown() -> String {
+    use std::fmt::Write as _;
+    let key = |k: &str| {
+        if k.is_empty() {
+            "none".to_owned()
+        } else {
+            format!("`{k}`")
+        }
+    };
+    let mut out = String::from(
+        "# Shortcuts\n\n\
+         Made from the shortcut table in `crates/xd-art-gui/src/studio/keys.rs` by\n\
+         `scripts/gen-shortcuts.sh`; a test fails when this page and the table differ.\n\
+         Every action can be given other keys in Studio's shortcut editor, and the\n\
+         command palette (Ctrl+K) runs any of them, with or without keys.\n\n\
+         ## Actions\n\n\
+         | action | Windows and Linux | macOS |\n|---|---|---|\n",
+    );
+    for (pc, mac, label) in SHORTCUTS {
+        let _ = writeln!(out, "| {label} | {} | {} |", key(pc), key(mac));
+    }
+    out.push_str(
+        "\n## Tools\n\nA tool's letter picks it, without modifiers.\n\n| tool | key |\n|---|---|\n",
+    );
+    for t in super::tool::Tool::all() {
+        let _ = writeln!(out, "| {} | {} |", t.name(), key(t.key()));
+    }
+    out.push_str("\n## Keys Studio reads itself\n\nThese cannot be given to an action.\n\n| key | does |\n|---|---|\n");
+    for (k, does) in [
+        (super::wheel::KEY, "the tool wheel, held"),
+        ("space", "move the view, held"),
+        ("escape", "cancel"),
+        ("enter", "finish the shape"),
+    ] {
+        let _ = writeln!(out, "| {} | {does} |", key(k));
+    }
+    out
+}
+
 /// The action of [`SHORTCUTS`] entry `i`.
 pub fn command(i: usize) -> Option<Box<dyn Action>> {
     Some(match i {
@@ -610,6 +652,25 @@ mod tests {
         assert!(normal("ctrl-").is_none() || normal("ctrl-").is_some());
         assert_eq!(normal(""), None);
         assert!(conflicts(&[String::new(), String::new()]).is_empty());
+    }
+
+    /// Fails when the page is out of date. With `XD_ART_WRITE_SHORTCUTS` set it writes
+    /// the page instead, which is what `scripts/gen-shortcuts.sh` does.
+    #[test]
+    fn the_shortcuts_page_matches_the_table() {
+        let path =
+            std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("../../docs/studio/shortcuts.md");
+        let want = shortcuts_markdown();
+        if std::env::var_os("XD_ART_WRITE_SHORTCUTS").is_some() {
+            std::fs::write(&path, &want).unwrap();
+        }
+        let have = std::fs::read_to_string(&path)
+            .unwrap_or_default()
+            .replace("\r\n", "\n");
+        assert!(
+            have == want,
+            "docs/studio/shortcuts.md is out of date: run scripts/gen-shortcuts.sh"
+        );
     }
 
     #[test]
