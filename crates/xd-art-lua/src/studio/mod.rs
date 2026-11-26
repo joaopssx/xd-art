@@ -10,6 +10,7 @@
 //!   `app.version` (xd-art's), `app.transaction(name, fn)`.
 //! - `sprite`: the document, with its layers, cels and frames (`doc` module), its
 //!   `palette` and `selection` (`color` module).
+//! - `console.log`, `console.warn`, `console.error` (and `print`): the script's log.
 //! - `color`, for making and reading colors, and `tools`, the colors and brush size
 //!   drawing uses (`color` module).
 //!
@@ -156,6 +157,24 @@ fn install(lua: &Lua, ctx: &Shared) -> mlua::Result<()> {
         })?,
     )?;
     lua.globals().set("app", app)?;
+    let console = lua.create_table()?;
+    for (key, level) in [("log", ""), ("warn", "warning: "), ("error", "error: ")] {
+        let c = ctx.clone();
+        console.set(
+            key,
+            lua.create_function(move |_, args: mlua::Variadic<mlua::Value>| {
+                let line: Vec<String> = args
+                    .iter()
+                    .map(|v| v.to_string().unwrap_or_else(|_| format!("{v:?}")))
+                    .collect();
+                c.borrow_mut()
+                    .log
+                    .push(format!("{level}{}", line.join("	")));
+                Ok(())
+            })?,
+        )?;
+    }
+    lua.globals().set("console", console)?;
     let c = ctx.clone();
     lua.globals().set(
         "print",
@@ -300,6 +319,43 @@ pub(crate) mod tests {
         assert!(f.message.contains("test.lua:3"), "{}", f.message);
         let f = go("local x = nil\nx.y = 1").unwrap_err();
         assert!(f.message.contains("test.lua:2"), "{}", f.message);
+    }
+
+    /// Every script in `examples/studio` runs on the test sprite without an error.
+    #[test]
+    fn every_studio_example_runs() {
+        let dir = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("../../examples/studio");
+        let mut n = 0;
+        for e in std::fs::read_dir(&dir).unwrap() {
+            let p = e.unwrap().path();
+            if p.extension().is_some_and(|x| x == "lua") {
+                let code = std::fs::read_to_string(&p).unwrap();
+                let name = p.file_name().unwrap().to_string_lossy().into_owned();
+                if let Err(f) = run(sprite(), Start::default(), &code, &name, TIME_LIMIT) {
+                    panic!("{name}: {}", f.message);
+                }
+                n += 1;
+            }
+        }
+        assert!(n > 0);
+    }
+
+    /// Every example the reference names exists.
+    #[test]
+    fn the_reference_names_real_examples() {
+        let root = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("../..");
+        let doc = std::fs::read_to_string(root.join("docs/studio/scripting.md")).unwrap();
+        for part in doc.split("examples/studio/").skip(1) {
+            let name: String = part
+                .chars()
+                .take_while(|c| c.is_alphanumeric() || *c == '_' || *c == '-' || *c == '.')
+                .collect();
+            let name = name.trim_end_matches('.');
+            if name.is_empty() {
+                continue;
+            }
+            assert!(root.join("examples/studio").join(name).is_file(), "{name}");
+        }
     }
 
     #[test]

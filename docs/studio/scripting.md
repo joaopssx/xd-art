@@ -121,21 +121,127 @@ named after it. A script that runs longer than its time limit (30 seconds unless
 otherwise) is stopped with a message saying so. Errors name the script and the line:
 `shadow.lua:12: opacity runs from 0 to 255`.
 
-Lists are numbered from 1, as in Lua; pixel positions start at 0, as in images. The
-globals so far:
+Lists are numbered from 1, as in Lua; pixel positions start at 0, as in images. Colors
+travel as packed numbers made by `color.rgba` or `color.hex`. Objects stand for a place
+in the document, not a copy: a layer object always reads the layer as it is now, and
+fails with "that layer is gone" once it is removed.
 
-- `app.apiVersion` (1 now; it grows when the API grows, and a change that breaks
-  scripts would only come with a new major version, noted in the roadmap),
-  `app.version`, `app.transaction(name, fn)`;
-- `sprite`, with `width`, `height`, `mode`, `layers` (bottom to top, groups too),
-  `frames`, the active `layer` and `frame` (both settable) and `sprite:cel(layer,
-  frame)`;
-- a layer's `name`, `visible`, `locked`, `opacity`, `blend` (settable), `kind`, `parent`,
-  `index` and `layer:cel(frame)`; a frame's `index` and `duration` (settable) and
-  `frame:cel(layer)`; a cel's `layer`, `frame`, `x`, `y`, `opacity` (settable) and
-  `bounds`;
-- `sprite.palette` (`#palette`, `get`, `set`, `add`, `remove`, `transparent`) and
-  `sprite.selection` (`bounds`, `contains`, `all`, `none`, `invert`, `rect`);
-- `color.rgba`, `color.unpack`, `color.hex`: colors travel as packed numbers;
-- `tools.color`, `tools.background`, `tools.brushSize`;
-- `print`, which writes to the script's log.
+Every script in `examples/studio/` is run by the test suite on a small sprite.
+
+### app
+
+| Name | What it is |
+| --- | --- |
+| `app.apiVersion` | The version of this API, 1 now. It grows when the API grows; a change that breaks scripts would only come with a new major version, noted in the roadmap. |
+| `app.version` | xd-art's version, as text. |
+| `app.transaction(name, fn)` | Runs `fn`; what it changes is one undo step called `name`. If `fn` fails, everything it did is put back and the error goes on. Inside another transaction it simply joins the outer one. |
+
+```lua
+if app.apiVersion < 1 then error("this script needs a newer xd-art") end
+app.transaction("tidy names", function()
+  for i, l in ipairs(sprite.layers) do l.name = "layer " .. i end
+end)
+```
+
+See `examples/studio/selection.lua`.
+
+### console
+
+`console.log(...)`, `console.warn(...)` and `console.error(...)` write a line to the
+script's log, the values separated by tabs; warnings and errors are marked as such.
+`print` is the same as `console.log`. `console.error` only writes: to stop a script,
+call Lua's `error`.
+
+```lua
+console.log("frames:", #sprite.frames)
+console.warn("the sprite is not indexed")
+```
+
+### sprite
+
+| Name | What it is |
+| --- | --- |
+| `sprite.width`, `sprite.height` | The size in pixels. |
+| `sprite.mode` | `"rgba"`, `"indexed"` or `"gray"`. |
+| `sprite.layers` | Every layer, groups too, bottom to top. |
+| `sprite.frames` | Every frame, in order. |
+| `sprite.layer` | The active layer, or `nil`; set it to a layer. |
+| `sprite.frame` | The frame shown; set it to a frame or a number from 1. |
+| `sprite:cel(layer, frame)` | The cel of `layer` in `frame` (a frame or a number), or `nil` when that frame is empty there. |
+| `sprite.palette`, `sprite.selection` | See below. |
+
+See `examples/studio/layers.lua`.
+
+### layer
+
+| Name | What it is |
+| --- | --- |
+| `name` | Settable. |
+| `visible`, `locked` | Settable, `true` or `false`. |
+| `opacity` | Settable, 0 to 255. |
+| `blend` | Settable: `"normal"`, `"multiply"`, `"screen"`, `"overlay"`, `"darken"`, `"lighten"`, `"addition"`, `"subtract"`, `"difference"`, `"color-dodge"`, `"color-burn"`, `"hard-light"`, `"soft-light"`, `"exclusion"`, `"hue"`, `"saturation"`, `"color"`, `"luminosity"`. |
+| `kind` | `"image"` or `"group"`. |
+| `parent` | The group it is in, or `nil`. |
+| `index` | Its place in `sprite.layers`. |
+| `layer:cel(frame)` | Its cel in `frame`, or `nil`. |
+
+Two layer objects are equal (`==`) when they are the same layer.
+
+```lua
+local top = sprite.layers[#sprite.layers]
+top.opacity = 128
+top.blend = "multiply"
+```
+
+### frame
+
+`index` (from 1), `duration` (milliseconds, settable, 1 to 65535) and
+`frame:cel(layer)`.
+
+```lua
+for _, f in ipairs(sprite.frames) do f.duration = 100 end
+```
+
+### cel
+
+`layer`, `frame`, `x` and `y` (settable: setting them moves the cel), `opacity`
+(settable, 0 to 255) and `bounds`, a table with `x`, `y`, `width` and `height`.
+
+```lua
+local c = sprite:cel(sprite.layer, sprite.frame)
+if c then c.x = c.x + 1 end
+```
+
+### color
+
+| Name | What it is |
+| --- | --- |
+| `color.rgba(r, g, b, a)` | A packed color; each channel 0 to 255, `a` 255 when left out. |
+| `color.hex("#rrggbb")` | The color written in hex, opaque. |
+| `color.unpack(c)` | A table with `r`, `g`, `b` and `a`. |
+
+### palette
+
+`#sprite.palette` is the number of colors. `palette:get(i)` and `palette:set(i, c)`
+read and change color `i` (from 1); `palette:add(c)` adds a color at the end and
+returns its index; `palette:remove(i)` takes one out; `palette.transparent` is the
+index of the transparent color in indexed sprites, or `nil`, and can be set.
+
+See `examples/studio/palette.lua`.
+
+### selection
+
+| Name | What it is |
+| --- | --- |
+| `selection.bounds` | A table with `x`, `y`, `width`, `height` around what is selected, or `nil`. |
+| `selection:contains(x, y)` | Whether that pixel is selected. |
+| `selection:all()`, `selection:none()`, `selection:invert()` | Select everything, nothing, or flip it. |
+| `selection:rect(x, y, w, h, how)` | Select a rectangle; `how` is `"replace"` (the default), `"add"`, `"subtract"` or `"intersect"`. |
+
+See `examples/studio/selection.lua`.
+
+### tools
+
+`tools.color` and `tools.background` are the foreground and background colors drawing
+uses, and `tools.brushSize` the brush size; all three can be set, and Studio keeps what
+the script leaves there.
