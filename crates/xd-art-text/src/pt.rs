@@ -46,11 +46,14 @@ pub(crate) static TABLE: &[(&str, &str)] = &[
     ("Don't save", "Não salvar"),
     ("Draw", "Desenhar"),
     ("EPX", "EPX"),
+    ("Editor", "Editor"),
     ("Effects", "Efeitos"),
     ("Every frame, numbered", "Todos os quadros, numerados"),
+    ("Experimental", "Experimental"),
     ("Export", "Exportar"),
     ("Extensions", "Extensões"),
     ("GIF", "GIF"),
+    ("General", "Geral"),
     ("Generate", "Gerar"),
     ("Generate from image", "Gerar a partir de imagem"),
     ("History", "Histórico"),
@@ -135,14 +138,21 @@ pub(crate) static TABLE: &[(&str, &str)] = &[
         "The picture is {0} x {1}, the sprite {2} x {3}. Place it:",
         "A imagem tem {0} x {1}, o sprite {2} x {3}. Colocar:",
     ),
+    ("Theme and language", "Tema e idioma"),
     ("This frame", "Este quadro"),
     ("Timeline", "Linha do tempo"),
+    ("Tools", "Ferramentas"),
     ("Transform", "Transformar"),
+    ("Undo", "Desfazer"),
     (
         "Unsaved work from last time",
         "Trabalho não salvo da última vez",
     ),
     ("Use the nearest colors", "Usar as cores mais próximas"),
+    (
+        "a copy of each changed document is kept now and then, for after a crash",
+        "uma cópia de cada documento mudado é guardada de tempos em tempos, para depois de uma falha",
+    ),
     ("a copy of {0}", "uma cópia de {0}"),
     (
         "a duration from 1 to 65535 ms",
@@ -179,6 +189,7 @@ pub(crate) static TABLE: &[(&str, &str)] = &[
     ("after", "depois"),
     ("all cores", "todos os núcleos"),
     ("all frames", "todos os quadros"),
+    ("all of them dark", "todos escuros"),
     ("all visible layers", "todas as camadas visíveis"),
     ("alpha", "alfa"),
     ("alpha only", "só o alfa"),
@@ -548,6 +559,10 @@ pub(crate) static TABLE: &[(&str, &str)] = &[
         "difusão de erro com a média dos canais; menos pontinhos coloridos",
     ),
     ("escape closes", "esc fecha"),
+    (
+        "every action's keys, to see and change",
+        "as teclas de cada ação, para ver e mudar",
+    ),
     ("every default", "todos os padrões"),
     ("every frame", "todos os quadros"),
     ("every shown layer", "todas as camadas à mostra"),
@@ -607,6 +622,10 @@ pub(crate) static TABLE: &[(&str, &str)] = &[
     ("focus mode on or off", "modo foco liga e desliga"),
     ("font: {0}", "fonte: {0}"),
     ("for an editor", "para um editor"),
+    (
+        "for generating from images; all cores is fastest",
+        "para gerar a partir de imagens; todos os núcleos é o mais rápido",
+    ),
     ("for new sprites", "para novos sprites"),
     ("forward", "para frente"),
     ("frame duration", "duração do quadro"),
@@ -676,6 +695,22 @@ pub(crate) static TABLE: &[(&str, &str)] = &[
         "esconder tudo, ou mostrar de novo",
     ),
     ("histogram", "histograma"),
+    (
+        "how far one notch of the wheel zooms",
+        "quanto um clique da roda dá de zoom",
+    ),
+    (
+        "how far the wheel moves the view",
+        "quanto a roda move a vista",
+    ),
+    (
+        "how many steps each document keeps",
+        "quantos passos cada documento guarda",
+    ),
+    (
+        "how often those copies are made",
+        "de quanto em quanto tempo as cópias são feitas",
+    ),
     ("hue", "matiz"),
     ("hue shift", "desvio de matiz"),
     (
@@ -871,6 +906,10 @@ pub(crate) static TABLE: &[(&str, &str)] = &[
     ("move left", "mover para a esquerda"),
     ("move right", "mover para a direita"),
     ("move the view", "mover a vista"),
+    (
+        "moving selection edges and smooth zoom",
+        "bordas da seleção que andam e zoom suave",
+    ),
     ("multiply", "multiplicar"),
     ("names", "nomes"),
     ("nearest", "vizinho mais próximo"),
@@ -1451,6 +1490,10 @@ pub(crate) static TABLE: &[(&str, &str)] = &[
         "the first marked frame has no cel",
         "o primeiro quadro marcado não tem cel",
     ),
+    (
+        "the language of Studio and Convert",
+        "o idioma do Studio e do Convert",
+    ),
     ("the last frame stays", "o último quadro fica"),
     ("the last layer stays", "a última camada fica"),
     (
@@ -1458,6 +1501,10 @@ pub(crate) static TABLE: &[(&str, &str)] = &[
         "a camada agora é o fundo",
     ),
     ("the layer under the pointer", "a camada sob o ponteiro"),
+    (
+        "the most memory one document's steps may take; the oldest go first",
+        "o máximo de memória dos passos de um documento; os mais antigos saem primeiro",
+    ),
     ("the order the other way round", "a ordem ao contrário"),
     ("the palette is full", "a paleta está cheia"),
     ("the reference is locked", "a referência está travada"),
@@ -1570,6 +1617,10 @@ pub(crate) static TABLE: &[(&str, &str)] = &[
     ),
     ("undo steps", "passos de desfazer"),
     ("undo: {0}", "desfazer: {0}"),
+    (
+        "undoing and then changing keeps the undone steps as a branch of the history",
+        "desfazer e depois mudar guarda os passos desfeitos como um ramo do histórico",
+    ),
     ("unexpected argument {0}", "argumento inesperado {0}"),
     (
         "unknown command {0}, try --help",

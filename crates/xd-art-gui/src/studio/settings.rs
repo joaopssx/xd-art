@@ -116,24 +116,265 @@ pub enum AppChange {
 
 impl gpui::EventEmitter<AppChange> for Studio {}
 
-/// What a row's buttons change.
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
-enum Knob {
+/// What one preference changes.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
+pub enum Knob {
+    /// Backups on or off.
     Autosave,
+    /// Minutes between backups.
     Minutes,
+    /// Undo steps.
     Steps,
+    /// Undo memory.
     Memory,
+    /// Zoom steps per wheel notch.
     Notch,
+    /// Threads for conversions.
     Threads,
+    /// Undone steps kept as branches.
     Tree,
+    /// The wheel scrolls.
     WheelScrolls,
+    /// Zoom from the middle.
     ZoomMiddle,
+    /// The wheel turned around.
     Invert,
+    /// Scroll speed.
     ScrollSpeed,
+    /// Smooth zoom.
     Smooth,
+    /// The app's language, shared with Convert.
+    Language,
+    /// The app's theme, shared with Convert.
+    Theme,
+    /// Transitions, shared with Convert.
+    Animations,
+    /// Opens the shortcut editor.
+    Shortcuts,
 }
 
-/// `s` with `knob` stepped up or down.
+/// The groups the preferences are shown in.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
+pub enum Section {
+    /// Backups.
+    General,
+    /// Undo.
+    Undo,
+    /// The canvas: wheel and zoom.
+    Editor,
+    /// Shortcuts.
+    Tools,
+    /// Look and language.
+    Look,
+    /// Memory and threads.
+    Performance,
+    /// Not settled yet.
+    Experimental,
+}
+
+impl Section {
+    /// Every section, in the order shown.
+    pub const ALL: [Self; 7] = [
+        Self::General,
+        Self::Undo,
+        Self::Editor,
+        Self::Tools,
+        Self::Look,
+        Self::Performance,
+        Self::Experimental,
+    ];
+
+    /// Its title.
+    #[must_use]
+    pub fn title(self) -> &'static str {
+        match self {
+            Self::General => mark("General"),
+            Self::Undo => mark("Undo"),
+            Self::Editor => mark("Editor"),
+            Self::Tools => mark("Tools"),
+            Self::Look => mark("Theme and language"),
+            Self::Performance => mark("Performance"),
+            Self::Experimental => mark("Experimental"),
+        }
+    }
+}
+
+/// One line of the preferences: where it is, what it says, what it changes.
+#[derive(Clone, Copy, Debug)]
+pub struct Item {
+    /// Its section.
+    pub section: Section,
+    /// Its name.
+    pub label: &'static str,
+    /// One line on what it does.
+    pub hint: &'static str,
+    /// What it changes.
+    pub knob: Knob,
+}
+
+const fn item(section: Section, label: &'static str, hint: &'static str, knob: Knob) -> Item {
+    Item {
+        section,
+        label,
+        hint,
+        knob,
+    }
+}
+
+/// Every preference, in the order shown.
+pub const ITEMS: [Item; 16] = [
+    item(
+        Section::General,
+        mark("back up changed documents"),
+        mark("a copy of each changed document is kept now and then, for after a crash"),
+        Knob::Autosave,
+    ),
+    item(
+        Section::General,
+        mark("minutes between backups"),
+        mark("how often those copies are made"),
+        Knob::Minutes,
+    ),
+    item(
+        Section::Undo,
+        mark("undo steps"),
+        mark("how many steps each document keeps"),
+        Knob::Steps,
+    ),
+    item(
+        Section::Undo,
+        mark("undo memory per document"),
+        mark("the most memory one document's steps may take; the oldest go first"),
+        Knob::Memory,
+    ),
+    item(
+        Section::Editor,
+        mark("zoom steps per wheel notch"),
+        mark("how far one notch of the wheel zooms"),
+        Knob::Notch,
+    ),
+    item(
+        Section::Editor,
+        mark("the wheel scrolls"),
+        mark("the wheel moves the view; Ctrl and the wheel zoom"),
+        Knob::WheelScrolls,
+    ),
+    item(
+        Section::Editor,
+        mark("zoom from the middle"),
+        mark("zooming keeps the middle of the view still, not the pointer"),
+        Knob::ZoomMiddle,
+    ),
+    item(
+        Section::Editor,
+        mark("invert the wheel"),
+        mark("both directions of the wheel turn around"),
+        Knob::Invert,
+    ),
+    item(
+        Section::Editor,
+        mark("smooth zoom"),
+        mark("each zoom step glides for a tenth of a second; never with animations off"),
+        Knob::Smooth,
+    ),
+    item(
+        Section::Editor,
+        mark("scroll speed"),
+        mark("how far the wheel moves the view"),
+        Knob::ScrollSpeed,
+    ),
+    item(
+        Section::Tools,
+        mark("shortcuts"),
+        mark("every action's keys, to see and change"),
+        Knob::Shortcuts,
+    ),
+    item(
+        Section::Look,
+        mark("language"),
+        mark("the language of Studio and Convert"),
+        Knob::Language,
+    ),
+    item(
+        Section::Look,
+        mark("theme"),
+        mark("all of them dark"),
+        Knob::Theme,
+    ),
+    item(
+        Section::Look,
+        mark("animations"),
+        mark("moving selection edges and smooth zoom"),
+        Knob::Animations,
+    ),
+    item(
+        Section::Performance,
+        mark("threads for conversions"),
+        mark("for generating from images; all cores is fastest"),
+        Knob::Threads,
+    ),
+    item(
+        Section::Experimental,
+        mark("keep undone steps as branches"),
+        mark("undoing and then changing keeps the undone steps as a branch of the history"),
+        Knob::Tree,
+    ),
+];
+
+impl Knob {
+    /// Whether a click turns it on or off, rather than stepping it.
+    #[must_use]
+    pub fn switch(self) -> bool {
+        matches!(
+            self,
+            Self::Autosave
+                | Self::Tree
+                | Self::WheelScrolls
+                | Self::ZoomMiddle
+                | Self::Invert
+                | Self::Smooth
+        )
+    }
+
+    /// Whether it lives in Studio's own settings (the others belong to the app).
+    #[must_use]
+    pub fn own(self) -> bool {
+        !matches!(
+            self,
+            Self::Language | Self::Theme | Self::Animations | Self::Shortcuts
+        )
+    }
+}
+
+/// The value of one of Studio's own preferences as shown.
+#[must_use]
+pub fn value(s: &Settings, knob: Knob) -> String {
+    let on = |b: bool| tr(if b { "on" } else { "off" }).to_owned();
+    match knob {
+        Knob::Autosave => on(s.autosave),
+        Knob::Minutes => s.autosave_minutes.to_string(),
+        Knob::Steps => s.undo_steps.to_string(),
+        Knob::Memory => fill(tr("{0} MiB"), &[&s.undo_mib]),
+        Knob::Notch => s.zoom_notch.to_string(),
+        Knob::Threads => {
+            if s.threads == 0 {
+                tr("all cores").to_owned()
+            } else {
+                s.threads.to_string()
+            }
+        }
+        Knob::Tree => on(s.history_tree),
+        Knob::WheelScrolls => on(s.wheel_scrolls),
+        Knob::ZoomMiddle => on(s.zoom_from_middle),
+        Knob::Invert => on(s.invert_wheel),
+        Knob::Smooth => on(s.smooth_zoom),
+        Knob::ScrollSpeed => format!("{}x", s.scroll_speed),
+        Knob::Language | Knob::Theme | Knob::Animations | Knob::Shortcuts => String::new(),
+    }
+}
+
+/// `s` with `knob` stepped up or down, or turned around for a switch. The app's own
+/// preferences are not in [`Settings`] and leave it as it is.
 fn step(s: Settings, knob: Knob, up: bool) -> Settings {
     let d = |v: i32, by: i32, lo: i32, hi: i32| (v + if up { by } else { -by }).clamp(lo, hi);
     match knob {
@@ -185,6 +426,7 @@ fn step(s: Settings, knob: Knob, up: bool) -> Settings {
             scroll_speed: d(s.scroll_speed.into(), 1, 1, 4) as u8,
             ..s
         },
+        Knob::Language | Knob::Theme | Knob::Animations | Knob::Shortcuts => s,
     }
 }
 
@@ -206,19 +448,44 @@ impl Studio {
         self.store(cx);
     }
 
-    /// The dialog.
+    /// What a click on `knob`'s control does, `up` for its plus side.
+    fn press_knob(&mut self, knob: Knob, up: bool, cx: &mut Context<Self>) {
+        match knob {
+            Knob::Language => {
+                let all = xd_art_text::Lang::ALL;
+                let lang = xd_art_text::current();
+                let at = all.iter().position(|l| *l == lang).unwrap_or(0);
+                cx.emit(AppChange::Language(all[(at + 1) % all.len()]));
+                cx.notify();
+            }
+            Knob::Theme => {
+                let variant = Theme::get(cx).variant;
+                let next = Variant::from_index((variant.index() + 1) % Variant::ALL.len() as u8);
+                cx.emit(AppChange::Theme(next));
+                cx.notify();
+            }
+            Knob::Animations => {
+                self.reduced_motion = !self.reduced_motion;
+                cx.emit(AppChange::ReducedMotion(self.reduced_motion));
+                cx.notify();
+            }
+            Knob::Shortcuts => {
+                self.settings_open = false;
+                self.toggle_key_editor(cx);
+            }
+            _ => {
+                self.prefs.settings = step(self.prefs.settings, knob, up);
+                self.apply_settings(cx);
+            }
+        }
+    }
+
+    /// The dialog: each section with its preferences, each with a line on what it does.
     pub(crate) fn settings_view(&self, t: Palette, cx: &mut Context<Self>) -> Option<AnyElement> {
         if !self.settings_open {
             return None;
         }
         let s = self.prefs.settings;
-        let section = |title: &'static str| {
-            div()
-                .mt_2()
-                .text_size(theme::size::title())
-                .text_color(t.text)
-                .child(tr(title).to_owned())
-        };
         let button = |id: (&'static str, usize), text: String| {
             div()
                 .id(id)
@@ -230,77 +497,95 @@ impl Studio {
                 .hover(|d| d.bg(t.elevated))
                 .child(text)
         };
-        let row = |label: &'static str, value: String, knob: Knob, k: usize| {
-            div()
-                .flex()
-                .items_center()
-                .gap_2()
-                .child(
-                    div()
-                        .flex_1()
-                        .text_color(t.muted)
-                        .child(tr(label).to_owned()),
-                )
-                .child(button(("set-less", k), "-".into()).on_click(cx.listener(
-                    move |st, _, _, cx| {
-                        st.prefs.settings = step(st.prefs.settings, knob, false);
-                        st.apply_settings(cx);
-                    },
-                )))
-                .child(
-                    div()
-                        .min_w(px(80.0))
-                        .flex()
-                        .justify_center()
-                        .font(theme::number_font())
-                        .child(value),
-                )
-                .child(button(("set-more", k), "+".into()).on_click(cx.listener(
-                    move |st, _, _, cx| {
-                        st.prefs.settings = step(st.prefs.settings, knob, true);
-                        st.apply_settings(cx);
-                    },
-                )))
-        };
-        let choice = |label: &'static str, value: String, k: usize| {
-            div()
-                .flex()
-                .items_center()
-                .gap_2()
-                .child(
-                    div()
-                        .flex_1()
-                        .text_color(t.muted)
-                        .child(tr(label).to_owned()),
-                )
-                .child(button(("set-choice", k), value))
-        };
-        // A switch with a line saying what it does.
-        let switch = |label: &'static str, hint: &'static str, on: bool, knob: Knob, k: usize| {
-            div()
-                .flex()
-                .flex_col()
-                .child(
-                    choice(label, tr(if on { "on" } else { "off" }).to_owned(), k).on_mouse_down(
-                        gpui::MouseButton::Left,
-                        cx.listener(move |st, _, _, cx| {
-                            st.prefs.settings = step(st.prefs.settings, knob, true);
-                            st.apply_settings(cx);
-                        }),
-                    ),
-                )
-                .child(div().pl_2().text_color(t.muted).child(tr(hint).to_owned()))
-        };
         let variant = Theme::get(cx).variant;
         let lang = xd_art_text::current();
-        let reduced = self.reduced_motion;
+        let shown = |knob: Knob| match knob {
+            Knob::Language => lang.name().to_owned(),
+            Knob::Theme => tr(variant.name()).to_owned(),
+            Knob::Animations => tr(if self.reduced_motion { "off" } else { "on" }).to_owned(),
+            Knob::Shortcuts => tr("change").to_owned(),
+            k => value(&s, k),
+        };
+        let line =
+            |k: usize, it: &Item| {
+                let knob = it.knob;
+                let control =
+                    if knob.switch() || !knob.own() {
+                        div().child(button(("set-choice", k), shown(knob)).on_click(
+                            cx.listener(move |st, _, _, cx| st.press_knob(knob, true, cx)),
+                        ))
+                    } else {
+                        div()
+                            .flex()
+                            .items_center()
+                            .gap_1()
+                            .child(button(("set-less", k), "-".into()).on_click(
+                                cx.listener(move |st, _, _, cx| st.press_knob(knob, false, cx)),
+                            ))
+                            .child(
+                                div()
+                                    .min_w(px(80.0))
+                                    .flex()
+                                    .justify_center()
+                                    .font(theme::number_font())
+                                    .child(shown(knob)),
+                            )
+                            .child(button(("set-more", k), "+".into()).on_click(
+                                cx.listener(move |st, _, _, cx| st.press_knob(knob, true, cx)),
+                            ))
+                    };
+                div()
+                    .flex()
+                    .items_center()
+                    .gap_2()
+                    .child(
+                        div()
+                            .flex_1()
+                            .flex()
+                            .flex_col()
+                            .child(div().text_color(t.text).child(tr(it.label).to_owned()))
+                            .child(div().text_color(t.muted).child(tr(it.hint).to_owned())),
+                    )
+                    .child(control)
+            };
+        let mut body = div()
+            .id("settings-body")
+            .flex()
+            .flex_col()
+            .gap_1()
+            .overflow_y_scroll();
+        for sec in Section::ALL {
+            let items: Vec<_> = ITEMS
+                .iter()
+                .enumerate()
+                .filter(|(_, it)| it.section == sec)
+                .collect();
+            if items.is_empty() {
+                continue;
+            }
+            body = body.child(
+                div()
+                    .mt_2()
+                    .text_size(theme::size::title())
+                    .text_color(if sec == Section::Experimental {
+                        t.danger
+                    } else {
+                        t.text
+                    })
+                    .child(tr(sec.title()).to_owned()),
+            );
+            for (k, it) in items {
+                body = body.child(line(k, it));
+            }
+        }
         Some(
             div()
                 .absolute()
                 .top(px(60.0))
                 .left_1_2()
-                .ml(px(-230.0))
-                .w(px(460.0))
+                .ml(px(-250.0))
+                .w(px(500.0))
+                .max_h(px(600.0))
                 .flex()
                 .flex_col()
                 .gap_1()
@@ -325,162 +610,7 @@ impl Studio {
                                 .on_click(cx.listener(|st, _, _, cx| st.toggle_settings(cx))),
                         ),
                 )
-                .child(section(mark("Behavior")))
-                .child(
-                    choice(
-                        mark("back up changed documents"),
-                        tr(if s.autosave { "on" } else { "off" }).to_owned(),
-                        0,
-                    )
-                    .on_mouse_down(
-                        gpui::MouseButton::Left,
-                        cx.listener(|st, _, _, cx| {
-                            st.prefs.settings = step(st.prefs.settings, Knob::Autosave, true);
-                            st.apply_settings(cx);
-                        }),
-                    ),
-                )
-                .child(row(
-                    mark("minutes between backups"),
-                    s.autosave_minutes.to_string(),
-                    Knob::Minutes,
-                    1,
-                ))
-                .child(row(
-                    mark("undo steps"),
-                    s.undo_steps.to_string(),
-                    Knob::Steps,
-                    2,
-                ))
-                .child(
-                    choice(
-                        mark("keep undone steps as branches"),
-                        tr(if s.history_tree { "on" } else { "off" }).to_owned(),
-                        10,
-                    )
-                    .on_mouse_down(
-                        gpui::MouseButton::Left,
-                        cx.listener(|st, _, _, cx| {
-                            st.prefs.settings = step(st.prefs.settings, Knob::Tree, true);
-                            st.apply_settings(cx);
-                        }),
-                    ),
-                )
-                .child(
-                    choice(mark("language"), lang.name().to_owned(), 3).on_mouse_down(
-                        gpui::MouseButton::Left,
-                        cx.listener(move |_, _, _, cx| {
-                            let all = xd_art_text::Lang::ALL;
-                            let at = all.iter().position(|l| *l == lang).unwrap_or(0);
-                            cx.emit(AppChange::Language(all[(at + 1) % all.len()]));
-                            cx.notify();
-                        }),
-                    ),
-                )
-                .child(
-                    choice(mark("theme"), tr(variant.name()).to_owned(), 4).on_mouse_down(
-                        gpui::MouseButton::Left,
-                        cx.listener(move |_, _, _, cx| {
-                            let next = Variant::from_index(
-                                (variant.index() + 1) % Variant::ALL.len() as u8,
-                            );
-                            cx.emit(AppChange::Theme(next));
-                            cx.notify();
-                        }),
-                    ),
-                )
-                .child(
-                    choice(
-                        mark("animations"),
-                        tr(if reduced { "off" } else { "on" }).to_owned(),
-                        5,
-                    )
-                    .on_mouse_down(
-                        gpui::MouseButton::Left,
-                        cx.listener(move |st, _, _, cx| {
-                            st.reduced_motion = !reduced;
-                            cx.emit(AppChange::ReducedMotion(!reduced));
-                            cx.notify();
-                        }),
-                    ),
-                )
-                .child(section(mark("Input")))
-                .child(row(
-                    mark("zoom steps per wheel notch"),
-                    s.zoom_notch.to_string(),
-                    Knob::Notch,
-                    6,
-                ))
-                .child(switch(
-                    mark("the wheel scrolls"),
-                    mark("the wheel moves the view; Ctrl and the wheel zoom"),
-                    s.wheel_scrolls,
-                    Knob::WheelScrolls,
-                    11,
-                ))
-                .child(switch(
-                    mark("zoom from the middle"),
-                    mark("zooming keeps the middle of the view still, not the pointer"),
-                    s.zoom_from_middle,
-                    Knob::ZoomMiddle,
-                    12,
-                ))
-                .child(switch(
-                    mark("invert the wheel"),
-                    mark("both directions of the wheel turn around"),
-                    s.invert_wheel,
-                    Knob::Invert,
-                    13,
-                ))
-                .child(switch(
-                    mark("smooth zoom"),
-                    mark(
-                        "each zoom step glides for a tenth of a second; never with animations off",
-                    ),
-                    s.smooth_zoom,
-                    Knob::Smooth,
-                    15,
-                ))
-                .child(row(
-                    mark("scroll speed"),
-                    format!("{}x", s.scroll_speed),
-                    Knob::ScrollSpeed,
-                    14,
-                ))
-                .child(
-                    div().text_color(t.muted).child(
-                        tr(mark(
-                            "Ctrl and a drag with Space or the middle button zoom smoothly",
-                        ))
-                        .to_owned(),
-                    ),
-                )
-                .child(
-                    choice(mark("shortcuts"), tr("change").to_owned(), 7).on_mouse_down(
-                        gpui::MouseButton::Left,
-                        cx.listener(|st, _, _, cx| {
-                            st.settings_open = false;
-                            st.toggle_key_editor(cx);
-                        }),
-                    ),
-                )
-                .child(section(mark("Performance")))
-                .child(row(
-                    mark("undo memory per document"),
-                    fill(tr("{0} MiB"), &[&s.undo_mib]),
-                    Knob::Memory,
-                    8,
-                ))
-                .child(row(
-                    mark("threads for conversions"),
-                    if s.threads == 0 {
-                        tr("all cores").to_owned()
-                    } else {
-                        s.threads.to_string()
-                    },
-                    Knob::Threads,
-                    9,
-                ))
+                .child(body)
                 .into_any_element(),
         )
     }
@@ -510,6 +640,30 @@ mod tests {
         );
         assert!(Settings::decode(&[1, 2]).is_none());
         assert_eq!(Settings::default().undo_bytes(), 256 << 20);
+    }
+
+    #[test]
+    fn every_preference_is_listed_once_with_a_valid_default() {
+        let mut seen = std::collections::HashSet::new();
+        let d = Settings::default();
+        for it in ITEMS {
+            assert!(seen.insert(it.knob), "{:?} twice", it.knob);
+            assert!(!it.hint.is_empty() && !it.label.is_empty());
+            if it.knob.own() {
+                assert!(!value(&d, it.knob).is_empty(), "{:?}", it.knob);
+                // Stepping both ways from the default stays readable and in range.
+                for up in [false, true] {
+                    let s = step(d, it.knob, up);
+                    assert_eq!(
+                        Settings::decode(&s.encode()).map(|x| x.encode()),
+                        Some(s.encode())
+                    );
+                }
+            }
+        }
+        for sec in Section::ALL {
+            assert!(ITEMS.iter().any(|i| i.section == sec), "{sec:?} is empty");
+        }
     }
 
     #[test]
