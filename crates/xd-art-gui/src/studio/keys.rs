@@ -612,6 +612,26 @@ mod tests {
         assert!(conflicts(&[String::new(), String::new()]).is_empty());
     }
 
+    #[test]
+    fn no_default_shortcut_clashes_on_either_platform() {
+        for (column, name) in [(0, "windows and linux"), (1, "macos")] {
+            let keys: Vec<String> = SHORTCUTS
+                .iter()
+                .map(|s| if column == 0 { s.0 } else { s.1 }.to_owned())
+                .collect();
+            assert!(
+                conflicts(&keys).is_empty(),
+                "{name}: {:?}",
+                conflicts(&keys)
+            );
+            for (i, k) in keys.iter().enumerate() {
+                assert_eq!(reserved(k), None, "{name}: {} takes {k}", SHORTCUTS[i].2);
+            }
+        }
+        // Changes are kept by a one byte index.
+        assert!(SHORTCUTS.len() <= 256);
+    }
+
     /// The table and the actions are matched by position; this pins every pair, so an
     /// entry added in the wrong place fails here instead of binding a key to the
     /// wrong command.

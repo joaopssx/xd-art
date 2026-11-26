@@ -193,3 +193,14 @@ from the keyboard and the command palette. The window's size and place before fu
 screen come back on leaving: gpui keeps and restores them itself (on Windows it saves
 the window rectangle and style when entering, seen in its source). This was not tried
 with several monitors or on macOS and Linux.
+
+## Shortcuts
+
+"Change shortcuts" lists every Studio action with its keys. A click on a line waits for
+the next key combination; "clear" leaves the action without keys and "default" puts
+its own back; "every default" undoes every change. A combination already used by
+another action, or by a key Studio reads itself (the tool letters, the tool wheel,
+Space, Escape, Enter), shows in red next to both and is not bound until one of them
+changes; the top of the list counts how many clash. Changes are kept with the
+preferences. A test checks that no default shortcut clashes or takes a reserved key,
+on Windows and Linux and on macOS alike.

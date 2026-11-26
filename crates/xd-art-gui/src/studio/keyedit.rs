@@ -5,7 +5,7 @@
 //! bound until resolved. Changes are kept in Studio's preferences.
 
 use gpui::{AnyElement, Context, KeyDownEvent, div, prelude::*, px};
-use xd_art_text::{fill, tr};
+use xd_art_text::{fill, mark, tr};
 use xd_art_ui::theme::{self, Palette};
 
 use super::Studio;
@@ -107,6 +107,9 @@ impl Studio {
             return None;
         }
         let keys = effective(&self.prefs.keys);
+        let clashes = (0..SHORTCUTS.len())
+            .filter(|&i| problem(&keys, i).is_some())
+            .count();
         let rows = (0..SHORTCUTS.len()).map(|i| {
             let waiting = self.capturing == Some(i);
             let bad = problem(&keys, i);
@@ -195,6 +198,20 @@ impl Studio {
                                 .text_size(theme::size::title())
                                 .child(tr("Shortcuts").to_owned()),
                         )
+                        .child(div().flex_1())
+                        .child(
+                            div()
+                                .id("key-reset-all")
+                                .px_2()
+                                .rounded(px(3.0))
+                                .text_color(t.muted)
+                                .hover(|d| d.bg(t.elevated).text_color(t.text))
+                                .on_click(cx.listener(|s, _, _, cx| {
+                                    s.prefs.keys.clear();
+                                    s.rebind(cx);
+                                }))
+                                .child(tr(mark("every default")).to_owned()),
+                        )
                         .child(
                             div()
                                 .id("key-editor-close")
@@ -205,6 +222,18 @@ impl Studio {
                                 .on_click(cx.listener(|s, _, _, cx| s.toggle_key_editor(cx)))
                                 .child(tr("close").to_owned()),
                         ),
+                )
+                .child(
+                    div()
+                        .text_color(if clashes > 0 { t.danger } else { t.muted })
+                        .child(if clashes > 0 {
+                            fill(
+                                tr("{0} shortcuts clash and are not bound until changed"),
+                                &[&clashes],
+                            )
+                        } else {
+                            tr("no shortcut clashes").to_owned()
+                        }),
                 )
                 .child(
                     div()
