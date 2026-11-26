@@ -45,6 +45,17 @@ jobs:
       - run: cargo clippy --workspace --all-targets
       - run: cargo test --workspace
 
+  # The same tests on macOS. None of them opens a window, so they run on a runner
+  # without a screen like the other two; gpui builds there against Metal.
+  macos:
+    runs-on: macos-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: Swatinem/rust-cache@v2
+      - run: rustup show
+      - run: cargo clippy --workspace --all-targets
+      - run: cargo test --workspace
+
   # The engine without default features, as the browser build uses it, and the wasm
   # crate itself. See docs/web.md.
   wasm:
