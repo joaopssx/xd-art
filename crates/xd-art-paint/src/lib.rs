@@ -33,6 +33,7 @@ pub mod onion;
 pub mod palette_sort;
 pub mod pick;
 pub mod polygon;
+pub mod pressure;
 pub mod retouch;
 pub mod scale;
 pub mod select;

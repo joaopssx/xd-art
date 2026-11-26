@@ -227,6 +227,16 @@ impl Stroke {
         self.last = Some(b);
     }
 
+    /// Draws with `brush` from here on, for a brush that changes along the stroke.
+    pub fn set_brush(&mut self, brush: &crate::brush::Brush) {
+        self.mask = brush.mask();
+    }
+
+    /// Draws with pixel value `color` from here on.
+    pub fn set_color(&mut self, color: u32) {
+        self.color = color;
+    }
+
     /// The last point of the stroke.
     #[must_use]
     pub fn last(&self) -> Option<(i32, i32)> {

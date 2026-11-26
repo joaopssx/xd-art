@@ -202,3 +202,14 @@ compositing has reference images in `crates/xd-art-paint/tests/golden` (every bl
 mode, nested groups, onion skin, indexed and gray), all synthetic; a failure reports how
 many pixels differ, by how much and where, and `scripts/bless-paint-goldens.sh` rewrites
 the references after a deliberate change.
+
+## Pressure
+
+A stroke can be drawn from samples that each carry a pressure from 0 to 1
+(`pressure::draw`). The response sends pressure through a curve, the same monotone
+curve as the color curves, and then into the brush size (from 1 pixel up to the
+brush's own size), the opacity (from clear up to the color's alpha, in RGBA sprites),
+or both. The whole stroke is one undo step, and since every sample keeps its pressure,
+the same samples always draw the same stroke. Tests check the mapping, a softer curve,
+and that a stroke pressed harder toward its end comes out thicker there, the same both
+times it is drawn. gpui does not report pen pressure (`docs/decisions.md`).
