@@ -314,10 +314,11 @@ mod tests {
         assert!(parse("undo = deshacer").is_err(), "no name");
     }
 
-    #[test]
-    fn every_used_string_is_translated() {
+    /// Every string the app and the command line tool pass to `tr` or `mark`, sorted,
+    /// read from their sources.
+    fn used_keys() -> Vec<String> {
         let root = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("..");
-        let mut missing = Vec::new();
+        let mut keys = Vec::new();
         let mut files = Vec::new();
         let mut dirs: Vec<_> = ["xd-art-gui/src", "xd-art-ui/src", "xd-art-cli/src"]
             .iter()
@@ -332,30 +333,85 @@ mod tests {
                 }
             }
         }
-        {
-            for path in files {
-                let text = std::fs::read_to_string(path).unwrap_or_default();
-                for call in ["tr(\"", "mark(\""] {
-                    let mut rest = text.as_str();
-                    while let Some(i) = rest.find(call) {
-                        // Skip names that only end the same way, like `attr(` or `.mark(`.
-                        let before = rest[..i].chars().last();
-                        rest = &rest[i + call.len()..];
-                        if before.is_some_and(|c| c.is_alphanumeric() || c == '_' || c == '.') {
-                            continue;
-                        }
-                        let Some(end) = rest.find('"') else { break };
-                        let key = rest[..end].to_string();
-                        if pt::TABLE.binary_search_by(|(k, _)| (*k).cmp(&key)).is_err() {
-                            missing.push(key);
-                        }
-                        rest = &rest[end..];
+        for path in files {
+            let text = std::fs::read_to_string(path).unwrap_or_default();
+            for call in ["tr(\"", "mark(\""] {
+                let mut rest = text.as_str();
+                while let Some(i) = rest.find(call) {
+                    // Skip names that only end the same way, like `attr(` or `.mark(`.
+                    let before = rest[..i].chars().last();
+                    rest = &rest[i + call.len()..];
+                    if before.is_some_and(|c| c.is_alphanumeric() || c == '_' || c == '.') {
+                        continue;
                     }
+                    let Some(end) = rest.find('"') else { break };
+                    keys.push(rest[..end].to_string());
+                    rest = &rest[end..];
                 }
             }
         }
-        missing.sort();
-        missing.dedup();
+        keys.sort();
+        keys.dedup();
+        keys
+    }
+
+    #[test]
+    fn every_used_string_is_translated() {
+        let missing: Vec<String> = used_keys()
+            .into_iter()
+            .filter(|k| pt::TABLE.binary_search_by(|(e, _)| (*e).cmp(k)).is_err())
+            .collect();
         assert!(missing.is_empty(), "no Portuguese for: {missing:#?}");
+    }
+
+    /// The report of `scripts/missing-translations.sh`: for Portuguese and for each
+    /// language file named in `XD_ART_LANG_FILES` (separated by `;`), how many of the
+    /// strings in use it translates and which it does not. With `XD_ART_LANG_TEMPLATE`
+    /// set to a path, it also writes there a language file with every string and no
+    /// translations, to start a new language from.
+    #[test]
+    #[ignore = "a report, not a check"]
+    fn missing_translations_report() {
+        let keys = used_keys();
+        let report = |name: &str, has: &dyn Fn(&str) -> bool| {
+            let missing: Vec<&String> = keys.iter().filter(|k| !has(k)).collect();
+            println!(
+                "{name}: {} of {} translated",
+                keys.len() - missing.len(),
+                keys.len()
+            );
+            for k in missing {
+                println!("  {k}");
+            }
+        };
+        report("pt (built in)", &|k| {
+            pt::TABLE.binary_search_by(|(e, _)| (*e).cmp(k)).is_ok()
+        });
+        for path in std::env::var("XD_ART_LANG_FILES")
+            .unwrap_or_default()
+            .split(';')
+            .filter(|p| !p.is_empty())
+        {
+            match std::fs::read_to_string(path)
+                .map_err(|e| e.to_string())
+                .and_then(|t| parse(&t))
+            {
+                Ok(f) => report(&format!("{} ({path})", f.code), &|k| {
+                    f.table.binary_search_by(|(e, _)| (*e).cmp(k)).is_ok()
+                }),
+                Err(e) => println!("{path}: {e}"),
+            }
+        }
+        if let Ok(path) = std::env::var("XD_ART_LANG_TEMPLATE") {
+            let mut out = String::from(
+                "# A new language for xd-art. Fill in after each \" = \".\nname = \ncode = \n",
+            );
+            for k in &keys {
+                out.push_str(&k.replace('\n', "\\n"));
+                out.push_str(" = \n");
+            }
+            std::fs::write(&path, out).unwrap();
+            println!("wrote {path}");
+        }
     }
 }

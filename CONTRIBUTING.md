@@ -68,6 +68,11 @@ translation. `\n` stands for a line break on either side. In Studio, Preferences
 and language, the language choice goes through the built-in languages and then these
 files; the choice applies at once and is remembered.
 
+`scripts/missing-translations.sh es.txt` lists the strings a file does not translate
+yet (and how many of them it does), next to the same for Portuguese;
+`scripts/missing-translations.sh --template new.txt` writes a file with every string in
+use and nothing translated, to start a language from.
+
 ### As a built-in language
 
 The interface text lives in `crates/xd-art-text`. English is the language of the
