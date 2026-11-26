@@ -43,6 +43,33 @@ to `docs/decisions.md`: what was chosen and why.
 
 ## Adding a language
 
+There are two ways. A language file needs no Rust and no rebuilding; a built-in
+language ships inside the program.
+
+### As a language file
+
+A language file is plain UTF-8 text in the `languages` folder next to xd-art's settings
+(on Windows `%APPDATA%\xd-art\languages`), named after the language code, for example
+`es.txt`. It starts with the language's name in its own language and its code, then
+has one line per string, the English text, ` = `, and the translation:
+
+```text
+# Spanish for xd-art.
+name = Español
+code = es
+undo = deshacer
+{0} colors = {0} colores
+```
+
+Lines starting with `#` and blank lines are skipped, and a string with nothing after
+` = ` shows in English, so a file can be filled in over time. Keep the English side
+exactly as it is, `{0}` and `{1}` included; the placeholders may move inside the
+translation. `\n` stands for a line break on either side. In Studio, Preferences, Theme
+and language, the language choice goes through the built-in languages and then these
+files; the choice applies at once and is remembered.
+
+### As a built-in language
+
 The interface text lives in `crates/xd-art-text`. English is the language of the
 sources: every visible string is written in English and passed through `tr()` (or
 marked with `mark()` where it is stored and shown later). A language is one table that

@@ -583,11 +583,28 @@ impl Studio {
     fn press_knob(&mut self, knob: Knob, up: bool, cx: &mut Context<Self>) {
         match knob {
             Knob::Language => {
+                // The built-in languages, then the language files, listed only now.
                 let all = xd_art_text::Lang::ALL;
-                let lang = xd_art_text::current();
-                let at = all.iter().position(|l| *l == lang).unwrap_or(0);
-                cx.emit(AppChange::Language(all[(at + 1) % all.len()]));
-                cx.notify();
+                let files = super::languages::list();
+                let at = match &self.prefs.lang_file {
+                    Some(n) => all.len() + files.iter().position(|f| f == n).unwrap_or(0),
+                    None => all
+                        .iter()
+                        .position(|l| *l == xd_art_text::current())
+                        .unwrap_or(0),
+                };
+                let next = (at + 1) % (all.len() + files.len());
+                if next < all.len() {
+                    self.prefs.lang_file = None;
+                    cx.emit(AppChange::Language(all[next]));
+                } else {
+                    let name = files[next - all.len()].clone();
+                    match super::languages::use_file(&name) {
+                        Ok(()) => self.prefs.lang_file = Some(name),
+                        Err(e) => self.notice = Some(e.into()),
+                    }
+                }
+                self.store(cx);
             }
             Knob::Theme => {
                 // The built-in themes, then the theme files, listed only now.
@@ -651,7 +668,9 @@ impl Studio {
         let variant = Theme::get(cx).variant;
         let lang = xd_art_text::current();
         let shown = |knob: Knob| match knob {
-            Knob::Language => lang.name().to_owned(),
+            Knob::Language => {
+                xd_art_text::file().map_or_else(|| lang.name().to_owned(), |f| f.name.to_owned())
+            }
             Knob::Theme => self
                 .prefs
                 .theme_file

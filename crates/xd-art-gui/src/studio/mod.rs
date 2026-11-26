@@ -34,6 +34,7 @@ pub mod kernedit;
 pub mod keyedit;
 pub mod keymap;
 pub mod keys;
+pub mod languages;
 pub mod layers;
 pub mod maskdlg;
 pub mod menu;
@@ -263,6 +264,10 @@ impl Studio {
         });
         let prefs = prefs::Prefs::decode(saved);
         xd_art_ui::theme::size::set_scale(u32::from(prefs.settings.text_scale));
+        // The language file chosen last, likewise.
+        if let Some(n) = prefs.lang_file.as_deref() {
+            let _ = languages::use_file(n);
+        }
         // The theme of one's own chosen last: one small file, only when there is one.
         if let Some(t) = prefs
             .theme_file

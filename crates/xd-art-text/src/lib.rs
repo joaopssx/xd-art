@@ -16,6 +16,10 @@
 //! English instead of breaking. A test in this crate reads the sources of the app and
 //! the command line tool and fails when a string passed to `tr` has no translation.
 //! `CONTRIBUTING.md` explains how to add a language.
+//!
+//! Other languages come from plain text files that need no rebuilding ([`parse`]): a
+//! header with the language's name and code, then one `English text = translation` per
+//! line. [`set_file`] puts one in use; anything it does not translate shows in English.
 
 use std::fmt::Display;
 use std::sync::atomic::{AtomicU8, Ordering};
@@ -75,8 +79,76 @@ impl Lang {
 
 static CURRENT: AtomicU8 = AtomicU8::new(0);
 
-/// Sets the language for every later [`tr`] call.
+/// A language read from a file.
+#[derive(Clone, Copy, Debug)]
+pub struct LangFile {
+    /// The language's own name, from `name`.
+    pub name: &'static str,
+    /// Its code, from `code`.
+    pub code: &'static str,
+    /// English text and its translation, sorted by the English.
+    pub table: &'static [(&'static str, &'static str)],
+}
+
+/// The language file in use, if one is.
+static FILE: std::sync::RwLock<Option<LangFile>> = std::sync::RwLock::new(None);
+
+/// The language in `text`: lines `name = ...` and `code = ...`, then one
+/// `English text = translation` per line. Blank lines and lines starting with `#` are
+/// skipped, an empty translation counts as none, and `\n` in either side stands for a
+/// line break. The strings live as long as the program, so a file is best read once.
+///
+/// # Errors
+///
+/// A line without ` = `, or no `name` or `code`; the message says which line.
+pub fn parse(text: &str) -> Result<LangFile, String> {
+    let (mut name, mut code) = (None, None);
+    let mut table: Vec<(&'static str, &'static str)> = Vec::new();
+    let keep = |v: &str| -> &'static str { Box::leak(v.replace("\\n", "\n").into_boxed_str()) };
+    for (n, line) in text.lines().enumerate() {
+        let line = line.trim_end_matches('\r');
+        if line.trim().is_empty() || line.trim_start().starts_with('#') {
+            continue;
+        }
+        let (k, v) = line.split_once(" = ").ok_or_else(|| {
+            format!(
+                "line {}: no \" = \" between the English and the translation",
+                n + 1
+            )
+        })?;
+        match k.trim() {
+            "name" if name.is_none() => name = Some(keep(v.trim())),
+            "code" if code.is_none() => code = Some(keep(v.trim())),
+            _ if v.trim().is_empty() => {}
+            _ => table.push((keep(k.trim()), keep(v.trim()))),
+        }
+    }
+    table.sort_by(|a, b| a.0.cmp(b.0));
+    table.dedup_by(|a, b| a.0 == b.0);
+    Ok(LangFile {
+        name: name.ok_or("the file has no name = line")?,
+        code: code.ok_or("the file has no code = line")?,
+        table: Box::leak(table.into_boxed_slice()),
+    })
+}
+
+/// Puts `file` in use for every later [`tr`] call, or goes back to the built-in
+/// language with `None`.
+pub fn set_file(file: Option<LangFile>) {
+    if let Ok(mut f) = FILE.write() {
+        *f = file;
+    }
+}
+
+/// The language file in use, if any.
+#[must_use]
+pub fn file() -> Option<LangFile> {
+    FILE.read().ok().and_then(|f| *f)
+}
+
+/// Sets the language for every later [`tr`] call, leaving any language file.
 pub fn set(lang: Lang) {
+    set_file(None);
     CURRENT.store(lang as u8, Ordering::Relaxed);
 }
 
@@ -92,7 +164,7 @@ pub fn current() -> Lang {
 /// `text` in the current language, or `text` itself when there is no translation.
 #[must_use]
 pub fn tr(text: &str) -> &str {
-    let table = current().table();
+    let table = file().map_or_else(|| current().table(), |f| f.table);
     match table.binary_search_by(|(k, _)| (*k).cmp(text)) {
         Ok(i) => table[i].1,
         Err(_) => text,
@@ -219,6 +291,29 @@ mod tests {
 
     /// Every literal passed to `tr(` or `mark(` in the app and the command line tool
     /// has a Portuguese entry.
+    #[test]
+    fn a_language_file_translates_and_falls_back_to_english() {
+        let f = parse(
+            "# Spanish\nname = Español\ncode = es\nundo = deshacer\n{0} colors = {0} colores\nredo = \n",
+        )
+        .unwrap();
+        assert_eq!((f.name, f.code), ("Español", "es"));
+        assert_eq!(f.table.len(), 2, "an empty translation counts as none");
+        set_file(Some(f));
+        assert_eq!(tr("undo"), "deshacer");
+        assert_eq!(fill(tr("{0} colors"), &[&3]), "3 colores");
+        assert_eq!(tr("redo"), "redo", "English where there is none");
+        set(Lang::En);
+        assert_eq!(tr("undo"), "undo");
+        assert!(file().is_none());
+        assert!(
+            parse("name = X\nundo deshacer")
+                .unwrap_err()
+                .contains("line 2")
+        );
+        assert!(parse("undo = deshacer").is_err(), "no name");
+    }
+
     #[test]
     fn every_used_string_is_translated() {
         let root = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("..");
