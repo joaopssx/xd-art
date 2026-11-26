@@ -751,3 +751,19 @@ Looked for in gpui 0.2.2, the version xd-art uses:
   the framework's to handle; xd-art has no fallback of its own to switch to.
 - What xd-art can do on its side is keep pixel art sharp on scaled screens: zoom steps
   and fitting land on whole device pixels ("whole screen pixels", on by default).
+
+## 2026-11-26: languages beyond Portuguese, and right to left text
+
+Languages other than English and Portuguese come as plain text files that anyone can
+edit without rebuilding (`CONTRIBUTING.md`). `assets/languages/es.txt`, Spanish written
+for xd-art, covers 309 of the 1015 strings in use: tools, menus, panels, the common
+actions and the preferences. Everything else shows in English until someone fills it
+in; `scripts/missing-translations.sh` lists what is left and can write a blank file to
+start a new language. French, German, Italian, Japanese, Korean, Russian, Chinese,
+Polish, Arabic, Hindi and Indonesian are left to people who write them well: a file
+for each would only be guesses here.
+
+Arabic would not lay out right: gpui 0.2.2 sends every run of text to DirectWrite with
+a bidi level of 0, left to right (`platform/windows/direct_write.rs`), and has no
+direction for a layout, so text and panels would read left to right whatever the
+language. A right to left language needs that in the framework first.

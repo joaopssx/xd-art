@@ -364,6 +364,33 @@ mod tests {
         assert!(missing.is_empty(), "no Portuguese for: {missing:#?}");
     }
 
+    /// The language files shipped in `assets/languages`: each reads, translates only
+    /// strings the program uses (so a typo in the English cannot hide), and keeps every
+    /// placeholder of its English text.
+    #[test]
+    fn shipped_language_files_match_the_program() {
+        let keys = used_keys();
+        let dir = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("../../assets/languages");
+        let mut seen = 0;
+        for e in std::fs::read_dir(&dir).unwrap().flatten() {
+            let text = std::fs::read_to_string(e.path()).unwrap();
+            let f = parse(&text).unwrap();
+            for (k, v) in f.table {
+                assert!(
+                    keys.binary_search(&(*k).to_string()).is_ok(),
+                    "{}: {k} is not used",
+                    f.code
+                );
+                for i in 0..4 {
+                    let p = format!("{{{i}}}");
+                    assert_eq!(k.contains(&p), v.contains(&p), "{}: {k}", f.code);
+                }
+            }
+            seen += 1;
+        }
+        assert!(seen >= 1);
+    }
+
     /// The report of `scripts/missing-translations.sh`: for Portuguese and for each
     /// language file named in `XD_ART_LANG_FILES` (separated by `;`), how many of the
     /// strings in use it translates and which it does not. With `XD_ART_LANG_TEMPLATE`
