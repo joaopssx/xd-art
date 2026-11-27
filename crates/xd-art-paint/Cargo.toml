@@ -13,6 +13,10 @@ publish = false
 xd-art-doc = { path = "../xd-art-doc", default-features = false }
 # Only for the ordered dithering matrices, shared with the conversion engine.
 xd-art-core = { path = "../xd-art-core", default-features = false }
+# The system's fonts for the text tool: listing them, and their glyph outlines.
+# Both are already built for Studio's window toolkit, at these versions.
+fontdb = "0.23.0"
+ttf-parser = "0.25.1"
 
 [dev-dependencies]
 # Reading and writing the reference images of the golden tests; already in the tree.

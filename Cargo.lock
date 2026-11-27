@@ -7150,7 +7150,9 @@ dependencies = [
 name = "xd-art-paint"
 version = "0.1.0"
 dependencies = [
+ "fontdb 0.23.0",
  "png 0.18.1",
+ "ttf-parser 0.25.1",
  "xd-art-core",
  "xd-art-doc",
 ]

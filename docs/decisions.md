@@ -787,3 +787,18 @@ response curve that maps pressure to brush size and opacity, and strokes that ke
 each sample's pressure so they redraw the same and stay one undo step
 (`xd_art_paint::pressure`). Meanwhile pressure can come from the speed of the stroke,
 which works with a mouse: slow is heavy, fast is light. It is off by default.
+
+## 2026-11-27: system fonts drawn one bit deep, without shaping
+
+The text tool and scripts can use the fonts installed on the system. They are listed
+with `fontdb` and drawn from their outlines with `ttf-parser`, both already built for
+Studio's window toolkit at the same versions (0.23.0 and 0.25.1), so nothing new is
+downloaded. The list is read on first use and kept for the session; on the machine
+this was written on (Windows 11) it found 153 faces in 13 ms, in a debug build with the
+files already in the disk cache. A pixel is drawn when its center falls inside a glyph's
+outline (nonzero winding, as fonts are made), which gives crisp letters with no
+smoothing to clean up, as pixel art wants. Glyphs are placed one after another by their
+advance: there is no kerning, no ligatures and no shaping, so scripts that need shaping
+(Arabic, Devanagari and the like) and right to left text do not come out right. Doing
+better means a shaping library, which can come later without changing how fonts are
+listed or named.
