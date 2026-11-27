@@ -5,12 +5,18 @@
 //!   `sprite.frames`: every frame, as a list
 //! - `sprite.layer` and `sprite.frame`: the active ones, which can be set
 //! - `sprite:cel(layer, frame)`: the cel there, or `nil`
+//! - `sprite:newLayer(name, opts)`, `sprite:newGroup(name, opts)`: new layers, inside
+//!   `opts.group` at `opts.at` (from 1 at the bottom; the top when left out);
+//!   `sprite:newCel(layer, frame, image, x, y)` puts an image there as a cel
 //! - `sprite:resize(w, h)`, `sprite:canvasSize(w, h, anchor)`, `sprite:crop(x, y, w,
 //!   h)`, `sprite:trim(margin)` and `sprite:setMode(mode, dither)`: document changes,
 //!   each an undo step of its own inside a transaction, with the interface's limits
 //! - a layer: `name`, `visible`, `locked`, `opacity` (0 to 255), `blend` (a blend mode's
 //!   name, like `"multiply"`), all settable; `kind` (`"image"` or `"group"`), `parent`
-//!   (a group or `nil`), `index` (its place in `sprite.layers`), `layer:cel(frame)`
+//!   (a group or `nil`), `index` (its place in `sprite.layers`), `isBackground`,
+//!   `children` (a group's layers, bottom to top), `layer:cel(frame)`,
+//!   `layer:moveTo(at, group)`, `layer:duplicate()`, `layer:remove()`,
+//!   `layer:makeBackground()`
 //! - a frame: `index`, `duration` (milliseconds, settable), `frame:cel(layer)`
 //! - a cel: `layer`, `frame`, `x` and `y` (settable, they move the cel), `opacity`
 //!   (settable), `bounds` (a table with `x`, `y`, `width`, `height`), `image` (a copy of
@@ -126,6 +132,40 @@ impl UserData for LSprite {
                 .cel(l.1, i)
                 .map(|_| LCel(s.0.clone(), l.1, i)))
         });
+        m.add_method(
+            "newLayer",
+            |_, s, (name, o): (String, Option<mlua::Table>)| s.new_layer(&name, o.as_ref(), false),
+        );
+        m.add_method(
+            "newGroup",
+            |_, s, (name, o): (String, Option<mlua::Table>)| s.new_layer(&name, o.as_ref(), true),
+        );
+        m.add_method(
+            "newCel",
+            |_,
+             s,
+             (l, f, img, x, y): (
+                LLayer,
+                Value,
+                super::image::LImage,
+                Option<i32>,
+                Option<i32>,
+            )| {
+                let i = frame_of(&f, &s.0)?;
+                let img = img.1.borrow().clone();
+                let mut c = s.0.borrow_mut();
+                if img.mode() != c.sprite.mode() {
+                    return Err(fail(
+                        "the image is not in the sprite's mode; convert it first",
+                    ));
+                }
+                c.sprite
+                    .put_cel(l.1, i, img, (x.unwrap_or(0), y.unwrap_or(0)), 255)
+                    .map_err(|e| fail(format!("cannot put that cel: {e}")))?;
+                drop(c);
+                Ok(LCel(s.0.clone(), l.1, i))
+            },
+        );
         m.add_method("save", |_, s, ()| super::files::save_here(&s.0));
         m.add_method(
             "saveAs",
@@ -180,6 +220,44 @@ impl UserData for LSprite {
             Ok(format!("sprite {w}x{h} {}", c.sprite.mode().name()))
         });
     }
+}
+
+impl LSprite {
+    /// A new layer or group called `name`, placed by `o`.
+    fn new_layer(&self, name: &str, o: Option<&mlua::Table>, group: bool) -> mlua::Result<LLayer> {
+        let (parent, at) = place(o)?;
+        let mut c = self.0.borrow_mut();
+        let id = if group {
+            c.sprite.add_group(name, parent, at)
+        } else {
+            c.sprite.add_layer(name, parent, at)
+        }
+        .map_err(fail)?;
+        Ok(LLayer(self.0.clone(), id))
+    }
+}
+
+/// Where `opts.group` and `opts.at` (from 1) put a layer: its group and place there.
+fn place(o: Option<&mlua::Table>) -> mlua::Result<(Option<LayerId>, usize)> {
+    let parent = match o
+        .map(|t| t.get::<Option<mlua::AnyUserData>>("group"))
+        .transpose()?
+    {
+        Some(Some(u)) => {
+            let g = u.borrow::<LLayer>()?.clone();
+            if !g.get(xd_art_doc::layer::Layer::is_group)? {
+                return Err(fail("that layer is not a group"));
+            }
+            Some(g.1)
+        }
+        _ => None,
+    };
+    let at = match o.map(|t| t.get::<Option<i64>>("at")).transpose()?.flatten() {
+        None => usize::MAX,
+        Some(i) if i >= 1 => (i - 1) as usize,
+        Some(_) => return Err(fail("a place among layers counts from 1")),
+    };
+    Ok((parent, at))
 }
 
 impl LLayer {
@@ -239,6 +317,12 @@ impl UserData for LLayer {
             let p = l.get(|x| x.parent)?;
             Ok(p.map(|p| LLayer(l.0.clone(), p)))
         });
+        f.add_field_method_get("isBackground", |_, l| l.get(|x| x.background));
+        f.add_field_method_get("children", |lua, l| {
+            l.get(|_| ())?;
+            let kids = l.0.borrow().sprite.children(Some(l.1)).to_vec();
+            lua.create_sequence_from(kids.into_iter().map(|id| LLayer(l.0.clone(), id)))
+        });
         f.add_field_method_get("index", |_, l| {
             l.get(|_| ())?;
             let at = order(&l.0.borrow()).iter().position(|&i| i == l.1);
@@ -254,6 +338,31 @@ impl UserData for LLayer {
                 .sprite
                 .cel(l.1, i)
                 .map(|_| LCel(l.0.clone(), l.1, i)))
+        });
+        m.add_method("moveTo", |_, l, (at, group): (i64, Option<LLayer>)| {
+            let at =
+                usize::try_from(at - 1).map_err(|_| fail("a place among layers counts from 1"))?;
+            l.0.borrow_mut()
+                .sprite
+                .move_layer(l.1, group.map(|g| g.1), at)
+                .map_err(|e| fail(format!("cannot move the layer there: {e}")))
+        });
+        m.add_method("duplicate", |_, l, ()| {
+            let id = l.0.borrow_mut().sprite.duplicate_layer(l.1).map_err(fail)?;
+            Ok(LLayer(l.0.clone(), id))
+        });
+        m.add_method("remove", |_, l, ()| {
+            let mut c = l.0.borrow_mut();
+            c.sprite
+                .remove_layer(l.1)
+                .map_err(|e| fail(format!("cannot remove the layer: {e}")))?;
+            if c.layer.is_some_and(|a| c.sprite.layer(a).is_none()) {
+                c.layer = c.sprite.image_layers().last().copied();
+            }
+            Ok(())
+        });
+        m.add_method("makeBackground", |_, l, ()| {
+            l.0.borrow_mut().sprite.make_background(l.1).map_err(fail)
         });
         m.add_meta_method("__eq", |_, a, b: LLayer| Ok(a.1 == b.1));
         m.add_meta_method("__tostring", |_, l, ()| {
@@ -466,6 +575,50 @@ mod tests {
             ("sprite:resize(100000, 4)", "cannot resize"),
             ("sprite:canvasSize(4, 4, 'middle')", "top-left"),
             ("sprite:setMode('cmyk')", "cmyk"),
+        ] {
+            let f = go(code).unwrap_err();
+            assert!(f.message.contains(says), "{code}: {}", f.message);
+        }
+    }
+
+    #[test]
+    fn layers_groups_and_the_background() {
+        let o = go(r"
+            local g = sprite:newGroup('parts')
+            local arm = sprite:newLayer('arm', { group = g })
+            local leg = sprite:newLayer('leg', { group = g, at = 1 })
+            assert(#g.children == 2 and g.children[1] == leg and arm.parent == g)
+            local copy = arm:duplicate()
+            assert(copy.name == 'arm' and #g.children == 3)
+            copy.name = 'arm 2'
+            copy:moveTo(1)
+            assert(copy.parent == nil and sprite.layers[1] == copy)
+            leg:remove()
+            assert(#g.children == 1)
+            local img = image.new(2, 2)
+            img:fill(color.rgba(0, 255, 0))
+            local c = sprite:newCel(arm, 2, img, 1, 1)
+            assert(c.x == 1 and c.frame.index == 2)
+            assert(c.image:get(0, 0) == color.rgba(0, 255, 0))
+            sprite.layers[2]:makeBackground()
+            print(#sprite.layers, sprite.layers[1].isBackground)
+        ")
+        .unwrap();
+        assert_eq!(o.log, ["5\ttrue"], "base, top, parts, arm, arm 2");
+        for (code, says) in [
+            (
+                "sprite:newLayer('x', { group = sprite.layers[1] })",
+                "not a group",
+            ),
+            ("sprite:newLayer('x', { at = 0 })", "counts from 1"),
+            (
+                "local g = sprite:newGroup('g') g:moveTo(1, g)",
+                "cannot move",
+            ),
+            (
+                "sprite:newCel(sprite.layers[1], 1, image.new(9, 9), 0, 0)",
+                "cannot put",
+            ),
         ] {
             let f = go(code).unwrap_err();
             assert!(f.message.contains(says), "{code}: {}", f.message);

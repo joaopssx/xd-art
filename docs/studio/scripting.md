@@ -219,6 +219,20 @@ sprite:saveCopy("export/preview.png", { scale = 4 })
 | `index` | Its place in `sprite.layers`. |
 | `layer:cel(frame)` | Its cel in `frame`, or `nil`. |
 
+| `isBackground` | Whether it is the sprite's background. |
+| `children` | A group's layers, bottom to top (empty for an image layer). |
+| `layer:moveTo(at, group)` | Moves it into `group` (the top level when left out) at place `at`, from 1 at the bottom. |
+| `layer:duplicate()` | A copy right above it, with copies of its cels; returns the copy. |
+| `layer:remove()` | Removes it, and a group's layers with it. |
+| `layer:makeBackground()` | Makes it the background: it goes to the bottom and loses its transparency. |
+
+New layers come from the sprite: `sprite:newLayer(name, opts)` and
+`sprite:newGroup(name, opts)`, where `opts.group` is the group to put it in and
+`opts.at` its place there, from 1 at the bottom (the top when left out). Both return
+the new layer. `sprite:newCel(layer, frame, image, x, y)` puts `image` as the cel of
+`layer` in `frame`, at `(x, y)` (0, 0 when left out); the image must be in the
+sprite's mode and fit inside it.
+
 Two layer objects are equal (`==`) when they are the same layer.
 
 ```lua
