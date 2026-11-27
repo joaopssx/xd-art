@@ -537,6 +537,44 @@ pub(crate) mod tests {
         assert_eq!(s.history().done().count(), 1);
     }
 
+    /// Runs the spaceship example with `seed` on a 24 by 24 sprite and gives the new
+    /// layer's pixels, row by row.
+    fn ship(seed: &str) -> Vec<Vec<u32>> {
+        let s = Sprite::new(24, 24, ColorMode::Rgba).unwrap();
+        let root = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("../..");
+        let code = std::fs::read_to_string(root.join("examples/studio/spaceship.lua")).unwrap();
+        let rules = Rules {
+            args: vec![seed.to_owned()],
+            ..Rules::default()
+        };
+        let o = run(s, Start::default(), &code, "spaceship.lua", &rules).unwrap();
+        let l = *o.sprite.image_layers().last().unwrap();
+        let (c, img) = (
+            o.sprite.cel(l, 0).unwrap(),
+            o.sprite.cel_image(l, 0).unwrap(),
+        );
+        (0..24)
+            .map(|y| {
+                (0..24)
+                    .map(|x| img.get(x - c.x, y - c.y).unwrap_or(0))
+                    .collect()
+            })
+            .collect()
+    }
+
+    #[test]
+    fn the_spaceship_example_is_seeded_and_mirrored() {
+        let a = ship("7");
+        assert_eq!(a, ship("7"), "the same seed draws the same ship");
+        assert_ne!(a, ship("8"), "another seed draws another ship");
+        for row in &a {
+            let mut back = row.clone();
+            back.reverse();
+            assert_eq!(*row, back, "mirrored left to right");
+        }
+        assert!(a.iter().flatten().filter(|&&v| v != 0).count() > 40);
+    }
+
     #[test]
     fn a_script_in_a_loop_is_stopped() {
         let s = sprite();

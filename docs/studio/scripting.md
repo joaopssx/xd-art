@@ -436,6 +436,11 @@ has `width`, `height`, `count` (its pixels), `bounds` (a table, or `nil` when em
 `mask:contains(x, y)`, `mask:get(x, y)` (0 to 255) and `mask:select(how)`, which puts it
 in the selection later.
 
+`examples/studio/spaceship.lua` draws a small mirrored spaceship from a seed on a new
+layer, with rectangles in colors picked by Lua's `math.random` after
+`math.randomseed(seed)`: the same seed always gives the same ship, so a script can be
+random and still repeat exactly.
+
 ```lua
 local m = tools:wand(4, 4, { tolerance = 8, apply = false })
 console.log("the wand found", m.count, "pixels")
