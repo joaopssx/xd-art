@@ -202,7 +202,10 @@ events or adds tools, and the `shortcut` its header gives (shown, not bound to k
 yet). A click runs it as "run a script" does. Hidden folders and other files are left
 out. The folder is read the first time the menu opens, away from the interface, never
 when Studio starts, and the list is kept until it is read again with "rescan"; "open
-the folder" shows it in the system's file manager.
+the folder" shows it in the system's file manager. The same three are commands of their
+own: "rescan the scripts folder", "open the scripts folder" and "install a script",
+which copies a script you pick into the folder and, when its header asks for
+permissions, asks about them right away, without running it.
 
 ### app
 

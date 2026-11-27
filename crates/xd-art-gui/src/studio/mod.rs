@@ -1950,6 +1950,16 @@ impl Render for Studio {
             }))
             .on_action(cx.listener(|s, _: &keys::RunScript, window, cx| s.pick_script(window, cx)))
             .on_action(cx.listener(|s, _: &keys::ScriptsMenu, _, cx| s.toggle_scripts_menu(cx)))
+            .on_action(cx.listener(|s, _: &keys::RescanScripts, _, cx| {
+                s.script_catalog = None;
+                s.rescan_scripts(cx);
+            }))
+            .on_action(
+                cx.listener(|s, _: &keys::OpenScriptsFolder, _, cx| s.open_scripts_folder(cx)),
+            )
+            .on_action(
+                cx.listener(|s, _: &keys::InstallScript, window, cx| s.install_script(window, cx)),
+            )
             .on_action(cx.listener(|s, _: &keys::ScriptPermissions, _, cx| {
                 s.toggle_perm_manager(cx);
             }))

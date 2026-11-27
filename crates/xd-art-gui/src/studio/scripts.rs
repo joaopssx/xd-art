@@ -99,6 +99,8 @@ pub struct Prompt {
     pub header: Header,
     /// Whether it was allowed before and changed since.
     pub changed: bool,
+    /// Whether it runs once answered; installing a script only asks.
+    pub run: bool,
 }
 
 /// What the user answered a prompt.
@@ -256,6 +258,7 @@ impl Studio {
                     code,
                     header,
                     changed: false,
+                    run: true,
                 });
                 cx.notify();
             }
@@ -292,6 +295,7 @@ impl Studio {
                     code,
                     header,
                     changed,
+                    run: true,
                 });
                 cx.notify();
             }
@@ -314,6 +318,10 @@ impl Studio {
             }
         };
         let g = Grants { needs, root: None };
+        if !p.run {
+            cx.notify();
+            return;
+        }
         if events::declared(&p.code).is_ok_and(|e| !e.is_empty())
             || p.header.other.contains_key("tools")
         {

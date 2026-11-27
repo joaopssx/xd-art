@@ -112,6 +112,9 @@ command palette (Ctrl+K) runs any of them, with or without keys.
 | stop the running script | none | none |
 | script permissions | none | none |
 | scripts | none | none |
+| rescan the scripts folder | none | none |
+| open the scripts folder | none | none |
+| install a script | none | none |
 
 ## Tools
 

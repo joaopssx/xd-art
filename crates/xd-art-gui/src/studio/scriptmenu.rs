@@ -5,13 +5,14 @@
 //! interface, and the list is kept until "rescan the scripts folder". Each line shows
 //! the script's name and description from its header, what it asks for, its shortcut
 //! when the header gives one, and whether it listens or adds tools; a click runs it as
-//! "run a script" would.
+//! "run a script" would. "install a script" copies a file into the folder and asks
+//! about its permissions there and then.
 
 use std::path::{Path, PathBuf};
 
-use gpui::{AnyElement, Context, div, prelude::*, px};
+use gpui::{AnyElement, Context, PathPromptOptions, Window, div, prelude::*, px};
 use xd_art_lua::studio::header::Header;
-use xd_art_text::tr;
+use xd_art_text::{fill, tr};
 use xd_art_ui::form;
 use xd_art_ui::theme::Palette;
 
@@ -157,6 +158,68 @@ impl Studio {
         }
     }
 
+    /// Asks for a script, copies it into the folder and asks about its permissions.
+    pub(crate) fn install_script(&mut self, window: &mut Window, cx: &mut Context<Self>) {
+        let pick = cx.prompt_for_paths(PathPromptOptions {
+            files: true,
+            directories: false,
+            multiple: false,
+            prompt: None,
+        });
+        let handle = window.window_handle();
+        cx.spawn(async move |this, cx| {
+            let Ok(Ok(Some(paths))) = pick.await else {
+                return;
+            };
+            let Some(src) = paths.into_iter().next() else {
+                return;
+            };
+            handle
+                .update(cx, |_, window, cx| {
+                    this.update(cx, |s, cx| s.install_from(&src, window, cx))
+                        .ok();
+                })
+                .ok();
+        })
+        .detach();
+    }
+
+    fn install_from(&mut self, src: &Path, window: &mut Window, cx: &mut Context<Self>) {
+        let (Some(d), Some(name)) = (dir(), src.file_name()) else {
+            return;
+        };
+        let to = d.join(name);
+        let done = std::fs::create_dir_all(&d)
+            .and_then(|()| std::fs::copy(src, &to))
+            .and_then(|_| std::fs::read_to_string(&to));
+        match done {
+            Ok(code) => {
+                self.notice = Some(fill(tr("installed {0}"), &[&to.display()]).into());
+                self.script_catalog = None;
+                if self.scripts_menu {
+                    self.rescan_scripts(cx);
+                }
+                // Ask now, without running it, when it needs anything.
+                let header = Header::parse(&code).unwrap_or_default();
+                if !header.permissions.is_empty() {
+                    self.perm_prompt = Some(super::scripts::Prompt {
+                        path: to,
+                        code,
+                        header,
+                        changed: false,
+                        run: false,
+                    });
+                }
+            }
+            Err(e) => {
+                self.notice =
+                    Some(fill(tr("could not open {0}: {1}"), &[&src.display(), &e]).into());
+            }
+        }
+        let _ = window;
+        cx.notify();
+    }
+
     /// The Scripts menu, when open.
     pub(crate) fn scripts_menu_view(
         &self,
@@ -274,6 +337,12 @@ impl Studio {
                         .child(
                             form::button("scripts-folder", tr("open the folder").to_owned(), t)
                                 .on_click(cx.listener(|s, _, _, cx| s.open_scripts_folder(cx))),
+                        )
+                        .child(
+                            form::button("scripts-install", tr("install a script").to_owned(), t)
+                                .on_click(
+                                    cx.listener(|s, _, window, cx| s.install_script(window, cx)),
+                                ),
                         )
                         .child(
                             form::button("scripts-close", tr("close").to_owned(), t)

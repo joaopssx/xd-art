@@ -209,6 +209,12 @@ actions!(
         ScriptPermissions,
         /// The Scripts menu: the scripts folder and the extensions' scripts.
         ScriptsMenu,
+        /// Read the scripts folder again.
+        RescanScripts,
+        /// Open the scripts folder in the system's file manager.
+        OpenScriptsFolder,
+        /// Copy a script into the scripts folder.
+        InstallScript,
         /// Shift the layer's pixels left, wrapping around the canvas.
         ShiftLeft,
         /// Shift the layer's pixels right, wrapping around the canvas.
@@ -410,6 +416,9 @@ pub const SHORTCUTS: &[(&str, &str, &str)] = &[
     ("", "", mark("stop the running script")),
     ("", "", mark("script permissions")),
     ("", "", mark("scripts")),
+    ("", "", mark("rescan the scripts folder")),
+    ("", "", mark("open the scripts folder")),
+    ("", "", mark("install a script")),
 ];
 
 /// `docs/studio/shortcuts.md`, made from [`SHORTCUTS`] and the tool keys, so the page
@@ -643,7 +652,9 @@ pub fn command(i: usize) -> Option<Box<dyn Action>> {
         100 => Box::new(StopScript),
         101 => Box::new(ScriptPermissions),
         102 => Box::new(ScriptsMenu),
-
+        103 => Box::new(RescanScripts),
+        104 => Box::new(OpenScriptsFolder),
+        105 => Box::new(InstallScript),
         _ => return None,
     })
 }
@@ -949,6 +960,9 @@ mod tests {
             ("StopScript", "stop the running script"),
             ("ScriptPermissions", "script permissions"),
             ("ScriptsMenu", "scripts"),
+            ("RescanScripts", "rescan the scripts folder"),
+            ("OpenScriptsFolder", "open the scripts folder"),
+            ("InstallScript", "install a script"),
         ];
         assert_eq!(pairs.len(), SHORTCUTS.len());
         for (i, (action, label)) in pairs.iter().enumerate() {
