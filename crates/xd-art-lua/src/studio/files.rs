@@ -148,6 +148,39 @@ fn write(doc: &Shared, path: &str, o: Options, adopt: bool) -> mlua::Result<()> 
     Ok(())
 }
 
+/// Writes `doc` as a sprite sheet: the PNG at `path` and its JSON next to it, with
+/// the sheet settings in `opts` (`layout` like `"row"`, `"grid:4"` or `"packed"`,
+/// `spacing`, `margin`, `padding`, `extrude`, `scale`, `rotate`, `merge`, `pow2`,
+/// `json`), as the sheet dialog has them.
+///
+/// # Errors
+///
+/// No `write` permission, or the sheet could not be made or written.
+pub fn export_sheet(doc: &Shared, path: &str, opts: Option<Table>) -> mlua::Result<()> {
+    let full = doc.borrow().grants.path(Need::Write, path)?;
+    let mut text = Vec::new();
+    if let Some(t) = opts {
+        for pair in t.pairs::<String, Value>() {
+            let (k, v) = pair?;
+            let v = match v {
+                Value::Boolean(b) => u8::from(b).to_string(),
+                v => v.to_string()?,
+            };
+            text.push(format!("{k}={v}"));
+        }
+    }
+    let sheet = xd_art_fmt::sheet::Sheet::from_text(&text.join(";"));
+    let name = full.file_name().map_or_else(
+        || "sheet.png".to_owned(),
+        |n| n.to_string_lossy().into_owned(),
+    );
+    let out = xd_art_fmt::sheet::export(&doc.borrow().sprite, &sheet, &name)
+        .map_err(|e| fail(format!("{path}: {e}")))?;
+    xd_art_fmt::file::write(&full, &out.png).map_err(|e| fail(format!("{path}: {e}")))?;
+    xd_art_fmt::file::write(&full.with_extension("json"), out.json.as_bytes())
+        .map_err(|e| fail(format!("{path}: {e}")))
+}
+
 /// Writes `doc` to its own file.
 ///
 /// # Errors

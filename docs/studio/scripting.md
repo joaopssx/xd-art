@@ -290,6 +290,7 @@ See `examples/studio/layers.lua`.
 | `doc:save()` | Writes the document to its file; a document without one fails and asks for `saveAs`. |
 | `doc:saveAs(path, options)` | Writes it in the format the extension names and makes `path` its file. |
 | `doc:saveCopy(path, options)` | Writes a copy, leaving its file as it was. |
+| `doc:exportSheet(path, options)` | Writes the sprite sheet PNG at `path` and its JSON next to it, with the sheet dialog's settings: `layout` (`"row"`, `"column"`, `"grid:4"`, `"rows:2"`, `"square"`, `"shelves"`, `"packed"`), `spacing`, `margin`, `padding`, `extrude`, `scale`, `rotate`, `merge`, `pow2` and `json`. |
 
 Saving needs `write`. `options` holds the format's copy settings, as the copy dialog
 has them: `scale` (1 to 16), `palette` (`"global"` or `"local"`, GIF), `loop` (GIF),
@@ -489,6 +490,10 @@ line, and the listener's other handlers keep working.
 
 The `event` table has `name`, `path` (the document's file, when it has one), `frame`
 and `layer` (its place in `sprite.layers`). Only the events the header names are sent.
+
+`examples/studio/auto-export.lua` is a whole listener: each time a sprite is saved, it
+writes its sprite sheet next to it, every frame in a row. `app.on` in a script run once,
+without `events` in its header, is an error that says how listeners run.
 
 In Studio, "run a script" on a listener asks first, even when it needs no permission,
 since it keeps running: "allow once" starts it for this session, "allow always" also

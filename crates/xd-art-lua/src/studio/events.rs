@@ -388,6 +388,45 @@ app.on('lunch', print)"
     }
 
     #[test]
+    fn the_auto_export_example_writes_a_sheet_on_save() {
+        use super::super::perm::{Grants, Need};
+        let dir = std::env::temp_dir().join(format!("xd-art-auto-{}", std::process::id()));
+        std::fs::create_dir_all(&dir).unwrap();
+        let root = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("../..");
+        let code = std::fs::read_to_string(root.join("examples/studio/auto-export.lua")).unwrap();
+        let rules = Rules {
+            grants: Grants::of(&[Need::Write]),
+            ..Rules::default()
+        };
+        let l = Listener::start(code, "auto-export.lua".into(), rules).unwrap();
+        let mut s = sprite(4);
+        s.add_frame(1);
+        let saved = dir.join("walk.xda");
+        l.send(
+            Event {
+                name: "save",
+                path: Some(saved.clone()),
+            },
+            &s,
+            Start::default(),
+        );
+        let r = wait(&l, 1);
+        assert!(
+            matches!(&r[0], Report::Line(t) if t.starts_with("sheet written:")),
+            "{r:?}"
+        );
+        let png = std::fs::read(dir.join("walk-sheet.png")).unwrap();
+        let d = xd_art_fmt::png::decode(&png, &xd_art_fmt::container::Limits::default()).unwrap();
+        assert_eq!(
+            (d.image.width(), d.image.height()),
+            (9, 3),
+            "two 4 wide frames and a gap"
+        );
+        assert!(dir.join("walk-sheet.json").is_file());
+        let _ = std::fs::remove_dir_all(&dir);
+    }
+
+    #[test]
     fn every_call_gets_its_own_time_limit() {
         let code = r"
             -- events: save

@@ -523,6 +523,15 @@ pub fn run(
 ) -> Result<Outcome, Failure> {
     let p = prepare(sprite, at, code, name, rules)?;
     let Prepared { lua, ctx, .. } = p;
+    // `app.on` is a listener's; run once, a script is told so.
+    let on = lua.create_function(|_, ()| -> mlua::Result<()> {
+        Err(fail(
+            "app.on works in scripts that name events in their header; Studio starts them as listeners",
+        ))
+    });
+    if let (Ok(app), Ok(on)) = (lua.globals().get::<mlua::Table>("app"), on) {
+        let _ = app.set("on", on);
+    }
     let label = format!("script: {name}");
     ctx.borrow_mut().sprite.begin(&label);
     let done = lua.load(code).set_name(format!("@{name}")).exec();
@@ -654,6 +663,15 @@ pub(crate) mod tests {
             if p.extension().is_some_and(|x| x == "lua") {
                 let code = std::fs::read_to_string(&p).unwrap();
                 let name = p.file_name().unwrap().to_string_lossy().into_owned();
+                if events::declared(&code).is_ok_and(|e| !e.is_empty()) {
+                    // A listener: started as one, its top level must run clean.
+                    let l = events::Listener::start(code, name.clone(), Rules::default()).unwrap();
+                    l.stop();
+                    let r = l.reports.recv_timeout(Duration::from_secs(5)).unwrap();
+                    assert_eq!(r, events::Report::Ended(None), "{name}");
+                    n += 1;
+                    continue;
+                }
                 if let Err(f) = run(sprite(), Start::default(), &code, &name, &Rules::default()) {
                     panic!("{name}: {}", f.message);
                 }
@@ -785,6 +803,16 @@ pub(crate) mod tests {
             assert_eq!(*row, back, "mirrored left to right");
         }
         assert!(a.iter().flatten().filter(|&&v| v != 0).count() > 40);
+    }
+
+    #[test]
+    fn a_listener_run_once_is_told_how_it_runs() {
+        let f = go("app.on('save', print)").unwrap_err();
+        assert!(
+            f.message.contains("name events in their header"),
+            "{}",
+            f.message
+        );
     }
 
     #[test]

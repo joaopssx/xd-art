@@ -198,6 +198,12 @@ impl UserData for LSprite {
         );
         m.add_method("save", |_, s, ()| super::files::save_here(&s.0));
         m.add_method(
+            "exportSheet",
+            |_, s, (path, o): (String, Option<mlua::Table>)| {
+                super::files::export_sheet(&s.0, &path, o)
+            },
+        );
+        m.add_method(
             "saveAs",
             |_, s, (path, o): (String, Option<mlua::Table>)| {
                 super::files::save(&s.0, &path, o, true)
