@@ -490,6 +490,13 @@ until then the function is there but refuses, naming what is missing:
 Saving a document and `image.load` follow the same rules. A permission can also be kept
 inside one folder; paths outside it are refused, after links and `..` are resolved.
 
+In Studio, a script that declares permissions is asked about before it runs: a panel
+shows its name and description, what it asks for, its file and how its text begins,
+with "allow once" (this run only), "allow always" and "deny" (it runs, and everything
+it asked for refuses). "Allow always" is kept for that file and that exact text, in
+`script-permissions.json` next to the config: if a single byte of the script changes,
+what it was allowed is taken back and the panel shows again, saying why.
+
 `limit` is the script's time limit in seconds, at most 600; without it the limit is 30
 seconds. A header line Studio does not know is kept for later use, and an unknown
 permission is an error that names the line.

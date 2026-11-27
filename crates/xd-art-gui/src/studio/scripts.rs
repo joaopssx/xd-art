@@ -7,6 +7,12 @@
 //! document, as one undo step; documents it opened or made become new tabs, and the
 //! interface commands it asked for run then. If the document was changed while the
 //! script ran, the result is dropped rather than undo the user's work.
+//!
+//! A script that declares permissions in its header is asked about first: a panel
+//! shows its name, what it asks for and how it begins, with "allow once", "allow
+//! always" and "deny". "Allow always" is kept by script file and by a fingerprint of
+//! its text (`xd_art_lua::studio::perm::Store`, in `script-permissions.json` next to the
+//! config), so a script whose text changes is asked about again.
 
 use std::path::PathBuf;
 use std::sync::atomic::{AtomicBool, Ordering};
@@ -14,6 +20,8 @@ use std::sync::{Arc, Mutex};
 use std::time::{Duration, Instant};
 
 use gpui::{AnyElement, Context, PathPromptOptions, Window, div, prelude::*, px};
+use xd_art_lua::studio::header::Header;
+use xd_art_lua::studio::perm::{Grants, Store, Verdict};
 use xd_art_lua::studio::{self as lua, Control, Progress, Rules, Start};
 use xd_art_text::{fill, tr};
 use xd_art_ui::theme::Palette;
@@ -35,6 +43,55 @@ pub struct Running {
     pub progress: Arc<Mutex<Option<Progress>>>,
     /// Where its dialogs arrive.
     pub dialogs: Option<std::sync::mpsc::Receiver<super::scriptdlg::Pending>>,
+}
+
+/// A script waiting for the user to allow what it asks for.
+#[derive(Debug)]
+pub struct Prompt {
+    /// Its file.
+    pub path: PathBuf,
+    /// Its text, as read.
+    pub code: String,
+    /// What its header says.
+    pub header: Header,
+    /// Whether it was allowed before and changed since.
+    pub changed: bool,
+}
+
+/// What the user answered a prompt.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Answer {
+    /// For this run only.
+    Once,
+    /// For this run and later ones, while the script stays the same.
+    Always,
+    /// Nothing it asked for.
+    Deny,
+}
+
+/// The file the lasting permissions are kept in.
+#[must_use]
+pub fn store_file() -> Option<PathBuf> {
+    crate::config::path().and_then(|p| p.parent().map(|d| d.join("script-permissions.json")))
+}
+
+/// The lasting permissions, read when a script asks for some.
+#[must_use]
+pub fn load_store() -> Store {
+    store_file()
+        .and_then(|f| std::fs::read_to_string(f).ok())
+        .map(|t| Store::parse(&t))
+        .unwrap_or_default()
+}
+
+/// Keeps the lasting permissions.
+pub fn save_store(st: &Store) {
+    if let Some(f) = store_file() {
+        if let Some(d) = f.parent() {
+            let _ = std::fs::create_dir_all(d);
+        }
+        let _ = xd_art_fmt::file::write(&f, st.to_text().as_bytes());
+    }
 }
 
 /// Where the script at `path` keeps its `storage`: a file in Studio's data folder
@@ -84,10 +141,114 @@ impl Studio {
         .detach();
     }
 
-    /// Runs the script at `path` on the active document, away from the interface.
+    /// Reads the script at `path` away from the interface, then asks about its
+    /// permissions or runs it.
     pub(crate) fn run_script(
         &mut self,
         path: PathBuf,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) {
+        if self.script.is_some() || self.perm_prompt.is_some() {
+            self.notice = Some(tr("a script is already running").into());
+            cx.notify();
+            return;
+        }
+        let handle = window.window_handle();
+        cx.spawn(async move |this, cx| {
+            let p = path.clone();
+            let read = cx
+                .background_executor()
+                .spawn(async move { std::fs::read_to_string(&p) })
+                .await;
+            handle
+                .update(cx, |_, window, cx| {
+                    this.update(cx, |s, cx| match read {
+                        Ok(code) => s.consider_script(path, code, window, cx),
+                        Err(e) => {
+                            s.notice = Some(
+                                fill(tr("could not open {0}: {1}"), &[&path.display(), &e]).into(),
+                            );
+                            cx.notify();
+                        }
+                    })
+                    .ok();
+                })
+                .ok();
+        })
+        .detach();
+    }
+
+    /// Runs a script that was read, or asks about what it needs first.
+    fn consider_script(
+        &mut self,
+        path: PathBuf,
+        code: String,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) {
+        let header = match Header::parse(&code) {
+            Ok(h) => h,
+            Err(e) => {
+                let name = path.display().to_string();
+                self.notice = Some(fill(tr("script {0} failed: {1}"), &[&name, &e]).into());
+                cx.notify();
+                return;
+            }
+        };
+        if header.permissions.is_empty() {
+            self.start_script(path, code, Grants::default(), window, cx);
+            return;
+        }
+        let mut st = load_store();
+        let before = st.clone();
+        let verdict = st.verdict(&path.to_string_lossy(), &code, &header.permissions);
+        if st != before {
+            save_store(&st);
+        }
+        match verdict {
+            Verdict::Nothing => self.start_script(path, code, Grants::default(), window, cx),
+            Verdict::Allowed(needs) => {
+                let g = Grants { needs, root: None };
+                self.start_script(path, code, g, window, cx);
+            }
+            Verdict::Ask { changed } => {
+                self.perm_prompt = Some(Prompt {
+                    path,
+                    code,
+                    header,
+                    changed,
+                });
+                cx.notify();
+            }
+        }
+    }
+
+    /// The user's answer to the permission prompt.
+    pub(crate) fn answer_prompt(&mut self, a: Answer, window: &mut Window, cx: &mut Context<Self>) {
+        let Some(p) = self.perm_prompt.take() else {
+            return;
+        };
+        let needs = match a {
+            Answer::Deny => Default::default(),
+            Answer::Once => p.header.permissions.clone(),
+            Answer::Always => {
+                let mut st = load_store();
+                st.allow(&p.path.to_string_lossy(), &p.code, &p.header.permissions);
+                save_store(&st);
+                p.header.permissions.clone()
+            }
+        };
+        self.start_script(p.path, p.code, Grants { needs, root: None }, window, cx);
+    }
+
+    /// Runs `code`, read from `path`, on the active document with `grants`, away from
+    /// the interface.
+    fn start_script(
+        &mut self,
+        path: PathBuf,
+        code: String,
+        grants: Grants,
         window: &mut Window,
         cx: &mut Context<Self>,
     ) {
@@ -127,6 +288,7 @@ impl Studio {
         };
         let (dialogs_in, dialogs) = std::sync::mpsc::channel();
         let rules = Rules {
+            grants,
             storage: storage_file(&path),
             path: doc.path.clone(),
             interface: keys::script_interface(),
@@ -166,14 +328,12 @@ impl Studio {
         .detach();
         cx.spawn(async move |this, cx| {
             let label = name.clone();
-            let done = cx
-                .background_executor()
-                .spawn(async move {
-                    let code = std::fs::read_to_string(&path)
-                        .map_err(|e| format!("could not read {}: {e}", path.display()))?;
-                    lua::run(sprite, at, &code, &label, &rules).map_err(|f| f.message)
-                })
-                .await;
+            let done =
+                cx.background_executor()
+                    .spawn(async move {
+                        lua::run(sprite, at, &code, &label, &rules).map_err(|f| f.message)
+                    })
+                    .await;
             handle
                 .update(cx, |_, window, cx| {
                     this.update(cx, |s, cx| {
@@ -258,6 +418,104 @@ impl Studio {
             }
         }
         cx.notify();
+    }
+
+    /// The permission prompt, when a script waits for an answer.
+    pub(crate) fn perm_prompt_view(
+        &self,
+        t: Palette,
+        cx: &mut Context<Self>,
+    ) -> Option<AnyElement> {
+        use xd_art_ui::form;
+        let p = self.perm_prompt.as_ref()?;
+        let name = p.header.name.clone().unwrap_or_else(|| {
+            p.path
+                .file_name()
+                .map_or_else(String::new, |n| n.to_string_lossy().into_owned())
+        });
+        let first: Vec<String> = p
+            .code
+            .lines()
+            .filter(|l| !l.trim().is_empty())
+            .take(8)
+            .map(|l| l.chars().take(90).collect())
+            .collect();
+        Some(
+            div()
+                .id("perm-prompt")
+                .absolute()
+                .top(px(60.0))
+                .left(px(80.0))
+                .w(px(460.0))
+                .flex()
+                .flex_col()
+                .gap_2()
+                .p_3()
+                .rounded(px(6.0))
+                .bg(t.panel)
+                .border_1()
+                .border_color(t.border)
+                .text_size(xd_art_ui::theme::size::small())
+                .child(form::label(fill(tr("{0} asks to:"), &[&name]), t))
+                .children(p.changed.then(|| {
+                    div()
+                        .text_color(t.accent)
+                        .child(tr("it changed since it was allowed, so it asks again").to_owned())
+                }))
+                .children(
+                    p.header
+                        .description
+                        .clone()
+                        .map(|d| div().text_color(t.muted).child(d)),
+                )
+                .children(p.header.permissions.iter().map(|n| {
+                    div()
+                        .text_color(t.text)
+                        .child(format!("- {}", tr(n.describe())))
+                }))
+                .child(
+                    div()
+                        .text_color(t.muted)
+                        .child(p.path.display().to_string()),
+                )
+                .child(
+                    div()
+                        .p_2()
+                        .rounded(px(3.0))
+                        .bg(t.base)
+                        .font(xd_art_ui::theme::number_font())
+                        .text_color(t.muted)
+                        .children(first.into_iter().map(|l| div().child(l))),
+                )
+                .child(
+                    div()
+                        .flex()
+                        .justify_end()
+                        .gap_2()
+                        .child(
+                            form::button("perm-deny", tr("deny").to_owned(), t).on_click(
+                                cx.listener(|s, _, window, cx| {
+                                    s.answer_prompt(Answer::Deny, window, cx)
+                                }),
+                            ),
+                        )
+                        .child(
+                            form::button("perm-once", tr("allow once").to_owned(), t).on_click(
+                                cx.listener(|s, _, window, cx| {
+                                    s.answer_prompt(Answer::Once, window, cx)
+                                }),
+                            ),
+                        )
+                        .child(
+                            form::button("perm-always", tr("allow always").to_owned(), t).on_click(
+                                cx.listener(|s, _, window, cx| {
+                                    s.answer_prompt(Answer::Always, window, cx);
+                                }),
+                            ),
+                        ),
+                )
+                .into_any_element(),
+        )
     }
 
     /// Stops the running script.

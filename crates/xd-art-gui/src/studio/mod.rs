@@ -206,6 +206,8 @@ pub struct Studio {
     script: Option<scripts::Running>,
     /// The dialog the running script has open.
     script_dialog: Option<scriptdlg::Open>,
+    /// A script waiting for its permissions to be answered.
+    perm_prompt: Option<scripts::Prompt>,
     gen_dlg: Option<gendlg::GenDialog>,
     ref_images: refs::Loaded,
     ref_pixels: Option<refs::Pixels>,
@@ -364,6 +366,7 @@ impl Studio {
             exporting: None,
             script: None,
             script_dialog: None,
+            perm_prompt: None,
             gen_dlg: None,
             ref_images: refs::Loaded::new(),
             ref_pixels: None,
@@ -2252,6 +2255,7 @@ impl Render for Studio {
             .children(self.filter_view(t, cx).map(gpui::deferred))
             .children(self.grid_panel_view(t, cx).map(gpui::deferred))
             .children(self.script_dialog_view(t, cx).map(gpui::deferred))
+            .children(self.perm_prompt_view(t, cx).map(gpui::deferred))
             .children(self.palette_load_view(t, cx).map(gpui::deferred))
             .children(self.properties_view(t, cx).map(gpui::deferred))
             .children(self.mode_dialog_view(t, cx).map(gpui::deferred))

@@ -133,9 +133,185 @@ fn real(p: &Path) -> Option<PathBuf> {
     Some(parent.canonicalize().ok()?.join(name))
 }
 
+/// A short fingerprint of a script's text: FNV-1a, the same on every machine.
+#[must_use]
+pub fn digest(code: &str) -> u64 {
+    let mut h: u64 = 0xcbf2_9ce4_8422_2325;
+    for b in code.bytes() {
+        h = (h ^ u64::from(b)).wrapping_mul(0x0100_0000_01b3);
+    }
+    h
+}
+
+/// Permissions a user allowed a script for good.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct Allowed {
+    /// The script's file.
+    pub path: String,
+    /// [`digest`] of the text that was allowed.
+    pub digest: u64,
+    /// What was allowed.
+    pub needs: BTreeSet<Need>,
+}
+
+/// Every lasting "allow always", kept as a small JSON file by the host. "Allow once" is
+/// never put here, so it ends with the run.
+#[derive(Clone, Debug, Default, PartialEq, Eq)]
+pub struct Store {
+    /// One entry per script.
+    pub entries: Vec<Allowed>,
+}
+
+/// What the store says about a script about to run.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub enum Verdict {
+    /// It asks for nothing: run it.
+    Nothing,
+    /// Everything it asks for was allowed for good: run it with these.
+    Allowed(BTreeSet<Need>),
+    /// Ask the user. `changed` when it was allowed before but its text changed since,
+    /// which took that back.
+    Ask {
+        /// Whether an earlier allowance was taken back.
+        changed: bool,
+    },
+}
+
+impl Store {
+    /// The store written in `text`; empty when it does not read.
+    #[must_use]
+    pub fn parse(text: &str) -> Self {
+        let Ok(serde_json::Value::Array(items)) = serde_json::from_str(text) else {
+            return Self::default();
+        };
+        let entries = items
+            .iter()
+            .filter_map(|v| {
+                let path = v.get("path")?.as_str()?.to_owned();
+                let digest = u64::from_str_radix(v.get("digest")?.as_str()?, 16).ok()?;
+                let needs = v
+                    .get("needs")?
+                    .as_array()?
+                    .iter()
+                    .filter_map(|n| n.as_str().and_then(Need::from_name))
+                    .collect();
+                Some(Allowed {
+                    path,
+                    digest,
+                    needs,
+                })
+            })
+            .collect();
+        Self { entries }
+    }
+
+    /// The store as JSON text.
+    #[must_use]
+    pub fn to_text(&self) -> String {
+        let items: Vec<serde_json::Value> = self
+            .entries
+            .iter()
+            .map(|e| {
+                serde_json::json!({
+                    "path": e.path,
+                    "digest": format!("{:016x}", e.digest),
+                    "needs": e.needs.iter().map(|n| n.name()).collect::<Vec<_>>(),
+                })
+            })
+            .collect();
+        serde_json::to_string_pretty(&items).unwrap_or_default()
+    }
+
+    /// What to do with the script at `path` whose text is `code`, declaring `wants`.
+    /// An allowance for an older text is taken back here.
+    pub fn verdict(&mut self, path: &str, code: &str, wants: &BTreeSet<Need>) -> Verdict {
+        if wants.is_empty() {
+            return Verdict::Nothing;
+        }
+        let d = digest(code);
+        let before = self.entries.len();
+        self.entries.retain(|e| e.path != path || e.digest == d);
+        let changed = self.entries.len() != before;
+        match self.entries.iter().find(|e| e.path == path) {
+            Some(e) if wants.is_subset(&e.needs) => Verdict::Allowed(wants.clone()),
+            _ => Verdict::Ask { changed },
+        }
+    }
+
+    /// Allows `needs` for good to the script at `path` with text `code`.
+    pub fn allow(&mut self, path: &str, code: &str, needs: &BTreeSet<Need>) {
+        self.entries.retain(|e| e.path != path);
+        self.entries.push(Allowed {
+            path: path.to_owned(),
+            digest: digest(code),
+            needs: needs.clone(),
+        });
+        self.entries.sort_by(|a, b| a.path.cmp(&b.path));
+    }
+
+    /// Takes back what the script at `path` was allowed.
+    pub fn revoke(&mut self, path: &str) {
+        self.entries.retain(|e| e.path != path);
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn allow_always_lasts_until_the_script_changes() {
+        let mut st = Store::default();
+        let wants: BTreeSet<Need> = [Need::Read].into();
+        let code = "-- permissions: read\nprint(fs.read('a'))";
+        assert_eq!(
+            st.verdict("/s/a.lua", code, &wants),
+            Verdict::Ask { changed: false }
+        );
+        st.allow("/s/a.lua", code, &wants);
+        let back = Store::parse(&st.to_text());
+        assert_eq!(back, st, "kept as text and read back");
+        let mut st = back;
+        assert_eq!(
+            st.verdict("/s/a.lua", code, &wants),
+            Verdict::Allowed(wants.clone())
+        );
+        // One byte more and the allowance is gone, for good.
+        let edited = format!("{code} ");
+        assert_eq!(
+            st.verdict("/s/a.lua", &edited, &wants),
+            Verdict::Ask { changed: true }
+        );
+        assert!(st.entries.is_empty());
+        assert_eq!(
+            st.verdict("/s/a.lua", code, &wants),
+            Verdict::Ask { changed: false }
+        );
+    }
+
+    #[test]
+    fn allow_once_is_never_kept_and_more_wants_ask_again() {
+        let mut st = Store::default();
+        let code = "-- permissions: read, write";
+        // Allowing once is running with the grants without calling `allow`.
+        assert!(matches!(
+            st.verdict("/a.lua", code, &[Need::Read].into()),
+            Verdict::Ask { .. }
+        ));
+        assert!(st.entries.is_empty());
+        st.allow("/a.lua", code, &[Need::Read].into());
+        assert!(matches!(
+            st.verdict("/a.lua", code, &[Need::Read, Need::Write].into()),
+            Verdict::Ask { changed: false }
+        ));
+        assert_eq!(
+            st.verdict("/a.lua", code, &BTreeSet::new()),
+            Verdict::Nothing
+        );
+        st.revoke("/a.lua");
+        assert!(st.entries.is_empty());
+        assert_eq!(Store::parse("not json"), Store::default());
+    }
 
     #[test]
     fn a_missing_need_or_a_path_outside_the_root_is_refused() {
