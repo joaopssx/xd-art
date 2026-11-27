@@ -256,13 +256,23 @@ fn state(limit: Duration, cancel: Arc<AtomicBool>, paused: Rc<std::cell::Cell<Du
     let start = Instant::now();
     lua.set_hook(
         HookTriggers::new().every_nth_instruction(10_000),
-        move |_, _| {
+        move |_, debug| {
             if cancel.load(Ordering::Relaxed) {
                 Err(mlua::Error::runtime(STOPPED))
             } else if start.elapsed().saturating_sub(paused.get()) > limit {
+                // The line it was on, as every other error names one.
+                let place = match (debug.source().short_src, debug.current_line()) {
+                    (Some(src), Some(line)) => format!("{src}:{line}: "),
+                    _ => String::new(),
+                };
+                let secs = limit.as_secs_f64();
+                let secs = if secs < 1.0 {
+                    format!("{secs:.1}")
+                } else {
+                    format!("{secs:.0}")
+                };
                 Err(mlua::Error::runtime(format!(
-                    "the script ran longer than {} seconds and was stopped",
-                    limit.as_secs()
+                    "{place}the script ran longer than {secs} seconds and was stopped"
                 )))
             } else {
                 Ok(VmState::Continue)
