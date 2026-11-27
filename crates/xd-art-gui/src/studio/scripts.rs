@@ -518,6 +518,105 @@ impl Studio {
         )
     }
 
+    /// Opens or closes the permissions manager. The file is read when it opens.
+    pub(crate) fn toggle_perm_manager(&mut self, cx: &mut Context<Self>) {
+        self.perm_manager = match self.perm_manager.take() {
+            Some(_) => None,
+            None => Some(load_store()),
+        };
+        cx.notify();
+    }
+
+    /// Takes back what the script at `path` was allowed; every script when `None`.
+    fn revoke(&mut self, path: Option<&str>, cx: &mut Context<Self>) {
+        let mut st = load_store();
+        match path {
+            Some(p) => st.revoke(p),
+            None => st.entries.clear(),
+        }
+        save_store(&st);
+        self.perm_manager = Some(st);
+        cx.notify();
+    }
+
+    /// The permissions manager, when open.
+    pub(crate) fn perm_manager_view(
+        &self,
+        t: Palette,
+        cx: &mut Context<Self>,
+    ) -> Option<AnyElement> {
+        use xd_art_ui::form;
+        let st = self.perm_manager.as_ref()?;
+        let rows = st.entries.iter().enumerate().map(|(i, e)| {
+            let path = e.path.clone();
+            let needs: Vec<&str> = e.needs.iter().map(|n| tr(n.describe())).collect();
+            div()
+                .flex()
+                .items_center()
+                .justify_between()
+                .gap_2()
+                .child(
+                    div()
+                        .flex()
+                        .flex_col()
+                        .overflow_hidden()
+                        .child(div().text_color(t.text).child(e.path.clone()))
+                        .child(div().text_color(t.muted).child(needs.join(", "))),
+                )
+                .child(
+                    form::button(("perm-revoke", i), tr("take back").to_owned(), t)
+                        .on_click(cx.listener(move |s, _, _, cx| s.revoke(Some(&path), cx))),
+                )
+        });
+        Some(
+            div()
+                .id("perm-manager")
+                .absolute()
+                .top(px(60.0))
+                .right(px(16.0))
+                .w(px(480.0))
+                .max_h(px(420.0))
+                .overflow_y_scroll()
+                .flex()
+                .flex_col()
+                .gap_2()
+                .p_3()
+                .rounded(px(6.0))
+                .bg(t.panel)
+                .border_1()
+                .border_color(t.border)
+                .text_size(xd_art_ui::theme::size::small())
+                .child(form::label(tr("script permissions").to_owned(), t))
+                .child(
+                    div().text_color(t.muted).child(
+                        tr("what scripts were allowed for good; a script that changes asks again")
+                            .to_owned(),
+                    ),
+                )
+                .children(st.entries.is_empty().then(|| {
+                    div()
+                        .text_color(t.muted)
+                        .child(tr("no script was allowed anything for good").to_owned())
+                }))
+                .children(rows)
+                .child(
+                    div()
+                        .flex()
+                        .justify_end()
+                        .gap_2()
+                        .children((!st.entries.is_empty()).then(|| {
+                            form::button("perm-revoke-all", tr("take back all").to_owned(), t)
+                                .on_click(cx.listener(|s, _, _, cx| s.revoke(None, cx)))
+                        }))
+                        .child(
+                            form::button("perm-close", tr("close").to_owned(), t)
+                                .on_click(cx.listener(|s, _, _, cx| s.toggle_perm_manager(cx))),
+                        ),
+                )
+                .into_any_element(),
+        )
+    }
+
     /// Stops the running script.
     pub(crate) fn stop_script(&mut self) {
         if let Some(r) = &self.script {

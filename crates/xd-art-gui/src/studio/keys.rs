@@ -205,6 +205,8 @@ actions!(
         RunScript,
         /// Stop the script that is running.
         StopScript,
+        /// See and take back what scripts were allowed.
+        ScriptPermissions,
         /// Shift the layer's pixels left, wrapping around the canvas.
         ShiftLeft,
         /// Shift the layer's pixels right, wrapping around the canvas.
@@ -404,6 +406,7 @@ pub const SHORTCUTS: &[(&str, &str, &str)] = &[
     ("", "", mark("reload the theme")),
     ("", "", mark("run a script")),
     ("", "", mark("stop the running script")),
+    ("", "", mark("script permissions")),
 ];
 
 /// `docs/studio/shortcuts.md`, made from [`SHORTCUTS`] and the tool keys, so the page
@@ -635,6 +638,7 @@ pub fn command(i: usize) -> Option<Box<dyn Action>> {
         98 => Box::new(ReloadTheme),
         99 => Box::new(RunScript),
         100 => Box::new(StopScript),
+        101 => Box::new(ScriptPermissions),
         _ => return None,
     })
 }
@@ -938,6 +942,7 @@ mod tests {
             ("ReloadTheme", "reload the theme"),
             ("RunScript", "run a script"),
             ("StopScript", "stop the running script"),
+            ("ScriptPermissions", "script permissions"),
         ];
         assert_eq!(pairs.len(), SHORTCUTS.len());
         for (i, (action, label)) in pairs.iter().enumerate() {

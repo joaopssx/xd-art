@@ -110,6 +110,7 @@ command palette (Ctrl+K) runs any of them, with or without keys.
 | reload the theme | none | none |
 | run a script | none | none |
 | stop the running script | none | none |
+| script permissions | none | none |
 
 ## Tools
 

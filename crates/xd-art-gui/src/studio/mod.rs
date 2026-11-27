@@ -208,6 +208,8 @@ pub struct Studio {
     script_dialog: Option<scriptdlg::Open>,
     /// A script waiting for its permissions to be answered.
     perm_prompt: Option<scripts::Prompt>,
+    /// The permissions manager, with the store as read when it opened.
+    perm_manager: Option<xd_art_lua::studio::perm::Store>,
     gen_dlg: Option<gendlg::GenDialog>,
     ref_images: refs::Loaded,
     ref_pixels: Option<refs::Pixels>,
@@ -367,6 +369,7 @@ impl Studio {
             script: None,
             script_dialog: None,
             perm_prompt: None,
+            perm_manager: None,
             gen_dlg: None,
             ref_images: refs::Loaded::new(),
             ref_pixels: None,
@@ -1899,6 +1902,9 @@ impl Render for Studio {
                 cx.notify();
             }))
             .on_action(cx.listener(|s, _: &keys::RunScript, window, cx| s.pick_script(window, cx)))
+            .on_action(cx.listener(|s, _: &keys::ScriptPermissions, _, cx| {
+                s.toggle_perm_manager(cx);
+            }))
             .on_action(cx.listener(|s, _: &keys::StopScript, _, cx| {
                 s.stop_script();
                 cx.notify();
@@ -2256,6 +2262,7 @@ impl Render for Studio {
             .children(self.grid_panel_view(t, cx).map(gpui::deferred))
             .children(self.script_dialog_view(t, cx).map(gpui::deferred))
             .children(self.perm_prompt_view(t, cx).map(gpui::deferred))
+            .children(self.perm_manager_view(t, cx).map(gpui::deferred))
             .children(self.palette_load_view(t, cx).map(gpui::deferred))
             .children(self.properties_view(t, cx).map(gpui::deferred))
             .children(self.mode_dialog_view(t, cx).map(gpui::deferred))

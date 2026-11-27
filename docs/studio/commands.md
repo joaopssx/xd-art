@@ -112,3 +112,4 @@ window.
 | `ReloadTheme` | reload the theme | interface | none |
 | `RunScript` | run a script | interface | none |
 | `StopScript` | stop the running script | interface | none |
+| `ScriptPermissions` | script permissions | interface | none |

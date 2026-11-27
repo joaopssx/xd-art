@@ -497,6 +497,10 @@ it asked for refuses). "Allow always" is kept for that file and that exact text,
 `script-permissions.json` next to the config: if a single byte of the script changes,
 what it was allowed is taken back and the panel shows again, saying why.
 
+"script permissions" (in the command palette) lists every script allowed something for
+good, with what it was allowed, and takes back one or all of them; a script taken back
+asks again the next time it runs.
+
 `limit` is the script's time limit in seconds, at most 600; without it the limit is 30
 seconds. A header line Studio does not know is kept for later use, and an unknown
 permission is an error that names the line.
