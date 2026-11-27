@@ -10,7 +10,8 @@
 //!   (a group or `nil`), `index` (its place in `sprite.layers`), `layer:cel(frame)`
 //! - a frame: `index`, `duration` (milliseconds, settable), `frame:cel(layer)`
 //! - a cel: `layer`, `frame`, `x` and `y` (settable, they move the cel), `opacity`
-//!   (settable), `bounds` (a table with `x`, `y`, `width`, `height`)
+//!   (settable), `bounds` (a table with `x`, `y`, `width`, `height`), `image` (a copy of
+//!   its pixels; setting it puts an image there)
 //!
 //! Objects stand for a place in the document, not a copy: a layer object reads the
 //! layer as it is now, and fails clearly once the layer is gone.
@@ -285,6 +286,26 @@ impl UserData for LCel {
             c.0.borrow_mut().sprite.set_cel_opacity(c.1, c.2, v);
             Ok(())
         });
+        f.add_field_method_get("image", |_, c| {
+            let img = c.get(|_, img| img.clone())?;
+            Ok(super::image::LImage::new(&c.0, img))
+        });
+        f.add_field_method_set("image", |_, c, i: super::image::LImage| {
+            let (x, y, opacity) = c.get(|cel, _| (cel.x, cel.y, cel.opacity))?;
+            let img = i.1.borrow().clone();
+            let mut x2 = c.0.borrow_mut();
+            if img.mode() != x2.sprite.mode() {
+                return Err(fail(format!(
+                    "the image is {} and the sprite {}; convert it first",
+                    img.mode().name(),
+                    x2.sprite.mode().name()
+                )));
+            }
+            x2.sprite
+                .put_cel(c.1, c.2, img, (x, y), opacity)
+                .map(|_| ())
+                .map_err(|_| fail("the image must fit inside the sprite at the cel's place"))
+        });
         f.add_field_method_get("bounds", |lua, c| {
             let r = c.get(|cel, img| cel.rect(img))?;
             let t = lua.create_table()?;
@@ -322,6 +343,30 @@ mod tests {
         assert_eq!(s.frames()[1].duration, 250);
         assert_eq!(o.at.frame, 1);
         assert_eq!(o.log, ["rgba\tsprite 4x3 rgba"]);
+    }
+
+    #[test]
+    fn a_cel_image_is_a_copy_put_back_in_one_go() {
+        let o = go(r"
+            local img = image.new(2, 2)
+            img:fill(color.rgba(255, 0, 0))
+            sprite.layers[1].name = 'base'
+            local c = sprite:cel(sprite.layers[1], 1)
+            local copy = c.image
+            copy:fill(color.rgba(0, 0, 255))
+            assert(c.image:get(0, 0) ~= color.rgba(0, 0, 255), 'a copy')
+            c.image = img
+            assert(c.image.width == 2 and c.image:get(1, 1) == color.rgba(255, 0, 0))
+        ")
+        .unwrap();
+        let s = &o.sprite;
+        let base = s.image_layers()[0];
+        assert_eq!(
+            s.cel_image(base, 0).unwrap().at(1, 1),
+            xd_art_doc::color::pack([255, 0, 0, 255])
+        );
+        let f = go("sprite:cel(sprite.layers[1], 1).image = image.new(2, 2, 'gray')").unwrap_err();
+        assert!(f.message.contains("convert it first"), "{}", f.message);
     }
 
     #[test]

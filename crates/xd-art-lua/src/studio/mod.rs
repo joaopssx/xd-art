@@ -10,6 +10,7 @@
 //!   `app.version` (xd-art's), `app.transaction(name, fn)`.
 //! - `sprite`: the document, with its layers, cels and frames (`doc` module), its
 //!   `palette` and `selection` (`color` module).
+//! - `image`, for images a script makes and the pixels of cels (`image` module).
 //! - `console.log`, `console.warn`, `console.error` (and `print`): the script's log.
 //! - `color`, for making and reading colors, and `tools`, the colors and brush size
 //!   drawing uses (`color` module).
@@ -20,6 +21,7 @@
 
 mod color;
 mod doc;
+mod image;
 
 use std::cell::RefCell;
 use std::rc::Rc;
@@ -190,6 +192,7 @@ fn install(lua: &Lua, ctx: &Shared) -> mlua::Result<()> {
     lua.globals().set("sprite", doc::LSprite(ctx.clone()))?;
     lua.globals().set("tools", color::LTools(ctx.clone()))?;
     color::install(lua)?;
+    image::install(lua, ctx)?;
     Ok(())
 }
 
@@ -287,6 +290,9 @@ pub(crate) mod tests {
     /// A 4 by 3 RGBA sprite with two layers and two frames.
     pub fn sprite() -> Sprite {
         let mut s = Sprite::new(4, 3, ColorMode::Rgba).unwrap();
+        let base = s.image_layers()[0];
+        s.ensure_cel(base, 0, xd_art_doc::image::Rect::new(0, 0, 4, 3))
+            .unwrap();
         s.add_layer("top", None, 1).unwrap();
         s.add_frame(1);
         s.clear_history();

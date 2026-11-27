@@ -212,6 +212,32 @@ local c = sprite:cel(sprite.layer, sprite.frame)
 if c then c.x = c.x + 1 end
 ```
 
+### image
+
+An image is a value of its own, not a view into the sprite: `cel.image` gives a copy of
+the cel's pixels, and setting `cel.image` puts an image there as one change (the image
+must be in the sprite's mode and fit inside the sprite at the cel's place).
+
+A pixel is a number whose meaning follows the image's mode: a packed color (as made by
+`color.rgba`) in `"rgba"`, a palette index from 0 in `"indexed"`, and `value + alpha *
+256` in `"gray"`. `color` and `setColor` work with a table `{ r, g, b, a }` in any mode,
+going through the sprite's palette for indexed images.
+
+| Name | What it is |
+| --- | --- |
+| `image.new(w, h, mode)` | A clear image; `mode` is the sprite's when left out. |
+| `img.width`, `img.height`, `img.mode` | Its size and mode. |
+| `img:get(x, y)`, `img:set(x, y, v)` | One pixel; `get` gives `nil` outside and `set` does nothing there. |
+| `img:color(x, y)`, `img:setColor(x, y, t)` | One pixel as a color table. |
+| `img:read(x, y, w, h)` | The pixels of a region, row by row, as one list. |
+| `img:write(x, y, w, h, list)` | Sets a region from such a list. |
+| `img:fill(v)` | Sets every pixel. |
+
+Reading and writing a whole region in one call is far faster than one call per pixel:
+prefer `read` and `write` for anything larger than a few pixels.
+
+See `examples/studio/gradient.lua`.
+
 ### color
 
 | Name | What it is |
