@@ -249,6 +249,17 @@ impl Store {
         self.entries.sort_by(|a, b| a.path.cmp(&b.path));
     }
 
+    /// Whether the script at `path` with text `code` was allowed for good, with at least
+    /// `needs`. A listener needs this to start on its own, even when it asks for no
+    /// permission.
+    #[must_use]
+    pub fn approved(&self, path: &str, code: &str, needs: &BTreeSet<Need>) -> bool {
+        let d = digest(code);
+        self.entries
+            .iter()
+            .any(|e| e.path == path && e.digest == d && needs.is_subset(&e.needs))
+    }
+
     /// Takes back what the script at `path` was allowed.
     pub fn revoke(&mut self, path: &str) {
         self.entries.retain(|e| e.path != path);
@@ -308,6 +319,9 @@ mod tests {
             st.verdict("/a.lua", code, &BTreeSet::new()),
             Verdict::Nothing
         );
+        assert!(st.approved("/a.lua", code, &[Need::Read].into()));
+        assert!(!st.approved("/a.lua", code, &[Need::Write].into()));
+        assert!(!st.approved("/a.lua", "changed", &BTreeSet::new()));
         st.revoke("/a.lua");
         assert!(st.entries.is_empty());
         assert_eq!(Store::parse("not json"), Store::default());

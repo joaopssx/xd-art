@@ -77,6 +77,12 @@ impl Shell {
                         s.reduced_motion = reduced;
                         s
                     });
+                    // Scripts that listen to events start only once Studio is on screen,
+                    // so they never hold up its first frame.
+                    let listening = studio.clone();
+                    window.on_next_frame(move |_, cx| {
+                        listening.update(cx, |s, cx| s.start_listeners(cx));
+                    });
                     // Studio's preferences live in Convert's config file, which Convert
                     // writes.
                     self._prefs = Some(cx.subscribe(

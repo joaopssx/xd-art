@@ -1001,7 +1001,10 @@ pub(crate) static TABLE: &[(&str, &str)] = &[
         "não existe preset chamado {0}, veja `xd-art-cli list presets`",
     ),
     ("no reference", "nenhuma referência"),
-    ("no script was allowed anything for good", "nenhum script tem permissões guardadas"),
+    (
+        "no script was allowed anything for good",
+        "nenhum script tem permissões guardadas",
+    ),
     (
         "no selection to bring back",
         "nenhuma seleção para trazer de volta",
@@ -1730,7 +1733,10 @@ pub(crate) static TABLE: &[(&str, &str)] = &[
     ("visible layers only", "só camadas visíveis"),
     ("warm", "quente"),
     ("what is seen", "o que se vê"),
-    ("what scripts were allowed for good; a script that changes asks again", "o que os scripts têm permitido de vez; um script que muda pede de novo"),
+    (
+        "what scripts were allowed for good; a script that changes asks again",
+        "o que os scripts têm permitido de vez; um script que muda pede de novo",
+    ),
     ("white", "branco"),
     ("whiteness", "brancura"),
     ("whole cells of", "células inteiras de"),
@@ -1835,6 +1841,8 @@ pub(crate) static TABLE: &[(&str, &str)] = &[
         "{0} ainda não tem arquivo: use salvar como antes",
     ),
     ("{0} has unsaved changes.", "{0} tem alterações não salvas."),
+    ("{0} is already listening", "{0} já está escutando"),
+    ("{0} is listening", "{0} está escutando"),
     (
         "{0} is not a built-in palette and could not be loaded: {1}",
         "{0} não é uma paleta embutida e não pôde ser carregada: {1}",
@@ -1861,6 +1869,7 @@ pub(crate) static TABLE: &[(&str, &str)] = &[
     ),
     ("{0} steps after {1}", "{0} passos depois do {1}"),
     ("{0} steps, {1} of {2} MB", "{0} passos, {1} de {2} MB"),
+    ("{0} stopped handling {1}: {2}", "{0} parou de tratar {1}: {2}"),
     ("{0} to {1} ms", "de {0} a {1} ms"),
     ("{0} wide", "{0} de largura"),
     ("{0} x {1}", "{0} x {1}"),

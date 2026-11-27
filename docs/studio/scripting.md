@@ -490,6 +490,13 @@ line, and the listener's other handlers keep working.
 The `event` table has `name`, `path` (the document's file, when it has one), `frame`
 and `layer` (its place in `sprite.layers`). Only the events the header names are sent.
 
+In Studio, "run a script" on a listener asks first, even when it needs no permission,
+since it keeps running: "allow once" starts it for this session, "allow always" also
+starts it every time Studio opens. Approved listeners start only after Studio's window
+is on screen, reading their files away from the interface, so they never hold up the
+first frame; `startup` reaches them then. Their printed lines are kept for the
+console, and a handler that fails says so in the status bar.
+
 ```lua
 -- events: save
 -- permissions: write

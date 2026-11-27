@@ -208,6 +208,12 @@ pub struct Studio {
     script_dialog: Option<scriptdlg::Open>,
     /// A script waiting for its permissions to be answered.
     perm_prompt: Option<scripts::Prompt>,
+    /// The scripts listening to events.
+    listeners: Vec<xd_art_lua::studio::events::Listener>,
+    /// What the active document showed at the last render, to see what changed.
+    seen: Option<scripts::Seen>,
+    /// Lines listening scripts printed, newest last.
+    script_lines: Vec<String>,
     /// The permissions manager, with the store as read when it opened.
     perm_manager: Option<xd_art_lua::studio::perm::Store>,
     gen_dlg: Option<gendlg::GenDialog>,
@@ -370,6 +376,9 @@ impl Studio {
             script_dialog: None,
             perm_prompt: None,
             perm_manager: None,
+            listeners: Vec::new(),
+            seen: None,
+            script_lines: Vec::new(),
             gen_dlg: None,
             ref_images: refs::Loaded::new(),
             ref_pixels: None,
@@ -1719,6 +1728,9 @@ fn open_file(path: &std::path::Path) -> Result<xd_art_doc::sprite::Sprite, Strin
 
 impl Render for Studio {
     fn render(&mut self, window: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
+        if !self.listeners.is_empty() {
+            self.watch_events();
+        }
         self.dpr = window.scale_factor();
         let t = shell::colors(cx);
         let dpr = self.dpr;

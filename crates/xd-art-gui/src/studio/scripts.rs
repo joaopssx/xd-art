@@ -20,6 +20,7 @@ use std::sync::{Arc, Mutex};
 use std::time::{Duration, Instant};
 
 use gpui::{AnyElement, Context, PathPromptOptions, Window, div, prelude::*, px};
+use xd_art_lua::studio::events::{self, Event, Listener, Report};
 use xd_art_lua::studio::header::Header;
 use xd_art_lua::studio::perm::{Grants, Store, Verdict};
 use xd_art_lua::studio::{self as lua, Control, Progress, Rules, Start};
@@ -44,6 +45,48 @@ pub struct Running {
     /// Where its dialogs arrive.
     pub dialogs: Option<std::sync::mpsc::Receiver<super::scriptdlg::Pending>>,
 }
+
+/// What the active document showed, to tell which events happened.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct Seen {
+    docs: usize,
+    active: usize,
+    path: Option<PathBuf>,
+    frame: usize,
+    layer: Option<xd_art_doc::layer::LayerId>,
+    selection: u64,
+    dirty: bool,
+}
+
+/// The events between `a` and `b`, the same document's state a render apart.
+#[must_use]
+pub fn changes(a: &Seen, b: &Seen) -> Vec<&'static str> {
+    let mut v = Vec::new();
+    if b.docs > a.docs {
+        v.push("open");
+    }
+    if b.docs < a.docs {
+        v.push("close");
+    }
+    if a.active == b.active && a.docs == b.docs {
+        if a.frame != b.frame {
+            v.push("frame");
+        }
+        if a.layer != b.layer {
+            v.push("layer");
+        }
+        if a.selection != b.selection {
+            v.push("selection");
+        }
+        if a.dirty && !b.dirty && b.path.is_some() {
+            v.push("save");
+        }
+    }
+    v
+}
+
+/// The longest list of lines listeners printed that Studio keeps.
+const KEPT_LINES: usize = 500;
 
 /// A script waiting for the user to allow what it asks for.
 #[derive(Debug)]
@@ -179,7 +222,8 @@ impl Studio {
         .detach();
     }
 
-    /// Runs a script that was read, or asks about what it needs first.
+    /// Runs a script that was read, or asks about what it needs first. A script that
+    /// names events in its header starts listening instead, once approved.
     fn consider_script(
         &mut self,
         path: PathBuf,
@@ -187,6 +231,35 @@ impl Studio {
         window: &mut Window,
         cx: &mut Context<Self>,
     ) {
+        let listens = match events::declared(&code) {
+            Ok(e) => !e.is_empty(),
+            Err(e) => {
+                let name = path.display().to_string();
+                self.notice = Some(fill(tr("script {0} failed: {1}"), &[&name, &e]).into());
+                cx.notify();
+                return;
+            }
+        };
+        if listens {
+            let header = Header::parse(&code).unwrap_or_default();
+            let st = load_store();
+            if st.approved(&path.to_string_lossy(), &code, &header.permissions) {
+                let g = Grants {
+                    needs: header.permissions,
+                    root: None,
+                };
+                self.listen(path, code, g, cx);
+            } else {
+                self.perm_prompt = Some(Prompt {
+                    path,
+                    code,
+                    header,
+                    changed: false,
+                });
+                cx.notify();
+            }
+            return;
+        }
         let header = match Header::parse(&code) {
             Ok(h) => h,
             Err(e) => {
@@ -239,7 +312,171 @@ impl Studio {
                 p.header.permissions.clone()
             }
         };
-        self.start_script(p.path, p.code, Grants { needs, root: None }, window, cx);
+        let g = Grants { needs, root: None };
+        if events::declared(&p.code).is_ok_and(|e| !e.is_empty()) {
+            if a != Answer::Deny {
+                self.listen(p.path, p.code, g, cx);
+            }
+            return;
+        }
+        self.start_script(p.path, p.code, g, window, cx);
+    }
+
+    /// Starts the approved listeners: every script allowed for good whose header names
+    /// events and whose text is still the one allowed. Called once Studio is on screen;
+    /// reading the scripts happens away from the interface.
+    pub(crate) fn start_listeners(&mut self, cx: &mut Context<Self>) {
+        cx.spawn(async move |this, cx| {
+            let found = cx
+                .background_executor()
+                .spawn(async move {
+                    let st = load_store();
+                    st.entries
+                        .iter()
+                        .filter_map(|e| {
+                            let code = std::fs::read_to_string(&e.path).ok()?;
+                            let h = Header::parse(&code).ok()?;
+                            let listens = events::declared(&code).ok()?;
+                            (!listens.is_empty() && st.approved(&e.path, &code, &h.permissions))
+                                .then(|| (PathBuf::from(&e.path), code, h.permissions))
+                        })
+                        .collect::<Vec<_>>()
+                })
+                .await;
+            this.update(cx, |s, cx| {
+                for (path, code, needs) in found {
+                    s.listen(path, code, Grants { needs, root: None }, cx);
+                }
+            })
+            .ok();
+        })
+        .detach();
+    }
+
+    /// Starts `code` from `path` listening, with `grants`.
+    fn listen(&mut self, path: PathBuf, code: String, grants: Grants, cx: &mut Context<Self>) {
+        let name = path.file_name().map_or_else(
+            || path.display().to_string(),
+            |n| n.to_string_lossy().into_owned(),
+        );
+        if self.listeners.iter().any(|l| l.name == name) {
+            self.notice = Some(fill(tr("{0} is already listening"), &[&name]).into());
+            cx.notify();
+            return;
+        }
+        let rules = Rules {
+            grants,
+            storage: storage_file(&path),
+            interface: keys::script_interface(),
+            ..Rules::default()
+        };
+        match Listener::start(code, name.clone(), rules) {
+            Ok(l) => {
+                let first = self.listeners.is_empty();
+                self.listeners.push(l);
+                self.notice = Some(fill(tr("{0} is listening"), &[&name]).into());
+                if first {
+                    // Reads what the listeners report, while there are any.
+                    cx.spawn(async move |this, cx| {
+                        loop {
+                            cx.background_executor()
+                                .timer(Duration::from_millis(200))
+                                .await;
+                            let going = this
+                                .update(cx, |s, cx| {
+                                    s.read_reports(cx);
+                                    !s.listeners.is_empty()
+                                })
+                                .unwrap_or(false);
+                            if !going {
+                                break;
+                            }
+                        }
+                    })
+                    .detach();
+                }
+            }
+            Err(e) => self.notice = Some(fill(tr("script {0} failed: {1}"), &[&name, &e]).into()),
+        }
+        cx.notify();
+    }
+
+    /// Takes what the listeners reported: their lines, the handlers that failed, and
+    /// the listeners that ended.
+    fn read_reports(&mut self, cx: &mut Context<Self>) {
+        let mut ended = Vec::new();
+        let mut changed = false;
+        for (i, l) in self.listeners.iter().enumerate() {
+            while let Ok(r) = l.reports.try_recv() {
+                changed = true;
+                match r {
+                    Report::Line(line) => self.script_lines.push(format!("{}: {line}", l.name)),
+                    Report::Failed { event, message } => {
+                        self.notice = Some(
+                            fill(
+                                tr("{0} stopped handling {1}: {2}"),
+                                &[&l.name, &event, &message],
+                            )
+                            .into(),
+                        );
+                    }
+                    Report::Ended(why) => {
+                        if let Some(m) = why {
+                            self.notice =
+                                Some(fill(tr("script {0} failed: {1}"), &[&l.name, &m]).into());
+                        }
+                        ended.push(i);
+                    }
+                }
+            }
+        }
+        for i in ended.into_iter().rev() {
+            self.listeners.remove(i);
+        }
+        let extra = self.script_lines.len().saturating_sub(KEPT_LINES);
+        self.script_lines.drain(..extra);
+        if changed {
+            cx.notify();
+        }
+    }
+
+    /// Sends the listeners what changed in the active document since the last render.
+    pub(crate) fn watch_events(&mut self) {
+        let Some(d) = self.docs.get(self.active) else {
+            return;
+        };
+        let now = Seen {
+            docs: self.docs.len(),
+            active: self.active,
+            path: d.path.clone(),
+            frame: d.frame,
+            layer: d.layer,
+            selection: d.sprite.selection_version(),
+            dirty: d.dirty(),
+        };
+        let happened = match &self.seen {
+            Some(before) => changes(before, &now),
+            None => Vec::new(),
+        };
+        if !happened.is_empty() {
+            let at = Start {
+                frame: d.frame,
+                layer: d.layer,
+                fg: self.tools.fg,
+                bg: self.tools.bg,
+                brush: self.tools.brush.size,
+            };
+            for name in happened {
+                let e = Event {
+                    name,
+                    path: d.path.clone(),
+                };
+                for l in &self.listeners {
+                    l.send(e.clone(), &d.sprite, at);
+                }
+            }
+        }
+        self.seen = Some(now);
     }
 
     /// Runs `code`, read from `path`, on the active document with `grants`, away from
@@ -663,6 +900,35 @@ impl Studio {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn changes_between_renders_become_events() {
+        let a = Seen {
+            docs: 1,
+            active: 0,
+            path: Some(PathBuf::from("a.xda")),
+            frame: 0,
+            layer: None,
+            selection: 3,
+            dirty: true,
+        };
+        let mut b = a.clone();
+        assert!(changes(&a, &b).is_empty());
+        b.frame = 2;
+        b.selection = 4;
+        b.dirty = false;
+        assert_eq!(changes(&a, &b), ["frame", "selection", "save"]);
+        let mut c = a.clone();
+        c.docs = 2;
+        c.active = 1;
+        c.frame = 5;
+        assert_eq!(changes(&a, &c), ["open"], "a new tab is not a frame change");
+        assert_eq!(changes(&c, &a), ["close"]);
+        let mut d = a.clone();
+        d.path = None;
+        d.dirty = false;
+        assert!(changes(&a, &d).is_empty(), "no file, so not a save");
+    }
 
     #[test]
     fn each_script_keeps_its_own_storage_file() {
