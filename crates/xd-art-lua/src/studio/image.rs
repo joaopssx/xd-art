@@ -22,6 +22,9 @@
 //!   with a blend mode (`"normal"` when left out) and opacity (255)
 //! - `img:bytes()`: the raw pixels as a Lua string, `mode` bytes per pixel, rows from the
 //!   top; `image.fromBytes(w, h, mode, s)` makes an image from such a string
+//! - `image.load(path)` reads an image file as RGBA (needs `read`); `img:save(path)`
+//!   writes one in the format its extension names (needs `write`). The raster formats
+//!   Studio opens all work: png, bmp, tga, pcx, ico, qoi, jpeg, webp.
 
 use std::cell::RefCell;
 use std::rc::Rc;
@@ -32,6 +35,11 @@ use xd_art_doc::image::{Image, Rect};
 use xd_art_doc::layer::Blend;
 use xd_art_doc::sprite::{from_rgba, to_rgba};
 
+use xd_art_fmt::container::Limits;
+use xd_art_fmt::formats::Raster;
+use xd_art_fmt::formats::kind::{self, Kind};
+
+use super::perm::Need;
 use super::{Shared, fail};
 
 /// An image in a script.
@@ -159,6 +167,26 @@ pub fn install(lua: &Lua, ctx: &Shared) -> mlua::Result<()> {
                 Ok(LImage::new(&c, img))
             },
         )?,
+    )?;
+    let c = ctx.clone();
+    t.set(
+        "load",
+        lua.create_function(move |_, path: String| {
+            let full = c.borrow().grants.path(Need::Read, &path)?;
+            let bytes = std::fs::read(&full).map_err(|e| fail(format!("{path}: {e}")))?;
+            let kind = kind::detect(&bytes, Some(&full))
+                .ok_or_else(|| fail(format!("{path}: not an image Studio can read")))?;
+            let raster = kind::read_raster(kind, &bytes, &Limits::default())
+                .map_err(|e| fail(format!("{path}: {e}")))?;
+            // Indexed files come in as RGBA through their own palette, which the sprite
+            // does not share; `convert` makes them indexed with the sprite's.
+            let mut img = Image::new(raster.width, raster.height, ColorMode::Rgba).map_err(fail)?;
+            for (i, px) in raster.rgba().into_iter().enumerate() {
+                let (x, y) = (i as u32 % raster.width, i as u32 / raster.width);
+                img.put(x, y, xd_art_doc::color::pack(px));
+            }
+            Ok(LImage::new(&c, img))
+        })?,
     )?;
     lua.globals().set("image", t)
 }
@@ -298,6 +326,18 @@ impl UserData for LImage {
         m.add_method("bytes", |lua, i, ()| {
             lua.create_string(i.1.borrow().bytes())
         });
+        m.add_method("save", |_, i, path: String| {
+            let full = i.0.borrow().grants.path(Need::Write, &path)?;
+            let kind = Kind::of_path(&full)
+                .ok_or_else(|| fail(format!("{path}: no image format has that extension")))?;
+            let bytes = {
+                let ctx = i.0.borrow();
+                let raster =
+                    Raster::from_image(&i.1.borrow(), ctx.sprite.palette()).map_err(fail)?;
+                kind::write_raster(kind, &raster).map_err(|e| fail(format!("{path}: {e}")))?
+            };
+            xd_art_fmt::file::write(&full, &bytes).map_err(|e| fail(format!("{path}: {e}")))
+        });
         m.add_meta_method("__tostring", |_, i, ()| {
             let img = i.1.borrow();
             Ok(format!(
@@ -379,6 +419,44 @@ mod tests {
             let f = go(code).unwrap_err();
             assert!(f.message.contains(says), "{code}: {}", f.message);
         }
+    }
+
+    #[test]
+    fn export_and_import_round_trip_only_with_permission() {
+        use super::super::perm::{Grants, Need};
+        use super::super::{Rules, Start, run, tests::sprite};
+        let dir = std::env::temp_dir().join(format!("xd-art-lua-io-{}", std::process::id()));
+        std::fs::create_dir_all(&dir).unwrap();
+        let file = dir.join("round.png").to_string_lossy().replace('\\', "/");
+        let code = format!(
+            r"
+            local a = image.new(3, 2)
+            a:set(2, 1, color.rgba(10, 200, 30, 128))
+            a:save('{file}')
+            local b = image.load('{file}')
+            assert(b.width == 3 and b.height == 2)
+            assert(b:get(2, 1) == color.rgba(10, 200, 30, 128))
+            assert(b:get(0, 0) == a:get(0, 0))
+            "
+        );
+        let both = Rules {
+            grants: Grants::of(&[Need::Read, Need::Write]),
+            ..Rules::default()
+        };
+        run(sprite(), Start::default(), &code, "io.lua", &both).unwrap();
+        for (grants, says) in [
+            (Grants::default(), "write, move and delete files"),
+            (Grants::of(&[Need::Write]), "read files"),
+        ] {
+            let rules = Rules {
+                grants,
+                ..Rules::default()
+            };
+            let f = run(sprite(), Start::default(), &code, "io.lua", &rules).unwrap_err();
+            assert!(f.message.contains(says), "{}", f.message);
+            assert!(f.message.contains("io.lua:"), "{}", f.message);
+        }
+        let _ = std::fs::remove_dir_all(&dir);
     }
 
     #[test]

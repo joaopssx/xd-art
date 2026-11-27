@@ -22,6 +22,7 @@
 mod color;
 mod doc;
 mod image;
+pub mod perm;
 
 use std::cell::RefCell;
 use std::rc::Rc;
@@ -82,6 +83,27 @@ pub struct Ctx {
     pub brush: u32,
     /// What the script printed, line by line.
     pub log: Vec<String>,
+    /// What it may touch outside the document.
+    pub grants: perm::Grants,
+}
+
+/// How a script is run: how long it may take and what it may touch.
+#[derive(Clone, Debug)]
+pub struct Rules {
+    /// The longest it may run.
+    pub limit: Duration,
+    /// What it may touch outside the document.
+    pub grants: perm::Grants,
+}
+
+impl Default for Rules {
+    /// [`TIME_LIMIT`] and no access outside the document.
+    fn default() -> Self {
+        Self {
+            limit: TIME_LIMIT,
+            grants: perm::Grants::default(),
+        }
+    }
 }
 
 /// The shared handle every script object holds.
@@ -202,14 +224,14 @@ fn install(lua: &Lua, ctx: &Shared) -> mlua::Result<()> {
 ///
 /// # Errors
 ///
-/// The script failed or ran past `limit`; the document is left out, since a caller
-/// keeps its own.
+/// The script failed or ran past the time limit in `rules`; the document is left out,
+/// since a caller keeps its own.
 pub fn run(
     sprite: Sprite,
     at: Start,
     code: &str,
     name: &str,
-    limit: Duration,
+    rules: &Rules,
 ) -> Result<Outcome, Failure> {
     let ctx: Shared = Rc::new(RefCell::new(Ctx {
         sprite,
@@ -219,8 +241,9 @@ pub fn run(
         bg: at.bg,
         brush: at.brush,
         log: Vec::new(),
+        grants: rules.grants.clone(),
     }));
-    let lua = state(limit);
+    let lua = state(rules.limit);
     let label = format!("script: {name}");
     ctx.borrow_mut().sprite.begin(&label);
     let done =
@@ -306,7 +329,7 @@ pub(crate) mod tests {
             layer: top,
             ..Start::default()
         };
-        run(s, at, code, "test.lua", TIME_LIMIT)
+        run(s, at, code, "test.lua", &Rules::default())
     }
 
     #[test]
@@ -337,7 +360,7 @@ pub(crate) mod tests {
             if p.extension().is_some_and(|x| x == "lua") {
                 let code = std::fs::read_to_string(&p).unwrap();
                 let name = p.file_name().unwrap().to_string_lossy().into_owned();
-                if let Err(f) = run(sprite(), Start::default(), &code, &name, TIME_LIMIT) {
+                if let Err(f) = run(sprite(), Start::default(), &code, &name, &Rules::default()) {
                     panic!("{name}: {}", f.message);
                 }
                 n += 1;
@@ -373,7 +396,10 @@ pub(crate) mod tests {
             Start::default(),
             "while true do end",
             "loop.lua",
-            Duration::from_millis(200),
+            &Rules {
+                limit: Duration::from_millis(200),
+                ..Rules::default()
+            },
         )
         .unwrap_err();
         assert!(f.message.contains("stopped"), "{}", f.message);

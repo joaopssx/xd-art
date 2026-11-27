@@ -238,6 +238,21 @@ going through the sprite's palette for indexed images.
 | `img:paste(src, x, y, blend, opacity)` | Draws `src` over this image at `(x, y)`, clipped to it, with a blend mode name (`"normal"` when left out) and an opacity from 0 to 255 (255). |
 | `img:bytes()` | The raw pixels as a Lua string: 4 bytes a pixel in `"rgba"` (r, g, b, a), 1 in `"indexed"`, 2 in `"gray"` (value, alpha), rows from the top. |
 | `image.fromBytes(w, h, mode, s)` | An image from such a string, for pixels made or kept outside Lua. |
+| `image.load(path)` | Reads an image file, as RGBA (an indexed file comes in through its own palette; `convert` makes it indexed with the sprite's). Needs the `read` permission. |
+| `img:save(path)` | Writes the image in the format its extension names. Needs the `write` permission. |
+
+`load` and `save` take the raster formats Studio opens: png, bmp, tga, pcx, ico, qoi,
+jpeg and webp.
+
+### Permissions
+
+A script starts with no access outside its document. Reading files (`read`), writing,
+moving and deleting them (`write`), fetching from the network (`fetch`), answering
+network requests (`serve`) and starting programs (`run`) each need a permission, and a
+function that needs one it was not given fails with a message naming it:
+`io.lua:4: this script has no permission to read files; declare "read" in its header`.
+A permission can also be kept inside one folder; paths outside it are refused, after
+links and `..` are resolved.
 
 Reading and writing a whole region in one call is far faster than one call per pixel:
 prefer `read` and `write` for anything larger than a few pixels.
