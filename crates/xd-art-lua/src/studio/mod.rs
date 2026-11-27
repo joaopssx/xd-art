@@ -21,6 +21,7 @@
 
 mod color;
 mod doc;
+mod files;
 mod image;
 pub mod perm;
 
@@ -85,6 +86,34 @@ pub struct Ctx {
     pub log: Vec<String>,
     /// What it may touch outside the document.
     pub grants: perm::Grants,
+    /// The file the document is saved to, if it has one.
+    pub path: Option<std::path::PathBuf>,
+    /// Documents the script opened or made, for the caller to show.
+    pub opened: Vec<Shared>,
+}
+
+impl Ctx {
+    /// A context for `sprite`, the user at `at`.
+    #[must_use]
+    pub fn new(
+        sprite: Sprite,
+        at: Start,
+        grants: perm::Grants,
+        path: Option<std::path::PathBuf>,
+    ) -> Self {
+        Self {
+            sprite,
+            frame: at.frame,
+            layer: at.layer,
+            fg: at.fg,
+            bg: at.bg,
+            brush: at.brush,
+            log: Vec::new(),
+            grants,
+            path,
+            opened: Vec::new(),
+        }
+    }
 }
 
 /// How a script is run: how long it may take and what it may touch.
@@ -94,16 +123,28 @@ pub struct Rules {
     pub limit: Duration,
     /// What it may touch outside the document.
     pub grants: perm::Grants,
+    /// The file the document is saved to, if it has one.
+    pub path: Option<std::path::PathBuf>,
 }
 
 impl Default for Rules {
-    /// [`TIME_LIMIT`] and no access outside the document.
+    /// [`TIME_LIMIT`], no access outside the document and no file.
     fn default() -> Self {
         Self {
             limit: TIME_LIMIT,
             grants: perm::Grants::default(),
+            path: None,
         }
     }
+}
+
+/// A document a script opened or made.
+#[derive(Debug)]
+pub struct Opened {
+    /// The document.
+    pub sprite: Sprite,
+    /// Its file, when it came from one or was saved.
+    pub path: Option<std::path::PathBuf>,
 }
 
 /// The shared handle every script object holds.
@@ -119,6 +160,10 @@ pub struct Outcome {
     pub at: Start,
     /// What it printed.
     pub log: Vec<String>,
+    /// The document's file after the script, which `saveAs` changes.
+    pub path: Option<std::path::PathBuf>,
+    /// The documents it opened or made, in order.
+    pub opened: Vec<Opened>,
 }
 
 /// A script error with what it printed before it.
@@ -215,6 +260,7 @@ fn install(lua: &Lua, ctx: &Shared) -> mlua::Result<()> {
     lua.globals().set("tools", color::LTools(ctx.clone()))?;
     color::install(lua)?;
     image::install(lua, ctx)?;
+    files::install(lua, ctx)?;
     Ok(())
 }
 
@@ -233,16 +279,12 @@ pub fn run(
     name: &str,
     rules: &Rules,
 ) -> Result<Outcome, Failure> {
-    let ctx: Shared = Rc::new(RefCell::new(Ctx {
+    let ctx: Shared = Rc::new(RefCell::new(Ctx::new(
         sprite,
-        frame: at.frame,
-        layer: at.layer,
-        fg: at.fg,
-        bg: at.bg,
-        brush: at.brush,
-        log: Vec::new(),
-        grants: rules.grants.clone(),
-    }));
+        at,
+        rules.grants.clone(),
+        rules.path.clone(),
+    )));
     let lua = state(rules.limit);
     let label = format!("script: {name}");
     ctx.borrow_mut().sprite.begin(&label);
@@ -259,7 +301,22 @@ pub fn run(
     match done {
         Ok(()) => {
             c.sprite.commit();
+            let mut opened = Vec::new();
+            for o in std::mem::take(&mut c.opened) {
+                let Ok(cell) = Rc::try_unwrap(o) else {
+                    continue;
+                };
+                let mut o = cell.into_inner();
+                o.sprite.commit();
+                o.sprite.clear_history();
+                opened.push(Opened {
+                    sprite: o.sprite,
+                    path: o.path,
+                });
+            }
             Ok(Outcome {
+                path: c.path,
+                opened,
                 at: Start {
                     frame: c.frame,
                     layer: c.layer,

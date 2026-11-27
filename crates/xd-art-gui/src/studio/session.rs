@@ -190,8 +190,10 @@ impl Session {
                     })
                     .collect();
             }
-            Kind::Xda => write(path, &xda::save(&self.sprite))?,
-            Kind::Gif => write(path, &encode(0)?)?,
+            Kind::Xda | Kind::Gif => write(
+                path,
+                &xd_art_fmt::formats::options::document(kind, path, &self.sprite, 0, &o)?,
+            )?,
             _ if numbered => {
                 let n = self.sprite.frame_count();
                 let stem = path

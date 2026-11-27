@@ -175,6 +175,32 @@ pub fn encode(kind: Kind, s: &Sprite, frame: usize, o: &Options) -> Result<Vec<u
     }
 }
 
+/// The whole document written as `kind` with `o`, as a save writes it: xd-art's own
+/// format keeps everything, FLI and FLC (picked by `path`'s extension) and GIF every
+/// frame, and the single image formats frame `frame`.
+///
+/// # Errors
+///
+/// `kind` is not written by this build, or the image is too large for it.
+pub fn document(
+    kind: Kind,
+    path: &std::path::Path,
+    s: &Sprite,
+    frame: usize,
+    o: &Options,
+) -> Result<Vec<u8>> {
+    match kind {
+        Kind::Xda => Ok(crate::xda::save(s)),
+        Kind::Fli => {
+            let flc = !path
+                .extension()
+                .is_some_and(|e| e.eq_ignore_ascii_case("fli"));
+            crate::fli::write(s, flc).map(|(bytes, _)| bytes)
+        }
+        _ => encode(kind, s, frame, o),
+    }
+}
+
 /// Which settings mean something for `kind`: scale, GIF palette and loop, JPEG quality
 /// and background.
 #[must_use]

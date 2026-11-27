@@ -180,6 +180,28 @@ of the script's single undo step.
 
 See `examples/studio/layers.lua`.
 
+### Opening, making and saving documents
+
+| Name | What it is |
+| --- | --- |
+| `app.open(path)` | Opens any file Studio reads and returns its document, an object like `sprite`. Needs `read`. |
+| `app.newSprite(w, h, mode)` | A new document; `mode` is `"rgba"` when left out. |
+| `doc:save()` | Writes the document to its file; a document without one fails and asks for `saveAs`. |
+| `doc:saveAs(path, options)` | Writes it in the format the extension names and makes `path` its file. |
+| `doc:saveCopy(path, options)` | Writes a copy, leaving its file as it was. |
+
+Saving needs `write`. `options` holds the format's copy settings, as the copy dialog
+has them: `scale` (1 to 16), `palette` (`"global"` or `"local"`, GIF), `loop` (GIF),
+`quality` (1 to 100, JPEG) and `background` (`"rrggbb"`, JPEG). A single image format
+writes the frame shown; GIF, FLI, FLC and xd-art's own format write every frame.
+Documents a script opens or makes are shown as new tabs when it ends.
+
+```lua
+local copy = app.newSprite(32, 32)
+copy:saveAs("icons/blank.xda")
+sprite:saveCopy("export/preview.png", { scale = 4 })
+```
+
 ### layer
 
 | Name | What it is |

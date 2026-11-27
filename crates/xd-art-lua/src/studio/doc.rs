@@ -126,6 +126,19 @@ impl UserData for LSprite {
                 .cel(l.1, i)
                 .map(|_| LCel(s.0.clone(), l.1, i)))
         });
+        m.add_method("save", |_, s, ()| super::files::save_here(&s.0));
+        m.add_method(
+            "saveAs",
+            |_, s, (path, o): (String, Option<mlua::Table>)| {
+                super::files::save(&s.0, &path, o, true)
+            },
+        );
+        m.add_method(
+            "saveCopy",
+            |_, s, (path, o): (String, Option<mlua::Table>)| {
+                super::files::save(&s.0, &path, o, false)
+            },
+        );
         m.add_method("resize", |_, s, (w, h): (u32, u32)| {
             xd_art_paint::scale::resize_sprite(&mut s.0.borrow_mut().sprite, w, h)
                 .map_err(|e| fail(format!("cannot resize to {w}x{h}: {e}")))
