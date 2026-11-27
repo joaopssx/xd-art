@@ -196,6 +196,10 @@ has them: `scale` (1 to 16), `palette` (`"global"` or `"local"`, GIF), `loop` (G
 writes the frame shown; GIF, FLI, FLC and xd-art's own format write every frame.
 Documents a script opens or makes are shown as new tabs when it ends.
 
+A script gets what follows its name on the command line as `arg[1]`, `arg[2]` and so
+on (`arg[0]` is its own name). `examples/studio/batch-resize.lua` resizes every PNG it
+is given to 32 by 32 and saves a copy of each.
+
 ```lua
 local copy = app.newSprite(32, 32)
 copy:saveAs("icons/blank.xda")

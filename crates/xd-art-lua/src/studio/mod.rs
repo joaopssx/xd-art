@@ -125,6 +125,8 @@ pub struct Rules {
     pub grants: perm::Grants,
     /// The file the document is saved to, if it has one.
     pub path: Option<std::path::PathBuf>,
+    /// What the script gets as `arg[1]`, `arg[2]` and so on.
+    pub args: Vec<String>,
 }
 
 impl Default for Rules {
@@ -134,6 +136,7 @@ impl Default for Rules {
             limit: TIME_LIMIT,
             grants: perm::Grants::default(),
             path: None,
+            args: Vec::new(),
         }
     }
 }
@@ -288,8 +291,16 @@ pub fn run(
     let lua = state(rules.limit);
     let label = format!("script: {name}");
     ctx.borrow_mut().sprite.begin(&label);
-    let done =
-        install(&lua, &ctx).and_then(|()| lua.load(code).set_name(format!("@{name}")).exec());
+    let done = install(&lua, &ctx)
+        .and_then(|()| {
+            let a = lua.create_table()?;
+            a.raw_set(0, name)?;
+            for (i, v) in rules.args.iter().enumerate() {
+                a.raw_set(i + 1, v.as_str())?;
+            }
+            lua.globals().set("arg", a)
+        })
+        .and_then(|()| lua.load(code).set_name(format!("@{name}")).exec());
     drop(lua);
     let Ok(cell) = Rc::try_unwrap(ctx) else {
         return Err(Failure {
@@ -442,6 +453,46 @@ pub(crate) mod tests {
             }
             assert!(root.join("examples/studio").join(name).is_file(), "{name}");
         }
+    }
+
+    #[test]
+    fn the_batch_resize_example_resizes_every_png() {
+        use xd_art_doc::image::Image;
+        let dir = std::env::temp_dir().join(format!("xd-art-batch-{}", std::process::id()));
+        std::fs::create_dir_all(&dir).unwrap();
+        let mut args = Vec::new();
+        for (name, w) in [("a.png", 8), ("b.png", 50)] {
+            let mut img = Image::new(w, 10, ColorMode::Rgba).unwrap();
+            img.fill(0xff00_ff00);
+            let p = dir.join(name);
+            std::fs::write(&p, xd_art_fmt::png::encode(&img, 1).unwrap()).unwrap();
+            args.push(p.to_string_lossy().into_owned());
+        }
+        args.push(dir.join("notes.txt").to_string_lossy().into_owned());
+        let root = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("../..");
+        let code = std::fs::read_to_string(root.join("examples/studio/batch-resize.lua")).unwrap();
+        let rules = Rules {
+            grants: perm::Grants::of(&[perm::Need::Read, perm::Need::Write]),
+            args,
+            ..Rules::default()
+        };
+        let o = run(
+            sprite(),
+            Start::default(),
+            &code,
+            "batch-resize.lua",
+            &rules,
+        )
+        .unwrap();
+        assert_eq!(o.log.last().map(String::as_str), Some("2	files resized"));
+        assert!(o.log.iter().any(|l| l.starts_with("warning: skipped")));
+        for name in ["a-32.png", "b-32.png"] {
+            let bytes = std::fs::read(dir.join(name)).unwrap();
+            let d =
+                xd_art_fmt::png::decode(&bytes, &xd_art_fmt::container::Limits::default()).unwrap();
+            assert_eq!((d.image.width(), d.image.height()), (32, 32), "{name}");
+        }
+        let _ = std::fs::remove_dir_all(&dir);
     }
 
     #[test]
