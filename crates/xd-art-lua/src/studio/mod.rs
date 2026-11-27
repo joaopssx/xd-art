@@ -42,6 +42,7 @@ mod net;
 pub mod perm;
 mod system;
 mod timeline;
+pub mod tooling;
 
 use std::cell::RefCell;
 use std::rc::Rc;

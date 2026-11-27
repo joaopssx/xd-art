@@ -548,6 +548,36 @@ app.on("save", function(e)
 end)
 ```
 
+### Tools
+
+A script can add tools. It registers each with `app.tool{ ... }`: `name`, `icon` (an
+icon name, shown on its button), `group` (the tool group it sits with, like
+`"pencil"`), `options` (widget descriptions, as dialogs take them) and the handlers
+`press`, `drag` and `release`. Like a listener, a tool script keeps running on a thread
+of its own. Each pointer event reaches the handler as a table: `x` and `y` in sprite
+pixels, `shift`, `alt`, `size` (the brush size), `color` (the tool color) and `options`
+(the option values by id). The handler says what to draw on `canvas`:
+
+| Call | Draws |
+| --- | --- |
+| `canvas:stamp(x, y, opts)` | The brush once: `opts.brush` (`"circle"`, `"square"`, `"line"`), `opts.size`, `opts.angle` (for the line brush), `opts.color`. |
+| `canvas:line(x0, y0, x1, y1, opts)` | The brush along a line. |
+| `canvas:pixel(x, y, opts)` | One pixel, without the brush. |
+
+Studio draws the marks itself, through the same engine as its own tools, on the active
+layer and inside the selection, and shows them as they come; a whole gesture, from press
+to release, is one undo step. Each event gets half a second (or the header's `limit`,
+when shorter): a handler that takes longer, or fails, switches its tool off with a
+message naming the line.
+
+```lua
+app.tool{
+  name = "dots",
+  press = function(e) canvas:pixel(e.x, e.y) end,
+  drag = function(e) canvas:pixel(e.x, e.y) end,
+}
+```
+
 ### The header and permissions
 
 A script says what it is and what it needs in comment lines at its top, before any
