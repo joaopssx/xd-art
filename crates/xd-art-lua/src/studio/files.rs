@@ -174,6 +174,7 @@ mod tests {
         let d = dir.to_string_lossy().replace('\\', "/");
         let code = format!(
             r"
+            -- permissions: read, write
             local s = app.newSprite(5, 4)
             assert(s.width == 5 and s.mode == 'rgba')
             s:saveAs('{d}/made.xda')
@@ -204,7 +205,7 @@ mod tests {
         let f = run(
             sprite(),
             Start::default(),
-            &format!("sprite:saveAs('{d}/x.unknown')"),
+            &format!("-- permissions: write\nsprite:saveAs('{d}/x.unknown')"),
             "t.lua",
             &rules,
         )
@@ -213,7 +214,7 @@ mod tests {
         let f = run(
             sprite(),
             Start::default(),
-            &format!("sprite:saveAs('{d}/x.png', {{ scale = 'big' }})"),
+            &format!("-- permissions: write\nsprite:saveAs('{d}/x.png', {{ scale = 'big' }})"),
             "t.lua",
             &rules,
         )

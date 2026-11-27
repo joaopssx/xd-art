@@ -224,6 +224,7 @@ mod tests {
         let root = d.to_string_lossy().replace('\\', "/");
         let code = format!(
             r"
+            -- permissions: read, write
             fs.mkdir('{root}/a/b')
             fs.write('{root}/a/b/one.txt', 'hello')
             fs.append('{root}/a/b/one.txt', ' there')
@@ -270,10 +271,16 @@ mod tests {
             (format!("fs.mkdir('{root}/inner/../escape')"), "outside"),
             (format!("fs.write('{root}/x.txt', 'x')"), "outside"),
         ] {
+            let code = format!("-- permissions: read, write\n{code}");
             let f = run(sprite(), Start::default(), &code, "fs.lua", &rules).unwrap_err();
             assert!(f.message.contains(says), "{code}: {}", f.message);
         }
-        let f = go(&format!("fs.read('{root}/secret.txt')")).unwrap_err();
+        // Declared but not allowed: refused. Not declared: not there at all.
+        go("assert(fs.read == nil)").unwrap();
+        let f = go(&format!(
+            "-- permissions: read\nfs.read('{root}/secret.txt')"
+        ))
+        .unwrap_err();
         assert!(
             f.message.contains("no permission to read files"),
             "{}",

@@ -467,20 +467,32 @@ local r = process.run("optipng", { "-o2", "out.png" })
 if r.status ~= 0 then console.warn(r.stderr) end
 ```
 
-### Permissions
+### The header and permissions
 
-A script starts with no access outside its document. Reading files (`read`), writing,
-moving and deleting them (`write`), fetching from the network (`fetch`), answering
-network requests (`serve`) and starting programs (`run`) each need a permission, and a
-function that needs one it was not given fails with a message naming it:
+A script says what it is and what it needs in comment lines at its top, before any
+code (blank lines before them are fine):
+
+```lua
+-- name: Batch resize
+-- description: Resizes every PNG it is given to 32 by 32.
+-- permissions: read, write
+-- limit: 120
+```
+
+`permissions` lists what the script may ask for: `read` (reading files), `write`
+(writing, moving and deleting them), `fetch` (the network), `serve` (answering network
+requests from this computer) and `run` (starting other programs). A function that needs
+a permission the header does not list does not exist for the script at all:
+`fs.read` is `nil` in a script that does not declare `read`. A permission it declares
+still has to be allowed (in Studio, by the prompt that shows the first time it runs);
+until then the function is there but refuses, naming what is missing:
 `io.lua:4: this script has no permission to read files; declare "read" in its header`.
-A permission can also be kept inside one folder; paths outside it are refused, after
-links and `..` are resolved.
+Saving a document and `image.load` follow the same rules. A permission can also be kept
+inside one folder; paths outside it are refused, after links and `..` are resolved.
 
-Reading and writing a whole region in one call is far faster than one call per pixel:
-prefer `read` and `write` for anything larger than a few pixels.
-
-See `examples/studio/gradient.lua` and `examples/studio/tiles.lua`.
+`limit` is the script's time limit in seconds, at most 600; without it the limit is 30
+seconds. A header line Studio does not know is kept for later use, and an unknown
+permission is an error that names the line.
 
 ### tags
 

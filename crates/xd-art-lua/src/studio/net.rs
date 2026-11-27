@@ -291,6 +291,7 @@ mod tests {
         });
         let code = format!(
             r"
+            -- permissions: fetch
             local r = net.fetch('http://127.0.0.1:{port}/ping', {{ headers = {{ ['x-from'] = 'lua' }} }})
             assert(r.status == 201 and r.body == 'hello' and r.headers['x-kind'] == 'test')
             "
@@ -326,6 +327,7 @@ mod tests {
         });
         let code = format!(
             r"
+            -- permissions: serve
             local n = net.serve({port}, function(req)
               return {{ status = 200, body = req.method .. ' ' .. req.path .. ' ' .. req.body }}
             end, {{ timeout = 10 }})
@@ -348,13 +350,14 @@ mod tests {
 
     #[test]
     fn without_permission_the_network_is_refused() {
-        let f = go("net.fetch('http://127.0.0.1:1/')").unwrap_err();
+        go("assert(net.fetch == nil and net.serve == nil)").unwrap();
+        let f = go("-- permissions: fetch\nnet.fetch('http://127.0.0.1:1/')").unwrap_err();
         assert!(
             f.message.contains("fetch from the network"),
             "{}",
             f.message
         );
-        let f = go("net.serve(0, function() end)").unwrap_err();
+        let f = go("-- permissions: serve\nnet.serve(0, function() end)").unwrap_err();
         assert!(
             f.message.contains("answer network requests"),
             "{}",
@@ -363,7 +366,7 @@ mod tests {
         let f = run(
             sprite(),
             Start::default(),
-            "net.fetch('file:///etc/passwd')",
+            "-- permissions: fetch\nnet.fetch('file:///etc/passwd')",
             "f.lua",
             &with(&[Need::Fetch]),
         )

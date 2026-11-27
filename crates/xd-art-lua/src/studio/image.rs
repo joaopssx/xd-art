@@ -430,6 +430,7 @@ mod tests {
         let file = dir.join("round.png").to_string_lossy().replace('\\', "/");
         let code = format!(
             r"
+            -- permissions: read, write
             local a = image.new(3, 2)
             a:set(2, 1, color.rgba(10, 200, 30, 128))
             a:save('{file}')

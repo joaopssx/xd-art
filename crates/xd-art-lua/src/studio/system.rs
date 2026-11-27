@@ -242,7 +242,7 @@ mod tests {
 
     #[test]
     fn programs_start_only_with_permission_and_without_a_shell() {
-        let f = go("process.run('cargo', { '--version' })").unwrap_err();
+        let f = go("-- permissions: run\nprocess.run('cargo', { '--version' })").unwrap_err();
         assert!(f.message.contains("start other programs"), "{}", f.message);
         let rules = Rules {
             grants: Grants::of(&[Need::Run]),
@@ -252,7 +252,7 @@ mod tests {
         let o = run(
             sprite(),
             Start::default(),
-            "local r = process.run('cargo', { '--version' }) print(r.status, r.stdout:sub(1, 5))",
+            "-- permissions: run\nlocal r = process.run('cargo', { '--version' }) print(r.status, r.stdout:sub(1, 5))",
             "p.lua",
             &rules,
         )
@@ -262,7 +262,7 @@ mod tests {
         let f = run(
             sprite(),
             Start::default(),
-            "process.run('cargo --version && echo no')",
+            "-- permissions: run\nprocess.run('cargo --version && echo no')",
             "p.lua",
             &rules,
         )

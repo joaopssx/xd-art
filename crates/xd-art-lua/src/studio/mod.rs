@@ -33,6 +33,7 @@ mod doc;
 mod draw;
 mod files;
 mod fs;
+pub mod header;
 mod image;
 mod masks;
 #[cfg(feature = "net")]
@@ -445,14 +446,22 @@ pub fn run(
     name: &str,
     rules: &Rules,
 ) -> Result<Outcome, Failure> {
+    let head = header::Header::parse(code).map_err(|e| Failure {
+        message: format!("{name}: {e}"),
+        log: Vec::new(),
+    })?;
+    // What it may touch: what the host allows, and never more than it declares.
+    let mut grants = rules.grants.clone();
+    grants.needs.retain(|n| head.permissions.contains(n));
     let ctx: Shared = Rc::new(RefCell::new(Ctx::new(
         sprite,
         at,
-        rules.grants.clone(),
+        grants,
         rules.path.clone(),
     )));
     let paused = Rc::new(std::cell::Cell::new(Duration::ZERO));
-    let lua = state(rules.limit, rules.control.cancel.clone(), paused.clone());
+    let limit = head.limit.unwrap_or(rules.limit);
+    let lua = state(limit, rules.control.cancel.clone(), paused.clone());
     let label = format!("script: {name}");
     ctx.borrow_mut().sprite.begin(&label);
     let done = install(&lua, &ctx)
@@ -461,6 +470,7 @@ pub fn run(
         .and_then(|()| dialog::install(&lua, &ctx, rules.dialogs.clone(), &rules.control, &paused))
         .and_then(|()| network(&lua, &ctx, &rules.control))
         .and_then(|()| system::install(&lua, &ctx, rules.storage.clone(), &rules.control))
+        .and_then(|()| header::hide(&lua, &head.permissions))
         .and_then(|()| {
             let a = lua.create_table()?;
             a.raw_set(0, name)?;

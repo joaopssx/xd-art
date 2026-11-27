@@ -1,9 +1,10 @@
--- Resizes every PNG file named on the command line to 32 by 32 and saves the result
--- next to it as name-32.png, leaving the originals alone.
+-- name: Batch resize
+-- description: Resizes every PNG it is given to 32 by 32, saving a copy of each.
+-- permissions: read, write
+--
+-- Saves the result next to each file as name-32.png, leaving the originals alone:
 --
 --   xd-art-cli script examples/studio/batch-resize.lua icons/*.png
---
--- Needs the "read" and "write" permissions.
 if #arg == 0 then
   console.log("usage: batch-resize.lua file.png ...")
   return
