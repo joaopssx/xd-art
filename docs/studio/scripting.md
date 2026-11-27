@@ -121,6 +121,31 @@ named after it. A script that runs longer than its time limit (30 seconds unless
 otherwise) is stopped with a message saying so. Errors name the script and the line:
 `shadow.lua:12: opacity runs from 0 to 255`.
 
+In Studio, "run a script" (in the command palette) asks for a `.lua` file and runs it
+on the active sprite. The status bar shows the script's name, how long it has run and
+the last line it printed, with a stop button ("stop the running script" does the
+same). When it ends well its result becomes the sprite as one undo step; if the sprite
+was changed while it ran, the result is dropped instead, so it never undoes your work.
+
+A script can always be stopped, even in an endless loop: Studio's stop button and the
+time limit are checked every few thousand Lua instructions. Two calls help long
+scripts:
+
+| Name | What it does |
+| --- | --- |
+| `app.yield()` | A place where the script reports how far it got (the status bar shows its last printed line) and where a stop takes effect at once. Call it now and then in long loops. |
+| `app.critical(fn)` | Runs `fn` without reporting progress until it ends, for a stretch that changes a lot at once and has nothing worth showing halfway. |
+
+```lua
+for i = 1, 200 do
+  tools:line(0, i % sprite.height, sprite.width - 1, i % sprite.height)
+  if i % 20 == 0 then
+    print("line", i)
+    app.yield()
+  end
+end
+```
+
 Lists are numbered from 1, as in Lua; pixel positions start at 0, as in images. Colors
 travel as packed numbers made by `color.rgba` or `color.hex`. Objects stand for a place
 in the document, not a copy: a layer object always reads the layer as it is now, and

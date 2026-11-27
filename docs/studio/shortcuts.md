@@ -108,6 +108,8 @@ command palette (Ctrl+K) runs any of them, with or without keys.
 | advanced options on or off | none | none |
 | full screen on or off | `f11` | `cmd-ctrl-f` |
 | reload the theme | none | none |
+| run a script | none | none |
+| stop the running script | none | none |
 
 ## Tools
 

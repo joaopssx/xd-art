@@ -110,3 +110,5 @@ window.
 | `AdvancedMode` | advanced options on or off | interface | none |
 | `StudioFullscreen` | full screen on or off | interface | none |
 | `ReloadTheme` | reload the theme | interface | none |
+| `RunScript` | run a script | interface | none |
+| `StopScript` | stop the running script | interface | none |

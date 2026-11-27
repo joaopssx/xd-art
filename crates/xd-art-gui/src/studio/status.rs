@@ -190,6 +190,7 @@ impl Studio {
                     .map(|m| div().flex_none().text_color(t.text).child(m)),
             )
             .children(exporting)
+            .children(self.script_status(t, cx))
             .children(stale)
             .children(swatch)
             .children(

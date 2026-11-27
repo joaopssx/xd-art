@@ -62,6 +62,7 @@ pub mod recipes;
 pub mod refs;
 pub mod rotdlg;
 pub mod scriptfmt;
+pub mod scripts;
 pub mod selecting;
 pub mod session;
 pub mod settings;
@@ -200,6 +201,8 @@ pub struct Studio {
     crashes: Option<Vec<PathBuf>>,
     /// The sheet export running in the background, if any.
     exporting: Option<std::sync::Arc<xd_art_fmt::split::Progress>>,
+    /// The document script that is running, if one is.
+    script: Option<scripts::Running>,
     gen_dlg: Option<gendlg::GenDialog>,
     ref_images: refs::Loaded,
     ref_pixels: Option<refs::Pixels>,
@@ -356,6 +359,7 @@ impl Studio {
             mode_dlg: None,
             crashes: None,
             exporting: None,
+            script: None,
             gen_dlg: None,
             ref_images: refs::Loaded::new(),
             ref_pixels: None,
@@ -1885,6 +1889,11 @@ impl Render for Studio {
             .on_action(cx.listener(|_, _: &keys::StudioFullscreen, window, cx| {
                 // The platform keeps the window's size and place and puts them back.
                 window.toggle_fullscreen();
+                cx.notify();
+            }))
+            .on_action(cx.listener(|s, _: &keys::RunScript, window, cx| s.pick_script(window, cx)))
+            .on_action(cx.listener(|s, _: &keys::StopScript, _, cx| {
+                s.stop_script();
                 cx.notify();
             }))
             .on_action(cx.listener(|s, _: &keys::ReloadTheme, window, cx| {

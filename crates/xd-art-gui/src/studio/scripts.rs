@@ -1,0 +1,272 @@
+//! Running a document script in Studio.
+//!
+//! The script runs on the background executor on a copy of the active document, so the
+//! interface keeps drawing and answering while it works. The status bar shows its name,
+//! how long it has run and the last line it printed (updated at its `app.yield()`
+//! calls), with a button that stops it. When it ends well its result becomes the
+//! document, as one undo step; documents it opened or made become new tabs, and the
+//! interface commands it asked for run then. If the document was changed while the
+//! script ran, the result is dropped rather than undo the user's work.
+
+use std::path::PathBuf;
+use std::sync::atomic::{AtomicBool, Ordering};
+use std::sync::{Arc, Mutex};
+use std::time::{Duration, Instant};
+
+use gpui::{AnyElement, Context, PathPromptOptions, Window, div, prelude::*, px};
+use xd_art_lua::studio::{self as lua, Control, Progress, Rules, Start};
+use xd_art_text::{fill, tr};
+use xd_art_ui::theme::Palette;
+
+use super::Studio;
+use super::keys;
+use super::session::Session;
+
+/// A script that is running.
+#[derive(Debug)]
+pub struct Running {
+    /// Its file name.
+    pub name: String,
+    /// Set to stop it.
+    pub cancel: Arc<AtomicBool>,
+    /// When it started.
+    pub started: Instant,
+    /// What it last reported.
+    pub progress: Arc<Mutex<Option<Progress>>>,
+}
+
+impl Studio {
+    /// Asks for a script file and runs it on the active document.
+    pub(crate) fn pick_script(&mut self, window: &mut Window, cx: &mut Context<Self>) {
+        let pick = cx.prompt_for_paths(PathPromptOptions {
+            files: true,
+            directories: false,
+            multiple: false,
+            prompt: None,
+        });
+        let handle = window.window_handle();
+        cx.spawn(async move |this, cx| {
+            let Ok(Ok(Some(paths))) = pick.await else {
+                return;
+            };
+            let Some(path) = paths.into_iter().next() else {
+                return;
+            };
+            handle
+                .update(cx, |_, window, cx| {
+                    this.update(cx, |s, cx| s.run_script(path, window, cx)).ok();
+                })
+                .ok();
+        })
+        .detach();
+    }
+
+    /// Runs the script at `path` on the active document, away from the interface.
+    pub(crate) fn run_script(
+        &mut self,
+        path: PathBuf,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) {
+        if self.script.is_some() {
+            self.notice = Some(tr("a script is already running").into());
+            cx.notify();
+            return;
+        }
+        let index = self.active;
+        let Some(doc) = self.docs.get(index) else {
+            self.notice = Some(tr("open or make a sprite to run a script on").into());
+            cx.notify();
+            return;
+        };
+        let name = path.file_name().map_or_else(
+            || path.display().to_string(),
+            |n| n.to_string_lossy().into_owned(),
+        );
+        let sprite = doc.sprite.clone();
+        let version = doc.sprite.history().version();
+        let at = Start {
+            frame: doc.frame,
+            layer: doc.layer,
+            fg: self.tools.fg,
+            bg: self.tools.bg,
+            brush: self.tools.brush.size,
+        };
+        let progress = Arc::new(Mutex::new(None));
+        let shown = progress.clone();
+        let control = Control {
+            cancel: Arc::new(AtomicBool::new(false)),
+            progress: Some(Arc::new(move |p: &Progress| {
+                if let Ok(mut s) = shown.lock() {
+                    *s = Some(p.clone());
+                }
+            })),
+        };
+        let rules = Rules {
+            path: doc.path.clone(),
+            interface: keys::script_interface(),
+            control: control.clone(),
+            ..Rules::default()
+        };
+        self.script = Some(Running {
+            name: name.clone(),
+            cancel: control.cancel.clone(),
+            started: Instant::now(),
+            progress,
+        });
+        let handle = window.window_handle();
+        // Repaints the status bar while the script runs, for its time and progress.
+        cx.spawn(async move |this, cx| {
+            loop {
+                cx.background_executor()
+                    .timer(Duration::from_millis(250))
+                    .await;
+                let going = this
+                    .update(cx, |s, cx| {
+                        cx.notify();
+                        s.script.is_some()
+                    })
+                    .unwrap_or(false);
+                if !going {
+                    break;
+                }
+            }
+        })
+        .detach();
+        cx.spawn(async move |this, cx| {
+            let label = name.clone();
+            let done = cx
+                .background_executor()
+                .spawn(async move {
+                    let code = std::fs::read_to_string(&path)
+                        .map_err(|e| format!("could not read {}: {e}", path.display()))?;
+                    lua::run(sprite, at, &code, &label, &rules).map_err(|f| f.message)
+                })
+                .await;
+            handle
+                .update(cx, |_, window, cx| {
+                    this.update(cx, |s, cx| {
+                        s.script_done(index, version, &name, done, window, cx)
+                    })
+                    .ok();
+                })
+                .ok();
+        })
+        .detach();
+        cx.notify();
+    }
+
+    /// Takes a finished script's result.
+    fn script_done(
+        &mut self,
+        index: usize,
+        version: u64,
+        name: &str,
+        done: Result<lua::Outcome, String>,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) {
+        self.script = None;
+        let o = match done {
+            Ok(o) => o,
+            Err(e) if e.contains(lua::STOPPED) => {
+                self.notice = Some(fill(tr("script {0} stopped"), &[&name]).into());
+                cx.notify();
+                return;
+            }
+            Err(e) => {
+                self.notice = Some(fill(tr("script {0} failed: {1}"), &[&name, &e]).into());
+                cx.notify();
+                return;
+            }
+        };
+        let Some(doc) = self
+            .docs
+            .get_mut(index)
+            .filter(|d| d.sprite.history().version() == version)
+        else {
+            self.notice = Some(
+                fill(
+                    tr("the sprite changed while {0} ran, so its result was dropped"),
+                    &[&name],
+                )
+                .into(),
+            );
+            cx.notify();
+            return;
+        };
+        doc.sprite = o.sprite;
+        doc.frame = o.at.frame.min(doc.sprite.frame_count().saturating_sub(1));
+        doc.layer = o.at.layer.filter(|&l| doc.sprite.layer(l).is_some());
+        doc.guides = doc.sprite.guides().clone();
+        if o.path.is_some() {
+            doc.path = o.path;
+        }
+        doc.refresh();
+        self.tools.fg = o.at.fg;
+        self.tools.bg = o.at.bg;
+        self.tools.brush.size = o.at.brush;
+        self.notice = Some(match o.log.last() {
+            Some(line) => fill(tr("{0}: {1}"), &[&name, line]).into(),
+            None => fill(tr("script {0} done"), &[&name]).into(),
+        });
+        for d in o.opened {
+            let session = match d.path {
+                Some(p) => Session::opened(d.sprite, p),
+                None => {
+                    self.untitled += 1;
+                    Session::new(d.sprite, self.untitled)
+                }
+            };
+            self.add(session, cx);
+        }
+        for c in o.queued {
+            if let Some(a) = keys::find(&c).and_then(keys::command) {
+                window.dispatch_action(a, cx);
+            }
+        }
+        cx.notify();
+    }
+
+    /// Stops the running script.
+    pub(crate) fn stop_script(&mut self) {
+        if let Some(r) = &self.script {
+            r.cancel.store(true, Ordering::Relaxed);
+        }
+    }
+
+    /// The status bar part for a running script, with its stop button.
+    pub(crate) fn script_status(&self, t: Palette, cx: &mut Context<Self>) -> Option<AnyElement> {
+        let r = self.script.as_ref()?;
+        let secs = r.started.elapsed().as_secs();
+        let last = r
+            .progress
+            .lock()
+            .ok()
+            .and_then(|p| p.as_ref().and_then(|p| p.last.clone()))
+            .unwrap_or_default();
+        Some(
+            div()
+                .flex_none()
+                .flex()
+                .gap_1()
+                .child(fill(tr("running {0}, {1} s"), &[&r.name, &secs]))
+                .child(div().max_w(px(220.0)).overflow_hidden().child(last))
+                .child(
+                    div()
+                        .id("script-stop")
+                        .px_1()
+                        .rounded(px(3.0))
+                        .border_1()
+                        .border_color(t.border)
+                        .hover(|d| d.text_color(t.text))
+                        .child(tr("stop").to_owned())
+                        .on_click(cx.listener(|s, _, _, cx| {
+                            s.stop_script();
+                            cx.notify();
+                        })),
+                )
+                .into_any_element(),
+        )
+    }
+}

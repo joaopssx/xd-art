@@ -7,7 +7,14 @@
 //! failing or stopped script leaves the document as it was.
 //!
 //! - `app`: `app.apiVersion` (the version of this API, see [`API_VERSION`]),
-//!   `app.version` (xd-art's), `app.transaction(name, fn)`.
+//!   `app.version` (xd-art's), `app.transaction(name, fn)`, `app.yield()` and
+//!   `app.critical(fn)`.
+//!
+//! A script can always be stopped: the caller's [`Control::cancel`] flag is checked
+//! every few thousand Lua instructions and at every `app.yield()`, and the time limit
+//! the same way. `app.yield()` is also where a long script reports how far it got
+//! ([`Control::progress`]), except inside `app.critical(fn)`, a stretch that reports
+//! nothing until it ends, for scripts that change a lot at once.
 //! - `sprite`: the document, with its layers, cels and frames (`doc` module), its
 //!   `palette` and `selection` (`color` module).
 //! - `image`, for images a script makes and the pixels of cels (`image` module).
@@ -31,6 +38,8 @@ mod timeline;
 
 use std::cell::RefCell;
 use std::rc::Rc;
+use std::sync::Arc;
+use std::sync::atomic::{AtomicBool, Ordering};
 use std::time::{Duration, Instant};
 
 use mlua::{HookTriggers, Lua, VmState};
@@ -96,6 +105,8 @@ pub struct Ctx {
     pub opened: Vec<Shared>,
     /// Interface commands the script asked for, by name, for the caller to run.
     pub queued: Vec<String>,
+    /// How deep in `app.critical` the script is.
+    pub critical: u32,
 }
 
 impl Ctx {
@@ -119,9 +130,45 @@ impl Ctx {
             path,
             opened: Vec::new(),
             queued: Vec::new(),
+            critical: 0,
         }
     }
 }
+
+/// How far a running script got, reported at its `app.yield()` calls.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct Progress {
+    /// How long it has run.
+    pub elapsed: Duration,
+    /// How many lines it has printed.
+    pub lines: usize,
+    /// The last of them.
+    pub last: Option<String>,
+}
+
+/// What reports a script's progress.
+pub type Report = Arc<dyn Fn(&Progress) + Send + Sync>;
+
+/// How the caller follows and stops a running script, from another thread.
+#[derive(Clone, Default)]
+pub struct Control {
+    /// Set it to stop the script; it stops within a few thousand instructions.
+    pub cancel: Arc<AtomicBool>,
+    /// Called at the script's `app.yield()`, at most ten times a second.
+    pub progress: Option<Report>,
+}
+
+impl std::fmt::Debug for Control {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        f.debug_struct("Control")
+            .field("cancel", &self.cancel.load(Ordering::Relaxed))
+            .field("progress", &self.progress.is_some())
+            .finish()
+    }
+}
+
+/// The message of a script stopped through [`Control::cancel`].
+pub const STOPPED: &str = "the script was stopped";
 
 /// How a script is run: how long it may take and what it may touch.
 #[derive(Clone, Debug)]
@@ -136,6 +183,8 @@ pub struct Rules {
     pub args: Vec<String>,
     /// The commands only the interface runs; empty without one.
     pub interface: Vec<commands::Interface>,
+    /// How the caller follows and stops it.
+    pub control: Control,
 }
 
 impl Default for Rules {
@@ -147,6 +196,7 @@ impl Default for Rules {
             path: None,
             args: Vec::new(),
             interface: Vec::new(),
+            control: Control::default(),
         }
     }
 }
@@ -195,14 +245,16 @@ pub(crate) fn fail(e: impl std::fmt::Display) -> mlua::Error {
     mlua::Error::runtime(e.to_string())
 }
 
-/// A Lua state that stops with an error once `limit` has passed.
-fn state(limit: Duration) -> Lua {
+/// A Lua state that stops with an error once `limit` has passed or `cancel` is set.
+fn state(limit: Duration, cancel: Arc<AtomicBool>) -> Lua {
     let lua = Lua::new();
     let start = Instant::now();
     lua.set_hook(
         HookTriggers::new().every_nth_instruction(10_000),
         move |_, _| {
-            if start.elapsed() > limit {
+            if cancel.load(Ordering::Relaxed) {
+                Err(mlua::Error::runtime(STOPPED))
+            } else if start.elapsed() > limit {
                 Err(mlua::Error::runtime(format!(
                     "the script ran longer than {} seconds and was stopped",
                     limit.as_secs()
@@ -281,6 +333,46 @@ fn install(lua: &Lua, ctx: &Shared) -> mlua::Result<()> {
     Ok(())
 }
 
+/// Puts `app.yield` and `app.critical` in `lua`.
+fn pacing(lua: &Lua, ctx: &Shared, control: &Control) -> mlua::Result<()> {
+    let app: mlua::Table = lua.globals().get("app")?;
+    let (c, ctl) = (ctx.clone(), control.clone());
+    let start = Instant::now();
+    let last = std::cell::Cell::new(None::<Instant>);
+    app.set(
+        "yield",
+        lua.create_function(move |_, ()| {
+            if ctl.cancel.load(Ordering::Relaxed) {
+                return Err(mlua::Error::runtime(STOPPED));
+            }
+            let x = c.borrow();
+            let due = last
+                .get()
+                .is_none_or(|t| t.elapsed() >= Duration::from_millis(100));
+            if let (0, true, Some(report)) = (x.critical, due, &ctl.progress) {
+                last.set(Some(Instant::now()));
+                report(&Progress {
+                    elapsed: start.elapsed(),
+                    lines: x.log.len(),
+                    last: x.log.last().cloned(),
+                });
+            }
+            Ok(())
+        })?,
+    )?;
+    let c = ctx.clone();
+    app.set(
+        "critical",
+        lua.create_function(move |_, f: mlua::Function| {
+            c.borrow_mut().critical += 1;
+            let r = f.call::<mlua::MultiValue>(());
+            c.borrow_mut().critical -= 1;
+            r
+        })?,
+    )?;
+    Ok(())
+}
+
 /// Runs `code` on `sprite`, `at` being where the user is. The script's
 /// changes are one undo step called "script: `name`". `name` also names the script in
 /// error messages, with the line.
@@ -302,11 +394,12 @@ pub fn run(
         rules.grants.clone(),
         rules.path.clone(),
     )));
-    let lua = state(rules.limit);
+    let lua = state(rules.limit, rules.control.cancel.clone());
     let label = format!("script: {name}");
     ctx.borrow_mut().sprite.begin(&label);
     let done = install(&lua, &ctx)
         .and_then(|()| commands::install(&lua, &ctx, &rules.interface))
+        .and_then(|()| pacing(&lua, &ctx, &rules.control))
         .and_then(|()| {
             let a = lua.create_table()?;
             a.raw_set(0, name)?;
@@ -614,6 +707,48 @@ pub(crate) mod tests {
             "sprite.layers[1].name = 'x' sprite:newFrame() tools:line(0, 0, 3, 2) error('no')";
         let f = run(s, Start::default(), code, "t.lua", &Rules::default()).unwrap_err();
         assert!(f.message.contains("t.lua:1: no"), "{}", f.message);
+    }
+
+    #[test]
+    fn yield_reports_progress_except_in_a_critical_section() {
+        let seen = Arc::new(std::sync::Mutex::new(Vec::new()));
+        let s2 = seen.clone();
+        let rules = Rules {
+            control: Control {
+                progress: Some(Arc::new(move |p: &Progress| {
+                    s2.lock().unwrap().push(p.last.clone());
+                })),
+                ..Control::default()
+            },
+            ..Rules::default()
+        };
+        let code = r"
+            print('first')
+            app.yield()
+            app.critical(function()
+              print('inside')
+              app.yield()
+            end)
+            print('after')
+        ";
+        run(sprite(), Start::default(), code, "p.lua", &rules).unwrap();
+        assert_eq!(*seen.lock().unwrap(), [Some("first".to_owned())]);
+    }
+
+    #[test]
+    fn a_set_cancel_flag_stops_at_the_next_yield() {
+        let rules = Rules::default();
+        rules.control.cancel.store(true, Ordering::Relaxed);
+        let f = run(
+            sprite(),
+            Start::default(),
+            "app.yield() print('no')",
+            "c.lua",
+            &rules,
+        )
+        .unwrap_err();
+        assert!(f.message.contains(STOPPED), "{}", f.message);
+        assert!(f.log.is_empty());
     }
 
     #[test]

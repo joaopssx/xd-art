@@ -163,6 +163,7 @@ pub(crate) static TABLE: &[(&str, &str)] = &[
         "um grupo não pode ser o fundo",
     ),
     ("a palette per frame", "uma paleta por quadro"),
+    ("a script is already running", "um script já está em execução"),
     ("a still GIF", "um GIF parado"),
     (
         "accent color from the image on or off",
@@ -1077,6 +1078,7 @@ pub(crate) static TABLE: &[(&str, &str)] = &[
     ("open a brush file", "abrir um arquivo de pincel"),
     ("open a sprite or image", "abrir um sprite ou uma imagem"),
     ("open an image", "abrir uma imagem"),
+    ("open or make a sprite to run a script on", "abra ou crie um sprite para executar um script nele"),
     (
         "open the folder of format scripts",
         "abrir a pasta de scripts de formato",
@@ -1244,6 +1246,8 @@ pub(crate) static TABLE: &[(&str, &str)] = &[
     ("row", "linha"),
     ("rows", "linhas"),
     ("rulers", "réguas"),
+    ("run a script", "executar um script"),
+    ("running {0}, {1} s", "executando {0}, {1} s"),
     ("s curve", "curva em S"),
     ("same as {0}", "igual a {0}"),
     ("same dots every time", "sempre os mesmos pontos"),
@@ -1272,6 +1276,9 @@ pub(crate) static TABLE: &[(&str, &str)] = &[
     ("scale: {0}x", "escala: {0}x"),
     ("scanlines", "scanlines"),
     ("screen", "tela"),
+    ("script {0} done", "script {0} concluído"),
+    ("script {0} failed: {1}", "o script {0} falhou: {1}"),
+    ("script {0} stopped", "script {0} parado"),
     ("scroll speed", "velocidade da rolagem"),
     ("search by name", "buscar pelo nome"),
     ("search the preferences", "buscar nas preferências"),
@@ -1443,6 +1450,7 @@ pub(crate) static TABLE: &[(&str, &str)] = &[
     ("still selection outline", "contorno da seleção parado"),
     ("stop", "parar"),
     ("stop at cells of", "parar em células de"),
+    ("stop the running script", "parar o script em execução"),
     (
         "store repeated frames once",
         "guardar quadros repetidos uma vez",
@@ -1535,6 +1543,7 @@ pub(crate) static TABLE: &[(&str, &str)] = &[
         "the size of all the interface's text; boxes keep their size",
         "o tamanho de todo o texto da interface; as caixas ficam do mesmo tamanho",
     ),
+    ("the sprite changed while {0} ran, so its result was dropped", "o sprite mudou enquanto {0} rodava, então o resultado foi descartado"),
     ("the theme in use is built in", "o tema em uso é embutido"),
     (
         "the two colors look the same",

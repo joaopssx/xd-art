@@ -201,6 +201,10 @@ actions!(
         StudioFullscreen,
         /// Read the theme file in use again.
         ReloadTheme,
+        /// Run a script on the sprite.
+        RunScript,
+        /// Stop the script that is running.
+        StopScript,
         /// Shift the layer's pixels left, wrapping around the canvas.
         ShiftLeft,
         /// Shift the layer's pixels right, wrapping around the canvas.
@@ -398,6 +402,8 @@ pub const SHORTCUTS: &[(&str, &str, &str)] = &[
     ("", "", mark("advanced options on or off")),
     ("f11", "cmd-ctrl-f", mark("full screen on or off")),
     ("", "", mark("reload the theme")),
+    ("", "", mark("run a script")),
+    ("", "", mark("stop the running script")),
 ];
 
 /// `docs/studio/shortcuts.md`, made from [`SHORTCUTS`] and the tool keys, so the page
@@ -627,6 +633,8 @@ pub fn command(i: usize) -> Option<Box<dyn Action>> {
         96 => Box::new(AdvancedMode),
         97 => Box::new(StudioFullscreen),
         98 => Box::new(ReloadTheme),
+        99 => Box::new(RunScript),
+        100 => Box::new(StopScript),
         _ => return None,
     })
 }
@@ -928,6 +936,8 @@ mod tests {
             ("AdvancedMode", "advanced options on or off"),
             ("StudioFullscreen", "full screen on or off"),
             ("ReloadTheme", "reload the theme"),
+            ("RunScript", "run a script"),
+            ("StopScript", "stop the running script"),
         ];
         assert_eq!(pairs.len(), SHORTCUTS.len());
         for (i, (action, label)) in pairs.iter().enumerate() {
