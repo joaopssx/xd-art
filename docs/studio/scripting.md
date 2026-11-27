@@ -420,6 +420,28 @@ color's alpha), `ink` (`"simple"`, `"alpha"`, `"lock-alpha"`, `"copy-alpha"`,
 The same call always draws the same pixels: the spray's dots come from its `seed` (0
 when left out), never from the clock.
 
+The selection tools work the same way and hand back the mask they made:
+
+| Call | Selects |
+| --- | --- |
+| `tools:selectRect(x, y, w, h, opts)` | A rectangle. |
+| `tools:selectEllipse(x, y, w, h, opts)` | An ellipse in that box. |
+| `tools:lasso(points, opts)` | The shape the path closes, three points or more. |
+| `tools:wand(x, y, opts)` | Pixels like that one, with `tolerance`, `contiguous`, `layer` and `frame`. |
+| `tools:selectColor(c, opts)` | Every pixel of the layer with that color. |
+
+Each also changes the selection with its mask, as `opts.how` says (`"replace"`, the
+default, `"add"`, `"subtract"` or `"intersect"`), unless `opts.apply` is `false`. A mask
+has `width`, `height`, `count` (its pixels), `bounds` (a table, or `nil` when empty),
+`mask:contains(x, y)`, `mask:get(x, y)` (0 to 255) and `mask:select(how)`, which puts it
+in the selection later.
+
+```lua
+local m = tools:wand(4, 4, { tolerance = 8, apply = false })
+console.log("the wand found", m.count, "pixels")
+if m.count < 200 then m:select("add") end
+```
+
 ```lua
 tools:rect(2, 2, 12, 8, { filled = true, color = color.hex("#2b4a6f") })
 tools:line(2, 10, 13, 10, { brush = "square", size = 2 })

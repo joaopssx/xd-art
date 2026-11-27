@@ -204,6 +204,7 @@ pub struct LTools(pub Shared);
 impl UserData for LTools {
     fn add_methods<M: UserDataMethods<Self>>(m: &mut M) {
         super::draw::methods(m);
+        super::masks::methods(m);
     }
 
     fn add_fields<F: UserDataFields<Self>>(f: &mut F) {

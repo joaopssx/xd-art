@@ -25,6 +25,7 @@ mod doc;
 mod draw;
 mod files;
 mod image;
+mod masks;
 pub mod perm;
 mod timeline;
 
