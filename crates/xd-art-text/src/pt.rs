@@ -405,9 +405,18 @@ pub(crate) static TABLE: &[(&str, &str)] = &[
     ("colors", "cores"),
     ("colors drawn", "cores desenhadas"),
     ("column", "coluna"),
-    ("command needs --out <folder> or --in-place", "command precisa de --out <pasta> ou --in-place"),
-    ("command needs a command name, like SelectAll", "command precisa do nome de um comando, como SelectAll"),
-    ("command needs at least one file", "command precisa de pelo menos um arquivo"),
+    (
+        "command needs --out <folder> or --in-place",
+        "command precisa de --out <pasta> ou --in-place",
+    ),
+    (
+        "command needs a command name, like SelectAll",
+        "command precisa do nome de um comando, como SelectAll",
+    ),
+    (
+        "command needs at least one file",
+        "command precisa de pelo menos um arquivo",
+    ),
     ("command palette", "paleta de comandos"),
     ("compact tool bar", "barra de ferramentas compacta"),
     ("complement", "complementar"),
@@ -995,6 +1004,7 @@ pub(crate) static TABLE: &[(&str, &str)] = &[
     ("no image yet", "nenhuma imagem ainda"),
     ("no keys", "sem teclas"),
     ("no layer", "nenhuma camada"),
+    ("no line {0} in the history", "não há a linha {0} no histórico"),
     ("no loop section", "sem trecho de repetição"),
     ("no other layer there", "nenhuma outra camada ali"),
     ("no palette matches", "nenhuma paleta combina"),
@@ -1860,7 +1870,10 @@ pub(crate) static TABLE: &[(&str, &str)] = &[
         "{0} is not a color like ff8800",
         "{0} não é uma cor no formato ff8800",
     ),
-    ("{0} is not a command scripts run on documents; see docs/studio/commands.md", "{0} não é um comando que scripts rodam em documentos; veja docs/studio/commands.md"),
+    (
+        "{0} is not a command scripts run on documents; see docs/studio/commands.md",
+        "{0} não é um comando que scripts rodam em documentos; veja docs/studio/commands.md",
+    ),
     ("{0} is not a frame number", "{0} não é um número de quadro"),
     (
         "{0} is not a permission; read, write, fetch, serve or run",

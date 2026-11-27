@@ -506,6 +506,66 @@ pub(crate) fn prepare(
     })
 }
 
+/// An interactive session: one Lua state kept between lines, as a shell needs.
+pub struct Repl {
+    p: Prepared,
+}
+
+impl Repl {
+    /// A session on `sprite` under `rules`; the permissions it may use are those
+    /// `rules` grants, as if its header declared them.
+    ///
+    /// # Errors
+    ///
+    /// The state could not be set up.
+    pub fn new(sprite: Sprite, at: Start, rules: &Rules) -> Result<Self, Failure> {
+        let declared: Vec<&str> = rules.grants.needs.iter().map(|n| n.name()).collect();
+        let header = format!("-- permissions: {}", declared.join(", "));
+        let p = prepare(sprite, at, &header, "shell", rules)?;
+        Ok(Self { p })
+    }
+
+    /// Runs one line: an expression shows its values, anything else just runs. Gives
+    /// what it printed and the values, line by line.
+    ///
+    /// # Errors
+    ///
+    /// The line failed; the message names it.
+    pub fn eval(&mut self, line: &str) -> Result<Vec<String>, String> {
+        // A fresh time limit for every line.
+        self.p.paused.set(self.p.start.elapsed());
+        let lua = &self.p.lua;
+        let as_value = lua
+            .load(format!("return {line}"))
+            .set_name("=shell")
+            .into_function();
+        let r = match as_value {
+            Ok(f) => f.call::<mlua::MultiValue>(()),
+            Err(_) => lua.load(line).set_name("=shell").eval::<mlua::MultiValue>(),
+        };
+        let mut out = std::mem::take(&mut self.p.ctx.borrow_mut().log);
+        match r {
+            Ok(values) => {
+                let shown: Vec<String> = values
+                    .iter()
+                    .map(|v| v.to_string().unwrap_or_else(|_| format!("{v:?}")))
+                    .collect();
+                if !shown.is_empty() {
+                    out.push(shown.join("	"));
+                }
+                Ok(out)
+            }
+            Err(e) => Err(message(&e, "shell")),
+        }
+    }
+
+    /// The document as the session left it.
+    #[must_use]
+    pub fn sprite(&self) -> Sprite {
+        self.p.ctx.borrow().sprite.clone()
+    }
+}
+
 /// Runs `code` on `sprite`, `at` being where the user is. The script's
 /// changes are one undo step called "script: `name`". `name` also names the script in
 /// error messages, with the line.
@@ -803,6 +863,26 @@ pub(crate) mod tests {
             assert_eq!(*row, back, "mirrored left to right");
         }
         assert!(a.iter().flatten().filter(|&&v| v != 0).count() > 40);
+    }
+
+    #[test]
+    fn the_shell_keeps_its_state_between_lines() {
+        let mut r = Repl::new(sprite(), Start::default(), &Rules::default()).unwrap();
+        assert_eq!(r.eval("x = 20").unwrap(), Vec::<String>::new());
+        assert_eq!(r.eval("x + 1").unwrap(), ["21"]);
+        assert_eq!(
+            r.eval("print('hi') return sprite.width, 2").unwrap(),
+            ["hi", "4	2"]
+        );
+        let e = r.eval("nope()").unwrap_err();
+        assert!(e.contains("shell:1"), "{e}");
+        assert!(
+            r.eval("fs.read").unwrap() == ["nil"],
+            "nothing granted, nothing there"
+        );
+        r.eval("sprite.layers[1].name = 'kept'").unwrap();
+        let s = r.sprite();
+        assert_eq!(s.layer(s.image_layers()[0]).unwrap().name, "kept");
     }
 
     #[test]

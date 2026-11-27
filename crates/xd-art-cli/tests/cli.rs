@@ -458,3 +458,42 @@ fn command_runs_one_studio_command_over_many_files() {
         );
     }
 }
+
+#[test]
+fn shell_runs_lua_typed_line_by_line() {
+    use std::io::Write as _;
+    let d = workdir("shell");
+    let input = sample(&d);
+    let mut child = bin()
+        .arg("shell")
+        .arg("--on")
+        .arg(&input)
+        .stdin(std::process::Stdio::piped())
+        .stdout(std::process::Stdio::piped())
+        .spawn()
+        .unwrap();
+    child
+        .stdin
+        .take()
+        .unwrap()
+        .write_all(
+            b"w = sprite.width
+w * 2
+!!
+:history
+",
+        )
+        .unwrap();
+    let out = child.wait_with_output().unwrap();
+    assert!(out.status.success());
+    let text = String::from_utf8_lossy(&out.stdout);
+    assert!(
+        text.contains(
+            "> 160
+> 160
+"
+        ),
+        "{text}"
+    );
+    assert!(text.contains("   3  w * 2"), "{text}");
+}

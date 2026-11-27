@@ -1,4 +1,4 @@
-//! Studio's document scripts without a window.
+//! Studio's document scripts without a window: `script`, `command` and `shell`.
 //!
 //! The same objects scripts have in Studio exist here. Nothing can ask the user, so the
 //! permissions a script may use are given with `--allow` (and kept inside `--root`
@@ -6,13 +6,14 @@
 //! everything worked, 1 when a script or a file failed, 2 for a mistake in the command
 //! line. With `--json`, each result is one JSON object on its own line.
 
+use std::io::{BufRead, Write};
 use std::path::{Path, PathBuf};
 
 use lexopt::prelude::*;
 use xd_art_doc::color::ColorMode;
 use xd_art_doc::sprite::Sprite;
 use xd_art_lua::studio::perm::{Grants, Need};
-use xd_art_lua::studio::{Rules, Start};
+use xd_art_lua::studio::{Repl, Rules, Start};
 use xd_art_text::{fill, tr};
 
 use crate::Usage;
@@ -188,6 +189,108 @@ pub fn script(mut p: lexopt::Parser) -> Result<bool, Usage> {
     }
 }
 
+/// `xd-art-cli shell [--on <sprite>] [--allow <list>] [--root <dir>]`: Lua typed line by
+/// line, on one document, with the history of the session.
+///
+/// # Errors
+///
+/// A mistake in the command line.
+pub fn shell(mut p: lexopt::Parser) -> Result<bool, Usage> {
+    let mut on: Option<PathBuf> = None;
+    let mut access = Access::default();
+    while let Some(arg) = p.next()? {
+        match arg {
+            Long("allow") => access.allow(&p.value()?.string()?)?,
+            Long("root") => access.grants.root = Some(PathBuf::from(p.value()?)),
+            Long("limit") => access.limit(p.value()?.parse()?),
+            Long("on") => on = Some(PathBuf::from(p.value()?)),
+            other => return Err(other.unexpected().into()),
+        }
+    }
+    let s = match document(on.as_deref()) {
+        Ok(s) => s,
+        Err(e) => {
+            eprintln!("{e}");
+            return Ok(false);
+        }
+    };
+    let at = start(&s);
+    let mut repl = match Repl::new(s, at, &access.rules(Vec::new(), on)) {
+        Ok(r) => r,
+        Err(f) => {
+            eprintln!("{}", f.message);
+            return Ok(false);
+        }
+    };
+    let stdin = std::io::stdin();
+    let mut out = std::io::stdout();
+    Ok(session(&mut repl, &mut stdin.lock(), &mut out))
+}
+
+/// The shell's loop over `input`, writing to `out`. `:history` lists the lines so far,
+/// `!n` runs line `n` again, `!!` the last one, `:quit` (or the end of the input) ends.
+/// Returns whether every line worked.
+pub fn session(repl: &mut Repl, input: &mut dyn BufRead, out: &mut dyn Write) -> bool {
+    let mut history: Vec<String> = Vec::new();
+    let mut clean = true;
+    loop {
+        let _ = write!(out, "> ");
+        let _ = out.flush();
+        let mut line = String::new();
+        match input.read_line(&mut line) {
+            Ok(0) | Err(_) => break,
+            Ok(_) => {}
+        }
+        let mut line = line.trim().to_owned();
+        if line.is_empty() {
+            continue;
+        }
+        match line.as_str() {
+            ":quit" | ":q" => break,
+            ":history" => {
+                for (i, h) in history.iter().enumerate() {
+                    let _ = writeln!(out, "{:>4}  {h}", i + 1);
+                }
+                continue;
+            }
+            "!!" => match history.last() {
+                Some(h) => line = h.clone(),
+                None => continue,
+            },
+            l if l.starts_with('!') => match l[1..]
+                .parse::<usize>()
+                .ok()
+                .and_then(|n| history.get(n.wrapping_sub(1)))
+            {
+                Some(h) => line = h.clone(),
+                None => {
+                    let _ = writeln!(
+                        out,
+                        "{}",
+                        fill(tr("no line {0} in the history"), &[&&l[1..]])
+                    );
+                    continue;
+                }
+            },
+            _ => {}
+        }
+        history.push(line.clone());
+        match repl.eval(&line) {
+            Ok(lines) => {
+                for l in lines {
+                    let _ = writeln!(out, "{l}");
+                }
+            }
+            Err(e) => {
+                clean = false;
+                let _ = writeln!(out, "{e}");
+            }
+        }
+    }
+    let _ = writeln!(out);
+    clean
+}
+
 /// A command line value as a Lua value: a whole number, `true` or `false`, or text.
 fn lua_value(v: &str) -> String {
     if v.parse::<i64>().is_ok() || v == "true" || v == "false" {
@@ -310,5 +413,26 @@ mod tests {
     #[test]
     fn json_strings_escape_what_json_needs() {
         assert_eq!(json("a\"b\\c\nd\te\u{1}"), r#""a\"b\\c\nd\te\u0001""#);
+    }
+
+    #[test]
+    fn the_shell_runs_lines_and_keeps_a_history() {
+        let s = Sprite::new(8, 4, ColorMode::Rgba).unwrap();
+        let at = start(&s);
+        let mut repl = Repl::new(s, at, &Rules::default()).unwrap();
+        let mut input = std::io::Cursor::new(
+            "x = 2\n\nx * 21\n!!\n!1\n:history\nbroken(\n!9\n:quit\nnot run\n",
+        );
+        let mut out = Vec::new();
+        let clean = session(&mut repl, &mut input, &mut out);
+        let text = String::from_utf8(out).unwrap();
+        assert!(!clean, "a line failed");
+        assert!(text.contains("> 42\n> 42\n"), "{text}");
+        assert!(
+            text.contains("   1  x = 2\n   2  x * 21\n   3  x * 21\n   4  x = 2\n"),
+            "{text}"
+        );
+        assert!(text.contains("no line 9"), "{text}");
+        assert!(!text.contains("not run"));
     }
 }

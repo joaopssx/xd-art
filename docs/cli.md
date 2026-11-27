@@ -19,6 +19,7 @@ xd-art-cli list palettes
 | `batch <inputs>... -o <folder> [options]` | the same settings over many files (or `--next-to-input` instead of `-o`) |
 | `script <file.lua> [options] [args]...` | runs a Studio document script, see below |
 | `command <Name> [key=value]... <files>...` | runs one Studio command on many files, see below |
+| `shell [--on <file>] [--allow <list>]` | Lua typed line by line on one document, see below |
 | `info <file>...` | prints size (and frame count for GIFs) from the file header |
 | `list <what>` | `palettes`, `presets`, `samplers`, `metrics` or `dithers` |
 | `--version`, `--help` | |
@@ -252,3 +253,22 @@ xd-art-cli command RoundDurations step=20 walk.xda run.xda --in-place --json
 
 With `--json`, every file gives one line, `{"input":"a.png","output":"out/a.png","ok":true}`
 or the same with `"ok":false,"error":"..."`. The exit code is 1 when any file failed.
+
+## shell
+
+`shell` opens an interactive Lua session on one document (`--on`, or a blank sprite),
+with the objects document scripts have and the permissions `--allow` gives. Each line
+runs as it is typed and keeps what the lines before it made; an expression shows its
+value (`sprite.width` prints `80`). `:history` lists the lines so far, `!n` runs line
+`n` again, `!!` the last one, and `:quit` or the end of the input ends the session.
+The shell reads plain lines, so arrow keys edit and recall lines where the terminal
+offers that itself (as Windows' console does), not everywhere. It also reads lines
+piped into it, which makes it scriptable. The exit code is 1 when a line failed.
+
+```text
+xd-art-cli shell --on hero.xda
+> #sprite.layers
+3
+> sprite.layers[3].name
+outline
+```
