@@ -232,11 +232,17 @@ going through the sprite's palette for indexed images.
 | `img:read(x, y, w, h)` | The pixels of a region, row by row, as one list. |
 | `img:write(x, y, w, h, list)` | Sets a region from such a list. |
 | `img:fill(v)` | Sets every pixel. |
+| `img:clone()` | A copy. |
+| `img:crop(x, y, w, h)` | A new image of that region, which must lie inside. |
+| `img:convert(mode)` | A copy in another mode; becoming indexed takes the nearest color of the sprite's palette. |
+| `img:paste(src, x, y, blend, opacity)` | Draws `src` over this image at `(x, y)`, clipped to it, with a blend mode name (`"normal"` when left out) and an opacity from 0 to 255 (255). |
+| `img:bytes()` | The raw pixels as a Lua string: 4 bytes a pixel in `"rgba"` (r, g, b, a), 1 in `"indexed"`, 2 in `"gray"` (value, alpha), rows from the top. |
+| `image.fromBytes(w, h, mode, s)` | An image from such a string, for pixels made or kept outside Lua. |
 
 Reading and writing a whole region in one call is far faster than one call per pixel:
 prefer `read` and `write` for anything larger than a few pixels.
 
-See `examples/studio/gradient.lua`.
+See `examples/studio/gradient.lua` and `examples/studio/tiles.lua`.
 
 ### color
 

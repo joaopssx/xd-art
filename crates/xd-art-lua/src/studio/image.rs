@@ -17,6 +17,11 @@
 //!   `img:write(x, y, w, h, list)` sets them. One call for a whole region is far faster
 //!   than a call for every pixel.
 //! - `img:fill(v)`
+//! - `img:clone()`, `img:crop(x, y, w, h)`, `img:convert(mode)` (new images)
+//! - `img:paste(src, x, y, blend, opacity)`: draws `src` over this image at `(x, y)`
+//!   with a blend mode (`"normal"` when left out) and opacity (255)
+//! - `img:bytes()`: the raw pixels as a Lua string, `mode` bytes per pixel, rows from the
+//!   top; `image.fromBytes(w, h, mode, s)` makes an image from such a string
 
 use std::cell::RefCell;
 use std::rc::Rc;
@@ -24,6 +29,7 @@ use std::rc::Rc;
 use mlua::{FromLua, Lua, Table, UserData, UserDataFields, UserDataMethods, Value};
 use xd_art_doc::color::{ColorMode, Rgba};
 use xd_art_doc::image::{Image, Rect};
+use xd_art_doc::layer::Blend;
 use xd_art_doc::sprite::{from_rgba, to_rgba};
 
 use super::{Shared, fail};
@@ -134,6 +140,26 @@ pub fn install(lua: &Lua, ctx: &Shared) -> mlua::Result<()> {
             Ok(LImage::new(&c, img))
         })?,
     )?;
+    let c = ctx.clone();
+    t.set(
+        "fromBytes",
+        lua.create_function(
+            move |_, (w, h, mode, bytes): (u32, u32, String, mlua::LuaString)| {
+                let mode = mode_of(&mode)?;
+                let data = bytes.as_bytes().to_vec();
+                let want = w as usize * h as usize * mode.bytes();
+                if data.len() != want {
+                    return Err(fail(format!(
+                        "{} bytes given; a {w}x{h} {} image has {want}",
+                        data.len(),
+                        mode.name()
+                    )));
+                }
+                let img = Image::from_bytes(w, h, mode, data).map_err(fail)?;
+                Ok(LImage::new(&c, img))
+            },
+        )?,
+    )?;
     lua.globals().set("image", t)
 }
 
@@ -212,6 +238,66 @@ impl UserData for LImage {
             i.1.borrow_mut().fill(v);
             Ok(())
         });
+        m.add_method("clone", |_, i, ()| {
+            Ok(LImage::new(&i.0, i.1.borrow().clone()))
+        });
+        m.add_method("crop", |_, i, (x, y, w, h): (i32, i32, u32, u32)| {
+            let img = i.1.borrow();
+            let r = region(&img, x, y, w, h)?;
+            let out = img.crop(r).map_err(fail)?;
+            Ok(LImage::new(&i.0, out))
+        });
+        m.add_method("convert", |_, i, mode: String| {
+            let to = mode_of(&mode)?;
+            let src = i.1.borrow();
+            let ctx = i.0.borrow();
+            let pal = ctx.sprite.palette();
+            if to == ColorMode::Indexed && src.mode() != ColorMode::Indexed && pal.is_empty() {
+                return Err(fail(
+                    "the sprite's palette is empty, so nothing can become indexed",
+                ));
+            }
+            let mut out = Image::new(src.width(), src.height(), to).map_err(fail)?;
+            for y in 0..src.height() {
+                for x in 0..src.width() {
+                    let c = to_rgba(src.mode(), pal, src.at(x, y));
+                    out.put(x, y, from_rgba(to, pal, c));
+                }
+            }
+            drop(ctx);
+            Ok(LImage::new(&i.0, out))
+        });
+        m.add_method(
+            "paste",
+            |_, i, (src, x, y, blend, opacity): (LImage, i32, i32, Option<String>, Option<i64>)| {
+                let mode = match blend.as_deref() {
+                    None => Blend::Normal,
+                    Some(b) => Blend::from_name(b)
+                        .ok_or_else(|| fail(format!("no blend mode called {b}")))?,
+                };
+                let opacity = u8::try_from(opacity.unwrap_or(255))
+                    .map_err(|_| fail("opacity runs from 0 to 255"))?;
+                // The same image pasted on itself: work from a copy.
+                let top = src.1.borrow().clone();
+                let ctx = i.0.borrow();
+                let pal = ctx.sprite.palette();
+                let mut dst = i.1.borrow_mut();
+                let area = Rect::new(x, y, top.width(), top.height()).intersect(dst.rect());
+                for py in area.y..area.bottom() {
+                    for px in area.x..area.right() {
+                        let s = to_rgba(top.mode(), pal, top.at((px - x) as u32, (py - y) as u32));
+                        let d = to_rgba(dst.mode(), pal, dst.at(px as u32, py as u32));
+                        let out = xd_art_paint::blend::blend(mode, d, s, opacity);
+                        let v = from_rgba(dst.mode(), pal, out);
+                        dst.put(px as u32, py as u32, v);
+                    }
+                }
+                Ok(())
+            },
+        );
+        m.add_method("bytes", |lua, i, ()| {
+            lua.create_string(i.1.borrow().bytes())
+        });
         m.add_meta_method("__tostring", |_, i, ()| {
             let img = i.1.borrow();
             Ok(format!(
@@ -250,6 +336,49 @@ mod tests {
         ")
         .unwrap();
         assert_eq!(o.log, ["image 4x3 rgba"]);
+    }
+
+    #[test]
+    fn clone_crop_paste_convert_and_bytes() {
+        go(r"
+            local red, blue = color.rgba(255, 0, 0), color.rgba(0, 0, 255)
+            local a = image.new(4, 4)
+            a:fill(red)
+            local b = a:clone()
+            b:fill(blue)
+            assert(a:get(0, 0) == red, 'a clone is its own image')
+            local c = b:crop(1, 1, 2, 2)
+            assert(c.width == 2 and c:get(1, 1) == blue)
+            a:paste(c, 3, 3)
+            assert(a:get(3, 3) == blue and a:get(2, 2) == red, 'clipped to the image')
+            local half = image.new(1, 1)
+            half:fill(color.rgba(255, 255, 255))
+            a:paste(half, 0, 0, 'normal', 128)
+            local m = a:color(0, 0)
+            assert(m.r == 255 and m.g == 128, 'half white over red: ' .. m.g)
+            local g = a:convert('gray')
+            assert(g.mode == 'gray' and g.width == 4)
+            local s = a:bytes()
+            assert(#s == 4 * 4 * 4)
+            local d = image.fromBytes(4, 4, 'rgba', s)
+            assert(d:get(3, 3) == blue and d:get(1, 0) == red)
+        ")
+        .unwrap();
+        for (code, says) in [
+            (
+                "image.fromBytes(2, 2, 'rgba', 'abc')",
+                "a 2x2 rgba image has 16",
+            ),
+            (
+                "image.new(2, 2):paste(image.new(1, 1), 0, 0, 'glow')",
+                "glow",
+            ),
+            ("image.new(2, 2):convert('indexed')", "palette is empty"),
+            ("image.new(2, 2):crop(1, 1, 3, 3)", "not inside"),
+        ] {
+            let f = go(code).unwrap_err();
+            assert!(f.message.contains(says), "{code}: {}", f.message);
+        }
     }
 
     #[test]
