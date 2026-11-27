@@ -234,6 +234,8 @@ impl Studio {
                 }
                 Answer::Disabled(why) => {
                     let name = script.tools[g.tool].name.clone();
+                    self.console
+                        .push(&script.name, super::console::Level::Error, &why);
                     self.notice =
                         Some(fill(tr("tool {0} was switched off: {1}"), &[&name, &why]).into());
                     self.script_tool = None;

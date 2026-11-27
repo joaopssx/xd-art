@@ -44,6 +44,8 @@ pub struct Running {
     pub progress: Arc<Mutex<Option<Progress>>>,
     /// Where its dialogs arrive.
     pub dialogs: Option<std::sync::mpsc::Receiver<super::scriptdlg::Pending>>,
+    /// Its text, to show the line an error names.
+    pub code: String,
 }
 
 /// What the active document showed, to tell which events happened.
@@ -84,9 +86,6 @@ pub fn changes(a: &Seen, b: &Seen) -> Vec<&'static str> {
     }
     v
 }
-
-/// The longest list of lines listeners printed that Studio keeps.
-const KEPT_LINES: usize = 500;
 
 /// A script waiting for the user to allow what it asks for.
 #[derive(Debug)]
@@ -448,8 +447,13 @@ impl Studio {
             while let Ok(r) = l.reports.try_recv() {
                 changed = true;
                 match r {
-                    Report::Line(line) => self.script_lines.push(format!("{}: {line}", l.name)),
+                    Report::Line(line) => self.console.push_log(&l.name, &[line]),
                     Report::Failed { event, message } => {
+                        self.console.push(
+                            &l.name,
+                            super::console::Level::Error,
+                            &format!("{event}: {message}"),
+                        );
                         self.notice = Some(
                             fill(
                                 tr("{0} stopped handling {1}: {2}"),
@@ -460,6 +464,7 @@ impl Studio {
                     }
                     Report::Ended(why) => {
                         if let Some(m) = why {
+                            self.console.push(&l.name, super::console::Level::Error, &m);
                             self.notice =
                                 Some(fill(tr("script {0} failed: {1}"), &[&l.name, &m]).into());
                         }
@@ -471,8 +476,6 @@ impl Studio {
         for i in ended.into_iter().rev() {
             self.listeners.remove(i);
         }
-        let extra = self.script_lines.len().saturating_sub(KEPT_LINES);
-        self.script_lines.drain(..extra);
         if changed {
             cx.notify();
         }
@@ -579,6 +582,7 @@ impl Studio {
             started: Instant::now(),
             progress,
             dialogs: Some(dialogs),
+            code: code.clone(),
         });
         let handle = window.window_handle();
         // Repaints the status bar while the script runs, for its time and progress, and
@@ -632,16 +636,24 @@ impl Studio {
         window: &mut Window,
         cx: &mut Context<Self>,
     ) {
-        self.script = None;
+        let code = self.script.take().map(|r| r.code).unwrap_or_default();
         self.script_dialog = None;
         let o = match done {
-            Ok(o) => o,
+            Ok(o) => {
+                self.console.push_log(name, &o.log);
+                o
+            }
             Err(e) if e.contains(lua::STOPPED) => {
+                self.console
+                    .push(name, super::console::Level::Warn, lua::STOPPED);
                 self.notice = Some(fill(tr("script {0} stopped"), &[&name]).into());
                 cx.notify();
                 return;
             }
             Err(e) => {
+                let short = super::console::short_error(&e, name, &code);
+                self.console
+                    .push(name, super::console::Level::Error, &short);
                 self.notice = Some(fill(tr("script {0} failed: {1}"), &[&name, &e]).into());
                 cx.notify();
                 return;

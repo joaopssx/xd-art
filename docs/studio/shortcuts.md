@@ -115,6 +115,7 @@ command palette (Ctrl+K) runs any of them, with or without keys.
 | rescan the scripts folder | none | none |
 | open the scripts folder | none | none |
 | install a script | none | none |
+| script console | none | none |
 
 ## Tools
 

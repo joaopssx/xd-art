@@ -582,6 +582,7 @@ pub(crate) static TABLE: &[(&str, &str)] = &[
         "error diffusion with the error averaged over channels; fewer color specks",
         "difusão de erro com a média dos canais; menos pontinhos coloridos",
     ),
+    ("errors", "erros"),
     ("escape closes", "esc fecha"),
     (
         "every action's keys, to see and change",
@@ -871,6 +872,7 @@ pub(crate) static TABLE: &[(&str, &str)] = &[
     ("loaded file", "arquivo carregado"),
     ("loading", "carregando"),
     ("lock", "travar"),
+    ("log", "registro"),
     ("longer", "mais longo"),
     ("loop", "repetir"),
     (
@@ -1334,6 +1336,7 @@ pub(crate) static TABLE: &[(&str, &str)] = &[
     ("scale: {0}x", "escala: {0}x"),
     ("scanlines", "scanlines"),
     ("screen", "tela"),
+    ("script console", "console de scripts"),
     (
         "script needs a .lua file",
         "script precisa de um arquivo .lua",
@@ -1691,6 +1694,7 @@ pub(crate) static TABLE: &[(&str, &str)] = &[
     ("tools added: {0}", "ferramentas adicionadas: {0}"),
     ("top", "em cima"),
     ("toward the last color", "na direção da última cor"),
+    ("trace", "rastro"),
     ("transform by numbers", "transformar por números"),
     ("transitions off", "transições desligadas"),
     ("transitions off or on", "transições, liga ou desliga"),
@@ -1777,6 +1781,7 @@ pub(crate) static TABLE: &[(&str, &str)] = &[
     ("view", "exibir"),
     ("visible layers only", "só camadas visíveis"),
     ("warm", "quente"),
+    ("warnings", "avisos"),
     ("what is seen", "o que se vê"),
     (
         "what scripts were allowed for good; a script that changes asks again",

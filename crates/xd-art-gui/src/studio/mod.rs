@@ -14,6 +14,7 @@ pub mod checker;
 pub mod clip;
 pub mod closing;
 pub mod cmdpal;
+pub mod console;
 pub mod cursor;
 pub mod curvedit;
 
@@ -214,8 +215,8 @@ pub struct Studio {
     listeners: Vec<xd_art_lua::studio::events::Listener>,
     /// What the active document showed at the last render, to see what changed.
     seen: Option<scripts::Seen>,
-    /// Lines listening scripts printed, newest last.
-    script_lines: Vec<String>,
+    /// What scripts printed, warned and failed with.
+    console: console::Console,
     /// Running tool scripts, whose tools are in the tool bar.
     tool_scripts: Vec<xd_art_lua::studio::tooling::ToolScript>,
     /// The option values of every script tool, by script and tool, in each tool's order.
@@ -392,7 +393,7 @@ impl Studio {
             perm_manager: None,
             listeners: Vec::new(),
             seen: None,
-            script_lines: Vec::new(),
+            console: console::Console::default(),
             tool_scripts: Vec::new(),
             tool_options: Vec::new(),
             script_tool: None,
@@ -1950,6 +1951,7 @@ impl Render for Studio {
             }))
             .on_action(cx.listener(|s, _: &keys::RunScript, window, cx| s.pick_script(window, cx)))
             .on_action(cx.listener(|s, _: &keys::ScriptsMenu, _, cx| s.toggle_scripts_menu(cx)))
+            .on_action(cx.listener(|s, _: &keys::ScriptConsole, _, cx| s.toggle_console(cx)))
             .on_action(cx.listener(|s, _: &keys::RescanScripts, _, cx| {
                 s.script_catalog = None;
                 s.rescan_scripts(cx);
@@ -2325,6 +2327,7 @@ impl Render for Studio {
             .children(self.perm_prompt_view(t, cx).map(gpui::deferred))
             .children(self.perm_manager_view(t, cx).map(gpui::deferred))
             .children(self.scripts_menu_view(t, cx).map(gpui::deferred))
+            .children(self.console_view(t, cx).map(gpui::deferred))
             .children(self.palette_load_view(t, cx).map(gpui::deferred))
             .children(self.properties_view(t, cx).map(gpui::deferred))
             .children(self.mode_dialog_view(t, cx).map(gpui::deferred))

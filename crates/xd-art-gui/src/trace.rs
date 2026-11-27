@@ -64,9 +64,27 @@ pub fn exit_after() -> Option<&'static str> {
     })
 }
 
+/// The trace lines written so far, newest last, at most 500; empty when tracing is off.
+fn kept() -> &'static std::sync::Mutex<Vec<String>> {
+    static KEPT: OnceLock<std::sync::Mutex<Vec<String>>> = OnceLock::new();
+    KEPT.get_or_init(|| std::sync::Mutex::new(Vec::new()))
+}
+
+/// The trace lines written so far, for Studio's console.
+#[must_use]
+pub fn recent() -> Vec<String> {
+    kept().lock().map(|v| v.clone()).unwrap_or_default()
+}
+
 /// Writes one trace line. Errors writing it are ignored: the trace must never break
 /// the program it measures.
 pub fn line(text: &str) {
+    if enabled()
+        && let Ok(mut v) = kept().lock()
+        && v.len() < 500
+    {
+        v.push(text.to_owned());
+    }
     match sink() {
         Sink::Off => {}
         Sink::Stderr => eprintln!("xd-art trace: {text}"),

@@ -300,6 +300,23 @@ script waits while it is open, and the time it waits does not count against its 
 limit. Without Studio's window, as on the command line, `show()` opens nothing and
 returns `true` with every value as the description gave it, so the script runs on its
 defaults.
+### The script console
+
+"script console" (in the command palette) opens a panel with everything scripts
+printed, warned and failed with: one-off scripts, listeners and tools. Each line has
+the time since Studio started, the script and its level; the chips above show or hide
+log lines, warnings, errors and trace lines, and "clear" empties it. A failed script's
+error shows the line it names with that line of code under it:
+
+```text
+   12.4  shadow.lua   shadow.lua:3: attempt to index a nil value
+                          3 | x.y = 1
+```
+
+With `XD_ART_TRACE` set, Studio's own trace lines (startup times and the like) are
+there too. The console keeps the newest 1000 lines whether it is open or not, which is
+only a list of strings; it draws, and does anything else, only while open.
+
 ### console
 
 `console.log(...)`, `console.warn(...)` and `console.error(...)` write a line to the

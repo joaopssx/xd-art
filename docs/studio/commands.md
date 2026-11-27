@@ -117,3 +117,4 @@ window.
 | `RescanScripts` | rescan the scripts folder | interface | none |
 | `OpenScriptsFolder` | open the scripts folder | interface | none |
 | `InstallScript` | install a script | interface | none |
+| `ScriptConsole` | script console | interface | none |
