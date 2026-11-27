@@ -614,6 +614,48 @@ mod tests {
         );
     }
 
+    /// The gallery example holds every kind of widget and runs its callbacks.
+    #[test]
+    fn the_widget_gallery_has_every_widget() {
+        let root = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("../..");
+        let code =
+            std::fs::read_to_string(root.join("examples/studio/widget-gallery.lua")).unwrap();
+        let host = Arc::new(Script {
+            events: vec![
+                Event::Changed("count".into(), Value::Number(5.0)),
+                Event::Clicked("reset".into()),
+                Event::Changed("count".into(), Value::Number(7.0)),
+                Event::Closed(true),
+            ],
+            shown: std::sync::Mutex::new(Vec::new()),
+            updates: std::sync::Mutex::new(None),
+        });
+        let rules = Rules {
+            dialogs: Some(Dialogs(host.clone())),
+            ..Rules::default()
+        };
+        let o = run(
+            sprite(),
+            Start::default(),
+            &code,
+            "widget-gallery.lua",
+            &rules,
+        )
+        .unwrap();
+        assert_eq!(o.log, ["ok	7	56	gallery	false	circle"]);
+        fn kinds(ws: &[Widget], out: &mut std::collections::BTreeSet<&'static str>) {
+            for w in ws {
+                out.insert(kind_name(&w.kind));
+                if let Kind::Row(k) | Kind::Column(k) = &w.kind {
+                    kinds(k, out);
+                }
+            }
+        }
+        let mut seen = std::collections::BTreeSet::new();
+        kinds(&host.shown.lock().unwrap()[0].widgets, &mut seen);
+        assert_eq!(seen.len(), 13, "{seen:?}");
+    }
+
     #[test]
     fn bad_descriptions_are_clear_errors() {
         for (code, says) in [

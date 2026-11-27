@@ -215,6 +215,30 @@ if d:show() then
 end
 ```
 
+Every widget takes `label` (text shown before it). Those with a value need an `id`,
+unique in the dialog, and take `value` for where they start:
+
+| `type` | Fields | Its value |
+| --- | --- | --- |
+| `label` | `text` | none |
+| `separator` | | none |
+| `button` | `id`, `text`, `onclick` | none; `onclick(dlg)` runs when pressed |
+| `text` | `id`, `value` | text |
+| `number` | `id`, `value`, `min`, `max`, `step` (1) | a number; minus and plus change it by `step`, a click on it lets the user type one |
+| `slider` | `id`, `value`, `min` (0), `max` (100) | a number |
+| `check` | `id`, `text`, `value` | `true` or `false` |
+| `choice` | `id`, `options` (a list of text), `value` (one of them) | the chosen option's text |
+| `color` | `id`, `value` (`tools.color` when left out) | a packed color, picked from the tool colors and the palette |
+| `palette` | `id`, `colors` (the sprite's palette when left out), `value` | the chosen color |
+| `image` | `image` (an image object) | none; shows the image, large ones sampled to fit |
+| `row`, `column` | widgets in its list part | none; lays them out side by side or one under the other |
+
+Whole numbers come back as Lua integers. A value set with `dlg:set` must suit its
+widget (`dlg:set("width", "wide")` on a number is an error); numbers are kept inside
+their range. `examples/studio/widget-gallery.lua` shows every widget at once, with
+callbacks that change each other, and is the dialog to open by hand to check how they
+look.
+
 Studio draws the dialog as a panel over the canvas in the theme, with its own OK and
 Cancel; the rest of the window, footer included, stays as it is and keeps working. The
 script waits while it is open, and the time it waits does not count against its time
