@@ -3,6 +3,7 @@
 //! about gpui.
 
 pub mod assets;
+pub mod form;
 pub mod slider;
 pub mod theme;
 pub mod usertheme;
