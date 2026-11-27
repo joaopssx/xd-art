@@ -169,6 +169,14 @@ console.warn("the sprite is not indexed")
 | `sprite.frame` | The frame shown; set it to a frame or a number from 1. |
 | `sprite:cel(layer, frame)` | The cel of `layer` in `frame` (a frame or a number), or `nil` when that frame is empty there. |
 | `sprite.palette`, `sprite.selection` | See below. |
+| `sprite:resize(w, h)` | Resizes the whole sprite with nearest neighbour; cels and slices follow. |
+| `sprite:canvasSize(w, h, anchor)` | Changes the canvas, keeping the drawing at `anchor` in place: `"top-left"`, `"top"`, `"top-right"`, `"left"`, `"center"` (the default), `"right"`, `"bottom-left"`, `"bottom"`, `"bottom-right"`. |
+| `sprite:crop(x, y, w, h)` | Makes that rectangle the canvas; it may reach outside. |
+| `sprite:trim(margin)` | Cuts away the transparent border, leaving `margin` pixels (0). Returns whether anything changed. |
+| `sprite:setMode(mode, dither)` | Changes the color mode, with a dither strength from 0 to 100 when becoming indexed. |
+
+These keep to the same size limits as the interface, and inside a script each is part
+of the script's single undo step.
 
 See `examples/studio/layers.lua`.
 

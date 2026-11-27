@@ -5,6 +5,9 @@
 //!   `sprite.frames`: every frame, as a list
 //! - `sprite.layer` and `sprite.frame`: the active ones, which can be set
 //! - `sprite:cel(layer, frame)`: the cel there, or `nil`
+//! - `sprite:resize(w, h)`, `sprite:canvasSize(w, h, anchor)`, `sprite:crop(x, y, w,
+//!   h)`, `sprite:trim(margin)` and `sprite:setMode(mode, dither)`: document changes,
+//!   each an undo step of its own inside a transaction, with the interface's limits
 //! - a layer: `name`, `visible`, `locked`, `opacity` (0 to 255), `blend` (a blend mode's
 //!   name, like `"multiply"`), all settable; `kind` (`"image"` or `"group"`), `parent`
 //!   (a group or `nil`), `index` (its place in `sprite.layers`), `layer:cel(frame)`
@@ -17,6 +20,7 @@
 //! layer as it is now, and fails clearly once the layer is gone.
 
 use mlua::{FromLua, Lua, UserData, UserDataFields, UserDataMethods, Value};
+use xd_art_doc::canvas::Anchor;
 use xd_art_doc::layer::{Blend, Kind, LayerId};
 
 use super::{Shared, fail};
@@ -121,6 +125,41 @@ impl UserData for LSprite {
                 .sprite
                 .cel(l.1, i)
                 .map(|_| LCel(s.0.clone(), l.1, i)))
+        });
+        m.add_method("resize", |_, s, (w, h): (u32, u32)| {
+            xd_art_paint::scale::resize_sprite(&mut s.0.borrow_mut().sprite, w, h)
+                .map_err(|e| fail(format!("cannot resize to {w}x{h}: {e}")))
+        });
+        m.add_method(
+            "canvasSize",
+            |_, s, (w, h, anchor): (u32, u32, Option<String>)| {
+                let a = anchor_of(anchor.as_deref().unwrap_or("center"))?;
+                s.0.borrow_mut()
+                    .sprite
+                    .resize_canvas(w, h, a)
+                    .map_err(|e| fail(format!("cannot make the canvas {w}x{h}: {e}")))
+            },
+        );
+        m.add_method("crop", |_, s, (x, y, w, h): (i32, i32, u32, u32)| {
+            s.0.borrow_mut()
+                .sprite
+                .crop(xd_art_doc::image::Rect::new(x, y, w, h))
+                .map_err(|e| fail(format!("cannot crop to {w}x{h}: {e}")))
+        });
+        m.add_method("trim", |_, s, margin: Option<u32>| {
+            s.0.borrow_mut()
+                .sprite
+                .trim_with_margin(margin.unwrap_or(0))
+                .map_err(fail)
+        });
+        m.add_method("setMode", |_, s, (mode, dither): (String, Option<u8>)| {
+            let mode = super::image::mode_of(&mode)?;
+            let mut c = s.0.borrow_mut();
+            match dither {
+                Some(d) if d > 0 => c.sprite.set_mode_dithered(mode, d.min(100)),
+                _ => c.sprite.set_mode(mode),
+            }
+            .map_err(|e| fail(format!("cannot change to {}: {e}", mode.name())))
         });
         m.add_meta_method("__tostring", |_, s, ()| {
             let c = s.0.borrow();
@@ -318,6 +357,26 @@ impl UserData for LCel {
     }
 }
 
+/// The anchor called `name`, like `"top-left"` or `"center"`.
+fn anchor_of(name: &str) -> mlua::Result<Anchor> {
+    const NAMES: [&str; 9] = [
+        "top-left",
+        "top",
+        "top-right",
+        "left",
+        "center",
+        "right",
+        "bottom-left",
+        "bottom",
+        "bottom-right",
+    ];
+    NAMES
+        .iter()
+        .position(|&n| n == name)
+        .map(|i| Anchor::ALL[i])
+        .ok_or_else(|| fail(format!("no anchor called {name}; {}", NAMES.join(", "))))
+}
+
 #[cfg(test)]
 mod tests {
     use super::super::tests::go;
@@ -367,6 +426,37 @@ mod tests {
         );
         let f = go("sprite:cel(sprite.layers[1], 1).image = image.new(2, 2, 'gray')").unwrap_err();
         assert!(f.message.contains("convert it first"), "{}", f.message);
+    }
+
+    #[test]
+    fn document_changes_from_a_script() {
+        let o = go(r"
+            sprite:resize(8, 6)
+            assert(sprite.width == 8 and sprite.height == 6)
+            sprite:canvasSize(10, 6, 'top-left')
+            assert(sprite.width == 10)
+            sprite:crop(1, 1, 4, 4)
+            assert(sprite.width == 4 and sprite.height == 4)
+            sprite:setMode('gray')
+            assert(sprite.mode == 'gray')
+            print(sprite:trim())
+        ")
+        .unwrap();
+        assert_eq!(o.sprite.mode(), xd_art_doc::color::ColorMode::Gray);
+        assert_eq!(
+            o.sprite.history().done().count(),
+            1,
+            "one step for the script"
+        );
+        for (code, says) in [
+            ("sprite:resize(0, 4)", "cannot resize"),
+            ("sprite:resize(100000, 4)", "cannot resize"),
+            ("sprite:canvasSize(4, 4, 'middle')", "top-left"),
+            ("sprite:setMode('cmyk')", "cmyk"),
+        ] {
+            let f = go(code).unwrap_err();
+            assert!(f.message.contains(says), "{code}: {}", f.message);
+        }
     }
 
     #[test]

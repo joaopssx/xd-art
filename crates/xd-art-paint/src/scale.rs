@@ -406,8 +406,56 @@ pub fn scale_sprite(s: &mut Sprite, factor: u32, method: Method) -> Result<()> {
     Ok(())
 }
 
+/// Resizes the whole sprite to `width` by `height` with nearest neighbour, as one undo
+/// step: every cel grows or shrinks by the same ratio and moves with it, and slices
+/// follow.
+///
+/// # Errors
+///
+/// A zero size or one above the sprite's limit.
+pub fn resize_sprite(s: &mut Sprite, width: u32, height: u32) -> Result<()> {
+    let (w, h) = s.size();
+    if width == 0 || height == 0 {
+        return Err(Error::Doc(xd_art_doc::Error::Invalid("sprite size")));
+    }
+    let along = |v: i64, from: u32, to: u32| (v * i64::from(to)).div_euclid(i64::from(from));
+    let image = |img: &Image| {
+        let iw = along(i64::from(img.width()), w, width).max(1) as u32;
+        let ih = along(i64::from(img.height()), h, height).max(1) as u32;
+        nearest(img, iw, ih).map_err(|e| match e {
+            Error::Doc(d) => d,
+            _ => xd_art_doc::Error::Invalid("resize"),
+        })
+    };
+    s.remake(width, height, "resize sprite", &image, &|x, y| {
+        (
+            along(i64::from(x), w, width) as i32,
+            along(i64::from(y), h, height) as i32,
+        )
+    })?;
+    Ok(())
+}
+
 #[cfg(test)]
 mod tests {
+
+    #[test]
+    fn resizing_a_sprite_moves_and_resizes_every_cel() {
+        let mut s = Sprite::new(8, 4, ColorMode::Rgba).unwrap();
+        let l = s.image_layers()[0];
+        let mut img = Image::new(4, 2, ColorMode::Rgba).unwrap();
+        img.fill(0xff00_00ff);
+        s.put_cel(l, 0, img, (4, 2), 255).unwrap();
+        resize_sprite(&mut s, 16, 2).unwrap();
+        assert_eq!(s.size(), (16, 2));
+        let c = s.cel(l, 0).unwrap();
+        assert_eq!((c.x, c.y), (8, 1));
+        let i = s.cel_image(l, 0).unwrap();
+        assert_eq!((i.width(), i.height()), (8, 1));
+        assert_eq!(s.history().done().last(), Some("resize sprite"));
+        assert!(resize_sprite(&mut s, 0, 4).is_err());
+        assert!(resize_sprite(&mut s, 100_000, 4).is_err());
+    }
 
     #[test]
     fn skewing_moves_whole_rows_and_columns() {
