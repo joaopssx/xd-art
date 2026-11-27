@@ -64,6 +64,7 @@ pub mod rotdlg;
 pub mod scriptdlg;
 pub mod scriptfmt;
 pub mod scripts;
+pub mod scripttools;
 pub mod selecting;
 pub mod session;
 pub mod settings;
@@ -214,6 +215,14 @@ pub struct Studio {
     seen: Option<scripts::Seen>,
     /// Lines listening scripts printed, newest last.
     script_lines: Vec<String>,
+    /// Running tool scripts, whose tools are in the tool bar.
+    tool_scripts: Vec<xd_art_lua::studio::tooling::ToolScript>,
+    /// The option values of every script tool, by script and tool, in each tool's order.
+    tool_options: Vec<Vec<Vec<(String, String)>>>,
+    /// The script tool in hand, by script and tool, instead of one of Studio's own.
+    script_tool: Option<(usize, usize)>,
+    /// A script tool's gesture in progress.
+    gesture: Option<scripttools::Gesture>,
     /// The permissions manager, with the store as read when it opened.
     perm_manager: Option<xd_art_lua::studio::perm::Store>,
     gen_dlg: Option<gendlg::GenDialog>,
@@ -379,6 +388,10 @@ impl Studio {
             listeners: Vec::new(),
             seen: None,
             script_lines: Vec::new(),
+            tool_scripts: Vec::new(),
+            tool_options: Vec::new(),
+            script_tool: None,
+            gesture: None,
             gen_dlg: None,
             ref_images: refs::Loaded::new(),
             ref_pixels: None,
@@ -968,6 +981,9 @@ impl Studio {
         let Some(p) = self.pointer(e.position, button, e.modifiers) else {
             return;
         };
+        if self.script_press(&p, cx) {
+            return;
+        }
         if self.place_pivot((p.at.0.floor() as i32, p.at.1.floor() as i32), cx) {
             return;
         }
@@ -1017,6 +1033,12 @@ impl Studio {
         e: &gpui::MouseMoveEvent,
         cx: &mut Context<Self>,
     ) -> bool {
+        if self.gesture.is_some() {
+            if let Some(p) = self.pointer(e.position, input::Button::Primary, e.modifiers) {
+                self.script_drag(&p);
+            }
+            return true;
+        }
         if !self.input.busy() {
             return false;
         }
@@ -1032,6 +1054,12 @@ impl Studio {
     }
 
     fn release(&mut self, e: &gpui::MouseUpEvent, cx: &mut Context<Self>) {
+        if self.gesture.is_some() {
+            if let Some(p) = self.pointer(e.position, input::Button::Primary, e.modifiers) {
+                self.script_release(&p, cx);
+            }
+            return;
+        }
         if !self.input.busy() {
             return;
         }
@@ -1231,7 +1259,7 @@ impl Studio {
             }
             for &tl in *group {
                 let key = tl.key().to_uppercase();
-                let on = self.tools.tool == tl;
+                let on = self.tools.tool == tl && self.script_tool.is_none();
                 strip = strip.child(
                     div()
                         .id(("tool", tl as usize))
@@ -1250,13 +1278,13 @@ impl Studio {
                         )
                         .tooltip(Tooltip::text(tr(tl.name()), Some(&key), t))
                         .on_click(cx.listener(move |s, _, _, cx| {
-                            s.tools.select(tl);
+                            s.select_tool(tl);
                             cx.notify();
                         })),
                 );
             }
         }
-        strip
+        strip.children(self.script_tool_buttons(side, t, cx))
     }
 
     fn preset_menu(&self, t: Palette, cx: &mut Context<Self>) -> impl IntoElement {
@@ -2166,7 +2194,7 @@ impl Render for Studio {
                     return;
                 }
                 if let Some(t) = tool::Tool::by_key(&e.keystroke.key) {
-                    s.tools.select(t);
+                    s.select_tool(t);
                     cx.notify();
                 }
             }))
@@ -2224,7 +2252,10 @@ impl Render for Studio {
                                 d.child(
                                     div()
                                         .relative()
-                                        .child(self.options_bar(t, window, cx))
+                                        .children(self.script_tool.is_none().then(|| {
+                                            self.options_bar(t, window, cx).into_any_element()
+                                        }))
+                                        .children(self.script_tool_options(t, cx))
                                         .children(self.brush_picker(t, cx).map(gpui::deferred))
                                         .children(self.ink_picker(t, cx).map(gpui::deferred)),
                                 )

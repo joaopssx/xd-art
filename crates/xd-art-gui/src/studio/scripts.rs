@@ -240,7 +240,8 @@ impl Studio {
                 return;
             }
         };
-        if listens {
+        let tools = Header::parse(&code).is_ok_and(|h| h.other.contains_key("tools"));
+        if listens || tools {
             let header = Header::parse(&code).unwrap_or_default();
             let st = load_store();
             if st.approved(&path.to_string_lossy(), &code, &header.permissions) {
@@ -248,7 +249,7 @@ impl Studio {
                     needs: header.permissions,
                     root: None,
                 };
-                self.listen(path, code, g, cx);
+                self.keep_running(path, code, g, cx);
             } else {
                 self.perm_prompt = Some(Prompt {
                     path,
@@ -313,9 +314,11 @@ impl Studio {
             }
         };
         let g = Grants { needs, root: None };
-        if events::declared(&p.code).is_ok_and(|e| !e.is_empty()) {
+        if events::declared(&p.code).is_ok_and(|e| !e.is_empty())
+            || p.header.other.contains_key("tools")
+        {
             if a != Answer::Deny {
-                self.listen(p.path, p.code, g, cx);
+                self.keep_running(p.path, p.code, g, cx);
             }
             return;
         }
@@ -337,7 +340,8 @@ impl Studio {
                             let code = std::fs::read_to_string(&e.path).ok()?;
                             let h = Header::parse(&code).ok()?;
                             let listens = events::declared(&code).ok()?;
-                            (!listens.is_empty() && st.approved(&e.path, &code, &h.permissions))
+                            let keeps = !listens.is_empty() || h.other.contains_key("tools");
+                            (keeps && st.approved(&e.path, &code, &h.permissions))
                                 .then(|| (PathBuf::from(&e.path), code, h.permissions))
                         })
                         .collect::<Vec<_>>()
@@ -345,12 +349,38 @@ impl Studio {
                 .await;
             this.update(cx, |s, cx| {
                 for (path, code, needs) in found {
-                    s.listen(path, code, Grants { needs, root: None }, cx);
+                    s.keep_running(path, code, Grants { needs, root: None }, cx);
                 }
             })
             .ok();
         })
         .detach();
+    }
+
+    /// Starts a script that keeps running: its tools, then, if it names events, its
+    /// listener.
+    fn keep_running(
+        &mut self,
+        path: PathBuf,
+        code: String,
+        grants: Grants,
+        cx: &mut Context<Self>,
+    ) {
+        if Header::parse(&code).is_ok_and(|h| h.other.contains_key("tools")) {
+            let name = path.file_name().map_or_else(
+                || path.display().to_string(),
+                |n| n.to_string_lossy().into_owned(),
+            );
+            let rules = Rules {
+                grants: grants.clone(),
+                storage: storage_file(&path),
+                ..Rules::default()
+            };
+            self.load_tools(code.clone(), name, rules, cx);
+        }
+        if events::declared(&code).is_ok_and(|e| !e.is_empty()) {
+            self.listen(path, code, grants, cx);
+        }
     }
 
     /// Starts `code` from `path` listening, with `grants`.

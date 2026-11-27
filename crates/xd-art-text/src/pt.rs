@@ -1004,7 +1004,10 @@ pub(crate) static TABLE: &[(&str, &str)] = &[
     ("no image yet", "nenhuma imagem ainda"),
     ("no keys", "sem teclas"),
     ("no layer", "nenhuma camada"),
-    ("no line {0} in the history", "não há a linha {0} no histórico"),
+    (
+        "no line {0} in the history",
+        "não há a linha {0} no histórico",
+    ),
     ("no loop section", "sem trecho de repetição"),
     ("no other layer there", "nenhuma outra camada ali"),
     ("no palette matches", "nenhuma paleta combina"),
@@ -1163,6 +1166,7 @@ pub(crate) static TABLE: &[(&str, &str)] = &[
     ("pause", "pausar"),
     ("pencil", "lápis"),
     ("per row", "por linha"),
+    ("pick a layer to draw on", "escolha uma camada para desenhar"),
     (
         "pick a palette color first",
         "escolha primeiro uma cor da paleta",
@@ -1661,7 +1665,9 @@ pub(crate) static TABLE: &[(&str, &str)] = &[
     ("tool", "ferramenta"),
     ("tool bar side", "lado da barra de ferramentas"),
     ("tool wheel", "roda de ferramentas"),
+    ("tool {0} was switched off: {1}", "a ferramenta {0} foi desligada: {1}"),
     ("tool: {0}", "ferramenta: {0}"),
+    ("tools added: {0}", "ferramentas adicionadas: {0}"),
     ("top", "em cima"),
     ("toward the last color", "na direção da última cor"),
     ("transform by numbers", "transformar por números"),
@@ -1861,6 +1867,7 @@ pub(crate) static TABLE: &[(&str, &str)] = &[
     ),
     ("{0} has unsaved changes.", "{0} tem alterações não salvas."),
     ("{0} is already listening", "{0} já está escutando"),
+    ("{0} is already loaded", "{0} já está carregado"),
     ("{0} is listening", "{0} está escutando"),
     (
         "{0} is not a built-in palette and could not be loaded: {1}",

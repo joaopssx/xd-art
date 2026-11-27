@@ -76,7 +76,7 @@ impl Studio {
                     window.dispatch_action(a, cx);
                 }
             }
-            Entry::Tool(t) => self.tools.select(t),
+            Entry::Tool(t) => self.select_tool(t),
         }
         cx.notify();
     }

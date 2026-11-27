@@ -162,7 +162,7 @@ impl Studio {
                     )
                     .tooltip(Tooltip::text(tr(tl.name()), Some(&key), t))
                     .on_click(cx.listener(move |s, _, _, cx| {
-                        s.tools.select(tl);
+                        s.select_tool(tl);
                         cx.notify();
                     }))
                 }))

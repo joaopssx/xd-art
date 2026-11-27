@@ -564,6 +564,13 @@ pixels, `shift`, `alt`, `size` (the brush size), `color` (the tool color) and `o
 | `canvas:line(x0, y0, x1, y1, opts)` | The brush along a line. |
 | `canvas:pixel(x, y, opts)` | One pixel, without the brush. |
 
+A tool script says so in its header, `-- tools: dots`, and Studio runs it the way it
+runs listeners: "run a script" asks first, "allow always" also starts it whenever
+Studio opens. Its tools get buttons after Studio's own in the tool bar, with the tool's
+`icon` and its name on hover, and while one is in hand the options bar shows its
+options (numbers with minus and plus, check boxes). Choosing any of Studio's tools, by
+button, key or the command palette, puts the script tool down.
+
 Studio draws the marks itself, through the same engine as its own tools, on the active
 layer and inside the selection, and shows them as they come; a whole gesture, from press
 to release, is one undo step. Each event gets half a second (or the header's `limit`,
