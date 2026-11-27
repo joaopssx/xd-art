@@ -479,6 +479,52 @@ pub fn script_interface() -> Vec<xd_art_lua::studio::commands::Interface> {
         .collect()
 }
 
+/// `docs/studio/commands.md`: every command by its stable name, what it does, whether a
+/// script runs it on the document or Studio runs it afterwards, and the parameters of
+/// the document ones. Made from [`SHORTCUTS`] and the scripts' command table, so it
+/// lists exactly what `app.command` accepts. `scripts/gen-commands.sh` writes it.
+#[must_use]
+pub fn commands_markdown() -> String {
+    use std::fmt::Write as _;
+    use xd_art_lua::studio::commands;
+    let mut out = String::from(
+        "# Commands\n\n\
+         Made from the shortcut table in `crates/xd-art-gui/src/studio/keys.rs` and the\n\
+         script command table in `crates/xd-art-lua/src/studio/commands.rs` by\n\
+         `scripts/gen-commands.sh`; a test fails when this page and the tables differ.\n\n\
+         A script runs any of these with `app.command(name, params)`\n\
+         (`docs/studio/scripting.md`). Document commands run at once; interface\n\
+         commands run in Studio once the script ends, and are refused without its\n\
+         window.\n\n\
+         | name | does | runs | parameters |\n|---|---|---|---|\n",
+    );
+    for (i, s) in SHORTCUTS.iter().enumerate() {
+        let Some(n) = name(i) else { continue };
+        let (runs, params) = match commands::find(n) {
+            Some(c) if c.params.is_empty() => ("document", "none".to_owned()),
+            Some(c) => (
+                "document",
+                c.params
+                    .iter()
+                    .map(|p| {
+                        format!(
+                            "`{}` ({}{}): {}",
+                            p.name,
+                            p.kind.name(),
+                            if p.required { ", required" } else { "" },
+                            p.about
+                        )
+                    })
+                    .collect::<Vec<_>>()
+                    .join("; "),
+            ),
+            None => ("interface", "none".to_owned()),
+        };
+        let _ = writeln!(out, "| `{n}` | {} | {runs} | {params} |", s.2);
+    }
+    out
+}
+
 /// The action of [`SHORTCUTS`] entry `i`.
 pub fn command(i: usize) -> Option<Box<dyn Action>> {
     Some(match i {
@@ -716,6 +762,29 @@ mod tests {
         assert!(
             have == want,
             "docs/studio/shortcuts.md is out of date: run scripts/gen-shortcuts.sh"
+        );
+    }
+
+    /// Fails when `docs/studio/commands.md` is out of date. With
+    /// `XD_ART_WRITE_COMMANDS` set it writes the page first.
+    #[test]
+    fn the_command_page_matches_the_tables() {
+        let path =
+            std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("../../docs/studio/commands.md");
+        let want = commands_markdown();
+        if std::env::var_os("XD_ART_WRITE_COMMANDS").is_some() {
+            std::fs::write(&path, &want).unwrap();
+        }
+        let have = std::fs::read_to_string(&path)
+            .unwrap_or_default()
+            .replace("\r\n", "\n");
+        assert!(
+            have == want,
+            "docs/studio/commands.md is out of date: run scripts/gen-commands.sh"
+        );
+        assert_eq!(
+            want.lines().filter(|l| l.starts_with("| `")).count(),
+            SHORTCUTS.len()
         );
     }
 

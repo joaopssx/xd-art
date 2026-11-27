@@ -151,7 +151,9 @@ Every Studio command has a stable name, the one in the shortcut table (`SelectAl
 `ChangeColorMode`, `FitView`), and `app.command(name, params)` runs it. `app.commands()`
 lists every command a script can call: each entry has `name`, `about`, `runs`
 (`"document"` or `"interface"`) and `params`, a list of `name`, `kind` (`"number"`,
-`"text"`, `"bool"`), `required` and `about`.
+`"text"`, `"bool"`), `required` and `about`. `docs/studio/commands.md` lists every
+command with what it does, how it runs and its parameters; it is made from the same
+tables `app.command` reads (`scripts/gen-commands.sh`).
 
 Document commands run at once, through the same operations as the menus. A command
 that opens a dialog in Studio takes the dialog's values as parameters and runs without
