@@ -467,6 +467,37 @@ local r = process.run("optipng", { "-o2", "out.png" })
 if r.status ~= 0 then console.warn(r.stderr) end
 ```
 
+### Events
+
+A script with `events` in its header is a listener: Studio starts it once and keeps it
+running on a thread of its own, and its top level says what to do with
+`app.on(name, fn)`. Each time the event happens, `fn(event)` runs with `sprite` bound to
+a copy of the document as it is then: a listener reads the document, saves copies and
+exports, but what it changes in the copy does not come back. Every call has the
+script's time limit. A handler that fails is switched off, with a message naming the
+line, and the listener's other handlers keep working.
+
+| Event | When |
+| --- | --- |
+| `startup` | Once, as the listener starts. |
+| `open` | A document was opened. |
+| `save` | The document was saved. |
+| `close` | A document was closed. |
+| `frame` | Another frame is shown. |
+| `layer` | Another layer is active. |
+| `selection` | The selection changed. |
+
+The `event` table has `name`, `path` (the document's file, when it has one), `frame`
+and `layer` (its place in `sprite.layers`). Only the events the header names are sent.
+
+```lua
+-- events: save
+-- permissions: write
+app.on("save", function(e)
+  if e.path then sprite:saveCopy(e.path:gsub("%.%w+$", "") .. "-preview.png", { scale = 4 }) end
+end)
+```
+
 ### The header and permissions
 
 A script says what it is and what it needs in comment lines at its top, before any

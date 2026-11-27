@@ -31,6 +31,7 @@ pub mod commands;
 pub mod dialog;
 mod doc;
 mod draw;
+pub mod events;
 mod files;
 mod fs;
 pub mod header;
@@ -259,7 +260,12 @@ pub(crate) fn fail(e: impl std::fmt::Display) -> mlua::Error {
 
 /// A Lua state that stops with an error once `limit` has passed or `cancel` is set.
 /// Time in `paused` (a dialog waiting for the user) does not count.
-fn state(limit: Duration, cancel: Arc<AtomicBool>, paused: Rc<std::cell::Cell<Duration>>) -> Lua {
+fn state(
+    limit: Duration,
+    cancel: Arc<AtomicBool>,
+    paused: Rc<std::cell::Cell<Duration>>,
+    start: Instant,
+) -> Lua {
     // No `io` and no `package`: files only through `fs`, and nothing loaded from disk.
     let libs = StdLib::COROUTINE
         | StdLib::TABLE
@@ -268,7 +274,6 @@ fn state(limit: Duration, cancel: Arc<AtomicBool>, paused: Rc<std::cell::Cell<Du
         | StdLib::MATH
         | StdLib::OS;
     let lua = Lua::new_with(libs, LuaOptions::default()).unwrap_or_else(|_| Lua::new());
-    let start = Instant::now();
     lua.set_hook(
         HookTriggers::new().every_nth_instruction(10_000),
         move |_, debug| {
@@ -431,21 +436,32 @@ fn pacing(lua: &Lua, ctx: &Shared, control: &Control) -> mlua::Result<()> {
     Ok(())
 }
 
-/// Runs `code` on `sprite`, `at` being where the user is. The script's
-/// changes are one undo step called "script: `name`". `name` also names the script in
-/// error messages, with the line.
+/// A Lua state made ready for a script: every global in place, its header read, its
+/// clock started.
+pub(crate) struct Prepared {
+    /// The state.
+    pub lua: Lua,
+    /// What its objects work on.
+    pub ctx: Shared,
+    /// Time not counted against the limit; setting it to `start.elapsed()` starts the
+    /// clock again.
+    pub paused: Rc<std::cell::Cell<Duration>>,
+    /// When the clock started.
+    pub start: Instant,
+}
+
+/// Sets up a state for `code` called `name` on `sprite`, under `rules`.
 ///
 /// # Errors
 ///
-/// The script failed or ran past the time limit in `rules`; the document is left out,
-/// since a caller keeps its own.
-pub fn run(
+/// A bad header, or a global that could not be put in place.
+pub(crate) fn prepare(
     sprite: Sprite,
     at: Start,
     code: &str,
     name: &str,
     rules: &Rules,
-) -> Result<Outcome, Failure> {
+) -> Result<Prepared, Failure> {
     let head = header::Header::parse(code).map_err(|e| Failure {
         message: format!("{name}: {e}"),
         log: Vec::new(),
@@ -461,10 +477,9 @@ pub fn run(
     )));
     let paused = Rc::new(std::cell::Cell::new(Duration::ZERO));
     let limit = head.limit.unwrap_or(rules.limit);
-    let lua = state(limit, rules.control.cancel.clone(), paused.clone());
-    let label = format!("script: {name}");
-    ctx.borrow_mut().sprite.begin(&label);
-    let done = install(&lua, &ctx)
+    let start = Instant::now();
+    let lua = state(limit, rules.control.cancel.clone(), paused.clone(), start);
+    install(&lua, &ctx)
         .and_then(|()| commands::install(&lua, &ctx, &rules.interface))
         .and_then(|()| pacing(&lua, &ctx, &rules.control))
         .and_then(|()| dialog::install(&lua, &ctx, rules.dialogs.clone(), &rules.control, &paused))
@@ -479,7 +494,38 @@ pub fn run(
             }
             lua.globals().set("arg", a)
         })
-        .and_then(|()| lua.load(code).set_name(format!("@{name}")).exec());
+        .map_err(|e| Failure {
+            message: message(&e, name),
+            log: Vec::new(),
+        })?;
+    Ok(Prepared {
+        lua,
+        ctx,
+        paused,
+        start,
+    })
+}
+
+/// Runs `code` on `sprite`, `at` being where the user is. The script's
+/// changes are one undo step called "script: `name`". `name` also names the script in
+/// error messages, with the line.
+///
+/// # Errors
+///
+/// The script failed or ran past the time limit in `rules`; the document is left out,
+/// since a caller keeps its own.
+pub fn run(
+    sprite: Sprite,
+    at: Start,
+    code: &str,
+    name: &str,
+    rules: &Rules,
+) -> Result<Outcome, Failure> {
+    let p = prepare(sprite, at, code, name, rules)?;
+    let Prepared { lua, ctx, .. } = p;
+    let label = format!("script: {name}");
+    ctx.borrow_mut().sprite.begin(&label);
+    let done = lua.load(code).set_name(format!("@{name}")).exec();
     drop(lua);
     let Ok(cell) = Rc::try_unwrap(ctx) else {
         return Err(Failure {
