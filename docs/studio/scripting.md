@@ -243,8 +243,10 @@ top.blend = "multiply"
 
 ### frame
 
-`index` (from 1), `duration` (milliseconds, settable, 1 to 65535) and
-`frame:cel(layer)`.
+`index` (from 1), `duration` (milliseconds, settable, 1 to 65535),
+`frame:cel(layer)`, `frame:duplicate()` (a copy right after it, returned),
+`frame:remove()` and `frame:moveTo(at)`. `sprite:newFrame(at)` adds an empty frame at
+place `at`, from 1 (the end when left out), and returns it.
 
 ```lua
 for _, f in ipairs(sprite.frames) do f.duration = 100 end
@@ -253,7 +255,11 @@ for _, f in ipairs(sprite.frames) do f.duration = 100 end
 ### cel
 
 `layer`, `frame`, `x` and `y` (settable: setting them moves the cel), `opacity`
-(settable, 0 to 255) and `bounds`, a table with `x`, `y`, `width` and `height`.
+(settable, 0 to 255), `bounds` (a table with `x`, `y`, `width` and `height`), `image`
+(see below) and `linked`, whether another cel shows the same image.
+`cel:linkTo(frame)` makes the same layer in `frame` show this cel's image too and
+returns that cel; linked cels change and move together until `cel:unlink()` gives one
+its own copy. `cel:clear()` empties the cel.
 
 ```lua
 local c = sprite:cel(sprite.layer, sprite.frame)
@@ -306,6 +312,24 @@ Reading and writing a whole region in one call is far faster than one call per p
 prefer `read` and `write` for anything larger than a few pixels.
 
 See `examples/studio/gradient.lua` and `examples/studio/tiles.lua`.
+
+### tags
+
+`sprite.tags` lists the tags; `sprite:newTag(name, from, to)` adds one over frames
+`from` to `to` (numbers from 1, or frame objects) and returns it. A tag's `name`,
+`from`, `to`, `direction` (`"forward"`, `"reverse"`, `"ping-pong"`), `repeat` (how many
+times it plays, 0 for over and over; write `tag["repeat"]`, since `repeat` is a Lua
+word) and `color` can all be set, and `tag:remove()` takes it away.
+
+### slices
+
+`sprite.slices` lists the slices; `sprite:newSlice(name, x, y, w, h)` adds one. A
+slice's `name` can be set; `slice:bounds(frame)` gives its rectangle at that frame (the
+first when left out) and `slice:setBounds(x, y, w, h, frame)` changes it from that frame
+on; `slice:remove()` takes it away.
+
+Tags and slices are found by their place in the list: after removing one, take the list
+again.
 
 ### color
 

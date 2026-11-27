@@ -8,6 +8,8 @@
 //! - `sprite:newLayer(name, opts)`, `sprite:newGroup(name, opts)`: new layers, inside
 //!   `opts.group` at `opts.at` (from 1 at the bottom; the top when left out);
 //!   `sprite:newCel(layer, frame, image, x, y)` puts an image there as a cel
+//! - `sprite:newFrame(at)`: an empty frame at place `at` (the end when left out);
+//!   `sprite.tags`, `sprite.slices` and their `newTag` and `newSlice` (`timeline`)
 //! - `sprite:resize(w, h)`, `sprite:canvasSize(w, h, anchor)`, `sprite:crop(x, y, w,
 //!   h)`, `sprite:trim(margin)` and `sprite:setMode(mode, dither)`: document changes,
 //!   each an undo step of its own inside a transaction, with the interface's limits
@@ -17,10 +19,13 @@
 //!   `children` (a group's layers, bottom to top), `layer:cel(frame)`,
 //!   `layer:moveTo(at, group)`, `layer:duplicate()`, `layer:remove()`,
 //!   `layer:makeBackground()`
-//! - a frame: `index`, `duration` (milliseconds, settable), `frame:cel(layer)`
+//! - a frame: `index`, `duration` (milliseconds, settable), `frame:cel(layer)`,
+//!   `frame:duplicate()`, `frame:remove()`, `frame:moveTo(at)`
 //! - a cel: `layer`, `frame`, `x` and `y` (settable, they move the cel), `opacity`
 //!   (settable), `bounds` (a table with `x`, `y`, `width`, `height`), `image` (a copy of
-//!   its pixels; setting it puts an image there)
+//!   its pixels; setting it puts an image there), `linked` (whether another cel shows
+//!   the same image), `cel:linkTo(frame)` (the same layer in `frame` shows this image
+//!   too), `cel:unlink()`, `cel:clear()`
 //!
 //! Objects stand for a place in the document, not a copy: a layer object reads the
 //! layer as it is now, and fails clearly once the layer is gone.
@@ -113,6 +118,8 @@ impl UserData for LSprite {
         });
         f.add_field_method_get("frame", |_, s| Ok(LFrame(s.0.clone(), s.0.borrow().frame)));
         f.add_field_method_get("palette", |_, s| Ok(super::color::LPalette(s.0.clone())));
+        f.add_field_method_get("tags", |lua, s| super::timeline::tags(lua, &s.0));
+        f.add_field_method_get("slices", |lua, s| super::timeline::slices(lua, &s.0));
         f.add_field_method_get("selection", |_, s| {
             Ok(super::color::LSelection(s.0.clone()))
         });
@@ -164,6 +171,29 @@ impl UserData for LSprite {
                     .map_err(|e| fail(format!("cannot put that cel: {e}")))?;
                 drop(c);
                 Ok(LCel(s.0.clone(), l.1, i))
+            },
+        );
+        m.add_method("newFrame", |_, s, at: Option<i64>| {
+            let n = s.0.borrow().sprite.frame_count();
+            let at = match at {
+                None => n,
+                Some(i) if (1..=n as i64 + 1).contains(&i) => (i - 1) as usize,
+                Some(i) => return Err(fail(format!("no place {i} for a frame (1 to {})", n + 1))),
+            };
+            let i = s.0.borrow_mut().sprite.add_frame(at);
+            Ok(LFrame(s.0.clone(), i))
+        });
+        m.add_method("newTag", |_, s, (name, a, b): (String, Value, Value)| {
+            let (a, b) = (
+                super::timeline::frame_number(&a)?,
+                super::timeline::frame_number(&b)?,
+            );
+            super::timeline::new_tag(&s.0, name, a, b)
+        });
+        m.add_method(
+            "newSlice",
+            |_, s, (name, x, y, w, h): (String, i32, i32, u32, u32)| {
+                super::timeline::new_slice(&s.0, &name, xd_art_doc::image::Rect::new(x, y, w, h))
             },
         );
         m.add_method("save", |_, s, ()| super::files::save_here(&s.0));
@@ -403,6 +433,26 @@ impl UserData for LFrame {
                 .cel(l.1, fr.1)
                 .map(|_| LCel(fr.0.clone(), l.1, fr.1)))
         });
+        m.add_method("duplicate", |_, fr, ()| {
+            let i =
+                fr.0.borrow_mut()
+                    .sprite
+                    .duplicate_frame(fr.1)
+                    .map_err(fail)?;
+            Ok(LFrame(fr.0.clone(), i))
+        });
+        m.add_method("remove", |_, fr, ()| {
+            let mut c = fr.0.borrow_mut();
+            c.sprite
+                .remove_frame(fr.1)
+                .map_err(|e| fail(format!("cannot remove the frame: {e}")))?;
+            c.frame = c.frame.min(c.sprite.frame_count() - 1);
+            Ok(())
+        });
+        m.add_method("moveTo", |_, fr, at: Value| {
+            let to = frame_of(&at, &fr.0)?;
+            fr.0.borrow_mut().sprite.move_frame(fr.1, to).map_err(fail)
+        });
         m.add_meta_method("__eq", |_, a, b: LFrame| Ok(a.1 == b.1));
     }
 }
@@ -433,6 +483,26 @@ impl LCel {
 }
 
 impl UserData for LCel {
+    fn add_methods<M: UserDataMethods<Self>>(m: &mut M) {
+        m.add_method("linkTo", |_, c, f: Value| {
+            let to = frame_of(&f, &c.0)?;
+            c.get(|_, _| ())?;
+            c.0.borrow_mut()
+                .sprite
+                .link_cel(c.1, c.2, to)
+                .map_err(|e| fail(format!("cannot link the cel: {e}")))?;
+            Ok(LCel(c.0.clone(), c.1, to))
+        });
+        m.add_method("unlink", |_, c, ()| {
+            c.get(|_, _| ())?;
+            c.0.borrow_mut().sprite.unlink_cel(c.1, c.2).map_err(fail)
+        });
+        m.add_method("clear", |_, c, ()| {
+            c.0.borrow_mut().sprite.clear_cel(c.1, c.2);
+            Ok(())
+        });
+    }
+
     fn add_fields<F: UserDataFields<Self>>(f: &mut F) {
         f.add_field_method_get("layer", |_, c| Ok(LLayer(c.0.clone(), c.1)));
         f.add_field_method_get("frame", |_, c| Ok(LFrame(c.0.clone(), c.2)));
@@ -466,6 +536,10 @@ impl UserData for LCel {
                 .put_cel(c.1, c.2, img, (x, y), opacity)
                 .map(|_| ())
                 .map_err(|_| fail("the image must fit inside the sprite at the cel's place"))
+        });
+        f.add_field_method_get("linked", |_, c| {
+            let id = c.get(|cel, _| cel.image)?;
+            Ok(c.0.borrow().sprite.is_linked(id))
         });
         f.add_field_method_get("bounds", |lua, c| {
             let r = c.get(|cel, img| cel.rect(img))?;
@@ -619,6 +693,39 @@ mod tests {
                 "sprite:newCel(sprite.layers[1], 1, image.new(9, 9), 0, 0)",
                 "cannot put",
             ),
+        ] {
+            let f = go(code).unwrap_err();
+            assert!(f.message.contains(says), "{code}: {}", f.message);
+        }
+    }
+
+    #[test]
+    fn frames_and_cel_links() {
+        let o = go(r"
+            local base = sprite.layers[1]
+            local c = sprite:cel(base, 1)
+            c.opacity = 200
+            local f3 = sprite:newFrame()
+            assert(#sprite.frames == 3 and f3.index == 3)
+            local linked = c:linkTo(3)
+            assert(c.linked and linked.frame.index == 3)
+            linked.x = 1
+            assert(sprite:cel(base, 1).x == 1, 'linked cels move together')
+            linked:unlink()
+            assert(not c.linked)
+            local copy = sprite.frames[1]:duplicate()
+            assert(copy.index == 2 and #sprite.frames == 4)
+            sprite.frames[4]:moveTo(1)
+            sprite.frames[1]:remove()
+            sprite:cel(base, 1):clear()
+            assert(sprite:cel(base, 1) == nil)
+            print(#sprite.frames)
+        ")
+        .unwrap();
+        assert_eq!(o.log, ["3"]);
+        for (code, says) in [
+            ("sprite:newFrame(9)", "no place 9"),
+            ("sprite:cel(sprite.layers[1], 1):linkTo(5)", "no frame 5"),
         ] {
             let f = go(code).unwrap_err();
             assert!(f.message.contains(says), "{code}: {}", f.message);

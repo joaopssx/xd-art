@@ -24,6 +24,7 @@ mod doc;
 mod files;
 mod image;
 pub mod perm;
+mod timeline;
 
 use std::cell::RefCell;
 use std::rc::Rc;
