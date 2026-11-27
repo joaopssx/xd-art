@@ -497,6 +497,34 @@ pub(crate) mod tests {
     }
 
     #[test]
+    fn the_drop_shadow_example_puts_a_dark_copy_below() {
+        let mut s = sprite();
+        let top = s.image_layers()[1];
+        let mut img = xd_art_doc::image::Image::new(2, 1, ColorMode::Rgba).unwrap();
+        img.fill(xd_art_doc::color::pack([255, 255, 0, 255]));
+        s.put_cel(top, 0, img, (0, 0), 255).unwrap();
+        s.clear_history();
+        let root = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("../..");
+        let code = std::fs::read_to_string(root.join("examples/studio/drop-shadow.lua")).unwrap();
+        let at = Start {
+            layer: Some(top),
+            ..Start::default()
+        };
+        let o = run(s, at, &code, "drop-shadow.lua", &Rules::default()).unwrap();
+        let s = o.sprite;
+        let layers = s.image_layers();
+        assert_eq!(layers.len(), 3);
+        assert_eq!(layers[2], top, "the original stays on top");
+        let shadow = layers[1];
+        assert_eq!(s.layer(shadow).unwrap().name, "top shadow");
+        let cel = s.cel(shadow, 0).unwrap();
+        assert_eq!((cel.x, cel.y), (2, 2));
+        let px = s.cel_image(shadow, 0).unwrap().at(0, 0);
+        assert_eq!(xd_art_doc::color::unpack(px), [0x1a, 0x10, 0x20, 127]);
+        assert_eq!(s.history().done().count(), 1);
+    }
+
+    #[test]
     fn a_script_in_a_loop_is_stopped() {
         let s = sprite();
         let t = Instant::now();

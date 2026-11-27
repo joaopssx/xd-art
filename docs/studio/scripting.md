@@ -235,6 +235,10 @@ sprite's mode and fit inside it.
 
 Two layer objects are equal (`==`) when they are the same layer.
 
+`examples/studio/drop-shadow.lua` puts these together: it duplicates the active layer,
+moves the copy below it, darkens every pixel of it on every frame and offsets it, all as
+one undo step.
+
 ```lua
 local top = sprite.layers[#sprite.layers]
 top.opacity = 128
