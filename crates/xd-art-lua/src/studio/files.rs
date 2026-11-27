@@ -33,32 +33,48 @@ pub fn install(lua: &Lua, ctx: &Shared) -> mlua::Result<()> {
     let c = ctx.clone();
     app.set(
         "open",
-        lua.create_function(move |_, path: String| {
-            let full = c.borrow().grants.path(Need::Read, &path)?;
-            let bytes = std::fs::read(&full).map_err(|e| fail(format!("{path}: {e}")))?;
-            let s = kind::open(&bytes, &full, &Limits::default())
-                .map_err(|e| fail(format!("{path}: {e}")))?;
-            Ok(adopt(&c, s, Some(full)))
-        })?,
+        lua.create_function(move |_, path: String| open(&c, &path))?,
     )?;
     let c = ctx.clone();
     app.set(
         "newSprite",
         lua.create_function(move |_, (w, h, mode): (u32, u32, Option<String>)| {
-            let mode = match mode {
-                Some(m) => super::image::mode_of(&m)?,
-                None => ColorMode::Rgba,
-            };
-            let s = Sprite::new(w, h, mode)
-                .map_err(|e| fail(format!("cannot make a {w}x{h} sprite: {e}")))?;
-            Ok(adopt(&c, s, None))
+            new_sprite(&c, w, h, mode)
         })?,
     )?;
     Ok(())
 }
 
+/// Opens the file at `path` as a document of the script.
+///
+/// # Errors
+///
+/// No `read` permission, or the file cannot be read as a sprite.
+pub fn open(c: &Shared, path: &str) -> mlua::Result<LSprite> {
+    let full = c.borrow().grants.path(Need::Read, path)?;
+    let bytes = std::fs::read(&full).map_err(|e| fail(format!("{path}: {e}")))?;
+    let s =
+        kind::open(&bytes, &full, &Limits::default()).map_err(|e| fail(format!("{path}: {e}")))?;
+    Ok(adopt(c, s, Some(full)))
+}
+
+/// A new `w` by `h` document of the script, RGBA unless `mode` says otherwise.
+///
+/// # Errors
+///
+/// A bad mode or size.
+pub fn new_sprite(c: &Shared, w: u32, h: u32, mode: Option<String>) -> mlua::Result<LSprite> {
+    let mode = match mode {
+        Some(m) => super::image::mode_of(&m)?,
+        None => ColorMode::Rgba,
+    };
+    let s =
+        Sprite::new(w, h, mode).map_err(|e| fail(format!("cannot make a {w}x{h} sprite: {e}")))?;
+    Ok(adopt(c, s, None))
+}
+
 /// A document for the script, kept in `main` so the caller gets it at the end.
-fn adopt(main: &Shared, mut s: Sprite, path: Option<std::path::PathBuf>) -> LSprite {
+pub fn adopt(main: &Shared, mut s: Sprite, path: Option<std::path::PathBuf>) -> LSprite {
     s.clear_history();
     let at = Start {
         layer: s.image_layers().last().copied(),
@@ -95,11 +111,31 @@ fn options_of(t: Option<Table>) -> mlua::Result<Options> {
 }
 
 /// Writes `doc` to `path` with `opts`; `adopt` makes it the document's file.
+///
+/// # Errors
+///
+/// No `write` permission, an unknown extension, bad settings, or the write failed.
 pub fn save(doc: &Shared, path: &str, opts: Option<Table>, adopt: bool) -> mlua::Result<()> {
+    write(doc, path, options_of(opts)?, adopt)
+}
+
+/// [`save`] with only a scale.
+///
+/// # Errors
+///
+/// As [`save`].
+pub fn save_with(doc: &Shared, path: &str, scale: Option<u32>, adopt: bool) -> mlua::Result<()> {
+    let mut o = Options::default();
+    if let Some(k) = scale {
+        o.apply(&format!("scale={k}")).map_err(fail)?;
+    }
+    write(doc, path, o, adopt)
+}
+
+fn write(doc: &Shared, path: &str, o: Options, adopt: bool) -> mlua::Result<()> {
     let full = doc.borrow().grants.path(Need::Write, path)?;
     let kind = Kind::of_path(&full)
         .ok_or_else(|| fail(format!("{path}: no file format has that extension")))?;
-    let o = options_of(opts)?;
     let bytes = {
         let c = doc.borrow();
         options::document(kind, &full, &c.sprite, c.frame, &o)
@@ -113,6 +149,10 @@ pub fn save(doc: &Shared, path: &str, opts: Option<Table>, adopt: bool) -> mlua:
 }
 
 /// Writes `doc` to its own file.
+///
+/// # Errors
+///
+/// It has no file yet, or as [`save`].
 pub fn save_here(doc: &Shared) -> mlua::Result<()> {
     let path = doc
         .borrow()

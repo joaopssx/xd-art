@@ -20,6 +20,7 @@
 //! script and the line, never a crash.
 
 mod color;
+pub mod commands;
 mod doc;
 mod files;
 mod image;
@@ -91,6 +92,8 @@ pub struct Ctx {
     pub path: Option<std::path::PathBuf>,
     /// Documents the script opened or made, for the caller to show.
     pub opened: Vec<Shared>,
+    /// Interface commands the script asked for, by name, for the caller to run.
+    pub queued: Vec<String>,
 }
 
 impl Ctx {
@@ -113,6 +116,7 @@ impl Ctx {
             grants,
             path,
             opened: Vec::new(),
+            queued: Vec::new(),
         }
     }
 }
@@ -128,6 +132,8 @@ pub struct Rules {
     pub path: Option<std::path::PathBuf>,
     /// What the script gets as `arg[1]`, `arg[2]` and so on.
     pub args: Vec<String>,
+    /// The commands only the interface runs; empty without one.
+    pub interface: Vec<commands::Interface>,
 }
 
 impl Default for Rules {
@@ -138,6 +144,7 @@ impl Default for Rules {
             grants: perm::Grants::default(),
             path: None,
             args: Vec::new(),
+            interface: Vec::new(),
         }
     }
 }
@@ -168,6 +175,8 @@ pub struct Outcome {
     pub path: Option<std::path::PathBuf>,
     /// The documents it opened or made, in order.
     pub opened: Vec<Opened>,
+    /// The interface commands it asked for, in order, for the caller to run.
+    pub queued: Vec<String>,
 }
 
 /// A script error with what it printed before it.
@@ -293,6 +302,7 @@ pub fn run(
     let label = format!("script: {name}");
     ctx.borrow_mut().sprite.begin(&label);
     let done = install(&lua, &ctx)
+        .and_then(|()| commands::install(&lua, &ctx, &rules.interface))
         .and_then(|()| {
             let a = lua.create_table()?;
             a.raw_set(0, name)?;
@@ -328,6 +338,7 @@ pub fn run(
             }
             Ok(Outcome {
                 path: c.path,
+                queued: c.queued,
                 opened,
                 at: Start {
                     frame: c.frame,

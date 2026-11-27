@@ -461,6 +461,24 @@ pub fn by_label(label: &str) -> Option<usize> {
     SHORTCUTS.iter().position(|s| s.2 == label)
 }
 
+/// The commands a script asks Studio to run once it ends: every command that is not
+/// one of the document commands scripts run themselves
+/// ([`xd_art_lua::studio::commands::COMMANDS`]), with its label as its description.
+#[must_use]
+pub fn script_interface() -> Vec<xd_art_lua::studio::commands::Interface> {
+    (0..SHORTCUTS.len())
+        .filter_map(|i| {
+            let n = name(i)?;
+            xd_art_lua::studio::commands::find(n).is_none().then(|| {
+                xd_art_lua::studio::commands::Interface {
+                    name: n.to_owned(),
+                    about: SHORTCUTS[i].2.to_owned(),
+                }
+            })
+        })
+        .collect()
+}
+
 /// The action of [`SHORTCUTS`] entry `i`.
 pub fn command(i: usize) -> Option<Box<dyn Action>> {
     Some(match i {
@@ -873,5 +891,24 @@ mod tests {
             assert_eq!(by_label(s.2), Some(i), "{n}: labels must be unique too");
         }
         assert_eq!(find("NoSuchCommand"), None);
+    }
+
+    #[test]
+    fn every_script_command_is_a_studio_command() {
+        for c in xd_art_lua::studio::commands::COMMANDS {
+            assert!(
+                find(c.name).is_some(),
+                "{} is not in the shortcut table",
+                c.name
+            );
+        }
+        let ui = script_interface();
+        assert_eq!(
+            ui.len() + xd_art_lua::studio::commands::COMMANDS.len(),
+            SHORTCUTS.len(),
+            "every command runs from scripts one way or the other"
+        );
+        assert!(ui.iter().any(|u| u.name == "FitView"));
+        assert!(!ui.iter().any(|u| u.name == "SelectAll"));
     }
 }

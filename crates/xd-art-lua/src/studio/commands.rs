@@ -1,0 +1,704 @@
+//! Studio's commands, called by name from scripts.
+//!
+//! `app.command(name, params)` runs a command by its stable name, the one Studio's
+//! shortcut table gives it (`SelectAll`, `ChangeColorMode`, ...), with its parameters
+//! as a table. `app.commands()` lists every command a script can call, each with a
+//! short description and its parameters.
+//!
+//! Commands that change the document run at once, the same way they run from the menu,
+//! through the same document operations; one that normally opens a dialog takes the
+//! dialog's values as parameters and runs without it, and fails clearly when a value it
+//! needs is missing. Commands that only change the interface (the view, panels) are
+//! named by the host that runs the script ([`super::Rules::interface`]); they are queued
+//! and run by Studio once the script ends, and refused where there is no interface.
+
+use mlua::{Lua, Table, Value};
+use xd_art_doc::selection::{Mask, Op};
+use xd_art_paint::filter::{self, Filter, Target};
+
+use super::files;
+use super::{Shared, fail};
+
+/// What a parameter holds.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Kind {
+    /// A whole number.
+    Number,
+    /// Text.
+    Text,
+    /// `true` or `false`.
+    Bool,
+}
+
+impl Kind {
+    /// Its name in listings.
+    #[must_use]
+    pub const fn name(self) -> &'static str {
+        match self {
+            Self::Number => "number",
+            Self::Text => "text",
+            Self::Bool => "bool",
+        }
+    }
+}
+
+/// One parameter of a command.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct Param {
+    /// Its key in the parameter table.
+    pub name: &'static str,
+    /// What it holds.
+    pub kind: Kind,
+    /// Whether the command fails without it.
+    pub required: bool,
+    /// What it means.
+    pub about: &'static str,
+}
+
+const fn p(name: &'static str, kind: Kind, required: bool, about: &'static str) -> Param {
+    Param {
+        name,
+        kind,
+        required,
+        about,
+    }
+}
+
+/// A command a script runs on the document.
+#[derive(Clone, Copy)]
+pub struct Command {
+    /// The stable name, as in Studio's shortcut table.
+    pub name: &'static str,
+    /// What it does.
+    pub about: &'static str,
+    /// Its parameters.
+    pub params: &'static [Param],
+    /// Runs it.
+    pub run: fn(&Shared, &Table) -> mlua::Result<()>,
+}
+
+impl std::fmt::Debug for Command {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        f.debug_struct("Command")
+            .field("name", &self.name)
+            .finish_non_exhaustive()
+    }
+}
+
+/// A command only the interface runs, as the host describes it.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct Interface {
+    /// The stable name.
+    pub name: String,
+    /// What it does.
+    pub about: String,
+}
+
+/// A number parameter, or `default`.
+fn num(t: &Table, k: &str, default: i64) -> mlua::Result<i64> {
+    Ok(t.get::<Option<i64>>(k)?.unwrap_or(default))
+}
+
+/// Grows, shrinks or borders the selection.
+fn reshape(c: &Shared, f: impl FnOnce(&mut Mask)) -> mlua::Result<()> {
+    let mut x = c.borrow_mut();
+    if x.sprite.selection().is_none() {
+        return Err(fail("nothing is selected"));
+    }
+    x.sprite.reshape_selection(f);
+    Ok(())
+}
+
+/// A pixel count from 1 to 256.
+fn pixels(t: &Table) -> mlua::Result<u32> {
+    let n = num(t, "pixels", 1)?;
+    u32::try_from(n)
+        .ok()
+        .filter(|n| (1..=256).contains(n))
+        .ok_or_else(|| fail("pixels runs from 1 to 256"))
+}
+
+/// Shows frame `to` of `n`, wrapping around.
+fn show(c: &Shared, to: i64) {
+    let mut x = c.borrow_mut();
+    let n = x.sprite.frame_count() as i64;
+    x.frame = to.rem_euclid(n) as usize;
+}
+
+/// Runs `f` on the active layer in the frame shown.
+fn filter_here(c: &Shared, f: &Filter) -> mlua::Result<()> {
+    let mut x = c.borrow_mut();
+    let layer = x.layer.ok_or_else(|| fail("no layer is active"))?;
+    let target = Target {
+        layers: vec![layer],
+        frames: vec![x.frame],
+        channels: filter::Channels::default(),
+    };
+    f.run(&mut x.sprite, &target)
+        .map(|_| ())
+        .map_err(|e| fail(format!("{}: {e}", f.name())))
+}
+
+/// Steps the active layer up or down among the image layers.
+fn step_layer(c: &Shared, up: bool) -> mlua::Result<()> {
+    let mut x = c.borrow_mut();
+    let all = x.sprite.image_layers();
+    let at = x.layer.and_then(|l| all.iter().position(|&i| i == l));
+    let next = match at {
+        Some(i) if up => all.get(i + 1),
+        Some(i) => i.checked_sub(1).and_then(|i| all.get(i)),
+        None => all.last(),
+    };
+    let next = *next.ok_or_else(|| fail("no other layer there"))?;
+    x.layer = Some(next);
+    Ok(())
+}
+
+const NONE: &[Param] = &[];
+const PIXELS: &[Param] = &[p("pixels", Kind::Number, false, "how far, 1 by default")];
+
+/// Every command a script runs on the document, by stable name.
+pub const COMMANDS: &[Command] = &[
+    Command {
+        name: "NewSprite",
+        about: "a new sprite, shown as a new tab when the script ends",
+        params: &[
+            p("width", Kind::Number, true, "width in pixels"),
+            p("height", Kind::Number, true, "height in pixels"),
+            p(
+                "mode",
+                Kind::Text,
+                false,
+                "rgba, indexed or gray; rgba by default",
+            ),
+        ],
+        run: |c, t| {
+            let (w, h) = (t.get::<u32>("width")?, t.get::<u32>("height")?);
+            files::new_sprite(c, w, h, t.get::<Option<String>>("mode")?).map(|_| ())
+        },
+    },
+    Command {
+        name: "OpenSprite",
+        about: "opens a file, shown as a new tab when the script ends; needs read",
+        params: &[p("path", Kind::Text, true, "the file")],
+        run: |c, t| files::open(c, &t.get::<String>("path")?).map(|_| ()),
+    },
+    Command {
+        name: "SaveSprite",
+        about: "saves the sprite to its file; needs write",
+        params: NONE,
+        run: |c, _| files::save_here(c),
+    },
+    Command {
+        name: "SaveSpriteAs",
+        about: "saves the sprite under a new name, which becomes its file; needs write",
+        params: &[p(
+            "path",
+            Kind::Text,
+            true,
+            "the file; its extension picks the format",
+        )],
+        run: |c, t| files::save(c, &t.get::<String>("path")?, None, true),
+    },
+    Command {
+        name: "SaveSpriteCopy",
+        about: "saves a copy in any format; needs write",
+        params: &[
+            p(
+                "path",
+                Kind::Text,
+                true,
+                "the file; its extension picks the format",
+            ),
+            p("scale", Kind::Number, false, "whole number scale, 1 to 16"),
+        ],
+        run: |c, t| {
+            let path = t.get::<String>("path")?;
+            let scale = t.get::<Option<u32>>("scale")?;
+            files::save_with(c, &path, scale, false)
+        },
+    },
+    Command {
+        name: "DuplicateSprite",
+        about: "a copy of the sprite, shown as a new tab when the script ends",
+        params: NONE,
+        run: |c, _| {
+            let s = c.borrow().sprite.clone();
+            files::adopt(c, s, None);
+            Ok(())
+        },
+    },
+    Command {
+        name: "SelectAll",
+        about: "selects everything",
+        params: NONE,
+        run: |c, _| {
+            let mut x = c.borrow_mut();
+            let (w, h) = x.sprite.size();
+            x.sprite
+                .select(&Mask::full(w, h), Op::Replace)
+                .map_err(fail)
+        },
+    },
+    Command {
+        name: "Deselect",
+        about: "selects nothing",
+        params: NONE,
+        run: |c, _| {
+            c.borrow_mut().sprite.deselect();
+            Ok(())
+        },
+    },
+    Command {
+        name: "InvertSelection",
+        about: "selects what is not selected",
+        params: NONE,
+        run: |c, _| {
+            c.borrow_mut().sprite.invert_selection();
+            Ok(())
+        },
+    },
+    Command {
+        name: "Reselect",
+        about: "brings back the last selection",
+        params: NONE,
+        run: |c, _| {
+            if c.borrow_mut().sprite.reselect() {
+                Ok(())
+            } else {
+                Err(fail("no selection to bring back"))
+            }
+        },
+    },
+    Command {
+        name: "GrowSelection",
+        about: "grows the selection",
+        params: PIXELS,
+        run: |c, t| {
+            let n = pixels(t)?;
+            reshape(c, |m| m.expand(n))
+        },
+    },
+    Command {
+        name: "ShrinkSelection",
+        about: "shrinks the selection",
+        params: PIXELS,
+        run: |c, t| {
+            let n = pixels(t)?;
+            reshape(c, |m| m.contract(n))
+        },
+    },
+    Command {
+        name: "BorderSelection",
+        about: "keeps the selection's border",
+        params: PIXELS,
+        run: |c, t| {
+            let n = pixels(t)?;
+            reshape(c, |m| m.border(n))
+        },
+    },
+    Command {
+        name: "ChangeColorMode",
+        about: "changes the color mode",
+        params: &[
+            p("mode", Kind::Text, true, "rgba, indexed or gray"),
+            p(
+                "dither",
+                Kind::Number,
+                false,
+                "0 to 100, when becoming indexed",
+            ),
+        ],
+        run: |c, t| {
+            let mode = super::image::mode_of(&t.get::<String>("mode")?)?;
+            let d = u8::try_from(num(t, "dither", 0)?.clamp(0, 100)).unwrap_or(0);
+            let mut x = c.borrow_mut();
+            if d > 0 {
+                x.sprite.set_mode_dithered(mode, d)
+            } else {
+                x.sprite.set_mode(mode)
+            }
+            .map_err(|e| fail(format!("cannot change to {}: {e}", mode.name())))
+        },
+    },
+    Command {
+        name: "RoundDurations",
+        about: "rounds every frame's duration",
+        params: &[p(
+            "step",
+            Kind::Number,
+            false,
+            "milliseconds, 10 by default",
+        )],
+        run: |c, t| {
+            let step = u16::try_from(num(t, "step", 10)?)
+                .ok()
+                .filter(|&s| s > 0)
+                .ok_or_else(|| fail("step runs from 1 to 65535"))?;
+            c.borrow_mut().sprite.round_durations(step);
+            Ok(())
+        },
+    },
+    Command {
+        name: "BakePingPong",
+        about: "writes a ping-pong out as plain frames",
+        params: &[
+            p(
+                "from",
+                Kind::Number,
+                false,
+                "first frame, from 1; the first by default",
+            ),
+            p("to", Kind::Number, false, "last frame; the last by default"),
+        ],
+        run: |c, t| {
+            let n = c.borrow().sprite.frame_count() as i64;
+            let (a, b) = (num(t, "from", 1)?, num(t, "to", n)?);
+            if a < 1 || b > n || a > b {
+                return Err(fail(format!("from and to must lie in 1 to {n}, in order")));
+            }
+            c.borrow_mut()
+                .sprite
+                .bake_ping_pong((a - 1) as usize..=(b - 1) as usize)
+                .map(|_| ())
+                .map_err(fail)
+        },
+    },
+    Command {
+        name: "NextFrame",
+        about: "shows the next frame",
+        params: NONE,
+        run: |c, _| {
+            let f = c.borrow().frame as i64;
+            show(c, f + 1);
+            Ok(())
+        },
+    },
+    Command {
+        name: "PreviousFrame",
+        about: "shows the previous frame",
+        params: NONE,
+        run: |c, _| {
+            let f = c.borrow().frame as i64;
+            show(c, f - 1);
+            Ok(())
+        },
+    },
+    Command {
+        name: "FirstFrame",
+        about: "shows the first frame",
+        params: NONE,
+        run: |c, _| {
+            show(c, 0);
+            Ok(())
+        },
+    },
+    Command {
+        name: "LastFrame",
+        about: "shows the last frame",
+        params: NONE,
+        run: |c, _| {
+            show(c, -1);
+            Ok(())
+        },
+    },
+    Command {
+        name: "GoToFrame",
+        about: "shows a frame",
+        params: &[p("frame", Kind::Number, true, "the frame, from 1")],
+        run: |c, t| {
+            let f = t.get::<i64>("frame")?;
+            let n = c.borrow().sprite.frame_count() as i64;
+            if !(1..=n).contains(&f) {
+                return Err(fail(format!("no frame {f} (the sprite has {n})")));
+            }
+            show(c, f - 1);
+            Ok(())
+        },
+    },
+    Command {
+        name: "LayerUp",
+        about: "makes the image layer above the active one active",
+        params: NONE,
+        run: |c, _| step_layer(c, true),
+    },
+    Command {
+        name: "LayerDown",
+        about: "makes the image layer below the active one active",
+        params: NONE,
+        run: |c, _| step_layer(c, false),
+    },
+    Command {
+        name: "SwapColors",
+        about: "swaps the foreground and background colors",
+        params: NONE,
+        run: |c, _| {
+            let mut x = c.borrow_mut();
+            let x = &mut *x;
+            std::mem::swap(&mut x.fg, &mut x.bg);
+            Ok(())
+        },
+    },
+    Command {
+        name: "ResetColors",
+        about: "black foreground, white background",
+        params: NONE,
+        run: |c, _| {
+            let mut x = c.borrow_mut();
+            x.fg = [0, 0, 0, 255];
+            x.bg = [255, 255, 255, 255];
+            Ok(())
+        },
+    },
+    Command {
+        name: "SetBackgroundColor",
+        about: "makes the foreground color the sprite's background color",
+        params: NONE,
+        run: |c, _| {
+            let mut x = c.borrow_mut();
+            let fg = x.fg;
+            x.sprite.set_background(fg);
+            Ok(())
+        },
+    },
+    Command {
+        name: "InvertFilter",
+        about: "inverts the active layer's colors in the frame shown",
+        params: &[p(
+            "lightness",
+            Kind::Bool,
+            false,
+            "invert lightness only, keeping hues",
+        )],
+        run: |c, t| {
+            let how = if t.get::<Option<bool>>("lightness")?.unwrap_or(false) {
+                filter::invert::Invert::Lightness
+            } else {
+                filter::invert::Invert::Channels
+            };
+            filter_here(c, &Filter::Invert(how, filter::invert::Indexed::default()))
+        },
+    },
+    Command {
+        name: "DespeckleFilter",
+        about: "removes specks from the active layer in the frame shown",
+        params: &[
+            p("radius", Kind::Number, false, "1 to 8, 1 by default"),
+            p("threshold", Kind::Number, false, "0 to 255, 0 by default"),
+        ],
+        run: |c, t| {
+            let radius = u8::try_from(num(t, "radius", 1)?)
+                .ok()
+                .filter(|r| (1..=8).contains(r))
+                .ok_or_else(|| fail("radius runs from 1 to 8"))?;
+            let threshold = u8::try_from(num(t, "threshold", 0)?)
+                .map_err(|_| fail("threshold runs from 0 to 255"))?;
+            let d = filter::median::Despeckle {
+                radius,
+                threshold,
+                ..filter::median::Despeckle::default()
+            };
+            filter_here(c, &Filter::Despeckle(d))
+        },
+    },
+];
+
+/// The command called `name`.
+#[must_use]
+pub fn find(name: &str) -> Option<&'static Command> {
+    COMMANDS.iter().find(|c| c.name == name)
+}
+
+/// Checks `t` against `params`: no unknown keys, every required one there, every value
+/// of its kind.
+fn check(name: &str, params: &[Param], t: &Table) -> mlua::Result<()> {
+    for pair in t.pairs::<Value, Value>() {
+        let (k, v) = pair?;
+        let k = k.to_string()?;
+        let Some(par) = params.iter().find(|p| p.name == k) else {
+            let known: Vec<&str> = params.iter().map(|p| p.name).collect();
+            return Err(fail(format!(
+                "{name} has no parameter {k}{}",
+                if known.is_empty() {
+                    String::from("; it takes none")
+                } else {
+                    format!("; it takes {}", known.join(", "))
+                }
+            )));
+        };
+        let fits = match (par.kind, &v) {
+            (Kind::Number, Value::Integer(_)) | (Kind::Text, Value::String(_)) => true,
+            (Kind::Number, Value::Number(f)) => f.fract() == 0.0,
+            (Kind::Bool, Value::Boolean(_)) => true,
+            _ => false,
+        };
+        if !fits {
+            return Err(fail(format!("{name}: {k} must be a {}", par.kind.name())));
+        }
+    }
+    for par in params.iter().filter(|p| p.required) {
+        if t.get::<Value>(par.name)?.is_nil() {
+            return Err(fail(format!(
+                "{name} needs {} ({}), which opens a dialog in Studio",
+                par.name, par.about
+            )));
+        }
+    }
+    Ok(())
+}
+
+/// Puts `app.command` and `app.commands` in `lua`.
+pub fn install(lua: &Lua, ctx: &Shared, interface: &[Interface]) -> mlua::Result<()> {
+    let app: Table = lua.globals().get("app")?;
+    let c = ctx.clone();
+    let ui: Vec<Interface> = interface.to_vec();
+    app.set(
+        "command",
+        lua.create_function(move |lua, (name, params): (String, Option<Table>)| {
+            let params = match params {
+                Some(t) => t,
+                None => lua.create_table()?,
+            };
+            if let Some(cmd) = find(&name) {
+                check(&name, cmd.params, &params)?;
+                return (cmd.run)(&c, &params);
+            }
+            if ui.iter().any(|u| u.name == name) {
+                if params.pairs::<Value, Value>().next().is_some() {
+                    return Err(fail(format!("{name} takes no parameters")));
+                }
+                c.borrow_mut().queued.push(name);
+                return Ok(());
+            }
+            Err(fail(format!(
+                "no command called {name}{}",
+                if ui.is_empty() {
+                    "; without Studio's window only document commands run"
+                } else {
+                    "; app.commands() lists them"
+                }
+            )))
+        })?,
+    )?;
+    let ui: Vec<Interface> = interface.to_vec();
+    app.set(
+        "commands",
+        lua.create_function(move |lua, ()| {
+            let out = lua.create_table()?;
+            for cmd in COMMANDS {
+                let t = lua.create_table()?;
+                t.set("name", cmd.name)?;
+                t.set("about", cmd.about)?;
+                t.set("runs", "document")?;
+                let ps = lua.create_table()?;
+                for par in cmd.params {
+                    let x = lua.create_table()?;
+                    x.set("name", par.name)?;
+                    x.set("kind", par.kind.name())?;
+                    x.set("required", par.required)?;
+                    x.set("about", par.about)?;
+                    ps.push(x)?;
+                }
+                t.set("params", ps)?;
+                out.push(t)?;
+            }
+            for u in &ui {
+                let t = lua.create_table()?;
+                t.set("name", u.name.as_str())?;
+                t.set("about", u.about.as_str())?;
+                t.set("runs", "interface")?;
+                t.set("params", lua.create_table()?)?;
+                out.push(t)?;
+            }
+            Ok(out)
+        })?,
+    )?;
+    Ok(())
+}
+
+#[cfg(test)]
+mod tests {
+    use super::super::tests::{go, sprite};
+    use super::super::{Rules, Start, run};
+    use super::*;
+
+    #[test]
+    fn document_commands_run_with_their_parameters() {
+        let o = go(r"
+            app.command('SelectAll')
+            assert(sprite.selection.bounds.width == 4)
+            app.command('ShrinkSelection', { pixels = 1 })
+            assert(sprite.selection.bounds.width == 2)
+            app.command('GoToFrame', { frame = 2 })
+            assert(sprite.frame.index == 2)
+            app.command('NextFrame')
+            assert(sprite.frame.index == 1, 'wraps around')
+            app.command('ChangeColorMode', { mode = 'gray' })
+            assert(sprite.mode == 'gray')
+            app.command('LayerDown')
+            assert(sprite.layer.index == 1)
+            tools.color = color.rgba(1, 2, 3)
+            app.command('SwapColors')
+            assert(tools.background == color.rgba(1, 2, 3))
+            local n = 0
+            for _, c in ipairs(app.commands()) do n = n + 1 end
+            print(n)
+        ")
+        .unwrap();
+        assert_eq!(o.log, [COMMANDS.len().to_string()]);
+    }
+
+    #[test]
+    fn missing_or_wrong_parameters_are_clear_errors() {
+        for (code, says) in [
+            ("app.command('ChangeColorMode')", "needs mode"),
+            (
+                "app.command('GoToFrame', { frame = 'two' })",
+                "frame must be a number",
+            ),
+            ("app.command('SelectAll', { all = true })", "takes none"),
+            (
+                "app.command('GrowSelection', { pixels = 1 })",
+                "nothing is selected",
+            ),
+            ("app.command('FitView')", "only document commands"),
+            ("app.command('Nope')", "no command called Nope"),
+        ] {
+            let f = go(code).unwrap_err();
+            assert!(f.message.contains(says), "{code}: {}", f.message);
+            assert!(f.message.contains("test.lua:1"), "{code}: {}", f.message);
+        }
+    }
+
+    #[test]
+    fn interface_commands_are_queued_for_studio() {
+        let rules = Rules {
+            interface: vec![Interface {
+                name: "FitView".into(),
+                about: "fit the sprite in the view".into(),
+            }],
+            ..Rules::default()
+        };
+        let code = "app.command('FitView') app.command('SelectAll') app.command('FitView')";
+        let o = run(sprite(), Start::default(), code, "q.lua", &rules).unwrap();
+        assert_eq!(o.queued, ["FitView", "FitView"]);
+        assert!(o.sprite.selection().is_some());
+    }
+
+    #[test]
+    fn every_command_has_a_name_a_description_and_described_parameters() {
+        let mut seen = std::collections::BTreeSet::new();
+        for c in COMMANDS {
+            assert!(!c.name.is_empty() && seen.insert(c.name), "{}", c.name);
+            assert!(!c.about.is_empty(), "{}", c.name);
+            for p in c.params {
+                assert!(
+                    !p.name.is_empty() && !p.about.is_empty(),
+                    "{}.{}",
+                    c.name,
+                    p.name
+                );
+            }
+        }
+    }
+}

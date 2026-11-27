@@ -145,6 +145,28 @@ end)
 
 See `examples/studio/selection.lua`.
 
+### Commands
+
+Every Studio command has a stable name, the one in the shortcut table (`SelectAll`,
+`ChangeColorMode`, `FitView`), and `app.command(name, params)` runs it. `app.commands()`
+lists every command a script can call: each entry has `name`, `about`, `runs`
+(`"document"` or `"interface"`) and `params`, a list of `name`, `kind` (`"number"`,
+`"text"`, `"bool"`), `required` and `about`.
+
+Document commands run at once, through the same operations as the menus. A command
+that opens a dialog in Studio takes the dialog's values as parameters and runs without
+it; a missing value is an error naming it (`ChangeColorMode needs mode`), and so are an
+unknown parameter and a value of the wrong kind. Interface commands, which only change
+the view or open panels, are queued and run by Studio after the script ends; without
+Studio's window, as from the command line, they are refused.
+
+```lua
+app.command("SelectAll")
+app.command("ShrinkSelection", { pixels = 2 })
+app.command("ChangeColorMode", { mode = "indexed", dither = 40 })
+app.command("FitView")  -- runs when the script ends
+```
+
 ### console
 
 `console.log(...)`, `console.warn(...)` and `console.error(...)` write a line to the
