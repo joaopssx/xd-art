@@ -34,6 +34,9 @@ jobs:
       - run: rustup show
       - run: cargo clippy --workspace --all-targets
       - run: cargo test --workspace
+      # The scripts' network, off by default, tested over loopback only.
+      - run: cargo clippy -p xd-art-lua --all-targets --features net
+      - run: cargo test -p xd-art-lua --features net
       - run: cargo doc --workspace --no-deps
 
   windows:

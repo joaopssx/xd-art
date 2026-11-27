@@ -429,6 +429,21 @@ for _, name in ipairs(fs.list("frames")) do
 end
 ```
 
+### Network
+
+Builds made with the `net` feature (off by default: `cargo build -p xd-art-cli
+--features lua-net`) give scripts a `net` table; other builds have none.
+
+| Name | Needs | What it does |
+| --- | --- | --- |
+| `net.fetch(url, opts)` | `fetch` | A GET, or a POST with `opts.method = "POST"` and `opts.body`, sending `opts.headers`. Gives up after `opts.timeout` seconds (15, at most 60) and refuses answers above `opts.limit` bytes (4 MiB, at most 64 MiB). Returns `status`, `body` and `headers`. Only `http` and `https` addresses. |
+| `net.serve(port, handler, opts)` | `serve` | Answers requests on `127.0.0.1:port` only, one at a time: `handler(req)` gets `method`, `path`, `headers` and `body` and returns the body, or a table with `status`, `body` and `headers`. Stops after `opts.requests` requests (1) or `opts.timeout` seconds (30, at most 600) and returns how many it answered. |
+
+```lua
+local r = net.fetch("https://example.com/palette.hex", { timeout = 5 })
+if r.status == 200 then console.log(#r.body, "bytes") end
+```
+
 ### Permissions
 
 A script starts with no access outside its document. Reading files (`read`), writing,

@@ -7140,6 +7140,7 @@ version = "0.1.0"
 dependencies = [
  "mlua",
  "serde_json",
+ "ureq",
  "xd-art-core",
  "xd-art-doc",
  "xd-art-fmt",

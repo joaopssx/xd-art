@@ -35,6 +35,8 @@ mod files;
 mod fs;
 mod image;
 mod masks;
+#[cfg(feature = "net")]
+mod net;
 pub mod perm;
 mod timeline;
 
@@ -371,6 +373,19 @@ fn install(lua: &Lua, ctx: &Shared) -> mlua::Result<()> {
     Ok(())
 }
 
+/// Puts `net` in `lua`, in builds with the network.
+#[cfg(feature = "net")]
+fn network(lua: &Lua, ctx: &Shared, control: &Control) -> mlua::Result<()> {
+    net::install(lua, ctx, control)
+}
+
+/// Builds without the network have no `net`.
+#[cfg(not(feature = "net"))]
+#[allow(clippy::unnecessary_wraps)] // the same shape as the build with the network
+fn network(_: &Lua, _: &Shared, _: &Control) -> mlua::Result<()> {
+    Ok(())
+}
+
 /// Puts `app.yield` and `app.critical` in `lua`.
 fn pacing(lua: &Lua, ctx: &Shared, control: &Control) -> mlua::Result<()> {
     let app: mlua::Table = lua.globals().get("app")?;
@@ -440,6 +455,7 @@ pub fn run(
         .and_then(|()| commands::install(&lua, &ctx, &rules.interface))
         .and_then(|()| pacing(&lua, &ctx, &rules.control))
         .and_then(|()| dialog::install(&lua, &ctx, rules.dialogs.clone(), &rules.control, &paused))
+        .and_then(|()| network(&lua, &ctx, &rules.control))
         .and_then(|()| {
             let a = lua.create_table()?;
             a.raw_set(0, name)?;

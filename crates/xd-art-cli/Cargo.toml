@@ -28,6 +28,8 @@ jpeg = ["xd-art-fmt/jpeg"]
 webp = ["xd-art-fmt/webp"]
 # Runs Lua scripts with `run` and `--script`. Lua is compiled in, not taken from the system.
 lua = ["dep:xd-art-lua"]
+# The network for document scripts (`net.fetch`, `net.serve`). Off by default.
+lua-net = ["lua", "xd-art-lua/net"]
 # Lets --lospec download palettes. Off by default, like in the engine.
 online-palettes = ["xd-art-core/online-palettes"]
 
