@@ -225,17 +225,19 @@ fn install(lua: &Lua, ctx: &Shared) -> mlua::Result<()> {
     app.set(
         "transaction",
         lua.create_function(move |_, (label, f): (String, mlua::Function)| {
-            // An open transaction takes in the inner one; only the outermost commits.
-            let outer = c.borrow().sprite.history().is_open();
-            if outer {
-                return f.call::<mlua::MultiValue>(());
-            }
-            c.borrow_mut().sprite.begin(&label);
+            // The script's own transaction is open the whole time, so a transaction
+            // inside it is a savepoint: a copy of the document taken first (images are
+            // shared until changed, so it is cheap) and put back if `f` fails. Its
+            // changes stay part of the script's single undo step.
+            let _ = label;
+            let saved = {
+                let x = c.borrow();
+                (x.sprite.clone(), x.frame, x.layer)
+            };
             let r = f.call::<mlua::MultiValue>(());
-            let mut x = c.borrow_mut();
-            match &r {
-                Ok(_) => x.sprite.commit(),
-                Err(_) => x.sprite.rollback(),
+            if r.is_err() {
+                let mut x = c.borrow_mut();
+                (x.sprite, x.frame, x.layer) = saved;
             }
             r
         })?,
@@ -573,6 +575,45 @@ pub(crate) mod tests {
             assert_eq!(*row, back, "mirrored left to right");
         }
         assert!(a.iter().flatten().filter(|&&v| v != 0).count() > 40);
+    }
+
+    #[test]
+    fn a_failing_transaction_is_put_back_whole() {
+        let o = go(r"
+            sprite.layers[1].name = 'kept'
+            local ok, err = pcall(app.transaction, 'half done', function()
+              sprite.layers[2].name = 'lost'
+              sprite:newFrame()
+              tools:rect(0, 0, 4, 3, { filled = true })
+              error('stop here')
+            end)
+            assert(not ok and tostring(err):find('stop here'))
+            assert(sprite.layers[2].name == 'top' and #sprite.frames == 2)
+            app.transaction('kept too', function() sprite.layers[2].name = 'ink' end)
+        ")
+        .unwrap();
+        let s = &o.sprite;
+        let names: Vec<&str> = s
+            .image_layers()
+            .iter()
+            .map(|&l| s.layer(l).unwrap().name.as_str())
+            .collect();
+        assert_eq!(names, ["kept", "ink"]);
+        assert_eq!(s.frame_count(), 2);
+        let top = s.image_layers()[1];
+        assert!(s.cel(top, 0).is_none(), "the rectangle was put back");
+        assert_eq!(s.history().done().count(), 1);
+    }
+
+    /// A failing script hands no document back at all, so the caller keeps its own,
+    /// untouched; the error names the line.
+    #[test]
+    fn a_failing_script_gives_no_document_back() {
+        let s = sprite();
+        let code =
+            "sprite.layers[1].name = 'x' sprite:newFrame() tools:line(0, 0, 3, 2) error('no')";
+        let f = run(s, Start::default(), code, "t.lua", &Rules::default()).unwrap_err();
+        assert!(f.message.contains("t.lua:1: no"), "{}", f.message);
     }
 
     #[test]

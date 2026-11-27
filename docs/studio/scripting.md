@@ -134,7 +134,7 @@ Every script in `examples/studio/` is run by the test suite on a small sprite.
 | --- | --- |
 | `app.apiVersion` | The version of this API, 1 now. It grows when the API grows; a change that breaks scripts would only come with a new major version, noted in the roadmap. |
 | `app.version` | xd-art's version, as text. |
-| `app.transaction(name, fn)` | Runs `fn`; what it changes is one undo step called `name`. If `fn` fails, everything it did is put back and the error goes on. Inside another transaction it simply joins the outer one. |
+| `app.transaction(name, fn)` | Runs `fn` as one piece: if `fn` fails, everything it did is put back (layers, frames, pixels, the selection, the frame shown) and the error goes on, so a script that catches it with `pcall` carries on from where it was before. Its changes are part of the script's undo step. |
 
 ```lua
 if app.apiVersion < 1 then error("this script needs a newer xd-art") end
