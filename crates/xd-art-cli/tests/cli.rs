@@ -407,3 +407,54 @@ fn script_errors_name_the_line_in_json() {
         "{text}"
     );
 }
+
+#[test]
+fn command_runs_one_studio_command_over_many_files() {
+    let d = workdir("command");
+    let a = sample(&d);
+    let b = d.join("in2.png");
+    std::fs::copy(&a, &b).unwrap();
+    let out_dir = d.join("gray");
+    let out = bin()
+        .args(["command", "ChangeColorMode", "mode=gray"])
+        .arg(&a)
+        .arg(&b)
+        .arg("--out")
+        .arg(&out_dir)
+        .arg("--json")
+        .output()
+        .unwrap();
+    assert!(
+        out.status.success(),
+        "{}",
+        String::from_utf8_lossy(&out.stderr)
+    );
+    let text = String::from_utf8_lossy(&out.stdout);
+    assert_eq!(text.lines().count(), 2, "{text}");
+    assert!(text.lines().all(|l| l.contains(r#""ok":true"#)), "{text}");
+    for name in ["in.png", "in2.png"] {
+        let img = xd_art_core::io::load(&out_dir.join(name)).unwrap();
+        let [r, g, b, _] = img.get(10, 10).unwrap();
+        assert!(r == g && g == b, "gray: {name}");
+    }
+    // A missing parameter fails that file with the command's own message.
+    let out = bin()
+        .args(["command", "ChangeColorMode"])
+        .arg(&a)
+        .arg("--out")
+        .arg(&out_dir)
+        .output()
+        .unwrap();
+    assert_eq!(out.status.code(), Some(1));
+    assert!(String::from_utf8_lossy(&out.stderr).contains("needs mode"));
+    for args in [
+        &["command", "FitView", "x.png", "--in-place"][..],
+        &["command", "SelectAll", "x.png"],
+    ] {
+        assert_eq!(
+            bin().args(args).status().unwrap().code(),
+            Some(2),
+            "{args:?}"
+        );
+    }
+}

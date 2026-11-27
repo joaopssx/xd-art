@@ -188,9 +188,124 @@ pub fn script(mut p: lexopt::Parser) -> Result<bool, Usage> {
     }
 }
 
+/// A command line value as a Lua value: a whole number, `true` or `false`, or text.
+fn lua_value(v: &str) -> String {
+    if v.parse::<i64>().is_ok() || v == "true" || v == "false" {
+        v.to_owned()
+    } else {
+        // Rust's escapes (\", \\, \n, \u{..}) are Lua 5.4's too.
+        format!("{v:?}")
+    }
+}
+
+/// `xd-art-cli command <Name> [key=value]... <files>... (--out <folder> | --in-place)
+/// [--json]`: runs one Studio command on every file, with the same parameters, and
+/// saves each result.
+///
+/// # Errors
+///
+/// A mistake in the command line: no such command, no files, nowhere to save.
+pub fn command(mut p: lexopt::Parser) -> Result<bool, Usage> {
+    let mut name: Option<String> = None;
+    let mut params: Vec<(String, String)> = Vec::new();
+    let mut files: Vec<PathBuf> = Vec::new();
+    let mut out: Option<PathBuf> = None;
+    let mut in_place = false;
+    let mut as_json = false;
+    while let Some(arg) = p.next()? {
+        match arg {
+            Long("out") | Short('o') => out = Some(PathBuf::from(p.value()?)),
+            Long("in-place") => in_place = true,
+            Long("json") => as_json = true,
+            Value(v) if name.is_none() => name = Some(v.string()?),
+            Value(v) => {
+                let v = v.string()?;
+                match v.split_once('=') {
+                    Some((k, x)) if !Path::new(&v).exists() && !k.is_empty() => {
+                        params.push((k.to_owned(), x.to_owned()));
+                    }
+                    _ => files.push(PathBuf::from(v)),
+                }
+            }
+            other => return Err(other.unexpected().into()),
+        }
+    }
+    let name =
+        name.ok_or_else(|| Usage(tr("command needs a command name, like SelectAll").into()))?;
+    if xd_art_lua::studio::commands::find(&name).is_none() {
+        return Err(Usage(fill(
+            tr("{0} is not a command scripts run on documents; see docs/studio/commands.md"),
+            &[&name],
+        )));
+    }
+    if files.is_empty() {
+        return Err(Usage(tr("command needs at least one file").into()));
+    }
+    if out.is_none() && !in_place {
+        return Err(Usage(
+            tr("command needs --out <folder> or --in-place").into(),
+        ));
+    }
+    if let Some(d) = &out {
+        std::fs::create_dir_all(d).map_err(|e| Usage(format!("{}: {e}", d.display())))?;
+    }
+    let table: Vec<String> = params
+        .iter()
+        .map(|(k, v)| format!("[{k:?}] = {}", lua_value(v)))
+        .collect();
+    let mut all_ok = true;
+    for f in &files {
+        let target = match &out {
+            Some(d) => d.join(f.file_name().unwrap_or_default()),
+            None => f.clone(),
+        };
+        let code = format!(
+            "-- permissions: write\napp.command({name:?}, {{ {} }})\nsprite:saveCopy({:?})\n",
+            table.join(", "),
+            target.to_string_lossy()
+        );
+        let done = document(Some(f)).and_then(|s| {
+            let at = start(&s);
+            let rules = Rules {
+                grants: Grants::of(&[Need::Write]),
+                ..Rules::default()
+            };
+            xd_art_lua::studio::run(s, at, &code, &name, &rules)
+                .map(|_| ())
+                .map_err(|e| e.message)
+        });
+        all_ok &= done.is_ok();
+        let (input, output) = (f.display().to_string(), target.display().to_string());
+        match (&done, as_json) {
+            (Ok(()), true) => println!(
+                "{{\"input\":{},\"output\":{},\"ok\":true}}",
+                json(&input),
+                json(&output)
+            ),
+            (Err(e), true) => println!(
+                "{{\"input\":{},\"output\":{},\"ok\":false,\"error\":{}}}",
+                json(&input),
+                json(&output),
+                json(e)
+            ),
+            (Ok(()), false) => println!("{}", fill(tr("wrote {0}"), &[&output])),
+            (Err(e), false) => eprintln!("{input}: {e}"),
+        }
+    }
+    Ok(all_ok)
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn command_line_values_become_lua_values() {
+        assert_eq!(lua_value("3"), "3");
+        assert_eq!(lua_value("true"), "true");
+        assert_eq!(lua_value("gray"), "\"gray\"");
+        assert_eq!(lua_value("a\"b"), "\"a\\\"b\"");
+    }
 
     #[test]
     fn json_strings_escape_what_json_needs() {

@@ -27,6 +27,7 @@ usage:
   xd-art-cli batch <files, folders or patterns>... -o <folder> [options]
   xd-art-cli run <script.lua> [args]...     (also: --script <file>)
   xd-art-cli script <file.lua> [--on <sprite>] [--allow <list>] [--json] [args]...
+  xd-art-cli command <Name> [key=value]... <files>... (--out <folder> | --in-place)
   xd-art-cli export <file> -o <copy> [export options]
   xd-art-cli info <file>...
   xd-art-cli list <palettes|presets|samplers|metrics|dithers>
@@ -99,6 +100,7 @@ uso:
   xd-art-cli batch <arquivos, pastas ou padrões>... -o <pasta> [opções]
   xd-art-cli run <script.lua> [args]...     (ou: --script <arquivo>)
   xd-art-cli script <arquivo.lua> [--on <sprite>] [--allow <lista>] [--json] [args]...
+  xd-art-cli command <Nome> [chave=valor]... <arquivos>... (--out <pasta> | --in-place)
   xd-art-cli export <arquivo> -o <cópia> [opções de export]
   xd-art-cli info <arquivo>...
   xd-art-cli list <palettes|presets|samplers|metrics|dithers>
@@ -443,6 +445,8 @@ fn run() -> Result<bool, Usage> {
             "run" => run_script(&mut p),
             #[cfg(feature = "lua")]
             "script" => studio::script(p),
+            #[cfg(feature = "lua")]
+            "command" => studio::command(p),
             "convert" => run_convert(p),
             "batch" => batch::run(p),
             "export" => export::run(p),

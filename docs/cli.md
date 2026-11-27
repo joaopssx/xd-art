@@ -18,6 +18,7 @@ xd-art-cli list palettes
 | `convert <input> -o <output> [options]` | one conversion; the output format comes from the extension |
 | `batch <inputs>... -o <folder> [options]` | the same settings over many files (or `--next-to-input` instead of `-o`) |
 | `script <file.lua> [options] [args]...` | runs a Studio document script, see below |
+| `command <Name> [key=value]... <files>...` | runs one Studio command on many files, see below |
 | `info <file>...` | prints size (and frame count for GIFs) from the file header |
 | `list <what>` | `palettes`, `presets`, `samplers`, `metrics` or `dithers` |
 | `--version`, `--help` | |
@@ -233,3 +234,21 @@ above: 1 when the script fails, 2 for a mistake in the command line.
 xd-art-cli script examples/studio/gradient.lua --on hero.png
 xd-art-cli script examples/studio/batch-resize.lua --allow read,write icons/*.png
 ```
+
+## command
+
+`command` runs one Studio command, by its stable name (`docs/studio/commands.md`), on
+every file given, with the same parameters, and saves each result: in the folder given
+with `--out` (or `-o`), under the same name, or over the file itself with
+`--in-place`. The format follows the file's extension. Parameters are `key=value`;
+whole numbers and `true`/`false` keep their kind, anything else is text. Only commands
+that work on the document run here; the ones that only change Studio's window are
+refused, with exit code 2.
+
+```text
+xd-art-cli command ChangeColorMode mode=indexed dither=40 sprites/*.png -o indexed
+xd-art-cli command RoundDurations step=20 walk.xda run.xda --in-place --json
+```
+
+With `--json`, every file gives one line, `{"input":"a.png","output":"out/a.png","ok":true}`
+or the same with `"ok":false,"error":"..."`. The exit code is 1 when any file failed.
