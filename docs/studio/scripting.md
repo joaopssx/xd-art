@@ -577,6 +577,10 @@ to release, is one undo step. Each event gets half a second (or the header's `li
 when shorter): a handler that takes longer, or fails, switches its tool off with a
 message naming the line.
 
+`examples/studio/stamp-tool.lua` is a whole tool: it repeats the line brush along the
+stroke, `spacing` pixels apart, each stamp turned `turn` degrees from the one before,
+and carries what is left of a move to the next one so the stamps stay evenly spaced.
+
 ```lua
 app.tool{
   name = "dots",

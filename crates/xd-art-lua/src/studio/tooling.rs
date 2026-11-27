@@ -495,6 +495,36 @@ mod tests {
     }
 
     #[test]
+    fn the_stamp_example_spaces_and_turns_its_stamps() {
+        let root = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("../..");
+        let code = std::fs::read_to_string(root.join("examples/studio/stamp-tool.lua")).unwrap();
+        let t = ToolScript::start(code, "stamp-tool.lua".into(), Rules::default()).unwrap();
+        assert_eq!(t.tools[0].name, "stamp");
+        let opts = |e: &mut Pointer| {
+            e.options = vec![("spacing".into(), "6".into()), ("turn".into(), "30".into())]
+        };
+        let mut e = pointer(Phase::Press, 0.0, 0.0);
+        opts(&mut e);
+        t.send(0, e, Some(&Sprite::new(32, 8, ColorMode::Rgba).unwrap()));
+        let mut all = marks(&t);
+        // Two moves, 10 and 10 pixels: stamps at 6, 12 and 18 along the way.
+        for x in [10.0, 20.0] {
+            let mut e = pointer(Phase::Drag, x, 0.0);
+            opts(&mut e);
+            t.send(0, e, None);
+            all.extend(marks(&t));
+        }
+        let at: Vec<(i32, u16)> = all
+            .iter()
+            .map(|m| match m {
+                Mark::Stamp { at, angle, .. } => (at.0, *angle),
+                other => panic!("{other:?}"),
+            })
+            .collect();
+        assert_eq!(at, [(0, 0), (6, 30), (12, 60), (18, 90)]);
+    }
+
+    #[test]
     fn a_script_without_tools_is_refused() {
         let e = ToolScript::start("print(1)".into(), "x.lua".into(), Rules::default()).unwrap_err();
         assert!(e.contains("registers no tool"), "{e}");

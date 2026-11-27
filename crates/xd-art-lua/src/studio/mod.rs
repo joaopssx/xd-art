@@ -724,6 +724,13 @@ pub(crate) mod tests {
             if p.extension().is_some_and(|x| x == "lua") {
                 let code = std::fs::read_to_string(&p).unwrap();
                 let name = p.file_name().unwrap().to_string_lossy().into_owned();
+                if header::Header::parse(&code).is_ok_and(|h| h.other.contains_key("tools")) {
+                    // A tool script: it must register its tools.
+                    let t = tooling::ToolScript::start(code, name.clone(), Rules::default());
+                    assert!(t.is_ok_and(|t| !t.tools.is_empty()), "{name}");
+                    n += 1;
+                    continue;
+                }
                 if events::declared(&code).is_ok_and(|e| !e.is_empty()) {
                     // A listener: started as one, its top level must run clean.
                     let l = events::Listener::start(code, name.clone(), Rules::default()).unwrap();
