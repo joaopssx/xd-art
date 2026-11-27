@@ -17,6 +17,7 @@ xd-art-cli list palettes
 |---|---|
 | `convert <input> -o <output> [options]` | one conversion; the output format comes from the extension |
 | `batch <inputs>... -o <folder> [options]` | the same settings over many files (or `--next-to-input` instead of `-o`) |
+| `script <file.lua> [options] [args]...` | runs a Studio document script, see below |
 | `info <file>...` | prints size (and frame count for GIFs) from the file header |
 | `list <what>` | `palettes`, `presets`, `samplers`, `metrics` or `dithers` |
 | `--version`, `--help` | |
@@ -204,4 +205,31 @@ written stop with a message and a failing exit code.
 xd-art-cli export hero.xda -o hero.gif --gif-palette local --scale 3
 xd-art-cli export hero.xda -o walk-2.png --frame 2 --scale 4
 xd-art-cli export title.png -o title.jpg --set quality=85,background=202020
+```
+
+## script
+
+`script` runs a Studio document script (`docs/studio/scripting.md`) without opening a
+window. The script works on the file given with `--on`, opened as Studio opens it, or
+on a blank 32 by 32 sprite; it changes nothing on disk unless it saves. What follows
+the script's name, other than the options, reaches it as `arg[1]`, `arg[2]` and so on.
+
+| option | what it does |
+|---|---|
+| `--on <file>` | the document the script works on |
+| `--allow <list>` | the permissions it may use, like `read,write`; only those its header declares count. Nothing can ask, so without this it may use none |
+| `--root <folder>` | keeps file access inside this folder |
+| `--limit <seconds>` | the time limit, up to 600 (the header's `limit`, or 30) |
+| `--json` | one JSON object as the result |
+
+The objects are the ones Studio gives: dialogs open nothing and give their starting
+values, and interface commands are reported as skipped. What the script prints goes
+to stdout, its error to stderr. With `--json` the result is
+`{"script":"name.lua","ok":true,"log":[...],"queued":[...],"opened":0}`, or
+`{"script":"name.lua","ok":false,"error":"name.lua:3: ..."}`. Exit codes are those
+above: 1 when the script fails, 2 for a mistake in the command line.
+
+```text
+xd-art-cli script examples/studio/gradient.lua --on hero.png
+xd-art-cli script examples/studio/batch-resize.lua --allow read,write icons/*.png
 ```

@@ -315,3 +315,95 @@ fn export_writes_studio_formats_with_settings() {
         .unwrap();
     assert!(!bad.status.success());
 }
+
+/// The repository's `examples/studio` folder.
+fn studio_example(name: &str) -> PathBuf {
+    PathBuf::from(env!("CARGO_MANIFEST_DIR"))
+        .join("../../examples/studio")
+        .join(name)
+}
+
+#[test]
+fn script_runs_a_document_script_without_a_window() {
+    let d = workdir("script");
+    let input = sample(&d);
+    let out = bin()
+        .args(["script"])
+        .arg(studio_example("gradient.lua"))
+        .args(["--on"])
+        .arg(&input)
+        .arg("--json")
+        .output()
+        .unwrap();
+    assert!(
+        out.status.success(),
+        "{}",
+        String::from_utf8_lossy(&out.stderr)
+    );
+    let text = String::from_utf8_lossy(&out.stdout);
+    assert!(
+        text.starts_with(
+            r#"{"script":"gradient.lua","ok":true,"log":["gradient over\t80\tby\t50"]"#
+        ),
+        "{text}"
+    );
+}
+
+#[test]
+fn script_permissions_come_from_the_command_line() {
+    let d = workdir("script-perm");
+    let input = sample(&d);
+    let resize = studio_example("batch-resize.lua");
+    // Without --allow the script may not read or write.
+    let out = bin()
+        .arg("script")
+        .arg(&resize)
+        .arg(&input)
+        .output()
+        .unwrap();
+    assert_eq!(out.status.code(), Some(1));
+    assert!(
+        String::from_utf8_lossy(&out.stderr).contains("no permission"),
+        "{}",
+        String::from_utf8_lossy(&out.stderr)
+    );
+    let out = bin()
+        .arg("script")
+        .arg(&resize)
+        .args(["--allow", "read,write"])
+        .arg(&input)
+        .output()
+        .unwrap();
+    assert!(
+        out.status.success(),
+        "{}",
+        String::from_utf8_lossy(&out.stderr)
+    );
+    assert!(d.join("in-32.png").is_file());
+    let st = bin()
+        .arg("script")
+        .arg(&resize)
+        .args(["--allow", "fly"])
+        .status()
+        .unwrap();
+    assert_eq!(st.code(), Some(2), "a mistake in the command line");
+}
+
+#[test]
+fn script_errors_name_the_line_in_json() {
+    let d = workdir("script-err");
+    let bad = d.join("bad.lua");
+    std::fs::write(&bad, "print('before')\nlocal x = nil\nx.y = 1\n").unwrap();
+    let out = bin()
+        .arg("script")
+        .arg(&bad)
+        .arg("--json")
+        .output()
+        .unwrap();
+    assert_eq!(out.status.code(), Some(1));
+    let text = String::from_utf8_lossy(&out.stdout);
+    assert!(
+        text.starts_with(r#"{"script":"bad.lua","ok":false,"error":"bad.lua:3:"#),
+        "{text}"
+    );
+}

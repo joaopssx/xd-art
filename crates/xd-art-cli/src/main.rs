@@ -7,6 +7,8 @@ mod args;
 mod batch;
 mod convert;
 mod export;
+#[cfg(feature = "lua")]
+mod studio;
 
 use std::path::PathBuf;
 use std::process::ExitCode;
@@ -24,6 +26,7 @@ usage:
   xd-art-cli convert <input> -o <output> [options]
   xd-art-cli batch <files, folders or patterns>... -o <folder> [options]
   xd-art-cli run <script.lua> [args]...     (also: --script <file>)
+  xd-art-cli script <file.lua> [--on <sprite>] [--allow <list>] [--json] [args]...
   xd-art-cli export <file> -o <copy> [export options]
   xd-art-cli info <file>...
   xd-art-cli list <palettes|presets|samplers|metrics|dithers>
@@ -95,6 +98,7 @@ uso:
   xd-art-cli convert <entrada> -o <saída> [opções]
   xd-art-cli batch <arquivos, pastas ou padrões>... -o <pasta> [opções]
   xd-art-cli run <script.lua> [args]...     (ou: --script <arquivo>)
+  xd-art-cli script <arquivo.lua> [--on <sprite>] [--allow <lista>] [--json] [args]...
   xd-art-cli export <arquivo> -o <cópia> [opções de export]
   xd-art-cli info <arquivo>...
   xd-art-cli list <palettes|presets|samplers|metrics|dithers>
@@ -437,6 +441,8 @@ fn run() -> Result<bool, Usage> {
         Long("script") => run_script(&mut p),
         Value(cmd) => match cmd.string()?.as_str() {
             "run" => run_script(&mut p),
+            #[cfg(feature = "lua")]
+            "script" => studio::script(p),
             "convert" => run_convert(p),
             "batch" => batch::run(p),
             "export" => export::run(p),
