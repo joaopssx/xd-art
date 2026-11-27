@@ -63,6 +63,7 @@ pub mod refs;
 pub mod rotdlg;
 pub mod scriptdlg;
 pub mod scriptfmt;
+pub mod scriptmenu;
 pub mod scripts;
 pub mod scripttools;
 pub mod selecting;
@@ -223,6 +224,10 @@ pub struct Studio {
     script_tool: Option<(usize, usize)>,
     /// A script tool's gesture in progress.
     gesture: Option<scripttools::Gesture>,
+    /// Whether the Scripts menu is open.
+    scripts_menu: bool,
+    /// The Scripts menu's list, read the first time it opened.
+    script_catalog: Option<Vec<scriptmenu::Entry>>,
     /// The permissions manager, with the store as read when it opened.
     perm_manager: Option<xd_art_lua::studio::perm::Store>,
     gen_dlg: Option<gendlg::GenDialog>,
@@ -392,6 +397,8 @@ impl Studio {
             tool_options: Vec::new(),
             script_tool: None,
             gesture: None,
+            scripts_menu: false,
+            script_catalog: None,
             gen_dlg: None,
             ref_images: refs::Loaded::new(),
             ref_pixels: None,
@@ -1942,6 +1949,7 @@ impl Render for Studio {
                 cx.notify();
             }))
             .on_action(cx.listener(|s, _: &keys::RunScript, window, cx| s.pick_script(window, cx)))
+            .on_action(cx.listener(|s, _: &keys::ScriptsMenu, _, cx| s.toggle_scripts_menu(cx)))
             .on_action(cx.listener(|s, _: &keys::ScriptPermissions, _, cx| {
                 s.toggle_perm_manager(cx);
             }))
@@ -2306,6 +2314,7 @@ impl Render for Studio {
             .children(self.script_dialog_view(t, cx).map(gpui::deferred))
             .children(self.perm_prompt_view(t, cx).map(gpui::deferred))
             .children(self.perm_manager_view(t, cx).map(gpui::deferred))
+            .children(self.scripts_menu_view(t, cx).map(gpui::deferred))
             .children(self.palette_load_view(t, cx).map(gpui::deferred))
             .children(self.properties_view(t, cx).map(gpui::deferred))
             .children(self.mode_dialog_view(t, cx).map(gpui::deferred))

@@ -7,7 +7,8 @@
 //!   "description": "PPM and C header files",
 //!   "author": "someone",
 //!   "formats": ["ppm.lua", "c-array.lua"],
-//!   "palettes": ["night.gpl"]
+//!   "palettes": ["night.gpl"],
+//!   "scripts": ["tools/shadow.lua"]
 //! }
 //! ```
 //!
@@ -44,6 +45,8 @@ pub struct Manifest {
     pub formats: Vec<PathBuf>,
     /// Palette files, relative to the folder.
     pub palettes: Vec<PathBuf>,
+    /// Document scripts for the Scripts menu, relative to the folder.
+    pub scripts: Vec<PathBuf>,
 }
 
 /// An extension found in the extensions folder.
@@ -73,6 +76,16 @@ impl Installed {
     pub fn palettes(&self) -> Vec<PathBuf> {
         self.manifest
             .palettes
+            .iter()
+            .map(|f| self.dir.join(f))
+            .collect()
+    }
+
+    /// Its document scripts, as full paths.
+    #[must_use]
+    pub fn scripts(&self) -> Vec<PathBuf> {
+        self.manifest
+            .scripts
             .iter()
             .map(|f| self.dir.join(f))
             .collect()
@@ -146,6 +159,7 @@ pub fn parse(json: &str) -> Result<Manifest, String> {
         author: text(&j, "author", false)?,
         formats: files(&j, "formats")?,
         palettes: files(&j, "palettes")?,
+        scripts: files(&j, "scripts")?,
     })
 }
 
@@ -159,7 +173,7 @@ pub fn read(dir: &Path) -> Result<Manifest, String> {
     let json = std::fs::read_to_string(&path)
         .map_err(|e| format!("could not read {}: {e}", path.display()))?;
     let m = parse(&json).map_err(|e| format!("{}: {e}", path.display()))?;
-    for f in m.formats.iter().chain(&m.palettes) {
+    for f in m.formats.iter().chain(&m.palettes).chain(&m.scripts) {
         if !dir.join(f).is_file() {
             return Err(format!("{}: {} is missing", path.display(), f.display()));
         }
@@ -216,7 +230,7 @@ pub fn install(manifest: &Path, root: &Path) -> Result<Installed, String> {
     std::fs::create_dir_all(&part).map_err(io)?;
     let copy = || -> std::io::Result<()> {
         std::fs::copy(src.join(MANIFEST), part.join(MANIFEST))?;
-        for f in m.formats.iter().chain(&m.palettes) {
+        for f in m.formats.iter().chain(&m.palettes).chain(&m.scripts) {
             let to = part.join(f);
             if let Some(d) = to.parent() {
                 std::fs::create_dir_all(d)?;
@@ -275,6 +289,22 @@ pub fn remove(dir: &Path) -> std::io::Result<()> {
         ));
     }
     std::fs::remove_dir_all(dir)
+}
+
+/// The document scripts of every enabled extension in `root`, with the extension's
+/// name.
+#[must_use]
+pub fn document_scripts(root: &Path) -> Vec<(String, PathBuf)> {
+    list(root)
+        .0
+        .iter()
+        .filter(|e| e.enabled)
+        .flat_map(|e| {
+            e.scripts()
+                .into_iter()
+                .map(|p| (e.manifest.name.clone(), p))
+        })
+        .collect()
 }
 
 /// The format scripts of every enabled extension in `root`.

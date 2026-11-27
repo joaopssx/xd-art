@@ -113,3 +113,4 @@ window.
 | `RunScript` | run a script | interface | none |
 | `StopScript` | stop the running script | interface | none |
 | `ScriptPermissions` | script permissions | interface | none |
+| `ScriptsMenu` | scripts | interface | none |

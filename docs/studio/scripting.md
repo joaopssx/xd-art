@@ -191,6 +191,19 @@ fails with "that layer is gone" once it is removed.
 
 Every script in `examples/studio/` is run by the test suite on a small sprite.
 
+### The Scripts menu
+
+"scripts" (in the command palette) opens the Scripts menu: every `.lua` file in the
+scripts folder (`scripts` next to the config file, `%APPDATA%\xd-art\scripts` on
+Windows), down to four subfolders and grouped by them, then the scripts of installed
+extensions (their manifest's `"scripts"` list). Each line shows the script's `name` and
+`description` from its header, the permissions it declares, whether it listens to
+events or adds tools, and the `shortcut` its header gives (shown, not bound to keys
+yet). A click runs it as "run a script" does. Hidden folders and other files are left
+out. The folder is read the first time the menu opens, away from the interface, never
+when Studio starts, and the list is kept until it is read again with "rescan"; "open
+the folder" shows it in the system's file manager.
+
 ### app
 
 | Name | What it is |

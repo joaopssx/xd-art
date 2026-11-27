@@ -111,6 +111,7 @@ command palette (Ctrl+K) runs any of them, with or without keys.
 | run a script | none | none |
 | stop the running script | none | none |
 | script permissions | none | none |
+| scripts | none | none |
 
 ## Tools
 
