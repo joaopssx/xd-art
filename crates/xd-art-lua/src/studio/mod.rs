@@ -32,6 +32,7 @@ pub mod dialog;
 mod doc;
 mod draw;
 mod files;
+mod fs;
 mod image;
 mod masks;
 pub mod perm;
@@ -43,7 +44,7 @@ use std::sync::Arc;
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::time::{Duration, Instant};
 
-use mlua::{HookTriggers, Lua, VmState};
+use mlua::{HookTriggers, Lua, LuaOptions, StdLib, VmState};
 use xd_art_doc::layer::LayerId;
 use xd_art_doc::sprite::Sprite;
 
@@ -252,7 +253,14 @@ pub(crate) fn fail(e: impl std::fmt::Display) -> mlua::Error {
 /// A Lua state that stops with an error once `limit` has passed or `cancel` is set.
 /// Time in `paused` (a dialog waiting for the user) does not count.
 fn state(limit: Duration, cancel: Arc<AtomicBool>, paused: Rc<std::cell::Cell<Duration>>) -> Lua {
-    let lua = Lua::new();
+    // No `io` and no `package`: files only through `fs`, and nothing loaded from disk.
+    let libs = StdLib::COROUTINE
+        | StdLib::TABLE
+        | StdLib::STRING
+        | StdLib::UTF8
+        | StdLib::MATH
+        | StdLib::OS;
+    let lua = Lua::new_with(libs, LuaOptions::default()).unwrap_or_else(|_| Lua::new());
     let start = Instant::now();
     lua.set_hook(
         HookTriggers::new().every_nth_instruction(10_000),
@@ -357,6 +365,8 @@ fn install(lua: &Lua, ctx: &Shared) -> mlua::Result<()> {
     lua.globals().set("tools", color::LTools(ctx.clone()))?;
     color::install(lua)?;
     image::install(lua, ctx)?;
+    fs::sandbox(lua)?;
+    fs::install(lua, ctx)?;
     files::install(lua, ctx)?;
     Ok(())
 }

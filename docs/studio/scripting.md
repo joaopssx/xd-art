@@ -403,6 +403,32 @@ going through the sprite's palette for indexed images.
 `load` and `save` take the raster formats Studio opens: png, bmp, tga, pcx, ico, qoi,
 jpeg and webp.
 
+### Files
+
+Document scripts reach files only through `fs`: Lua's `io` library is not there, `os`
+keeps only its clock and dates (`os.time`, `os.clock`, `os.date`, `os.difftime`),
+`dofile` and `loadfile` are gone and `load` takes source text only, never compiled
+chunks. Every `fs` call checks the script's permissions and its folder first.
+
+| Name | Needs | What it does |
+| --- | --- | --- |
+| `fs.read(path)` | `read` | The whole file, as a string. |
+| `fs.list(folder)` | `read` | The names in a folder, sorted. |
+| `fs.exists(path)` | `read` | Whether it is there. |
+| `fs.info(path)` | `read` | A table with `size`, `isFolder` and `modified` (seconds since 1970). |
+| `fs.write(path, text)` | `write` | Writes the file, replacing it. |
+| `fs.append(path, text)` | `write` | Adds to the end, making the file when needed. |
+| `fs.mkdir(path)` | `write` | Makes the folder and the ones above it. |
+| `fs.copy(from, to)` | `read` and `write` | Copies a file. |
+| `fs.move(from, to)` | `write` | Moves or renames a file. |
+| `fs.remove(path)` | `write` | Removes a file, or an empty folder. |
+
+```lua
+for _, name in ipairs(fs.list("frames")) do
+  if name:match("%.txt$") then fs.remove("frames/" .. name) end
+end
+```
+
 ### Permissions
 
 A script starts with no access outside its document. Reading files (`read`), writing,
