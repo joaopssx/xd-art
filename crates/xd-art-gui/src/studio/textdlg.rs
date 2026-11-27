@@ -1,7 +1,9 @@
 //! The text dialog: type a line, pick a font, see it, and place it on a new layer in
 //! the current color. The placed text is selected, so the move tool takes it from
 //! there. Fonts other than the built-in one are read from the `fonts` folder next to
-//! the config file only when the font list is opened.
+//! the config file, and the system's fonts are listed (`xd_art_paint::fonts`), only
+//! when the font list is opened; the system list is read away from the interface and
+//! kept for the session.
 
 use std::path::PathBuf;
 use std::sync::Arc;
@@ -9,6 +11,7 @@ use std::sync::Arc;
 use gpui::{AnyElement, Context, RenderImage, div, prelude::*, px};
 use xd_art_doc::color::{ColorMode, pack};
 use xd_art_doc::image::Image;
+use xd_art_paint::fonts::{self, Face};
 use xd_art_paint::text::{self, Font};
 use xd_art_text::{fill, tr};
 use xd_art_ui::theme::{self, Palette};
@@ -41,10 +44,47 @@ pub fn font_files(dir: &std::path::Path) -> Vec<PathBuf> {
     v
 }
 
+/// The font text is drawn in: a bitmap font, or a system face at a size in pixels.
+#[derive(Clone, Debug)]
+pub enum Pick {
+    /// A bitmap font, built in or from the fonts folder.
+    Bitmap(Font),
+    /// A system face and its size.
+    System(Face, u32),
+}
+
+impl Pick {
+    /// The name shown and used to know when the preview is out of date.
+    #[must_use]
+    pub fn name(&self) -> String {
+        match self {
+            Self::Bitmap(f) => f.name.clone(),
+            Self::System(f, size) => format!("{} {} {size} px", f.family, f.style),
+        }
+    }
+
+    /// `text` laid out in this font.
+    ///
+    /// # Errors
+    ///
+    /// A system face that cannot be read.
+    pub fn lay_out(&self, text: &str) -> Result<text::Laid, String> {
+        match self {
+            Self::Bitmap(f) => Ok(text::lay_out(f, text)),
+            Self::System(f, size) => fonts::system().draw(f, text, *size),
+        }
+    }
+}
+
 /// `text` in `font` as RGBA pixels of `color`, and which pixels are drawn.
 #[must_use]
 pub fn render(font: &Font, text: &str, color: [u8; 4]) -> (Image, Vec<bool>) {
-    let laid = text::lay_out(font, text);
+    paint_laid(&text::lay_out(font, text), color)
+}
+
+/// Laid out text as RGBA pixels of `color`, and which pixels are drawn.
+#[must_use]
+pub fn paint_laid(laid: &text::Laid, color: [u8; 4]) -> (Image, Vec<bool>) {
     let (w, h) = laid.size;
     let mut img = Image::new(w, h, ColorMode::Rgba).unwrap_or_else(|_| {
         Image::new(1, 1, ColorMode::Rgba).expect("a 1x1 image can always be made")
@@ -56,16 +96,18 @@ pub fn render(font: &Font, text: &str, color: [u8; 4]) -> (Image, Vec<bool>) {
             }
         }
     }
-    (img, laid.bits)
+    (img, laid.bits.clone())
 }
 
 /// The dialog's state.
 pub struct TextDialog {
     /// The text to place.
     pub text: String,
-    font: Font,
+    font: Pick,
     /// Fonts found in the folder, once the list was opened.
     files: Option<Vec<PathBuf>>,
+    /// The system's fonts, once read.
+    system: Option<Vec<Face>>,
     preview: Option<(String, String, Arc<RenderImage>)>,
     retired: Vec<Arc<RenderImage>>,
 }
@@ -81,8 +123,9 @@ impl Studio {
             }
             None => Some(TextDialog {
                 text: String::new(),
-                font: text::builtin(),
+                font: Pick::Bitmap(text::builtin()),
                 files: None,
+                system: None,
                 preview: None,
                 retired: Vec::new(),
             }),
@@ -91,8 +134,54 @@ impl Studio {
     }
 
     fn list_fonts(&mut self, cx: &mut Context<Self>) {
+        let Some(d) = self.text_dlg.as_mut() else {
+            return;
+        };
+        d.files = Some(dir().map(|d| font_files(&d)).unwrap_or_default());
+        if d.system.is_none() {
+            // The first scan reads every font file's names: away from the interface.
+            cx.spawn(async move |this, cx| {
+                let faces = cx
+                    .background_executor()
+                    .spawn(async move {
+                        fonts::system()
+                            .list()
+                            .iter()
+                            .filter(|f| f.family != fonts::BUILTIN)
+                            .cloned()
+                            .collect::<Vec<_>>()
+                    })
+                    .await;
+                this.update(cx, |s, cx| {
+                    if let Some(d) = s.text_dlg.as_mut() {
+                        d.system = Some(faces);
+                    }
+                    cx.notify();
+                })
+                .ok();
+            })
+            .detach();
+        }
+        cx.notify();
+    }
+
+    fn pick_system_font(&mut self, face: Face, cx: &mut Context<Self>) {
         if let Some(d) = self.text_dlg.as_mut() {
-            d.files = Some(dir().map(|d| font_files(&d)).unwrap_or_default());
+            let size = match d.font {
+                Pick::System(_, s) => s,
+                Pick::Bitmap(_) => 16,
+            };
+            d.font = Pick::System(face, size);
+            d.files = None;
+        }
+        cx.notify();
+    }
+
+    fn step_font_size(&mut self, by: i32, cx: &mut Context<Self>) {
+        if let Some(d) = self.text_dlg.as_mut()
+            && let Pick::System(_, size) = &mut d.font
+        {
+            *size = (*size as i32 + by).clamp(6, 96) as u32;
         }
         cx.notify();
     }
@@ -105,7 +194,7 @@ impl Studio {
         match font {
             Ok(f) => {
                 if let Some(d) = self.text_dlg.as_mut() {
-                    d.font = f;
+                    d.font = Pick::Bitmap(f);
                     d.files = None;
                 }
             }
@@ -134,7 +223,15 @@ impl Studio {
         if d.text.is_empty() {
             return;
         }
-        let (img, shape) = render(&d.font, &d.text, self.tools.fg);
+        let laid = match d.font.lay_out(&d.text) {
+            Ok(l) => l,
+            Err(e) => {
+                self.notice = Some(e.into());
+                cx.notify();
+                return;
+            }
+        };
+        let (img, shape) = paint_laid(&laid, self.tools.fg);
         let Some(doc) = self.docs.get_mut(self.active) else {
             return;
         };
@@ -168,17 +265,22 @@ impl Studio {
         } else {
             d.text.clone()
         };
+        let name = d.font.name();
         if d.preview
             .as_ref()
-            .is_none_or(|(s, f, _)| *s != shown || *f != d.font.name)
+            .is_none_or(|(s, f, _)| *s != shown || *f != name)
         {
-            let (img, _) = render(&d.font, &shown, fg);
+            let laid = d
+                .font
+                .lay_out(&shown)
+                .unwrap_or_else(|_| text::lay_out(&text::builtin(), &shown));
+            let (img, _) = paint_laid(&laid, fg);
             let k = ((360.0 * dpr / img.width().max(1) as f32).floor() as u32)
                 .clamp(1, (4.0 * dpr) as u32 + 1);
             let size = (img.width() * k, img.height() * k);
             let rgba = super::anim::sample(&img, size, [[40, 42, 48], [52, 55, 62]]);
             let fresh = Arc::new(RenderImage::new(vec![image::Frame::new(rgba)]));
-            if let Some((_, _, old)) = d.preview.replace((shown, d.font.name.clone(), fresh)) {
+            if let Some((_, _, old)) = d.preview.replace((shown, name, fresh)) {
                 d.retired.push(old);
             }
         }
@@ -227,19 +329,70 @@ impl Studio {
                 button(("text-font", i + 1), &name, false)
                     .on_click(cx.listener(move |s, _, _, cx| s.pick_font(Some(path.clone()), cx)))
             });
+            let system = match &d.system {
+                None => div()
+                    .text_color(t.muted)
+                    .child(tr("reading the system's fonts").to_owned())
+                    .into_any_element(),
+                Some(faces) => div()
+                    .id("text-system-fonts")
+                    .max_h(px(140.0))
+                    .overflow_y_scroll()
+                    .flex()
+                    .flex_wrap()
+                    .gap_1()
+                    .children(faces.iter().enumerate().map(|(i, f)| {
+                        let face = f.clone();
+                        button(
+                            ("text-system", i),
+                            &format!("{} {}", f.family, f.style),
+                            false,
+                        )
+                        .on_click(cx.listener(move |s, _, _, cx| {
+                            s.pick_system_font(face.clone(), cx);
+                        }))
+                    }))
+                    .into_any_element(),
+            };
             div()
                 .flex()
-                .flex_wrap()
+                .flex_col()
                 .gap_1()
-                .child(builtin)
-                .children(others)
-                .when(files.is_empty(), |el| {
-                    el.child(
-                        div()
-                            .text_color(t.muted)
-                            .child(tr("no font files in the fonts folder yet").to_owned()),
-                    )
-                })
+                .child(
+                    div()
+                        .flex()
+                        .flex_wrap()
+                        .gap_1()
+                        .child(builtin)
+                        .children(others)
+                        .when(files.is_empty(), |el| {
+                            el.child(
+                                div()
+                                    .text_color(t.muted)
+                                    .child(tr("no font files in the fonts folder yet").to_owned()),
+                            )
+                        }),
+                )
+                .child(
+                    div()
+                        .text_color(t.muted)
+                        .child(tr("system fonts").to_owned()),
+                )
+                .child(system)
+        });
+        let sized = matches!(d.font, Pick::System(..)).then(|| {
+            div()
+                .flex()
+                .items_center()
+                .gap_1()
+                .child(
+                    button(("text-size", 0), "-", false)
+                        .on_click(cx.listener(|s, _, _, cx| s.step_font_size(-1, cx))),
+                )
+                .child(
+                    button(("text-size", 1), "+", false)
+                        .on_click(cx.listener(|s, _, _, cx| s.step_font_size(1, cx))),
+                )
         });
         Some(
             div()
@@ -285,8 +438,9 @@ impl Studio {
                         .child(
                             div()
                                 .text_color(t.muted)
-                                .child(fill(tr("font: {0}"), &[&d.font.name])),
+                                .child(fill(tr("font: {0}"), &[&d.font.name()])),
                         )
+                        .children(sized)
                         .child(
                             button(("text-fonts", 0), tr("other fonts"), d.files.is_some())
                                 .on_click(cx.listener(|s, _, _, cx| s.list_fonts(cx))),

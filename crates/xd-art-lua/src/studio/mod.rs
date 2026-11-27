@@ -299,6 +299,19 @@ fn install(lua: &Lua, ctx: &Shared) -> mlua::Result<()> {
             r
         })?,
     )?;
+    app.set(
+        "fonts",
+        lua.create_function(|lua, ()| {
+            let out = lua.create_table()?;
+            for f in xd_art_paint::fonts::system().list() {
+                let t = lua.create_table()?;
+                t.set("family", f.family.as_str())?;
+                t.set("style", f.style.as_str())?;
+                out.push(t)?;
+            }
+            Ok(out)
+        })?,
+    )?;
     lua.globals().set("app", app)?;
     let console = lua.create_table()?;
     for (key, level) in [("log", ""), ("warn", "warning: "), ("error", "error: ")] {

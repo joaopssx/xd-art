@@ -16,7 +16,8 @@
 //! `tools:ellipse(x, y, w, h, opts)`, `tools:curve(points, opts)` (four points: start,
 //! two controls, end), `tools:polygon(points, opts)`, `tools:fill(x, y, opts)` (with
 //! `tolerance` and `contiguous`), `tools:spray(points, opts)` (with `radius`, `density`
-//! and `seed`) and `tools:text(text, x, y, opts)`.
+//! and `seed`) and `tools:text(text, x, y, opts)` (with `font`, a family `app.fonts()`
+//! lists, `style` and `size` in pixels; the built-in font when `font` is left out).
 //!
 //! The same call always draws the same pixels: the spray takes an explicit `seed`
 //! (0 when left out) rather than the clock.
@@ -269,8 +270,21 @@ pub fn methods<M: mlua::UserDataMethods<super::color::LTools>>(m: &mut M) {
         "text",
         |_, t, (text, x, y, o): (String, i32, i32, Option<Table>)| {
             let p = plan(&t.0, o.as_ref())?;
-            let font = xd_art_paint::text::builtin();
-            let laid = xd_art_paint::text::lay_out(&font, &text);
+            let laid = match get::<String>(o.as_ref(), "font")? {
+                None => xd_art_paint::text::lay_out(&xd_art_paint::text::builtin(), &text),
+                Some(family) => {
+                    let style = get::<String>(o.as_ref(), "style")?;
+                    let size = get::<u32>(o.as_ref(), "size")?.unwrap_or(16);
+                    let fonts = xd_art_paint::fonts::system();
+                    let face = fonts
+                        .find(&family, style.as_deref().unwrap_or("regular"))
+                        .ok_or_else(|| {
+                            fail(format!("no font called {family}; app.fonts() lists them"))
+                        })?
+                        .clone();
+                    fonts.draw(&face, &text, size).map_err(fail)?
+                }
+            };
             let mut px = Vec::new();
             for ty in 0..laid.size.1 {
                 for tx in 0..laid.size.0 {
@@ -345,6 +359,23 @@ mod tests {
         };
         assert_eq!(px(&a), px(&b));
         assert!(px(&a).iter().any(|&v| v != 0));
+    }
+
+    #[test]
+    fn text_in_a_font_the_list_has() {
+        let o = go(r"
+            local fonts = app.fonts()
+            assert(fonts[1].family == 'xd-art' and fonts[1].style == 'regular')
+            tools:text('A', 0, 0, { font = 'xd-art' })
+            -- A system font when there is one; the machine running this may have none.
+            if #fonts > 1 then
+              tools:text('A', 0, 0, { font = fonts[2].family, style = fonts[2].style, size = 8 })
+            end
+        ")
+        .unwrap();
+        assert!(o.sprite.cel(o.sprite.image_layers()[1], 0).is_some());
+        let f = go("tools:text('A', 0, 0, { font = 'No Such Font Anywhere' })").unwrap_err();
+        assert!(f.message.contains("app.fonts()"), "{}", f.message);
     }
 
     #[test]

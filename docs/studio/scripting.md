@@ -159,6 +159,7 @@ Every script in `examples/studio/` is run by the test suite on a small sprite.
 | --- | --- |
 | `app.apiVersion` | The version of this API, 1 now. It grows when the API grows; a change that breaks scripts would only come with a new major version, noted in the roadmap. |
 | `app.version` | xd-art's version, as text. |
+| `app.fonts()` | Every font the text tool can use, as tables with `family` and `style`: the built in `xd-art` font first, then the system's. The system is read on the first call and kept for the session; where it gives no fonts, only the built in one is listed. |
 | `app.transaction(name, fn)` | Runs `fn` as one piece: if `fn` fails, everything it did is put back (layers, frames, pixels, the selection, the frame shown) and the error goes on, so a script that catches it with `pcall` carries on from where it was before. Its changes are part of the script's undo step. |
 
 ```lua
@@ -484,7 +485,7 @@ selection when there is one, and fails clearly on a group or a locked layer.
 | `tools:polygon(points, opts)` | A polygon through three points or more; `filled`. |
 | `tools:fill(x, y, opts)` | A fill from that pixel; `tolerance` (0 to 255) and `contiguous` (`true`). |
 | `tools:spray(points, opts)` | A spray dab at each point; `radius`, `density` and `seed`. |
-| `tools:text(text, x, y, opts)` | Text in the built in font. |
+| `tools:text(text, x, y, opts)` | Text in the built in font, or in a system font with `font` (a family), `style` (`"regular"`, `"bold"`, `"italic"`, `"bold italic"`) and `size` (pixels a line, 16). |
 
 Points are tables like `{ 3, 4 }` or `{ x = 3, y = 4 }`. The options every call takes:
 `color` (a packed color, `tools.color` when left out), `opacity` (0 to 255, scales the
