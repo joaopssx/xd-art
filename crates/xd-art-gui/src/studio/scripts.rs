@@ -37,6 +37,27 @@ pub struct Running {
     pub dialogs: Option<std::sync::mpsc::Receiver<super::scriptdlg::Pending>>,
 }
 
+/// Where the script at `path` keeps its `storage`: a file in Studio's data folder
+/// named after the script and a hash of its full path, so two scripts of the same name
+/// in different folders keep their own.
+#[must_use]
+pub fn storage_file(path: &std::path::Path) -> Option<PathBuf> {
+    // FNV-1a: small, and the same on every machine and every build.
+    let mut h: u64 = 0xcbf2_9ce4_8422_2325;
+    for b in path.to_string_lossy().bytes() {
+        h = (h ^ u64::from(b)).wrapping_mul(0x0100_0000_01b3);
+    }
+    let stem = path
+        .file_stem()
+        .map_or_else(|| "script".to_owned(), |s| s.to_string_lossy().into_owned());
+    let name = format!(
+        "{}-{:08x}.json",
+        xd_art_fmt::split::safe_name(&stem),
+        h as u32
+    );
+    crate::config::data_path().map(|d| d.join("script-storage").join(name))
+}
+
 impl Studio {
     /// Asks for a script file and runs it on the active document.
     pub(crate) fn pick_script(&mut self, window: &mut Window, cx: &mut Context<Self>) {
@@ -106,6 +127,7 @@ impl Studio {
         };
         let (dialogs_in, dialogs) = std::sync::mpsc::channel();
         let rules = Rules {
+            storage: storage_file(&path),
             path: doc.path.clone(),
             interface: keys::script_interface(),
             control: control.clone(),
@@ -278,5 +300,28 @@ impl Studio {
                 )
                 .into_any_element(),
         )
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn each_script_keeps_its_own_storage_file() {
+        let Some(a) = storage_file(std::path::Path::new("/one/shadow.lua")) else {
+            return;
+        };
+        let b = storage_file(std::path::Path::new("/two/shadow.lua")).unwrap();
+        assert_ne!(a, b);
+        assert_eq!(
+            a,
+            storage_file(std::path::Path::new("/one/shadow.lua")).unwrap()
+        );
+        let name = a.file_name().unwrap().to_string_lossy().into_owned();
+        assert!(
+            name.starts_with("shadow-") && name.ends_with(".json"),
+            "{name}"
+        );
     }
 }

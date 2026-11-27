@@ -444,6 +444,29 @@ local r = net.fetch("https://example.com/palette.hex", { timeout = 5 })
 if r.status == 200 then console.log(#r.body, "bytes") end
 ```
 
+### Storage and other programs
+
+`storage.get(key)`, `storage.set(key, value)` (text, a number or a boolean; `nil`
+removes it) and `storage.keys()` keep small settings between runs. Every script has its
+own store: in Studio, a JSON file in the data folder named after the script, and each
+change is written at once, so it stays even when the script fails afterwards. A store
+holds at most 64 KiB.
+
+`process.run(program, args, opts)` starts another program and waits for it; it needs
+the `run` permission. `args` is a list, handed to the program as they are: there is no
+shell, so `"a && b"` is a program name, not two commands. It waits at most
+`opts.timeout` seconds (30, at most 600), ends the program when the script is stopped,
+and returns `status`, `stdout` and `stderr` (each cut at 1 MiB).
+`process.spawn(program, args)` starts it and returns its process id at once. Every
+start is written to the script's log, so it is always visible what ran.
+
+```lua
+local runs = (storage.get("runs") or 0) + 1
+storage.set("runs", runs)
+local r = process.run("optipng", { "-o2", "out.png" })
+if r.status ~= 0 then console.warn(r.stderr) end
+```
+
 ### Permissions
 
 A script starts with no access outside its document. Reading files (`read`), writing,

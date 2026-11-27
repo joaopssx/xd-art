@@ -38,6 +38,7 @@ mod masks;
 #[cfg(feature = "net")]
 mod net;
 pub mod perm;
+mod system;
 mod timeline;
 
 use std::cell::RefCell;
@@ -191,6 +192,8 @@ pub struct Rules {
     pub control: Control,
     /// What shows its dialogs; without one, dialogs give their defaults.
     pub dialogs: Option<dialog::Dialogs>,
+    /// The file its `storage` is kept in; without one it lasts one run.
+    pub storage: Option<std::path::PathBuf>,
 }
 
 impl Default for Rules {
@@ -204,6 +207,7 @@ impl Default for Rules {
             interface: Vec::new(),
             control: Control::default(),
             dialogs: None,
+            storage: None,
         }
     }
 }
@@ -456,6 +460,7 @@ pub fn run(
         .and_then(|()| pacing(&lua, &ctx, &rules.control))
         .and_then(|()| dialog::install(&lua, &ctx, rules.dialogs.clone(), &rules.control, &paused))
         .and_then(|()| network(&lua, &ctx, &rules.control))
+        .and_then(|()| system::install(&lua, &ctx, rules.storage.clone(), &rules.control))
         .and_then(|()| {
             let a = lua.create_table()?;
             a.raw_set(0, name)?;
