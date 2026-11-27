@@ -6,8 +6,7 @@ use std::path::{Path, PathBuf};
 
 use xd_art_doc::sprite::Sprite;
 use xd_art_fmt::container::Limits;
-use xd_art_fmt::formats::{Pixels, Raster};
-use xd_art_lua::formats::{self, Format, Image};
+use xd_art_lua::formats::{self, Format};
 
 /// The folder format scripts live in.
 #[must_use]
@@ -36,45 +35,23 @@ pub fn find(among: Vec<Format>, path: &Path, write: bool) -> Option<Format> {
         .find(|f| f.matches(path) && if write { f.writes } else { f.reads })
 }
 
-/// Opens `path` with a script format.
+/// Opens `path` with a script format, every frame it reads.
 ///
 /// # Errors
 ///
 /// The script fails, or its image is larger than the limits.
 pub fn open(f: &Format, bytes: &[u8], limits: &Limits) -> Result<Sprite, String> {
-    let img = formats::read(f, bytes)?;
-    if img.width > limits.side || img.height > limits.side {
-        return Err("the image is larger than the limit".into());
-    }
-    let raster = Raster {
-        width: img.width,
-        height: img.height,
-        pixels: Pixels::Rgba(
-            img.pixels
-                .chunks_exact(4)
-                .map(|c| [c[0], c[1], c[2], c[3]])
-                .collect(),
-        ),
-    };
-    let decoded = raster.into_decoded().map_err(|e| e.to_string())?;
-    xd_art_fmt::formats::kind::sprite_from(decoded, limits).map_err(|e| e.to_string())
+    formats::open_sprite(f, bytes, &[], limits)
 }
 
-/// Frame `frame` of `s` written with a script format.
+/// `s` written with a script format, `frame` being the one shown; the script sees
+/// every frame. Settings keep their starting values.
 ///
 /// # Errors
 ///
 /// The script fails.
 pub fn write(f: &Format, s: &Sprite, frame: usize) -> Result<Vec<u8>, String> {
-    let r = Raster::of_frame(s, frame);
-    formats::write(
-        f,
-        &Image {
-            width: r.width,
-            height: r.height,
-            pixels: r.rgba().into_iter().flatten().collect(),
-        },
-    )
+    formats::write_sprite(f, s, frame, &[])
 }
 
 #[cfg(test)]

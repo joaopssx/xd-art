@@ -19,20 +19,50 @@ xd.format {
 
 - `name` and `extensions` are required. Extensions are matched without the dot and
   without caring about case.
-- `read` gets the whole file as a Lua string (strings hold any bytes) and returns an
-  image. `write` gets an image and returns the file as a string. A format can have only
-  one of the two.
+- `read(bytes, options)` gets the whole file as a Lua string (strings hold any bytes)
+  and returns an image or a document. `write(image, options)` gets the frame being
+  saved and returns the file as a string. A format can have only one of the two.
 - An image is a table: `width`, `height`, and `pixels`, a string of 4 bytes per pixel
-  (red, green, blue, alpha), rows from the top. Studio checks that `pixels` has exactly
-  `width * height * 4` bytes and says so when it does not.
+  (red, green, blue, alpha), rows from the top.
+- A document is `width`, `height` and `frames`, a list of tables with `pixels` and
+  `duration` (milliseconds, 100 when left out). It opens as a sprite with one layer and
+  a frame for each. `write` sees every frame of the sprite the same way: its `image`
+  argument also has `frames`, each as it looks with all layers.
+- `options` describes the format's settings as dialog widgets
+  (`{ type = "number", id = "scale", value = 2 }`, see Dialogs); `read` and `write` get
+  their values by id in their `options` argument. The command line sets them with
+  `--set id=value`; elsewhere each keeps its `value`.
 - One script can register several formats.
 
+Studio checks what `read` returns before it opens anything: the pixels must have
+exactly `width * height * 4` bytes, every frame the document's size, every duration
+from 1 to 65535. A mistake names the script, the line where its `read` starts and what
+is wrong: `ppm.lua:24: format ppm returned a bad image: frame 2: 4 x 4 needs 64 bytes of
+pixels, got 60`. A `write` that returns anything but a string is caught the same way.
+
 Each read or write runs the script in a fresh Lua state and calls the function, so
-nothing leaks from one file to the next. Errors show the script's path and the line.
-A script that runs for more than 5 seconds on one file is stopped with an error.
-Opening runs off the interface thread, so a slow script does not freeze the window.
+nothing leaks from one file to the next. Errors in the script itself show its path and
+the line. A script that runs for more than 5 seconds on one file is stopped with an
+error. Opening runs off the interface thread, so a slow script does not freeze the
+window.
 
 The code is in `crates/xd-art-lua/src/formats.rs`.
+
+### Making a format, step by step
+
+1. Make a `.lua` file that calls `xd.format` with a `name` and the `extensions`.
+2. Write `read`: take the file apart with `bytes:byte(i)`, `bytes:sub(a, b)` and
+   `string.unpack`, and build the pixels as a list of `string.char(r, g, b, a)`
+   joined with `table.concat` (much faster than joining strings one at a time). Return
+   `{ width = w, height = h, pixels = ... }`, or `frames` for an animation.
+3. Write `write`: walk `image.pixels` four bytes at a time (or `image.frames`) and
+   return the file as one string.
+4. Add `options` for anything the user may want to choose, and read them from the
+   `options` argument.
+5. Copy the file into the formats folder and open a file with that extension, or try
+   it from the command line first: `xd-art-cli export test.xda -o test.myext --formats
+   <folder>`, and back with `xd-art-cli export test.myext -o check.png --formats
+   <folder>`.
 
 ### Where Studio finds them
 
