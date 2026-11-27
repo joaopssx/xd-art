@@ -163,7 +163,10 @@ pub(crate) static TABLE: &[(&str, &str)] = &[
         "um grupo não pode ser o fundo",
     ),
     ("a palette per frame", "uma paleta por quadro"),
-    ("a script is already running", "um script já está em execução"),
+    (
+        "a script is already running",
+        "um script já está em execução",
+    ),
     ("a still GIF", "um GIF parado"),
     (
         "accent color from the image on or off",
@@ -1039,6 +1042,7 @@ pub(crate) static TABLE: &[(&str, &str)] = &[
         "offset: {0} is not like 0.25,-0.1",
         "offset: {0} não está no formato 0.25,-0.1",
     ),
+    ("ok", "ok"),
     ("on", "ligado"),
     (
         "on screens that scale, zoom keeps each sprite pixel on whole screen pixels, so it stays sharp",
@@ -1078,7 +1082,10 @@ pub(crate) static TABLE: &[(&str, &str)] = &[
     ("open a brush file", "abrir um arquivo de pincel"),
     ("open a sprite or image", "abrir um sprite ou uma imagem"),
     ("open an image", "abrir uma imagem"),
-    ("open or make a sprite to run a script on", "abra ou crie um sprite para executar um script nele"),
+    (
+        "open or make a sprite to run a script on",
+        "abra ou crie um sprite para executar um script nele",
+    ),
     (
         "open the folder of format scripts",
         "abrir a pasta de scripts de formato",
@@ -1479,6 +1486,7 @@ pub(crate) static TABLE: &[(&str, &str)] = &[
         "that area is outside the sprite",
         "essa área fica fora do sprite",
     ),
+    ("that is not a number", "isso não é um número"),
     (
         "the animation, skipped frames left out",
         "a animação, sem os quadros pulados",
@@ -1543,7 +1551,10 @@ pub(crate) static TABLE: &[(&str, &str)] = &[
         "the size of all the interface's text; boxes keep their size",
         "o tamanho de todo o texto da interface; as caixas ficam do mesmo tamanho",
     ),
-    ("the sprite changed while {0} ran, so its result was dropped", "o sprite mudou enquanto {0} rodava, então o resultado foi descartado"),
+    (
+        "the sprite changed while {0} ran, so its result was dropped",
+        "o sprite mudou enquanto {0} rodava, então o resultado foi descartado",
+    ),
     ("the theme in use is built in", "o tema em uso é embutido"),
     (
         "the two colors look the same",

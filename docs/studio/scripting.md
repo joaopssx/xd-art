@@ -194,6 +194,33 @@ app.command("ChangeColorMode", { mode = "indexed", dither = 40 })
 app.command("FitView")  -- runs when the script ends
 ```
 
+### Dialogs
+
+`app.dialog(desc)` makes a dialog from a table: `title`, and in its list part the
+widgets, each a table with a `type`. `dlg:show()` opens it and waits until the user
+closes it: `true` for OK, `false` for Cancel. While it is open, a widget's `onchange`
+(a button's `onclick`) runs in the script with the dialog and the new value, and can
+read and change other widgets with `dlg:get(id)` and `dlg:set(id, value)`.
+`dlg.values` holds every value by id.
+
+```lua
+local d = app.dialog{
+  title = "Outline",
+  { type = "number", id = "width", label = "width", value = 1, min = 1, max = 8 },
+  { type = "color", id = "color", label = "color" },
+  { type = "check", id = "corners", text = "round corners", value = true },
+}
+if d:show() then
+  console.log("width", d.values.width)
+end
+```
+
+Studio draws the dialog as a panel over the canvas in the theme, with its own OK and
+Cancel; the rest of the window, footer included, stays as it is and keeps working. The
+script waits while it is open, and the time it waits does not count against its time
+limit. Without Studio's window, as on the command line, `show()` opens nothing and
+returns `true` with every value as the description gave it, so the script runs on its
+defaults.
 ### console
 
 `console.log(...)`, `console.warn(...)` and `console.error(...)` write a line to the

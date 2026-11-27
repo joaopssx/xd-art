@@ -28,6 +28,7 @@
 
 mod color;
 pub mod commands;
+pub mod dialog;
 mod doc;
 mod draw;
 mod files;
@@ -185,6 +186,8 @@ pub struct Rules {
     pub interface: Vec<commands::Interface>,
     /// How the caller follows and stops it.
     pub control: Control,
+    /// What shows its dialogs; without one, dialogs give their defaults.
+    pub dialogs: Option<dialog::Dialogs>,
 }
 
 impl Default for Rules {
@@ -197,6 +200,7 @@ impl Default for Rules {
             args: Vec::new(),
             interface: Vec::new(),
             control: Control::default(),
+            dialogs: None,
         }
     }
 }
@@ -246,7 +250,8 @@ pub(crate) fn fail(e: impl std::fmt::Display) -> mlua::Error {
 }
 
 /// A Lua state that stops with an error once `limit` has passed or `cancel` is set.
-fn state(limit: Duration, cancel: Arc<AtomicBool>) -> Lua {
+/// Time in `paused` (a dialog waiting for the user) does not count.
+fn state(limit: Duration, cancel: Arc<AtomicBool>, paused: Rc<std::cell::Cell<Duration>>) -> Lua {
     let lua = Lua::new();
     let start = Instant::now();
     lua.set_hook(
@@ -254,7 +259,7 @@ fn state(limit: Duration, cancel: Arc<AtomicBool>) -> Lua {
         move |_, _| {
             if cancel.load(Ordering::Relaxed) {
                 Err(mlua::Error::runtime(STOPPED))
-            } else if start.elapsed() > limit {
+            } else if start.elapsed().saturating_sub(paused.get()) > limit {
                 Err(mlua::Error::runtime(format!(
                     "the script ran longer than {} seconds and was stopped",
                     limit.as_secs()
@@ -394,12 +399,14 @@ pub fn run(
         rules.grants.clone(),
         rules.path.clone(),
     )));
-    let lua = state(rules.limit, rules.control.cancel.clone());
+    let paused = Rc::new(std::cell::Cell::new(Duration::ZERO));
+    let lua = state(rules.limit, rules.control.cancel.clone(), paused.clone());
     let label = format!("script: {name}");
     ctx.borrow_mut().sprite.begin(&label);
     let done = install(&lua, &ctx)
         .and_then(|()| commands::install(&lua, &ctx, &rules.interface))
         .and_then(|()| pacing(&lua, &ctx, &rules.control))
+        .and_then(|()| dialog::install(&lua, &ctx, rules.dialogs.clone(), &rules.control, &paused))
         .and_then(|()| {
             let a = lua.create_table()?;
             a.raw_set(0, name)?;

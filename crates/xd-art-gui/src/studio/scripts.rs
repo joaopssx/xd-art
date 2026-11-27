@@ -33,6 +33,8 @@ pub struct Running {
     pub started: Instant,
     /// What it last reported.
     pub progress: Arc<Mutex<Option<Progress>>>,
+    /// Where its dialogs arrive.
+    pub dialogs: Option<std::sync::mpsc::Receiver<super::scriptdlg::Pending>>,
 }
 
 impl Studio {
@@ -102,10 +104,14 @@ impl Studio {
                 }
             })),
         };
+        let (dialogs_in, dialogs) = std::sync::mpsc::channel();
         let rules = Rules {
             path: doc.path.clone(),
             interface: keys::script_interface(),
             control: control.clone(),
+            dialogs: Some(lua::dialog::Dialogs(Arc::new(super::scriptdlg::GuiHost(
+                Mutex::new(dialogs_in),
+            )))),
             ..Rules::default()
         };
         self.script = Some(Running {
@@ -113,16 +119,19 @@ impl Studio {
             cancel: control.cancel.clone(),
             started: Instant::now(),
             progress,
+            dialogs: Some(dialogs),
         });
         let handle = window.window_handle();
-        // Repaints the status bar while the script runs, for its time and progress.
+        // Repaints the status bar while the script runs, for its time and progress, and
+        // picks up the dialogs it opens.
         cx.spawn(async move |this, cx| {
             loop {
                 cx.background_executor()
-                    .timer(Duration::from_millis(250))
+                    .timer(Duration::from_millis(100))
                     .await;
                 let going = this
                     .update(cx, |s, cx| {
+                        s.poll_script_dialog();
                         cx.notify();
                         s.script.is_some()
                     })
@@ -167,6 +176,7 @@ impl Studio {
         cx: &mut Context<Self>,
     ) {
         self.script = None;
+        self.script_dialog = None;
         let o = match done {
             Ok(o) => o,
             Err(e) if e.contains(lua::STOPPED) => {

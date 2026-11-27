@@ -46,6 +46,8 @@ pub enum Target {
     KernelName,
     /// The search of the preferences dialog.
     PrefSearch,
+    /// Text or number widget `i` of the open script dialog.
+    ScriptValue(usize),
 }
 
 /// An open field.
@@ -139,6 +141,7 @@ impl Studio {
             Target::CurveName => self.save_curves(f.text.trim(), cx),
             Target::KernelName => self.save_kernel(f.text.trim(), cx),
             Target::PrefSearch => self.pref_query = f.text,
+            Target::ScriptValue(i) => self.script_dialog_typed(i, &f.text, cx),
             Target::KernelWeight(_) | Target::KernelDivisor | Target::KernelBias => {
                 self.kernel_typed(&f.target, &f.text, cx);
             }

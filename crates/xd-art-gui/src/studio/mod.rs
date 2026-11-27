@@ -61,6 +61,7 @@ pub mod rangedlg;
 pub mod recipes;
 pub mod refs;
 pub mod rotdlg;
+pub mod scriptdlg;
 pub mod scriptfmt;
 pub mod scripts;
 pub mod selecting;
@@ -203,6 +204,8 @@ pub struct Studio {
     exporting: Option<std::sync::Arc<xd_art_fmt::split::Progress>>,
     /// The document script that is running, if one is.
     script: Option<scripts::Running>,
+    /// The dialog the running script has open.
+    script_dialog: Option<scriptdlg::Open>,
     gen_dlg: Option<gendlg::GenDialog>,
     ref_images: refs::Loaded,
     ref_pixels: Option<refs::Pixels>,
@@ -360,6 +363,7 @@ impl Studio {
             crashes: None,
             exporting: None,
             script: None,
+            script_dialog: None,
             gen_dlg: None,
             ref_images: refs::Loaded::new(),
             ref_pixels: None,
@@ -2247,6 +2251,7 @@ impl Render for Studio {
             .children(self.builtins_view(t, cx).map(gpui::deferred))
             .children(self.filter_view(t, cx).map(gpui::deferred))
             .children(self.grid_panel_view(t, cx).map(gpui::deferred))
+            .children(self.script_dialog_view(t, cx).map(gpui::deferred))
             .children(self.palette_load_view(t, cx).map(gpui::deferred))
             .children(self.properties_view(t, cx).map(gpui::deferred))
             .children(self.mode_dialog_view(t, cx).map(gpui::deferred))
