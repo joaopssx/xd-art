@@ -22,6 +22,7 @@
 mod color;
 pub mod commands;
 mod doc;
+mod draw;
 mod files;
 mod image;
 pub mod perm;

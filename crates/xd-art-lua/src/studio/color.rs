@@ -202,6 +202,10 @@ impl UserData for LSelection {
 pub struct LTools(pub Shared);
 
 impl UserData for LTools {
+    fn add_methods<M: UserDataMethods<Self>>(m: &mut M) {
+        super::draw::methods(m);
+    }
+
     fn add_fields<F: UserDataFields<Self>>(f: &mut F) {
         f.add_field_method_get("color", |_, t| Ok(number(t.0.borrow().fg)));
         f.add_field_method_set("color", |_, t, c: i64| {

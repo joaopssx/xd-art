@@ -1,7 +1,9 @@
 //! Strokes: drawing on a layer from pointer down to pointer up.
 //!
 //! A [`Stroke`] opens one transaction on the sprite when it starts and closes it when it
-//! ends, so a whole stroke is one undo step. Pointer positions arrive far apart when the
+//! ends, so a whole stroke is one undo step. Started inside a transaction that is
+//! already open, such as a script's, it joins that one and leaves closing it, or
+//! putting it back, to whoever opened it. Pointer positions arrive far apart when the
 //! hand moves fast; each new position is joined to the last with a line and the brush
 //! is stamped on every pixel of it, so there are no gaps. A pixel is changed at most
 //! once per stroke: inks that depend on the pixel's old value (shading, alpha) would
@@ -76,6 +78,8 @@ pub struct Stroke {
     /// Pixel perfect: the freehand path so far and what each of its pixels held.
     path: Option<Vec<(i32, i32)>>,
     old: HashMap<(LayerId, i32, i32), u32>,
+    /// Whether this stroke opened the transaction, and so closes it.
+    own: bool,
 }
 
 /// Checks that `layer` can be drawn on: an image layer, not locked.
@@ -143,6 +147,7 @@ impl Stroke {
         if frame >= s.frame_count() {
             return Err(Error::Doc(xd_art_doc::Error::NoFrame(frame)));
         }
+        let own = !s.history().is_open();
         s.begin(label);
         let mask = opts.brush.mask();
         let one = mask.count() == 1;
@@ -161,6 +166,7 @@ impl Stroke {
             dirty: Rect::default(),
             path: (opts.pixel_perfect && one).then(Vec::new),
             old: HashMap::new(),
+            own,
         })
     }
 
@@ -424,13 +430,18 @@ impl Stroke {
     /// Ends the stroke and closes its undo step. Returns the area it changed since the
     /// last [`Stroke::take_dirty`].
     pub fn end(mut self, s: &mut Sprite) -> Rect {
-        s.commit();
+        if self.own {
+            s.commit();
+        }
         self.take_dirty()
     }
 
-    /// Throws the stroke away, putting every pixel back.
+    /// Throws the stroke away, putting every pixel back. Inside a transaction it did
+    /// not open, the pixels stay until that one is put back.
     pub fn cancel(self, s: &mut Sprite) {
-        s.rollback();
+        if self.own {
+            s.rollback();
+        }
     }
 }
 
@@ -690,6 +701,26 @@ pub(crate) mod tests {
         st.line(&mut s, (0, 0), (3, 0));
         st.end(&mut s);
         assert_eq!(text(&s, l), ["11.."]);
+    }
+
+    #[test]
+    fn a_stroke_inside_an_open_transaction_joins_it() {
+        let (mut s, l) = blank(4, 1);
+        s.begin("script");
+        let mut st = Stroke::begin(&mut s, l, 0, &pencil(1), "pencil").unwrap();
+        st.to(&mut s, (0, 0));
+        st.end(&mut s);
+        assert!(s.history().is_open(), "the outer transaction stays open");
+        let mut st = Stroke::begin(&mut s, l, 0, &pencil(1), "pencil").unwrap();
+        st.to(&mut s, (1, 0));
+        st.end(&mut s);
+        s.rollback();
+        assert_eq!(
+            text(&s, l),
+            ["...."],
+            "putting the outer one back takes both"
+        );
+        assert_eq!(s.history().done().count(), 0);
     }
 
     #[test]

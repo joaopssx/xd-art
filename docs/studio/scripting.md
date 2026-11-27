@@ -392,3 +392,36 @@ See `examples/studio/selection.lua`.
 `tools.color` and `tools.background` are the foreground and background colors drawing
 uses, and `tools.brushSize` the brush size; all three can be set, and Studio keeps what
 the script leaves there.
+
+The drawing calls go through the same engine as Studio's tools, so a script draws
+exactly what the tool would. Each draws on the active layer in the frame shown unless
+`opts.layer` (a layer) or `opts.frame` (a number from 1) say otherwise, keeps to the
+selection when there is one, and fails clearly on a group or a locked layer.
+
+| Call | Draws |
+| --- | --- |
+| `tools:stroke(points, opts)` | A freehand stroke through the points, like the pencil. |
+| `tools:line(x0, y0, x1, y1, opts)` | A line. |
+| `tools:rect(x, y, w, h, opts)` | A rectangle; `filled`, and `radius` for round corners. |
+| `tools:ellipse(x, y, w, h, opts)` | An ellipse in that box; `filled`. |
+| `tools:curve(points, opts)` | A curve through four points: start, two controls, end. |
+| `tools:polygon(points, opts)` | A polygon through three points or more; `filled`. |
+| `tools:fill(x, y, opts)` | A fill from that pixel; `tolerance` (0 to 255) and `contiguous` (`true`). |
+| `tools:spray(points, opts)` | A spray dab at each point; `radius`, `density` and `seed`. |
+| `tools:text(text, x, y, opts)` | Text in the built in font. |
+
+Points are tables like `{ 3, 4 }` or `{ x = 3, y = 4 }`. The options every call takes:
+`color` (a packed color, `tools.color` when left out), `opacity` (0 to 255, scales the
+color's alpha), `ink` (`"simple"`, `"alpha"`, `"lock-alpha"`, `"copy-alpha"`,
+`"erase"`, `"erase-only"`), `brush` (`"circle"`, `"square"`, `"line"`), `size`
+(`tools.brushSize` when left out), `angle` (degrees, for the line brush) and
+`pixelPerfect`.
+
+The same call always draws the same pixels: the spray's dots come from its `seed` (0
+when left out), never from the clock.
+
+```lua
+tools:rect(2, 2, 12, 8, { filled = true, color = color.hex("#2b4a6f") })
+tools:line(2, 10, 13, 10, { brush = "square", size = 2 })
+tools:spray({ { 8, 4 } }, { radius = 4, density = 30, seed = 42 })
+```
