@@ -30,9 +30,7 @@ pub fn all() -> Vec<Format> {
 /// with `write`).
 #[must_use]
 pub fn find(among: Vec<Format>, path: &Path, write: bool) -> Option<Format> {
-    among
-        .into_iter()
-        .find(|f| f.matches(path) && if write { f.writes } else { f.reads })
+    formats::find(among, path, write)
 }
 
 /// Opens `path` with a script format, every frame it reads.

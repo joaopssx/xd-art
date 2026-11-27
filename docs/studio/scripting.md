@@ -76,8 +76,12 @@ write. Then it loads the scripts, picks the first one (by format name) that regi
 extension and can read or write, and uses it. A script that fails to load is skipped.
 
 The system file dialogs Studio uses do not take a list of file types, so script formats
-do not appear in a list there; typing the extension is enough. The command line tool
-does not use format scripts yet.
+do not appear in a list there; typing the extension is enough. A format's options keep
+their starting values in Studio for now.
+
+The command line tool's `export` uses format scripts the same way, from the same folder
+or the one `--formats` names, for files it cannot read and extensions it does not
+write; `--set id=value` sets the script format's options.
 
 ### Examples
 
@@ -85,8 +89,12 @@ does not use format scripts yet.
 
 - `ppm.lua` reads and writes binary PPM (P6), the plain RGB format many image tools
   understand. Comments in the header are read; transparency is written over black.
-- `c-array.lua` only writes: the frame as a C header with its size and an array of
-  `0xAARRGGBB` values, for compiling a sprite into a program.
+- `c-array.lua` writes the frame as a C header with its size and an array of
+  `0xAARRGGBB` values, for compiling a sprite into a program, and reads such a header
+  back. Its option `name` names the array.
+
+The tests of `xd-art-cli` write a picture into each format and read it back through the
+command line, and check that every pixel comes back.
 
 Copy one into the formats folder to use it.
 

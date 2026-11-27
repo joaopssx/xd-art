@@ -231,6 +231,15 @@ pub fn load_dir(dir: &Path) -> (Vec<Format>, Vec<String>) {
     (formats, errors)
 }
 
+/// The first of `among` that handles `path`'s extension and can read it (or write it,
+/// with `write`).
+#[must_use]
+pub fn find(among: Vec<Format>, path: &Path, write: bool) -> Option<Format> {
+    among
+        .into_iter()
+        .find(|f| f.matches(path) && if write { f.writes } else { f.reads })
+}
+
 /// The function `which` of format `format`, in a fresh state.
 fn function(lua: &Lua, format: &Format, which: &str) -> Result<Function, String> {
     for t in registrations(lua, &format.script)? {
@@ -665,9 +674,9 @@ xd.format {
     }
 
     #[test]
-    fn the_c_array_example_writes_a_header() {
+    fn the_c_array_example_writes_a_header_and_reads_it_back() {
         let f = load(&example("c-array.lua")).unwrap().remove(0);
-        assert!(f.writes && !f.reads);
+        assert!(f.writes && f.reads);
         let img = Image {
             width: 2,
             height: 1,
@@ -676,6 +685,22 @@ xd.format {
         let text = String::from_utf8(write(&f, &img).unwrap()).unwrap();
         assert!(text.contains("#define SPRITE_WIDTH 2"));
         assert!(text.contains("0xFFFF0000, 0x00010203,"), "{text}");
+        assert_eq!(
+            read(&f, text.as_bytes()).unwrap(),
+            img,
+            "the same pixels back"
+        );
+        let doc = Document {
+            width: 2,
+            height: 1,
+            frames: vec![(img.pixels.clone(), 100)],
+        };
+        let named = write_document(&f, &doc, 0, &[("name".into(), "hero".into())]).unwrap();
+        let named = String::from_utf8(named).unwrap();
+        assert!(named.contains("#define HERO_WIDTH 2") && named.contains("uint32_t hero["));
+        assert_eq!(read(&f, named.as_bytes()).unwrap(), img);
+        let e = write_document(&f, &doc, 0, &[("name".into(), "9 lives".into())]).unwrap_err();
+        assert!(e.contains("must be a C name"), "{e}");
     }
 
     #[test]

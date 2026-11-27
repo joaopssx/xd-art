@@ -497,3 +497,67 @@ w * 2
     );
     assert!(text.contains("   3  w * 2"), "{text}");
 }
+
+/// A formats folder holding the repository's example format scripts.
+fn formats_folder(d: &std::path::Path) -> PathBuf {
+    let src = PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("../../examples/formats");
+    let dir = d.join("formats");
+    std::fs::create_dir_all(&dir).unwrap();
+    for name in ["ppm.lua", "c-array.lua"] {
+        std::fs::copy(src.join(name), dir.join(name)).unwrap();
+    }
+    dir
+}
+
+/// `input` written as `ext` through a format script and read back as PNG: the pixels
+/// must come back unchanged.
+fn round_trip(name: &str, ext: &str, extra: &[&str]) {
+    let d = workdir(name);
+    let input = sample(&d);
+    let formats = formats_folder(&d);
+    let there = d.join(format!("there.{ext}"));
+    let back = d.join("back.png");
+    for (from, to, more) in [(&input, &there, extra), (&there, &back, &[][..])] {
+        let out = bin()
+            .arg("export")
+            .arg(from)
+            .arg("-o")
+            .arg(to)
+            .arg("--formats")
+            .arg(&formats)
+            .args(more)
+            .output()
+            .unwrap();
+        assert!(
+            out.status.success(),
+            "{} to {}: {}",
+            from.display(),
+            to.display(),
+            String::from_utf8_lossy(&out.stderr)
+        );
+    }
+    let a = xd_art_core::io::load(&input).unwrap();
+    let b = xd_art_core::io::load(&back).unwrap();
+    assert_eq!((a.width(), a.height()), (b.width(), b.height()));
+    for y in 0..a.height() {
+        for x in 0..a.width() {
+            assert_eq!(a.get(x, y), b.get(x, y), "{name} at {x},{y}");
+        }
+    }
+}
+
+#[test]
+fn the_ppm_format_script_round_trips_through_the_cli() {
+    round_trip("ppm", "ppm", &[]);
+}
+
+#[test]
+fn the_c_array_format_script_round_trips_through_the_cli() {
+    round_trip("c-array", "h", &["--set", "name=hero"]);
+    let d = workdir("c-array");
+    let text = std::fs::read_to_string(d.join("there.h")).unwrap();
+    assert!(
+        text.contains("#define HERO_WIDTH 80"),
+        "the option reached the script"
+    );
+}

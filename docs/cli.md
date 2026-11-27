@@ -190,6 +190,11 @@ Errors go to stderr as one short line, for example
 
 ## export
 
+Formats Studio does not know come from format scripts
+(`docs/studio/scripting.md`): the `formats` folder next to Studio's config, or the
+folder `--formats <folder>` names. `--set id=value` then sets the script format's
+options, for example `--set name=hero` for the C array format.
+
 ```text
 xd-art-cli export <file> -o <copy> [--frame n] [--scale n] [--quality n]
     [--gif-palette global|local] [--once] [--background rrggbb] [--set key=value,...]
