@@ -73,10 +73,7 @@ pub struct Menu {
 
 /// The index of a Studio action by its label in the shortcut table.
 fn action(label: &str) -> usize {
-    keys::SHORTCUTS
-        .iter()
-        .position(|s| s.2 == label)
-        .unwrap_or(0)
+    keys::by_label(label).unwrap_or(0)
 }
 
 /// The view menu: every overlay, then hiding them all.

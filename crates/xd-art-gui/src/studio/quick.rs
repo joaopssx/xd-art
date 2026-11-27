@@ -43,10 +43,7 @@ pub const OFFERED: [&str; 12] = [
 /// The place of action `label` in the shortcut table.
 #[must_use]
 pub fn index(label: &str) -> Option<u8> {
-    SHORTCUTS
-        .iter()
-        .position(|s| s.2 == label)
-        .and_then(|i| u8::try_from(i).ok())
+    super::keys::by_label(label).and_then(|i| u8::try_from(i).ok())
 }
 
 /// The actions the bar starts with.

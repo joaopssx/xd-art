@@ -13,16 +13,14 @@
 //! does not know are skipped and counted, and keys that do not read as keys refuse the
 //! whole file, so nothing half applies.
 
-use super::keys::{Override, SHORTCUTS, command, effective, normal};
+use super::keys::{self, Override, SHORTCUTS, effective, normal};
 
 /// The format's version.
 pub const VERSION: u64 = 1;
 
-/// The action name of entry `i`, without its namespace.
+/// The stable name of entry `i`.
 fn name(i: usize) -> String {
-    command(i).map_or_else(String::new, |a| {
-        a.name().rsplit("::").next().unwrap_or_default().to_owned()
-    })
+    keys::name(i).unwrap_or_default().to_owned()
 }
 
 /// The keymap of `over` (every action, with its keys) as JSON text.
@@ -55,7 +53,7 @@ pub fn read(text: &str) -> Result<(Vec<Override>, usize), String> {
     let mut over = Vec::new();
     let mut unknown = 0;
     for (k, v) in keys {
-        let Some(i) = (0..SHORTCUTS.len()).find(|&i| name(i) == *k) else {
+        let Some(i) = keys::find(k) else {
             unknown += 1;
             continue;
         };

@@ -1,5 +1,10 @@
 //! Studio's actions and their default shortcuts, in one table.
 //!
+//! The table is the registry of Studio's commands: the key bindings, the menus, the
+//! command palette, the quick actions bar, keymap files and scripts all find a command
+//! here, by its place, its label ([`by_label`]) or its stable name ([`name`], [`find`]),
+//! which is its action's name, like `NewSprite`, and never changes once released.
+//!
 //! Studio binds its keys in its own key context, so the same keys can mean something
 //! else in Convert (Ctrl+S exports there and saves here).
 
@@ -437,6 +442,25 @@ pub fn shortcuts_markdown() -> String {
     out
 }
 
+/// The stable name of [`SHORTCUTS`] entry `i`: its action's name without the
+/// namespace, like `NewSprite`. Keymap files and scripts name commands this way.
+#[must_use]
+pub fn name(i: usize) -> Option<&'static str> {
+    command(i).map(|a| a.name().rsplit("::").next().unwrap_or_default())
+}
+
+/// The entry whose stable name is `name`.
+#[must_use]
+pub fn find(name: &str) -> Option<usize> {
+    (0..SHORTCUTS.len()).find(|&i| self::name(i) == Some(name))
+}
+
+/// The entry whose label is `label`.
+#[must_use]
+pub fn by_label(label: &str) -> Option<usize> {
+    SHORTCUTS.iter().position(|s| s.2 == label)
+}
+
 /// The action of [`SHORTCUTS`] entry `i`.
 pub fn command(i: usize) -> Option<Box<dyn Action>> {
     Some(match i {
@@ -832,5 +856,22 @@ mod tests {
             assert!(command(i).is_some(), "{}", s.2);
         }
         assert!(command(SHORTCUTS.len()).is_none());
+    }
+
+    #[test]
+    fn every_command_has_a_unique_stable_name_and_a_label() {
+        let mut seen = std::collections::BTreeSet::new();
+        for (i, s) in SHORTCUTS.iter().enumerate() {
+            let n = name(i).unwrap_or_else(|| panic!("entry {i} has no action"));
+            assert!(
+                !n.is_empty() && n.chars().all(|c| c.is_ascii_alphanumeric()),
+                "{n}"
+            );
+            assert!(seen.insert(n), "{n} is used twice");
+            assert!(!s.2.is_empty(), "{n} has no label");
+            assert_eq!(find(n), Some(i));
+            assert_eq!(by_label(s.2), Some(i), "{n}: labels must be unique too");
+        }
+        assert_eq!(find("NoSuchCommand"), None);
     }
 }
