@@ -229,6 +229,10 @@ pub(crate) static TABLE: &[(&str, &str)] = &[
     ("at the corner", "no canto"),
     ("automatic opacity: off", "opacidade automática: desligada"),
     ("automatic opacity: on", "opacidade automática: ligada"),
+    ("automation on :{0}", "automação ligada :{0}"),
+    ("automation server", "servidor de automação"),
+    ("automation server off", "servidor de automação desligado"),
+    ("automation server on 127.0.0.1:{0}, key {1}", "servidor de automação ligado em 127.0.0.1:{0}, chave {1}"),
     ("average of 3x3", "média de 3x3"),
     ("average of 5x5", "média de 5x5"),
     (
@@ -446,6 +450,7 @@ pub(crate) static TABLE: &[(&str, &str)] = &[
     ("copies", "cópias"),
     ("copy", "copiar"),
     ("copy cel", "copiar cel"),
+    ("copy key", "copiar chave"),
     ("copy the file path", "copiar o caminho do arquivo"),
     (
         "copy what is seen, all layers",
@@ -825,6 +830,7 @@ pub(crate) static TABLE: &[(&str, &str)] = &[
         "keep undone steps as branches",
         "guardar passos desfeitos como ramificações",
     ),
+    ("key copied", "chave copiada"),
     ("key here", "chave aqui"),
     ("keymap loaded", "mapa de atalhos carregado"),
     (
@@ -849,6 +855,7 @@ pub(crate) static TABLE: &[(&str, &str)] = &[
     ("layers are flattened", "as camadas são achatadas"),
     ("left", "esquerda"),
     ("length", "duração"),
+    ("lets programs on this computer drive Studio, with a key; off again when Studio closes", "deixa programas deste computador controlarem o Studio, com uma chave; desliga de novo quando o Studio fecha"),
     ("levels", "níveis"),
     ("lighten", "clarear"),
     (
@@ -1596,7 +1603,10 @@ pub(crate) static TABLE: &[(&str, &str)] = &[
         "a camada agora é o fundo",
     ),
     ("the layer under the pointer", "a camada sob o ponteiro"),
-    ("the line before is still running", "a linha anterior ainda está rodando"),
+    (
+        "the line before is still running",
+        "a linha anterior ainda está rodando",
+    ),
     (
         "the most memory one document's steps may take; the oldest go first",
         "o máximo de memória dos passos de um documento; os mais antigos saem primeiro",
@@ -1617,7 +1627,10 @@ pub(crate) static TABLE: &[(&str, &str)] = &[
         "the size of all the interface's text; boxes keep their size",
         "o tamanho de todo o texto da interface; as caixas ficam do mesmo tamanho",
     ),
-    ("the sprite changed meanwhile, so the line's changes were dropped", "o sprite mudou nesse meio tempo, então as mudanças da linha foram descartadas"),
+    (
+        "the sprite changed meanwhile, so the line's changes were dropped",
+        "o sprite mudou nesse meio tempo, então as mudanças da linha foram descartadas",
+    ),
     (
         "the sprite changed while {0} ran, so its result was dropped",
         "o sprite mudou enquanto {0} rodava, então o resultado foi descartado",

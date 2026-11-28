@@ -163,6 +163,8 @@ pub enum Knob {
     Animations,
     /// Opens the shortcut editor.
     Shortcuts,
+    /// The automation server, for this session.
+    Automation,
 }
 
 /// The groups the preferences are shown in.
@@ -234,7 +236,7 @@ const fn item(section: Section, label: &'static str, hint: &'static str, knob: K
 }
 
 /// Every preference, in the order shown.
-pub const ITEMS: [Item; 18] = [
+pub const ITEMS: [Item; 19] = [
     item(
         Section::General,
         mark("back up changed documents"),
@@ -345,6 +347,14 @@ pub const ITEMS: [Item; 18] = [
         mark("undoing and then changing keeps the undone steps as a branch of the history"),
         Knob::Tree,
     ),
+    item(
+        Section::Experimental,
+        mark("automation server"),
+        mark(
+            "lets programs on this computer drive Studio, with a key; off again when Studio closes",
+        ),
+        Knob::Automation,
+    ),
 ];
 
 impl Knob {
@@ -368,7 +378,7 @@ impl Knob {
     pub fn own(self) -> bool {
         !matches!(
             self,
-            Self::Language | Self::Theme | Self::Animations | Self::Shortcuts
+            Self::Language | Self::Theme | Self::Animations | Self::Shortcuts | Self::Automation
         )
     }
 }
@@ -398,7 +408,9 @@ pub fn value(s: &Settings, knob: Knob) -> String {
         Knob::ScrollSpeed => format!("{}x", s.scroll_speed),
         Knob::TextScale => format!("{}%", s.text_scale),
         Knob::DevicePixels => on(s.device_pixels),
-        Knob::Language | Knob::Theme | Knob::Animations | Knob::Shortcuts => String::new(),
+        Knob::Language | Knob::Theme | Knob::Animations | Knob::Shortcuts | Knob::Automation => {
+            String::new()
+        }
     }
 }
 
@@ -463,7 +475,7 @@ pub fn reset(s: Settings, knob: Knob) -> Settings {
             device_pixels: d.device_pixels,
             ..s
         },
-        Knob::Language | Knob::Theme | Knob::Animations | Knob::Shortcuts => s,
+        Knob::Language | Knob::Theme | Knob::Animations | Knob::Shortcuts | Knob::Automation => s,
     }
 }
 
@@ -556,7 +568,7 @@ fn step(s: Settings, knob: Knob, up: bool) -> Settings {
                 ..s
             }
         }
-        Knob::Language | Knob::Theme | Knob::Animations | Knob::Shortcuts => s,
+        Knob::Language | Knob::Theme | Knob::Animations | Knob::Shortcuts | Knob::Automation => s,
     }
 }
 
@@ -641,6 +653,7 @@ impl Studio {
                 self.settings_open = false;
                 self.toggle_key_editor(cx);
             }
+            Knob::Automation => self.toggle_automation(cx),
             _ => {
                 self.prefs.settings = step(self.prefs.settings, knob, up);
                 self.apply_settings(cx);
@@ -678,6 +691,12 @@ impl Studio {
                 .unwrap_or_else(|| tr(variant.name()).to_owned()),
             Knob::Animations => tr(if self.reduced_motion { "off" } else { "on" }).to_owned(),
             Knob::Shortcuts => tr("change").to_owned(),
+            Knob::Automation => tr(if self.automation.is_some() {
+                "on"
+            } else {
+                "off"
+            })
+            .to_owned(),
             k => value(&s, k),
         };
         let line =

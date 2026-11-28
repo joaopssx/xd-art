@@ -4,6 +4,7 @@
 //! `xd-art-fmt`, and shows the result. Each open document is a [`session::Session`].
 
 pub mod anim;
+pub mod automation;
 pub mod autosave;
 pub mod brushes;
 pub mod builtins;
@@ -217,6 +218,8 @@ pub struct Studio {
     seen: Option<scripts::Seen>,
     /// What scripts printed, warned and failed with.
     console: console::Console,
+    /// The automation server, while it is on.
+    automation: Option<automation::Automation>,
     /// Running tool scripts, whose tools are in the tool bar.
     tool_scripts: Vec<xd_art_lua::studio::tooling::ToolScript>,
     /// The option values of every script tool, by script and tool, in each tool's order.
@@ -394,6 +397,7 @@ impl Studio {
             listeners: Vec::new(),
             seen: None,
             console: console::Console::default(),
+            automation: None,
             tool_scripts: Vec::new(),
             tool_options: Vec::new(),
             script_tool: None,

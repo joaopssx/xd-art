@@ -191,6 +191,7 @@ impl Studio {
             )
             .children(exporting)
             .children(self.script_status(t, cx))
+            .children(self.automation_status(t, cx))
             .children(stale)
             .children(swatch)
             .children(

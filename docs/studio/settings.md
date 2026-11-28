@@ -15,7 +15,9 @@ changes apply at once, with nothing to confirm. The sections:
   their size, since xd-art sizes them in fixed logical pixels and the framework does
   not scale a window by itself (see `docs/decisions.md`).
 - Performance: threads for conversions.
-- Experimental, set apart in its own color: keeping undone steps as history branches.
+- Experimental, set apart in its own color: keeping undone steps as history branches, and
+  the automation server (`docs/studio/automation.md`), which is on for the session only
+  and never when Studio starts.
 
 The box at the top filters the list as it is typed, by name or explanation in either
 language, any case. A preference that is not at its default has "default" next to it,
