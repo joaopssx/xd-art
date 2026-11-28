@@ -232,7 +232,10 @@ pub(crate) static TABLE: &[(&str, &str)] = &[
     ("automation on :{0}", "automação ligada :{0}"),
     ("automation server", "servidor de automação"),
     ("automation server off", "servidor de automação desligado"),
-    ("automation server on 127.0.0.1:{0}, key {1}", "servidor de automação ligado em 127.0.0.1:{0}, chave {1}"),
+    (
+        "automation server on 127.0.0.1:{0}, key {1}",
+        "servidor de automação ligado em 127.0.0.1:{0}, chave {1}",
+    ),
     ("average of 3x3", "média de 3x3"),
     ("average of 5x5", "média de 5x5"),
     (
@@ -855,7 +858,10 @@ pub(crate) static TABLE: &[(&str, &str)] = &[
     ("layers are flattened", "as camadas são achatadas"),
     ("left", "esquerda"),
     ("length", "duração"),
-    ("lets programs on this computer drive Studio, with a key; off again when Studio closes", "deixa programas deste computador controlarem o Studio, com uma chave; desliga de novo quando o Studio fecha"),
+    (
+        "lets programs on this computer drive Studio, with a key; off again when Studio closes",
+        "deixa programas deste computador controlarem o Studio, com uma chave; desliga de novo quando o Studio fecha",
+    ),
     ("levels", "níveis"),
     ("lighten", "clarear"),
     (
