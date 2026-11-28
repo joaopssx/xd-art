@@ -12,18 +12,15 @@
 //!   requests (1) or `opts.timeout` seconds (30, at most 600), and returns how many it
 //!   answered. A stopped script stops it too.
 
-use std::io::{BufRead, BufReader, Read, Write};
 use std::net::{Ipv4Addr, SocketAddr, TcpListener};
 use std::sync::atomic::Ordering;
 use std::time::{Duration, Instant};
 
 use mlua::{Function, Lua, Table, Value};
 
+use super::http;
 use super::perm::Need;
 use super::{Control, STOPPED, Shared, fail};
-
-/// The largest request body `serve` reads.
-const MAX_REQUEST: usize = 1 << 20;
 
 fn opt<T: mlua::FromLua>(o: Option<&Table>, k: &str) -> mlua::Result<Option<T>> {
     o.map_or(Ok(None), |t| t.get::<Option<T>>(k))
@@ -91,63 +88,6 @@ fn fetch(lua: &Lua, url: &str, o: Option<&Table>) -> mlua::Result<Table> {
     Ok(out)
 }
 
-/// A request `serve` read.
-struct Request {
-    method: String,
-    path: String,
-    headers: Vec<(String, String)>,
-    body: Vec<u8>,
-}
-
-/// One request read from `stream`.
-fn read_request(stream: &mut std::net::TcpStream) -> Option<Request> {
-    stream.set_read_timeout(Some(Duration::from_secs(5))).ok()?;
-    let mut r = BufReader::new(stream);
-    let mut line = String::new();
-    r.read_line(&mut line).ok()?;
-    let mut parts = line.split_whitespace();
-    let (method, path) = (parts.next()?.to_owned(), parts.next()?.to_owned());
-    let mut headers = Vec::new();
-    let mut length = 0usize;
-    loop {
-        let mut h = String::new();
-        if r.read_line(&mut h).ok()? == 0 || h.trim().is_empty() {
-            break;
-        }
-        if let Some((k, v)) = h.trim_end().split_once(':') {
-            let (k, v) = (k.trim().to_ascii_lowercase(), v.trim().to_owned());
-            if k == "content-length" {
-                length = v.parse().ok()?;
-            }
-            headers.push((k, v));
-        }
-    }
-    if length > MAX_REQUEST {
-        return None;
-    }
-    let mut body = vec![0; length];
-    r.read_exact(&mut body).ok()?;
-    Some(Request {
-        method,
-        path,
-        headers,
-        body,
-    })
-}
-
-/// The reason phrase of `status`, for the status line.
-fn reason(status: u16) -> &'static str {
-    match status {
-        200 => "OK",
-        201 => "Created",
-        204 => "No Content",
-        400 => "Bad Request",
-        404 => "Not Found",
-        500 => "Internal Server Error",
-        _ => "Status",
-    }
-}
-
 /// `net.serve`.
 fn serve(
     lua: &Lua,
@@ -180,12 +120,12 @@ fn serve(
             continue;
         }
         stream.set_nonblocking(false).map_err(fail)?;
-        let Some(Request {
+        let Some(http::Request {
             method,
             path,
             headers,
             body,
-        }) = read_request(&mut stream)
+        }) = http::read(&mut stream)
         else {
             continue;
         };
@@ -214,19 +154,7 @@ fn serve(
             }
             _ => (204, Vec::new(), Vec::new()),
         };
-        let mut head = format!(
-            "HTTP/1.1 {status} {}\r\ncontent-length: {}\r\nconnection: close\r\n",
-            reason(status),
-            out.len()
-        );
-        for (k, v) in extra {
-            if !k.contains(['\r', '\n']) && !v.contains(['\r', '\n']) {
-                head.push_str(&format!("{k}: {v}\r\n"));
-            }
-        }
-        head.push_str("\r\n");
-        let _ = stream.write_all(head.as_bytes());
-        let _ = stream.write_all(&out);
+        http::write(&mut stream, status, &extra, &out);
         served += 1;
     }
     Ok(served)

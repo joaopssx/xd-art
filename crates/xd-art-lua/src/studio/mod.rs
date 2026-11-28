@@ -35,11 +35,13 @@ pub mod events;
 mod files;
 mod fs;
 pub mod header;
+pub mod http;
 mod image;
 mod masks;
 #[cfg(feature = "net")]
 mod net;
 pub mod perm;
+pub mod rpc;
 mod system;
 mod timeline;
 pub mod tooling;
