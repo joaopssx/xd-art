@@ -1596,6 +1596,7 @@ pub(crate) static TABLE: &[(&str, &str)] = &[
         "a camada agora é o fundo",
     ),
     ("the layer under the pointer", "a camada sob o ponteiro"),
+    ("the line before is still running", "a linha anterior ainda está rodando"),
     (
         "the most memory one document's steps may take; the oldest go first",
         "o máximo de memória dos passos de um documento; os mais antigos saem primeiro",
@@ -1616,6 +1617,7 @@ pub(crate) static TABLE: &[(&str, &str)] = &[
         "the size of all the interface's text; boxes keep their size",
         "o tamanho de todo o texto da interface; as caixas ficam do mesmo tamanho",
     ),
+    ("the sprite changed meanwhile, so the line's changes were dropped", "o sprite mudou nesse meio tempo, então as mudanças da linha foram descartadas"),
     (
         "the sprite changed while {0} ran, so its result was dropped",
         "o sprite mudou enquanto {0} rodava, então o resultado foi descartado",
@@ -1716,6 +1718,7 @@ pub(crate) static TABLE: &[(&str, &str)] = &[
     ("turn off", "desligar"),
     ("turn on", "ligar"),
     ("turn right", "girar à direita"),
+    ("type Lua here", "digite Lua aqui"),
     (
         "type a name or link, enter",
         "digite um nome ou link e tecle enter",

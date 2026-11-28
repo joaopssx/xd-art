@@ -313,6 +313,13 @@ error shows the line it names with that line of code under it:
                           3 | x.y = 1
 ```
 
+The line at the bottom runs Lua as it is typed, on the active sprite, with the objects
+and sandbox scripts have and no permission. Lines run one after another on a thread of
+their own, in one session, so variables stay from line to line and an endless loop
+never freezes the window; an expression shows its value. A line that changes the
+sprite is one undo step called "console", taken only if the sprite did not change while
+it ran. Up and down go through the lines typed before.
+
 With `XD_ART_TRACE` set, Studio's own trace lines (startup times and the like) are
 there too. The console keeps the newest 1000 lines whether it is open or not, which is
 only a list of strings; it draws, and does anything else, only while open.

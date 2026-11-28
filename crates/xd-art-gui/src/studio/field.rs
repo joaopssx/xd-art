@@ -48,6 +48,8 @@ pub enum Target {
     PrefSearch,
     /// Text or number widget `i` of the open script dialog.
     ScriptValue(usize),
+    /// The script console's input line.
+    ConsoleInput,
 }
 
 /// An open field.
@@ -116,6 +118,16 @@ impl Studio {
         let Some(f) = self.field.as_mut() else {
             return false;
         };
+        // The console's input line goes through what was typed before.
+        if f.target == Target::ConsoleInput && matches!(e.keystroke.key.as_str(), "up" | "down") {
+            if let Some(text) = self.console.step(e.keystroke.key == "up")
+                && let Some(f) = self.field.as_mut()
+            {
+                f.text = text;
+            }
+            cx.notify();
+            return true;
+        }
         match f.key(&e.keystroke.key, e.keystroke.key_char.as_deref()) {
             Outcome::Typing => {}
             Outcome::Cancel => self.field = None,
@@ -142,6 +154,7 @@ impl Studio {
             Target::KernelName => self.save_kernel(f.text.trim(), cx),
             Target::PrefSearch => self.pref_query = f.text,
             Target::ScriptValue(i) => self.script_dialog_typed(i, &f.text, cx),
+            Target::ConsoleInput => self.console_submit(&f.text, cx),
             Target::KernelWeight(_) | Target::KernelDivisor | Target::KernelBias => {
                 self.kernel_typed(&f.target, &f.text, cx);
             }

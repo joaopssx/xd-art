@@ -565,6 +565,38 @@ impl Repl {
     pub fn sprite(&self) -> Sprite {
         self.p.ctx.borrow().sprite.clone()
     }
+
+    /// Runs `line` on `sprite`, `at` being where the user is, and gives the sprite back:
+    /// what the line changed is one undo step called "console", and nothing changes when
+    /// it fails. The session's variables stay from line to line.
+    ///
+    /// # Errors
+    ///
+    /// As [`Repl::eval`]; the sprite comes back either way.
+    pub fn eval_on(
+        &mut self,
+        sprite: Sprite,
+        at: Start,
+        line: &str,
+    ) -> (Result<Vec<String>, String>, Sprite) {
+        {
+            let mut c = self.p.ctx.borrow_mut();
+            c.sprite = sprite;
+            c.frame = at.frame;
+            c.layer = at.layer;
+            c.sprite.begin("console");
+        }
+        let r = self.eval(line);
+        let mut c = self.p.ctx.borrow_mut();
+        if r.is_ok() {
+            c.sprite.commit();
+        } else {
+            c.sprite.rollback();
+        }
+        let blank = Sprite::new(1, 1, xd_art_doc::color::ColorMode::Rgba)
+            .unwrap_or_else(|_| unreachable!("1x1 fits"));
+        (r, std::mem::replace(&mut c.sprite, blank))
+    }
 }
 
 /// Runs `code` on `sprite`, `at` being where the user is. The script's
@@ -891,6 +923,28 @@ pub(crate) mod tests {
         r.eval("sprite.layers[1].name = 'kept'").unwrap();
         let s = r.sprite();
         assert_eq!(s.layer(s.image_layers()[0]).unwrap().name, "kept");
+    }
+
+    #[test]
+    fn console_lines_change_the_document_one_step_each() {
+        let mut r = Repl::new(sprite(), Start::default(), &Rules::default()).unwrap();
+        let (out, s) = r.eval_on(sprite(), Start::default(), "sprite.layers[1].name = 'one'");
+        assert!(out.is_ok());
+        assert_eq!(s.history().done().collect::<Vec<_>>(), ["console"]);
+        let (out, s) = r.eval_on(
+            s,
+            Start::default(),
+            "sprite.layers[1].name = 'two' error('no')",
+        );
+        assert!(out.is_err());
+        assert_eq!(
+            s.layer(s.image_layers()[0]).unwrap().name,
+            "one",
+            "a failed line changes nothing"
+        );
+        r.eval("kept = 5").unwrap();
+        let (out, _) = r.eval_on(s, Start::default(), "kept * 2");
+        assert_eq!(out.unwrap(), ["10"]);
     }
 
     #[test]

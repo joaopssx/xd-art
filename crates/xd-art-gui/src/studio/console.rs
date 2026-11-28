@@ -5,9 +5,19 @@
 //! strings); drawing it, and anything else it does, happens only while it is open. With
 //! `XD_ART_TRACE` set it also shows Studio's own trace lines, such as startup times.
 //! An error shows the script's line it names, with that line of code under it.
+//!
+//! The line at the bottom runs Lua as it is typed, on the active document, with the
+//! same objects and sandbox as scripts and no permission. The lines run one after the
+//! other on a thread of their own, in one session, so variables stay; each line that
+//! changes the document is one undo step, taken only if the document did not change
+//! meanwhile. Up and down go through the lines typed before.
 
 use std::collections::VecDeque;
+use std::sync::mpsc::{Receiver, Sender, channel};
 use std::time::Instant;
+
+use xd_art_doc::sprite::Sprite;
+use xd_art_lua::studio::{Repl, Rules, Start};
 
 use gpui::{AnyElement, Context, div, prelude::*, px};
 use xd_art_text::tr;
@@ -61,6 +71,69 @@ pub struct Line {
     pub text: String,
 }
 
+/// A line to run, on a copy of the document.
+struct Job {
+    line: String,
+    sprite: Sprite,
+    at: Start,
+}
+
+/// A line that ran.
+pub struct Ran {
+    /// The line.
+    pub line: String,
+    /// What it printed and gave, or its error.
+    pub out: Result<Vec<String>, String>,
+    /// The document after it.
+    pub sprite: Sprite,
+}
+
+/// The console's Lua session, on a thread of its own.
+pub struct Shell {
+    tx: Sender<Job>,
+    /// Lines that ran, in order.
+    pub done: Receiver<Ran>,
+}
+
+impl std::fmt::Debug for Shell {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        f.write_str("Shell")
+    }
+}
+
+impl Shell {
+    /// Starts the session; the Lua state is made with the first line.
+    #[must_use]
+    pub fn start() -> Option<Self> {
+        let (tx, rx) = channel::<Job>();
+        let (dtx, done) = channel();
+        std::thread::Builder::new()
+            .name("console".into())
+            .spawn(move || {
+                let mut repl: Option<Repl> = None;
+                while let Ok(j) = rx.recv() {
+                    if repl.is_none() {
+                        repl = Repl::new(j.sprite.clone(), j.at, &Rules::default()).ok();
+                    }
+                    let Some(r) = repl.as_mut() else { break };
+                    let (out, sprite) = r.eval_on(j.sprite, j.at, &j.line);
+                    if dtx
+                        .send(Ran {
+                            line: j.line,
+                            out,
+                            sprite,
+                        })
+                        .is_err()
+                    {
+                        break;
+                    }
+                }
+            })
+            .ok()?;
+        Some(Self { tx, done })
+    }
+}
+
 /// The console's lines and what it shows.
 #[derive(Debug)]
 pub struct Console {
@@ -73,6 +146,14 @@ pub struct Console {
     started: Instant,
     /// How many trace lines were taken.
     traced: usize,
+    /// The lines typed, oldest first.
+    pub history: Vec<String>,
+    /// Where up and down are in the history.
+    pub at: Option<usize>,
+    /// The Lua session, from the first line typed.
+    pub shell: Option<Shell>,
+    /// The document a line is running on and its version then, while one runs.
+    pub running: Option<(usize, u64)>,
 }
 
 impl Default for Console {
@@ -83,6 +164,10 @@ impl Default for Console {
             open: false,
             started: Instant::now(),
             traced: 0,
+            history: Vec::new(),
+            at: None,
+            shell: None,
+            running: None,
         }
     }
 }
@@ -147,6 +232,26 @@ impl Console {
         self.traced = all.len();
     }
 
+    /// The history entry `up` or down from where it is, to put in the input line.
+    pub fn step(&mut self, up: bool) -> Option<String> {
+        if self.history.is_empty() {
+            return None;
+        }
+        let last = self.history.len() - 1;
+        let at = match (self.at, up) {
+            (None, true) => last,
+            (None, false) => return None,
+            (Some(i), true) => i.saturating_sub(1),
+            (Some(i), false) if i >= last => {
+                self.at = None;
+                return Some(String::new());
+            }
+            (Some(i), false) => i + 1,
+        };
+        self.at = Some(at);
+        self.history.get(at).cloned()
+    }
+
     /// The lines its filter shows.
     pub fn visible(&self) -> impl Iterator<Item = &Line> {
         self.lines
@@ -156,6 +261,100 @@ impl Console {
 }
 
 impl Studio {
+    /// Runs a line typed in the console on the active document.
+    pub(crate) fn console_submit(&mut self, line: &str, cx: &mut Context<Self>) {
+        let line = line.trim();
+        // The input line stays open for the next one.
+        self.open_field(super::field::Target::ConsoleInput, "", cx);
+        if line.is_empty() {
+            return;
+        }
+        self.console.history.push(line.to_owned());
+        self.console.at = None;
+        self.console
+            .push("console", Level::Log, &format!("> {line}"));
+        if self.console.running.is_some() {
+            self.console.push(
+                "console",
+                Level::Warn,
+                tr("the line before is still running"),
+            );
+            return;
+        }
+        let Some(d) = self.docs.get(self.active) else {
+            self.console.push(
+                "console",
+                Level::Warn,
+                tr("open or make a sprite to run a script on"),
+            );
+            return;
+        };
+        if self.console.shell.is_none() {
+            self.console.shell = Shell::start();
+        }
+        let Some(sh) = &self.console.shell else {
+            return;
+        };
+        let at = Start {
+            frame: d.frame,
+            layer: d.layer,
+            fg: self.tools.fg,
+            bg: self.tools.bg,
+            brush: self.tools.brush.size,
+        };
+        let _ = sh.tx.send(Job {
+            line: line.to_owned(),
+            sprite: d.sprite.clone(),
+            at,
+        });
+        self.console.running = Some((self.active, d.sprite.history().version()));
+        self.poll_console(cx);
+    }
+
+    /// Takes the line that ran, when it has, and looks again shortly otherwise.
+    fn poll_console(&mut self, cx: &mut Context<Self>) {
+        let ran = self
+            .console
+            .shell
+            .as_ref()
+            .and_then(|s| s.done.try_recv().ok());
+        let Some(r) = ran else {
+            if self.console.running.is_some() {
+                cx.spawn(async move |this, cx| {
+                    cx.background_executor()
+                        .timer(std::time::Duration::from_millis(16))
+                        .await;
+                    this.update(cx, |s, cx| s.poll_console(cx)).ok();
+                })
+                .detach();
+            }
+            return;
+        };
+        let (index, version) = self.console.running.take().unwrap_or((usize::MAX, 0));
+        match r.out {
+            Ok(lines) => self.console.push_log("console", &lines),
+            Err(e) => {
+                let short = short_error(&e, "shell", &r.line);
+                self.console.push("console", Level::Error, &short);
+            }
+        }
+        if let Some(d) = self.docs.get_mut(index)
+            && r.sprite.history().version() != version
+        {
+            if d.sprite.history().version() == version {
+                d.sprite = r.sprite;
+                d.refresh();
+            } else {
+                self.console.push(
+                    "console",
+                    Level::Warn,
+                    tr("the sprite changed meanwhile, so the line's changes were dropped"),
+                );
+            }
+        }
+        cx.notify();
+    }
+
     /// Opens or closes the console.
     pub(crate) fn toggle_console(&mut self, cx: &mut Context<Self>) {
         self.console.open = !self.console.open;
@@ -267,6 +466,18 @@ impl Studio {
                         .flex_col()
                         .children(rows),
                 )
+                .child(
+                    match self.field_view(super::field::Target::ConsoleInput, t) {
+                        Some(f) => div().flex().gap_1().child(">").child(f).into_any_element(),
+                        None => {
+                            form::entry("console-input", tr("type Lua here").to_owned(), false, t)
+                                .on_click(cx.listener(|s, _, _, cx| {
+                                    s.open_field(super::field::Target::ConsoleInput, "", cx);
+                                }))
+                                .into_any_element()
+                        }
+                    },
+                )
                 .into_any_element(),
         )
     }
@@ -298,6 +509,43 @@ mod tests {
             c.push("b.lua", Level::Log, &i.to_string());
         }
         assert_eq!(c.lines.len(), KEPT, "the oldest go first");
+    }
+
+    #[test]
+    fn up_and_down_go_through_the_history() {
+        let mut c = Console::default();
+        assert_eq!(c.step(true), None);
+        c.history = vec!["a".into(), "b".into(), "c".into()];
+        assert_eq!(c.step(true).as_deref(), Some("c"));
+        assert_eq!(c.step(true).as_deref(), Some("b"));
+        assert_eq!(c.step(true).as_deref(), Some("a"));
+        assert_eq!(c.step(true).as_deref(), Some("a"), "stays at the oldest");
+        assert_eq!(c.step(false).as_deref(), Some("b"));
+        assert_eq!(c.step(false).as_deref(), Some("c"));
+        assert_eq!(
+            c.step(false).as_deref(),
+            Some(""),
+            "past the newest: empty again"
+        );
+        assert_eq!(c.step(false), None);
+    }
+
+    #[test]
+    fn the_shell_runs_lines_in_one_session() {
+        let sh = Shell::start().unwrap();
+        let s = Sprite::new(4, 4, xd_art_doc::color::ColorMode::Rgba).unwrap();
+        for line in ["x = sprite.width", "x * 3"] {
+            sh.tx
+                .send(Job {
+                    line: line.into(),
+                    sprite: s.clone(),
+                    at: Start::default(),
+                })
+                .unwrap();
+        }
+        let _ = sh.done.recv().unwrap();
+        let r = sh.done.recv().unwrap();
+        assert_eq!(r.out.unwrap(), ["12"]);
     }
 
     #[test]
