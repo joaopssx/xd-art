@@ -28,6 +28,24 @@
 - Faster first frame: about 240 ms of the startup is spent inside gpui before xd-art
   gets control (`docs/performance.md`), and where it goes has not been measured yet.
 
+Scripting, after the first round (`docs/studio/scripting.md`):
+
+- Try every scripting flow in Studio's window by hand: running and stopping a script,
+  its dialogs, the permission prompt and manager, listeners, script tools, the Scripts
+  menu, the console and the automation server are built and their logic is tested, but
+  their panels have not been driven on screen yet.
+- Command palette entries and shortcuts for script tools, and binding the `shortcut` a
+  script's header gives (shown in the Scripts menu today).
+- A dialog for a format script's options when Studio saves (they keep their starting
+  values there now; the command line sets them).
+- Text in system fonts with kerning and shaping, for right to left text and scripts
+  that need it (`docs/decisions.md`).
+- The conversion engine's scripts (`xd-art-cli run`) still have Lua's whole standard
+  library, as before; giving them the document scripts' sandbox and permissions would
+  make the two kinds behave alike.
+- A Model Context Protocol layer over the automation server, checked against its
+  published specification.
+
 ## Left out on purpose
 
 - **Android, iOS and the whole app in a browser.** gpui draws on Windows, macOS and
