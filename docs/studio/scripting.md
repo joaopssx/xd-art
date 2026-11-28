@@ -191,6 +191,11 @@ fails with "that layer is gone" once it is removed.
 
 Every script in `examples/studio/` is run by the test suite on a small sprite.
 
+### Automation
+
+Other programs on the same computer can drive Studio through a local JSON-RPC server,
+off unless turned on in the preferences; see `docs/studio/automation.md`.
+
 ### The Scripts menu
 
 "scripts" (in the command palette) opens the Scripts menu: every `.lua` file in the
