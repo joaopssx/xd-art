@@ -561,3 +561,50 @@ fn the_c_array_format_script_round_trips_through_the_cli() {
         "the option reached the script"
     );
 }
+
+/// Every script in `examples/scripts` runs through the command line on a synthetic
+/// picture, with the permissions its header declares, and ends without an error. The
+/// README lists each of them.
+#[test]
+fn every_example_script_runs_through_the_cli() {
+    let d = workdir("examples");
+    let input = sample(&d);
+    let out = d.join("out");
+    std::fs::create_dir_all(&out).unwrap();
+    let root = PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("../..");
+    let readme = std::fs::read_to_string(root.join("examples/README.md")).unwrap();
+    let mut n = 0;
+    for e in std::fs::read_dir(root.join("examples/scripts")).unwrap() {
+        let path = e.unwrap().path();
+        if path.extension().is_none_or(|x| x != "lua") {
+            continue;
+        }
+        let name = path.file_name().unwrap().to_string_lossy().into_owned();
+        assert!(
+            readme.contains(&format!("`{name}`")),
+            "{name} is not in examples/README.md"
+        );
+        let code = std::fs::read_to_string(&path).unwrap();
+        let allow: Vec<&str> = code
+            .lines()
+            .filter_map(|l| l.trim().strip_prefix("-- permissions:"))
+            .flat_map(|p| p.split(',').map(str::trim))
+            .collect();
+        let mut cmd = bin();
+        cmd.arg("script").arg(&path).arg("--on").arg(&input);
+        if !allow.is_empty() {
+            cmd.arg("--allow").arg(allow.join(","));
+        }
+        // A seed or count first, a folder second: what the scripts that take
+        // arguments expect.
+        let o = cmd.arg("3").arg(&out).output().unwrap();
+        assert!(
+            o.status.success(),
+            "{name}: {}{}",
+            String::from_utf8_lossy(&o.stdout),
+            String::from_utf8_lossy(&o.stderr)
+        );
+        n += 1;
+    }
+    assert!(n >= 10, "{n} scripts");
+}
