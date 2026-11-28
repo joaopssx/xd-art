@@ -874,7 +874,7 @@ pub(crate) mod tests {
     fn ship(seed: &str) -> Vec<Vec<u32>> {
         let s = Sprite::new(24, 24, ColorMode::Rgba).unwrap();
         let root = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("../..");
-        let code = std::fs::read_to_string(root.join("examples/studio/spaceship.lua")).unwrap();
+        let code = std::fs::read_to_string(root.join("examples/scripts/spaceship.lua")).unwrap();
         let rules = Rules {
             args: vec![seed.to_owned()],
             ..Rules::default()

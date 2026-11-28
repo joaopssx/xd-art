@@ -1,7 +1,7 @@
 -- Draws a small spaceship, mirrored left to right, on a new layer. The shape comes from
 -- a seed, so the same seed always gives the same ship:
 --
---   xd-art-cli script examples/studio/spaceship.lua 42
+--   xd-art-cli script examples/scripts/spaceship.lua 42
 --
 -- Without a number it uses seed 1. Needs no permission.
 local seed = tonumber(arg[1] or "") or 1

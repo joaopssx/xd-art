@@ -561,6 +561,37 @@ mod tests {
         let _ = std::fs::remove_dir_all(&dir);
     }
 
+    /// The automation client example, run as a script with the network, drives a
+    /// headless server: makes a sprite, draws on it and exports it.
+    #[cfg(feature = "net")]
+    #[test]
+    fn the_automation_client_example_drives_a_server() {
+        let dir = std::env::temp_dir().join(format!("xd-art-rpc-client-{}", std::process::id()));
+        std::fs::create_dir_all(&dir).unwrap();
+        let server_rules = Rules {
+            grants: Grants::of(&[Need::Write]),
+            ..Rules::default()
+        };
+        let srv = Server::start(0, Arc::new(Headless::new(server_rules))).unwrap();
+        let root = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("../..");
+        let code =
+            std::fs::read_to_string(root.join("examples/scripts/automation-client.lua")).unwrap();
+        let out = dir.join("client.png").to_string_lossy().replace('\\', "/");
+        let rules = Rules {
+            grants: Grants::of(&[Need::Fetch]),
+            args: vec![srv.port.to_string(), srv.key.clone(), out.clone()],
+            ..Rules::default()
+        };
+        let s = Sprite::new(2, 2, ColorMode::Rgba).unwrap();
+        let o =
+            super::super::run(s, Start::default(), &code, "automation-client.lua", &rules).unwrap();
+        assert_eq!(o.log.last().unwrap(), &format!("drew and exported\t{out}"));
+        let img =
+            xd_art_fmt::png::decode(&std::fs::read(&out).unwrap(), &Limits::default()).unwrap();
+        assert_eq!(img.image.width(), 64);
+        let _ = std::fs::remove_dir_all(&dir);
+    }
+
     #[test]
     fn calls_without_the_key_or_permission_are_refused() {
         let srv = Server::start(0, Arc::new(Headless::new(Rules::default()))).unwrap();

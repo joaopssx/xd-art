@@ -295,7 +295,7 @@ unique in the dialog, and take `value` for where they start:
 
 Whole numbers come back as Lua integers. A value set with `dlg:set` must suit its
 widget (`dlg:set("width", "wide")` on a number is an error); numbers are kept inside
-their range. `examples/studio/widget-gallery.lua` shows every widget at once, with
+their range. `examples/scripts/widget-gallery.lua` shows every widget at once, with
 callbacks that change each other, and is the dialog to open by hand to check how they
 look.
 
@@ -767,7 +767,7 @@ has `width`, `height`, `count` (its pixels), `bounds` (a table, or `nil` when em
 `mask:contains(x, y)`, `mask:get(x, y)` (0 to 255) and `mask:select(how)`, which puts it
 in the selection later.
 
-`examples/studio/spaceship.lua` draws a small mirrored spaceship from a seed on a new
+`examples/scripts/spaceship.lua` draws a small mirrored spaceship from a seed on a new
 layer, with rectangles in colors picked by Lua's `math.random` after
 `math.randomseed(seed)`: the same seed always gives the same ship, so a script can be
 random and still repeat exactly.

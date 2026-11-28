@@ -619,7 +619,7 @@ mod tests {
     fn the_widget_gallery_has_every_widget() {
         let root = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("../..");
         let code =
-            std::fs::read_to_string(root.join("examples/studio/widget-gallery.lua")).unwrap();
+            std::fs::read_to_string(root.join("examples/scripts/widget-gallery.lua")).unwrap();
         let host = Arc::new(Script {
             events: vec![
                 Event::Changed("count".into(), Value::Number(5.0)),
