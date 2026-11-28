@@ -479,3 +479,16 @@ measured 271.43 ms some days earlier, so about 3.5 ms of the difference is the m
 and about 2 ms is the new work. Hiding the quick actions bar made no difference
 (279.17 ms). A theme or language file of one's own is read at startup only when one was
 chosen; none was for these runs.
+
+## Startup after the scripting points
+
+`scripts/measure-startup.sh 15` on the same machine (AMD Ryzen 9 7950X, Windows 11),
+release builds, median first frame, the two builds taking turns the same day: 262.74
+ms with the scripting work, against 264.01 ms and 262.22 ms for the build just before
+it (run before and after). That is no difference beyond the noise: none of the scripting
+code runs at startup. Lua starts when a script runs, the system's fonts are read when
+the font list opens, the scripts folder when the Scripts menu opens, and approved
+listeners and tool scripts start only after Studio's first frame. These numbers are
+lower than the 277.28 ms above because they were taken on another day; the comparison
+that counts is the one made side by side. The release executable grew from 14.9 MB to
+17.0 MB.
