@@ -34,8 +34,10 @@ them optionally transparent) and grayscale with alpha. Every tool works in all t
   no pressure (checked in its `MouseMoveEvent`).
 - Writing formats of other editors. Reading one is only possible if its specification
   allows it; see [clean-room.md](../clean-room.md).
-- Anything that uses the network, and any kind of AI service. External generators are
-  programs the user runs on their own machine.
+- Using the network on its own. What can use it (`net.fetch` and `net.serve` for
+  scripts, in builds with the `net` feature, and the automation server, which only
+  listens on this computer) is off until the user turns it on. External generators
+  are programs the user runs on their own machine.
 - Android. macOS only as far as gpui and the release workflow allow; it has not been
   built here.
 
