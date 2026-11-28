@@ -57,6 +57,27 @@ ocupa o meio e a paleta fica embaixo dele. Um pouco do que tem lá:
 
 O [docs/gui.md](docs/gui.md) descreve tudo, com todos os atalhos (em inglês).
 
+## Studio
+
+A mesma janela tem um segundo modo, o Studio, um editor de pixel art próprio:
+
+- camadas e grupos, quadros e tags, onion skin, cels que podem ser ligados, fatias;
+- as ferramentas de desenho, tintas, pincéis, simetria e desenho em mosaico, seleções e
+  transformações, filtros (trocar cor, inverter, curvas, convolução, remover ruído);
+- sprites RGBA, indexados e em cinza, paletas para editar, ordenar e carregar, um
+  formato de documento próprio e os formatos de imagem comuns, folhas de sprites nos
+  dois sentidos;
+- uma vista com guias, grade de trabalho, sobreposições e temas, atalhos que podem ser
+  trocados, cópias de segurança;
+- scripts em Lua no documento: o sprite inteiro por uma API, os comandos do Studio pelo
+  nome, diálogos, eventos, ferramentas próprias, um console, sempre com as permissões
+  que o script declara e o usuário permite, e um servidor de automação local que fica
+  desligado até ser ligado.
+
+O [docs/studio/](docs/studio/) tem uma página para cada parte (em inglês); scripts estão
+em [docs/studio/scripting.md](docs/studio/scripting.md), com exemplos em
+[examples/](examples/README.md).
+
 ## A linha de comando
 
 ```sh
@@ -108,13 +129,18 @@ crates/
   xd-art-core    o motor (amostragem, paletas, dithering, E/S, receitas, exportação)
   xd-art-gui     o aplicativo de desktop
   xd-art-cli     a ferramenta de linha de comando
-  xd-art-lua     scripts em Lua para a linha de comando
+  xd-art-doc     o modelo de documento do Studio: sprites, camadas, quadros, histórico
+  xd-art-paint   desenho e composição do Studio
+  xd-art-fmt     os formatos de arquivo do Studio
+  xd-art-gen     geradores de sprites
+  xd-art-ui      widgets e temas da janela
+  xd-art-lua     scripts em Lua, para o motor e para os documentos do Studio
   xd-art-wasm    o motor para o navegador
   xd-art-text    os textos da interface em inglês e português
   xd-art-bench   benchmarks, checagem de velocidade, imagens de teste
 web/             a página do navegador (docs/web.md)
 docs/            guias, decisões, medições
-examples/        receitas e scripts em Lua
+examples/        receitas, scripts em Lua e scripts de formato (examples/README.md)
 integration/     arquivos de atalho e de menu do botão direito (docs/integration.md)
 gallery/         resultados com as receitas que os geraram
 scripts/         goldens, medições, imagens da documentação, comparação com o original

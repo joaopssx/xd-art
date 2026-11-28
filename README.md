@@ -56,6 +56,26 @@ the palette sits under it. Some of what is there:
 
 [docs/gui.md](docs/gui.md) describes all of it, with every shortcut.
 
+## Studio
+
+The same window has a second mode, Studio, a pixel art editor of its own:
+
+- layers and groups, frames and tags, onion skin, cels that can be linked, slices;
+- the drawing tools, inks, brushes, symmetry and tiled drawing, selections and
+  transforms, filters (replace color, invert, curves, convolution, despeckle);
+- RGBA, indexed and gray sprites, palettes to edit, sort and load, a document format
+  of its own and the usual image formats, sprite sheets in and out;
+- a view with guides, a work grid, overlays and themes, shortcuts that can be changed,
+  backups;
+- Lua scripts on the document: the whole sprite through an API, Studio's commands by
+  name, dialogs, listeners for events, tools of their own, a console, all with
+  permissions a script declares and the user allows, and a local automation server
+  that is off unless turned on.
+
+[docs/studio/](docs/studio/) has a page for each part; scripting is in
+[docs/studio/scripting.md](docs/studio/scripting.md), with examples in
+[examples/](examples/README.md).
+
 ## The command line
 
 ```sh
@@ -66,8 +86,9 @@ xd-art-cli list palettes
 
 Every option of the engine is a flag; recipes (small JSON files with all the settings)
 work in both directions; batch mode converts folders on all cores; `--json` gives one
-line per file for other programs; Lua scripts can drive it. See
-[docs/cli.md](docs/cli.md), [docs/recipes.md](docs/recipes.md) and
+line per file for other programs; Lua scripts can drive it. Studio's documents can be
+exported, scripted (`script`, `command` and an interactive `shell`) without a window.
+See [docs/cli.md](docs/cli.md), [docs/recipes.md](docs/recipes.md) and
 [docs/scripting.md](docs/scripting.md).
 
 ## Measured
@@ -103,15 +124,20 @@ available on the test machine.
 ```text
 crates/
   xd-art-core    the engine (sampling, palettes, dithering, I/O, recipes, exporters)
-  xd-art-gui     the desktop app
+  xd-art-doc     Studio's document model: sprites, layers, frames, history
+  xd-art-paint   Studio's drawing and compositing
+  xd-art-fmt     Studio's file formats
+  xd-art-gen     sprite generators
+  xd-art-ui      widgets and themes for the window
+  xd-art-gui     the desktop app, Convert and Studio
   xd-art-cli     the command line tool
-  xd-art-lua     Lua scripting for the command line tool
+  xd-art-lua     Lua scripting, for the engine and for Studio's documents
   xd-art-wasm    the engine for the browser
   xd-art-text    interface text in English and Portuguese
   xd-art-bench   benchmarks, speed check, test images
 web/             the browser page (docs/web.md)
 docs/            guides, decisions, measurements
-examples/        recipes and Lua scripts
+examples/        recipes, Lua scripts and format scripts (examples/README.md)
 integration/     launcher and right click menu files (docs/integration.md)
 gallery/         results with the recipes that made them
 scripts/         goldens, measurements, doc pictures, comparison with the original
