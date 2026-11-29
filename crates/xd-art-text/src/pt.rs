@@ -167,6 +167,10 @@ pub(crate) static TABLE: &[(&str, &str)] = &[
         "um botão que passa para a ferramenta de pegar cor",
     ),
     (
+        "a closing parenthesis is missing",
+        "falta fechar o parêntese",
+    ),
+    (
         "a copy of each changed document is kept now and then, for after a crash",
         "uma cópia de cada documento mudado é guardada de tempos em tempos, para depois de uma falha",
     ),
@@ -793,6 +797,10 @@ pub(crate) static TABLE: &[(&str, &str)] = &[
     ("harmony", "harmonia"),
     ("harmony: {0}", "harmonia: {0}"),
     ("height", "altura"),
+    (
+        "hex colors have 3, 4, 6 or 8 digits",
+        "cores hexadecimais têm 3, 4, 6 ou 8 dígitos",
+    ),
     ("hidden", "escondidos"),
     (
         "hide all, or show them again",
@@ -814,6 +822,10 @@ pub(crate) static TABLE: &[(&str, &str)] = &[
     (
         "how often those copies are made",
         "de quanto em quanto tempo as cópias são feitas",
+    ),
+    (
+        "hsl() takes three values and an optional alpha",
+        "hsl() recebe três valores e um alfa opcional",
     ),
     ("hue", "matiz"),
     ("hue shift", "desvio de matiz"),
@@ -1077,6 +1089,7 @@ pub(crate) static TABLE: &[(&str, &str)] = &[
     ("no background layer", "sem camada de fundo"),
     ("no cel here", "nenhum cel aqui"),
     ("no cels copied", "nenhum cel copiado"),
+    ("no color given", "nenhuma cor informada"),
     ("no dither", "sem dither"),
     (
         "no font files in the fonts folder yet",
@@ -1129,7 +1142,7 @@ pub(crate) static TABLE: &[(&str, &str)] = &[
     ("noise", "ruído"),
     ("none", "nenhuma"),
     ("normal", "normal"),
-    ("not a hex color", "não é uma cor hex"),
+    ("not a hex digit", "não é um dígito hexadecimal"),
     ("not a number", "não é um número"),
     (
         "not a sprite or image Studio can open",
@@ -1193,6 +1206,10 @@ pub(crate) static TABLE: &[(&str, &str)] = &[
     (
         "only one frame fits: the others need numbered files or a sheet",
         "só cabe um quadro: os outros precisam de arquivos numerados ou de uma folha",
+    ),
+    (
+        "only rgb() and hsl() are understood",
+        "só rgb() e hsl() são entendidos",
     ),
     (
         "only the bottom image layer can be the background",
@@ -1375,6 +1392,10 @@ pub(crate) static TABLE: &[(&str, &str)] = &[
     ("reverse frames", "inverter quadros"),
     ("rewind on stop", "voltar ao parar"),
     ("rgb", "rgb"),
+    (
+        "rgb() takes three values and an optional alpha",
+        "rgb() recebe três valores e um alfa opcional",
+    ),
     ("rgba", "rgba"),
     ("right", "direita"),
     ("right: background color", "direito: cor de fundo"),
@@ -1726,6 +1747,7 @@ pub(crate) static TABLE: &[(&str, &str)] = &[
     ("theme", "tema"),
     ("theme: {0}", "tema: {0}"),
     ("then add", "depois somar"),
+    ("there is no text to paste", "não há texto para colar"),
     (
         "these settings as a small JSON file",
         "estas configurações num pequeno arquivo JSON",
@@ -1813,6 +1835,10 @@ pub(crate) static TABLE: &[(&str, &str)] = &[
     (
         "type a name or link, enter",
         "digite um nome ou link e tecle enter",
+    ),
+    (
+        "type or paste a color: hex, rgb() or hsl()",
+        "digite ou cole uma cor: hexadecimal, rgb() ou hsl()",
     ),
     ("type x y width height", "digite x y largura altura"),
     ("undo", "desfazer"),

@@ -54,6 +54,8 @@ pub enum Target {
     OkValue(u8),
     /// Bar `i` of the color window's sliders.
     OkAxis(u8),
+    /// The color window's color as text.
+    OkHex,
 }
 
 /// An open field.
@@ -119,6 +121,21 @@ impl Studio {
 
     /// Hands a key to the open field; returns whether a field was open.
     pub(crate) fn field_key(&mut self, e: &KeyDownEvent, cx: &mut Context<Self>) -> bool {
+        if self.field.is_none() {
+            return false;
+        }
+        let m = e.keystroke.modifiers;
+        if e.keystroke.key == "v" && (m.control || m.platform) && !m.alt {
+            // A paste goes into the field as one line, so a copied color or name can
+            // be dropped in.
+            let pasted = cx.read_from_clipboard().and_then(|i| i.text());
+            if let (Some(t), Some(f)) = (pasted, self.field.as_mut()) {
+                let line = t.lines().next().unwrap_or_default().trim();
+                f.text.extend(line.chars().take(256));
+            }
+            cx.notify();
+            return true;
+        }
         let Some(f) = self.field.as_mut() else {
             return false;
         };
@@ -161,6 +178,7 @@ impl Studio {
             Target::ConsoleInput => self.console_submit(&f.text, cx),
             Target::OkValue(i) => self.color_value_typed(i, &f.text, cx),
             Target::OkAxis(i) => self.color_axis_typed(i, &f.text, cx),
+            Target::OkHex => self.color_text(&f.text, cx),
             Target::KernelWeight(_) | Target::KernelDivisor | Target::KernelBias => {
                 self.kernel_typed(&f.target, &f.text, cx);
             }
@@ -232,16 +250,23 @@ impl Studio {
                     );
                 }
             },
-            Target::Hex => match super::picker::parse_hex(&f.text) {
-                Some(c) => {
+            Target::Hex => match xd_art_ui::colortext::parse(&f.text) {
+                Ok(c) => {
+                    let rgb = [c[0], c[1], c[2]];
                     let e = super::picker::Edit {
-                        rgb: c,
-                        hsv: super::picker::to_hsv(c),
+                        rgb,
+                        hsv: super::picker::to_hsv(rgb),
                     };
                     self.set_edited(e, cx);
+                    let edited = if self.edit_bg {
+                        &mut self.tools.bg
+                    } else {
+                        &mut self.tools.fg
+                    };
+                    edited[3] = c[3];
                 }
-                None => {
-                    self.notice = Some(xd_art_text::tr("not a hex color").to_owned().into());
+                Err(e) => {
+                    self.notice = Some(xd_art_text::tr(e).to_owned().into());
                 }
             },
         }

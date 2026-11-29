@@ -22,25 +22,6 @@ use super::panels::Drag;
 /// agree on every color.
 pub use xd_art_gen::palettes::{Hsv, to_hsv, to_rgb};
 
-/// `#rrggbb` (the `#` is optional) as a color; three digit forms double each digit.
-#[must_use]
-pub fn parse_hex(text: &str) -> Option<[u8; 3]> {
-    let t = text.trim().trim_start_matches('#');
-    let digits: Vec<u8> = t
-        .chars()
-        .map(|c| c.to_digit(16).map(|d| d as u8))
-        .collect::<Option<_>>()?;
-    match digits.len() {
-        3 => Some([digits[0] * 17, digits[1] * 17, digits[2] * 17]),
-        6 => Some([
-            digits[0] * 16 + digits[1],
-            digits[2] * 16 + digits[3],
-            digits[4] * 16 + digits[5],
-        ]),
-        _ => None,
-    }
-}
-
 /// `#rrggbb`.
 #[must_use]
 pub fn hex(c: [u8; 3]) -> String {
@@ -637,10 +618,6 @@ mod tests {
 
     #[test]
     fn hex_reads_and_writes() {
-        assert_eq!(parse_hex("#ff8000"), Some([255, 128, 0]));
-        assert_eq!(parse_hex("f80"), Some([255, 136, 0]));
-        assert_eq!(parse_hex("#12345"), None);
-        assert_eq!(parse_hex("zzzzzz"), None);
         assert_eq!(hex([1, 171, 255]), "#01abff");
     }
 

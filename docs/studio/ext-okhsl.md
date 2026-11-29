@@ -157,3 +157,18 @@ bar changing only its own channel.
 
 The Oklab group stands where a CIE LAB one could. I chose Oklab here because the rest
 of the window already works in it.
+
+## Colors as text
+
+Every color field takes text in the forms `xd_art_ui::colortext` reads: hexadecimal
+with or without `#` (`RGB`, `RGBA`, `RRGGBB`, `RRGGBBAA`), `rgb(r, g, b)` and
+`rgba(r, g, b, a)` with channels from 0 to 255 or as percentages, and `hsl(h, s%, l%)`
+and `hsla(...)` with the hue in degrees. Alpha is 0 to 1 or a percentage. Commas,
+spaces and a `/` before alpha all separate values, so the forms web pages use paste
+as they are. Text that is none of these gets a short reason in the status line (a
+missing parenthesis, a wrong number of hex digits) and the field's color stays.
+
+Ctrl+V (Cmd+V on macOS) in any open field pastes the first line of the clipboard into
+it. The color window's hex code opens such a field with a click, and its paste button
+reads the clipboard straight into the window's color. The color panel's hex field
+reads the same forms; a color with alpha sets the alpha of the edited color too.

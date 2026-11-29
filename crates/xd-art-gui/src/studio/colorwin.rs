@@ -498,6 +498,31 @@ impl Studio {
         self.set_pick(p, cx);
     }
 
+    /// Sets the window's color from text in any form `colortext` reads.
+    pub(crate) fn color_text(&mut self, text: &str, cx: &mut Context<Self>) {
+        match xd_art_ui::colortext::parse(text) {
+            Ok(c) => {
+                let p = self.okwin.pick.follow(c);
+                self.set_pick(p, cx);
+            }
+            Err(e) => {
+                self.notice = Some(tr(e).to_owned().into());
+                cx.notify();
+            }
+        }
+    }
+
+    /// Sets the window's color from the clipboard's text.
+    fn paste_color(&mut self, cx: &mut Context<Self>) {
+        match cx.read_from_clipboard().and_then(|i| i.text()) {
+            Some(t) => self.color_text(&t, cx),
+            None => {
+                self.notice = Some(tr("there is no text to paste").to_owned().into());
+                cx.notify();
+            }
+        }
+    }
+
     /// Switches between the wheel and the sliders.
     fn toggle_sliders(&mut self, cx: &mut Context<Self>) {
         self.prefs.colorwin.sliders = !self.prefs.colorwin.sliders;
@@ -840,11 +865,29 @@ impl Studio {
                     .border_color(t.border)
                     .bg(form::rgba(pick.rgba())),
             )
-            .child(
+            .child(self.field_view(Target::OkHex, t).unwrap_or_else(|| {
+                let text = xd_art_ui::colortext::hex_of(pick.rgba());
                 div()
+                    .id("okwin-hex")
+                    .px_1()
+                    .rounded(px(3.0))
                     .font(theme::number_font())
                     .text_color(t.text)
-                    .child(super::picker::hex(pick.rgb)),
+                    .hover(|d| d.bg(t.elevated))
+                    .tooltip(Tooltip::text(
+                        tr("type or paste a color: hex, rgb() or hsl()"),
+                        None,
+                        t,
+                    ))
+                    .on_click(cx.listener(move |s, _, _, cx| {
+                        s.open_field(Target::OkHex, &text, cx);
+                    }))
+                    .child(xd_art_ui::colortext::hex_of(pick.rgba()))
+                    .into_any_element()
+            }))
+            .child(
+                form::button("okwin-paste", tr("paste").to_owned(), t)
+                    .on_click(cx.listener(|s, _, _, cx| s.paste_color(cx))),
             );
         let buttons = div().flex().flex_wrap().gap_1().children(
             Button::ALL
