@@ -23,6 +23,13 @@ hue is a turn `0..1`.
 - `cusp(a, b)` is the lightness and chroma of the most saturated sRGB color of a hue:
   the corner of the gamut at that hue, which both picker spaces are laid over.
 - `okhsl_many` converts many colors at once, across threads when there are enough.
+- `to_srgb` turns any Oklab color into sRGB. One outside sRGB keeps its lightness and
+  hue, and its chroma is cut back to the edge of sRGB along the line toward the gray
+  of the same lightness; it returns whether it had to cut, so the picker can say the
+  color was out of range instead of quietly showing another one.
+- `Cusps` keeps the cusp of a few hundred hues and blends between them, for drawing the
+  gamut's edge on a wheel without working it out per pixel (the blended value stays
+  within 0.01 of the exact one at 360 entries).
 
 Lightness 0 is black and 1 is white whatever the hue and saturation. A gray has
 saturation 0; the `f32` matrices leave about a millionth of chroma on a neutral gray,

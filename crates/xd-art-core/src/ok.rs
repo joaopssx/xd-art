@@ -9,6 +9,11 @@
 //! Colors are `f32`. sRGB here is gamma encoded, `0..=1` per channel; "linear" is
 //! the same light without the curve. Hue is a turn, `0..1`.
 //!
+//! Not every Oklab color fits in sRGB. [`to_srgb`] brings one back inside by keeping
+//! its lightness and hue and cutting its chroma where it meets the edge of sRGB, and
+//! says whether it had to; [`Cusps`] keeps the edge's corner for many hues so a
+//! picker can draw the gamut without working it out for every pixel.
+//!
 //! ```
 //! use xd_art_core::ok::{self, Hsl};
 //!
@@ -431,6 +436,72 @@ pub fn okhsv_from_srgb(rgb: [f32; 3]) -> Hsl {
     }
 }
 
+/// Oklab to gamma encoded sRGB, inside the gamut. A color outside sRGB keeps its
+/// lightness (clamped to `0..=1`) and hue, and its chroma is cut to the edge; the flag
+/// says whether that happened.
+#[must_use]
+pub fn to_srgb(c: Lab) -> ([f32; 3], bool) {
+    // Rounding in the matrices puts in-gamut colors a hair outside.
+    const EPS: f32 = 1e-5;
+    let lin = to_linear_srgb(c);
+    if lin.iter().all(|v| (-EPS..=1.0 + EPS).contains(v)) {
+        return (lin.map(|v| from_linear(v.clamp(0.0, 1.0))), false);
+    }
+    let l0 = c.l.clamp(0.0, 1.0);
+    let chroma = (c.a * c.a + c.b * c.b).sqrt();
+    if chroma < GRAY {
+        return ([from_linear(l0); 3], true);
+    }
+    let (a_, b_) = (c.a / chroma, c.b / chroma);
+    let t = gamut_intersection(a_, b_, c.l, chroma, l0, cusp(a_, b_)).clamp(0.0, 1.0);
+    let clipped = Lab {
+        l: l0 * (1.0 - t) + t * c.l,
+        a: t * chroma * a_,
+        b: t * chroma * b_,
+    };
+    (
+        to_linear_srgb(clipped).map(|v| from_linear(v.clamp(0.0, 1.0))),
+        true,
+    )
+}
+
+/// The cusp of hue `h` (a turn), for colors given by hue rather than by `(a, b)`.
+#[must_use]
+pub fn cusp_of_hue(h: f32) -> (f32, f32) {
+    let a = 2.0 * PI * h;
+    cusp(a.cos(), a.sin())
+}
+
+/// Cusps for `n` evenly spaced hues, looked up by hue with linear blending between
+/// neighbors. Working the cusp out takes a few hundred operations; a picker drawing
+/// the gamut edge for every pixel of a wheel uses this instead.
+#[derive(Clone, Debug, PartialEq)]
+pub struct Cusps {
+    points: Vec<(f32, f32)>,
+}
+
+impl Cusps {
+    /// A table of `n` hues (at least 2).
+    #[must_use]
+    pub fn new(n: usize) -> Self {
+        let n = n.max(2);
+        Self {
+            points: (0..n).map(|i| cusp_of_hue(i as f32 / n as f32)).collect(),
+        }
+    }
+
+    /// The cusp of hue `h`, blended from the two nearest entries.
+    #[must_use]
+    pub fn at(&self, h: f32) -> (f32, f32) {
+        let n = self.points.len();
+        let x = h.rem_euclid(1.0) * n as f32;
+        let i = (x as usize).min(n - 1);
+        let f = x - i as f32;
+        let (a, b) = (self.points[i], self.points[(i + 1) % n]);
+        (a.0 + (b.0 - a.0) * f, a.1 + (b.1 - a.1) * f)
+    }
+}
+
 /// 8-bit sRGB as `0..=1` floats.
 #[must_use]
 pub fn unit(c: [u8; 3]) -> [f32; 3] {
@@ -482,6 +553,44 @@ mod tests {
             [0.0; 3]
         );
         assert_eq!(okhsl_from_srgb([0.5; 3]).s, 0.0, "gray has no saturation");
+    }
+
+    #[test]
+    fn out_of_gamut_colors_are_clipped_and_say_so() {
+        let (inside, clipped) = to_srgb(from_srgb([0.2, 0.6, 0.4]));
+        assert!(!clipped);
+        assert!((inside[1] - 0.6).abs() < 1e-3);
+        let too_much = Lab {
+            l: 0.6,
+            a: 0.5,
+            b: 0.0,
+        };
+        let ([r, g, b], clipped) = to_srgb(too_much);
+        assert!(clipped);
+        for v in [r, g, b] {
+            assert!((0.0..=1.0).contains(&v));
+        }
+        let back = from_srgb([r, g, b]);
+        assert!((back.l - 0.6).abs() < 0.01, "lightness kept: {back:?}");
+        assert!(back.b.abs() < 0.02 && back.a > 0.0, "hue kept: {back:?}");
+        let (white, c) = to_srgb(Lab {
+            l: 1.5,
+            a: 0.0,
+            b: 0.0,
+        });
+        assert!(c && white.iter().all(|&v| (v - 1.0).abs() < 1e-4));
+    }
+
+    #[test]
+    fn the_cusp_table_matches_the_exact_cusps() {
+        let t = Cusps::new(360);
+        for i in 0..50 {
+            let h = i as f32 / 50.0 + 0.003;
+            let (l, c) = t.at(h);
+            let (el, ec) = cusp_of_hue(h);
+            assert!((l - el).abs() < 0.01 && (c - ec).abs() < 0.01, "{h}");
+        }
+        assert_eq!(t.at(1.0), t.at(0.0));
     }
 
     #[test]
