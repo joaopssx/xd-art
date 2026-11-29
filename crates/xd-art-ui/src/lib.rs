@@ -7,4 +7,5 @@ pub mod form;
 pub mod slider;
 pub mod theme;
 pub mod usertheme;
+pub mod wheel;
 pub mod widgets;

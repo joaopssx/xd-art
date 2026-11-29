@@ -12,6 +12,9 @@ publish = false
 [dependencies]
 xd-art-text = { path = "../xd-art-text" }
 gpui = "=0.2.2"
+# The color wheel converts with the engine's Okhsl and hands gpui an image frame.
+xd-art-core = { path = "../xd-art-core", default-features = false }
+image = { version = "0.25.10", default-features = false }
 
 [lints]
 workspace = true

@@ -7170,6 +7170,8 @@ name = "xd-art-ui"
 version = "0.1.0"
 dependencies = [
  "gpui",
+ "image",
+ "xd-art-core",
  "xd-art-text",
 ]
 

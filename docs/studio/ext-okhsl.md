@@ -55,3 +55,15 @@ that goes negative just past it stays negative; otherwise the edge comes from a 
 of each channel refined by bisection. Colors inside the notch count as in range and
 are clamped when shown. A second step on the fit, where the article stops at one,
 fixed the purples, which were about one 8-bit step off.
+
+## The wheel
+
+`xd_art_ui::wheel` draws an Okhsl wheel: the angle is the hue (0 points right and
+turns counterclockwise), the distance from the middle is the saturation, and the disc
+shows one lightness. Making the picture means converting every pixel, so it is made
+once per lightness and kept: the last eight pictures stay, keyed by their size and the
+lightness rounded to a hundredth. Moving the point on the wheel only moves the marker;
+moving the lightness bar makes a new picture the first time it lands on a hundredth.
+A 200 pixel wheel takes about 7.8 ms to make in a release build on the machine in
+[performance.md](../performance.md) (`cargo test --release -p xd-art-ui` with a
+timing loop of ten wheels, removed afterwards).
