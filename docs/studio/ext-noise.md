@@ -50,3 +50,22 @@ brought into range). Every octave after the first is moved by a fixed offset, so
 octaves do not all pass through zero at the same points. One octave is exactly the
 base noise, which a test checks; another checks that eight octaves change faster from
 pixel to pixel than one.
+
+## From settings to a picture
+
+`noise::field::Field` holds a noise picture's settings: the seed, the scale (about how
+many pixels one feature spans), the origin (x, y and a third coordinate that picks a
+slice of the noise, which gives another picture with the same seed), the radius (how
+large a patch of noise the picture covers: 2 shows twice as much at the same scale),
+the octaves and the levels. A pixel samples the 3D noise at `origin + (x, y, 0) /
+scale * radius`, goes through the octaves and is brought to 0 to 1.
+
+With 2 or more levels the value is cut into that many flat steps, ends included, so
+3 levels give exactly 0, 0.5 and 1; that is how a height map gets terraces or a
+picture fits a small palette. `quantize` does the cut, and a test checks that a
+picture with 3 levels has exactly three values.
+
+The picture runs from one color to the other, mixed in linear light: both are taken
+out of the sRGB curve, mixed, and put back. Halfway from black to white is then 188,
+not 128, the gray that looks halfway, and ramps between two colors do not sag in the
+middle.

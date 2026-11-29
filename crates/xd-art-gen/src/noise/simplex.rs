@@ -13,16 +13,6 @@
 //! Written from the general description of simplex noise; it is not a copy of any
 //! particular implementation and its values are its own.
 
-// p, d, g, r, x, y are the names the formulas use; the casts are between lattice
-// coordinates, dimension counts of 2 to 4 and table indexes, all small.
-#![allow(
-    clippy::many_single_char_names,
-    clippy::cast_possible_wrap,
-    clippy::cast_possible_truncation,
-    clippy::cast_sign_loss,
-    clippy::cast_precision_loss
-)]
-
 use std::sync::OnceLock;
 
 /// Lattice coordinates are hashed modulo this.

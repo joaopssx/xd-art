@@ -1,9 +1,22 @@
 //! Noise for generators: seeded, smooth and the same on every machine.
 //!
 //! [`simplex`] is gradient noise on a simplex lattice in two to four dimensions,
-//! [`fractal`] adds octaves of it. [`fill`] writes any noise into a buffer row by row
+//! [`fractal`] adds octaves of it and [`field`] turns settings into a picture. [`fill`]
+//! writes any noise into a buffer row by row
 //! across threads.
 
+// Noise math uses the names its formulas do (p, d, g, x, y, t), and its casts are
+// between pixel and lattice coordinates, octave and level counts and table indexes,
+// all small.
+#![allow(
+    clippy::many_single_char_names,
+    clippy::cast_possible_wrap,
+    clippy::cast_possible_truncation,
+    clippy::cast_sign_loss,
+    clippy::cast_precision_loss
+)]
+
+pub mod field;
 pub mod fractal;
 pub mod simplex;
 
@@ -40,7 +53,6 @@ pub fn unit(v: f64) -> f64 {
 
 /// `v` from `-1..=1` to a gray level.
 #[must_use]
-#[allow(clippy::cast_possible_truncation, clippy::cast_sign_loss)] // 0 to 255 by then
 pub fn gray(v: f64) -> u8 {
     (unit(v) * 255.0).round() as u8
 }
