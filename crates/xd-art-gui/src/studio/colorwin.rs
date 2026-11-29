@@ -14,6 +14,7 @@ use gpui::{
     AnyElement, Bounds, Context, MouseButton, Pixels, Point, Rgba, canvas, div, linear_color_stop,
     linear_gradient, prelude::*, px,
 };
+use xd_art_core::harmony::{self, Scheme};
 use xd_art_core::ok::{self, Hsl};
 use xd_art_text::{mark, tr};
 use xd_art_ui::form;
@@ -268,6 +269,21 @@ pub enum Part {
     Lightness,
     /// The alpha bar.
     Alpha,
+    /// A harmony marker on the wheel, dragged to widen or narrow its scheme.
+    Spread,
+}
+
+/// A scheme's name in the window, marked for translation.
+fn scheme_label(s: Scheme) -> &'static str {
+    match s {
+        Scheme::Complementary => mark("complementary"),
+        Scheme::Analogous => mark("analogous"),
+        Scheme::Triad => mark("triad"),
+        Scheme::Rectangle => mark("rectangle"),
+        Scheme::Square => mark("square"),
+        Scheme::SplitComplementary => mark("split complementary"),
+        Scheme::Monochromatic => mark("monochromatic"),
+    }
 }
 
 /// The window's state that is not a preference.
@@ -283,6 +299,23 @@ pub struct State {
     pub places: Rc<RefCell<HashMap<Part, Bounds<Pixels>>>>,
     /// The value the keys change: 0 hue, 1 saturation, 2 lightness, 3 alpha.
     pub focus: usize,
+    /// The harmony shown on the wheel, if any.
+    pub scheme: Option<Scheme>,
+    /// Its spread, a turn, for the schemes that have one.
+    pub spread: f32,
+}
+
+impl State {
+    /// The colors of the harmony shown, base first, or none.
+    #[must_use]
+    pub fn harmony(&self) -> Vec<Pick> {
+        self.scheme.map_or_else(Vec::new, |s| {
+            harmony::colors(s, self.pick.hsl, self.spread)
+                .into_iter()
+                .map(|hsl| Pick::new(hsl, self.pick.alpha))
+                .collect()
+        })
+    }
 }
 
 fn rgba(c: [u8; 3], a: f32) -> Rgba {
@@ -331,7 +364,12 @@ impl Studio {
 
     /// Follows a press or drag over `part` at window position `p`.
     pub(crate) fn color_window_at(&mut self, part: Part, p: Point<Pixels>, cx: &mut Context<Self>) {
-        let Some(b) = self.okwin.places.borrow().get(&part).copied() else {
+        let on = if part == Part::Spread {
+            Part::Wheel
+        } else {
+            part
+        };
+        let Some(b) = self.okwin.places.borrow().get(&on).copied() else {
             return;
         };
         let x = f32::from(p.x - b.origin.x) / f32::from(b.size.width).max(1.0);
@@ -345,6 +383,13 @@ impl Studio {
             }
             Part::Lightness => pick.with_value(2, x * 100.0),
             Part::Alpha => pick.with_value(3, x * 255.0),
+            Part::Spread => {
+                if let Some(s) = self.okwin.scheme.filter(|s| s.spreads()) {
+                    self.okwin.spread = harmony::spread_at(s, pick.hsl.h, wheel::at(x, y).0);
+                }
+                cx.notify();
+                return;
+            }
         };
         self.set_pick(next, cx);
     }
@@ -372,6 +417,43 @@ impl Studio {
                 }
             }
             Button::Eyedropper => self.select_tool(super::tool::Tool::Picker),
+        }
+        cx.notify();
+    }
+
+    /// Shows `scheme` on the wheel, or none, starting at its own spread.
+    fn show_scheme(&mut self, scheme: Option<Scheme>, cx: &mut Context<Self>) {
+        self.okwin.scheme = scheme;
+        if let Some(s) = scheme {
+            self.okwin.spread = s.default_spread();
+        }
+        cx.notify();
+    }
+
+    /// Makes harmony color `c` the foreground, or the background with `bg`.
+    fn apply_harmony(&mut self, c: [u8; 4], bg: bool, cx: &mut Context<Self>) {
+        if bg {
+            self.tools.bg = c;
+        } else {
+            self.tools.fg = c;
+            self.okwin.seen = Some(c);
+        }
+        cx.notify();
+    }
+
+    /// Adds every color of the harmony shown to the palette, as one undo step.
+    fn harmony_to_palette(&mut self, cx: &mut Context<Self>) {
+        let colors: Vec<[u8; 3]> = self.okwin.harmony().iter().map(|p| p.rgb).collect();
+        let r = match self.docs.get_mut(self.active) {
+            Some(doc) => {
+                let r = super::genpanel::use_colors(doc, &colors, false);
+                doc.refresh();
+                r
+            }
+            None => Err("no sprite is open".into()),
+        };
+        if let Err(e) = r {
+            self.notice = Some(tr(&e).to_owned().into());
         }
         cx.notify();
     }
@@ -422,7 +504,7 @@ impl Studio {
                     cx.stop_propagation();
                     window.focus(&s.okwin_keys);
                     s.okwin.focus = match part {
-                        Part::Wheel => s.okwin.focus.min(1),
+                        Part::Wheel | Part::Spread => s.okwin.focus.min(1),
                         Part::Lightness => 2,
                         Part::Alpha => 3,
                     };
@@ -448,9 +530,99 @@ impl Studio {
         } else {
             gpui::white()
         };
-        let wheel = self.pressable_part(Part::Wheel, cx).size(px(side)).child(
-            wheel::wheel(img, retired, wheel::spot(pick.hsl.h, pick.hsl.s), ring).size_full(),
-        );
+        let harmony = self.okwin.harmony();
+        let spreads = self.okwin.scheme.is_some_and(Scheme::spreads);
+        // The monochromatic colors share the base's place on the wheel.
+        let dots = if self.okwin.scheme == Some(Scheme::Monochromatic) {
+            &[][..]
+        } else {
+            harmony.get(1..).unwrap_or_default()
+        };
+        let wheel = self
+            .pressable_part(Part::Wheel, cx)
+            .size(px(side))
+            .child(
+                wheel::wheel(img, retired, wheel::spot(pick.hsl.h, pick.hsl.s), ring).size_full(),
+            )
+            .children(dots.iter().enumerate().map(|(i, p)| {
+                let (x, y) = wheel::spot(p.hsl.h, p.hsl.s);
+                div()
+                    .id(("okwin-dot", i))
+                    .absolute()
+                    .left(gpui::relative(x))
+                    .top(gpui::relative(y))
+                    .ml(px(-5.0))
+                    .mt(px(-5.0))
+                    .size(px(10.0))
+                    .rounded_full()
+                    .border_1()
+                    .border_color(ring)
+                    .bg(rgba(p.rgb, 1.0))
+                    .when(spreads, |d| {
+                        d.on_mouse_down(
+                            MouseButton::Left,
+                            cx.listener(|s, e: &gpui::MouseDownEvent, _, cx| {
+                                cx.stop_propagation();
+                                s.drag = Some(Drag::ColorWheel(Part::Spread));
+                                s.color_window_at(Part::Spread, e.position, cx);
+                            }),
+                        )
+                    })
+            }));
+        let schemes = div()
+            .flex()
+            .flex_wrap()
+            .gap_1()
+            .child(
+                form::chip(
+                    "okwin-scheme-off",
+                    tr("no harmony").to_owned(),
+                    self.okwin.scheme.is_none(),
+                    t,
+                )
+                .on_click(cx.listener(|s, _, _, cx| s.show_scheme(None, cx))),
+            )
+            .children(Scheme::ALL.into_iter().enumerate().map(|(i, sc)| {
+                form::chip(
+                    ("okwin-scheme", i),
+                    tr(scheme_label(sc)).to_owned(),
+                    self.okwin.scheme == Some(sc),
+                    t,
+                )
+                .on_click(cx.listener(move |s, _, _, cx| s.show_scheme(Some(sc), cx)))
+            }));
+        let swatches = (!harmony.is_empty()).then(|| {
+            div()
+                .flex()
+                .items_center()
+                .gap_1()
+                .children(harmony.iter().enumerate().map(|(i, p)| {
+                    let c = p.rgba();
+                    div()
+                        .id(("okwin-harmony", i))
+                        .size(px(18.0))
+                        .rounded(px(2.0))
+                        .border_1()
+                        .border_color(t.border)
+                        .bg(form::rgba(c))
+                        .tooltip(Tooltip::text(
+                            format!(
+                                "{} {}",
+                                super::picker::hex(p.rgb),
+                                tr("click for the foreground, shift and click for the background")
+                            ),
+                            None,
+                            t,
+                        ))
+                        .on_click(cx.listener(move |s, e: &gpui::ClickEvent, _, cx| {
+                            s.apply_harmony(c, e.modifiers().shift, cx);
+                        }))
+                }))
+                .child(
+                    form::button("okwin-harmony-all", tr("add all to palette").to_owned(), t)
+                        .on_click(cx.listener(|s, _, _, cx| s.harmony_to_palette(cx))),
+                )
+        });
         let marker = |f: f32| {
             div()
                 .absolute()
@@ -629,6 +801,8 @@ impl Studio {
                         ),
                 )
                 .child(wheel)
+                .child(schemes)
+                .children(swatches)
                 .child(light)
                 .child(alpha)
                 .child(values)
@@ -714,6 +888,28 @@ mod tests {
         assert_eq!(back.rgb, p.rgb, "the hue and saturation came back");
         let other = p.follow([10, 200, 30, 128]);
         assert_eq!((other.rgb, other.alpha), ([10, 200, 30], 128));
+    }
+
+    #[test]
+    fn the_harmony_shown_follows_the_color_and_keeps_alpha() {
+        let mut st = State {
+            pick: Pick::new(
+                Hsl {
+                    h: 0.1,
+                    s: 0.8,
+                    l: 0.6,
+                },
+                90,
+            ),
+            ..State::default()
+        };
+        assert!(st.harmony().is_empty());
+        st.scheme = Some(Scheme::Triad);
+        let h = st.harmony();
+        assert_eq!(h.len(), 3);
+        assert_eq!(h[0].rgb, st.pick.rgb, "the base comes first");
+        assert!(h.iter().all(|p| p.alpha == 90));
+        assert!((h[1].hsl.h - (0.1 + 1.0 / 3.0)).abs() < 1e-5);
     }
 
     #[test]

@@ -124,3 +124,15 @@ its hue. The color window works them out on Okhsl's hue, where a quarter turn lo
 like a quarter turn whatever the colors; the older harmonies of the color panel turn
 HSV's hue (`color.md`). For the three that have a spread, `spread_at` turns the
 place a marker was dragged to back into a spread.
+
+### Harmonies in the color window
+
+A row of choices under the wheel shows one of the schemes on it: a small dot for each
+color of the harmony, filled with that color, moving with the main point. For the
+analogous, rectangle and split complementary schemes a dot can be dragged to widen or
+narrow the scheme; the others have fixed places. The monochromatic colors share the
+main point's place, so they show only as swatches.
+
+The swatches of the harmony sit under the choices: a click makes one the foreground,
+Shift and a click the background, and "add all to palette" adds the whole harmony to
+the end of the palette as one undo step.

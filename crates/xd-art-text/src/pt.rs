@@ -195,6 +195,7 @@ pub(crate) static TABLE: &[(&str, &str)] = &[
         "juntar um par: frente para fundo",
     ),
     ("add a reference", "adicionar referência"),
+    ("add all to palette", "adicionar todas à paleta"),
     ("add color", "adicionar cor"),
     ("add colors", "adicionar cores"),
     ("add reference", "adicionar referência"),
@@ -385,6 +386,10 @@ pub(crate) static TABLE: &[(&str, &str)] = &[
     (
         "click a palette color below to paint with it",
         "clique numa cor da paleta abaixo para pintar com ela",
+    ),
+    (
+        "click for the foreground, shift and click for the background",
+        "clique para a cor de frente, Shift e clique para a de fundo",
     ),
     (
         "click the image to take a color",
@@ -998,6 +1003,7 @@ pub(crate) static TABLE: &[(&str, &str)] = &[
     ("mirror left-right", "espelho esquerda-direita"),
     ("mirror top-bottom", "espelho cima-baixo"),
     ("mode", "modo"),
+    ("monochromatic", "monocromática"),
     ("more", "mais"),
     ("more contrast", "mais contraste"),
     ("mortar", "rejunte"),
@@ -1080,6 +1086,7 @@ pub(crate) static TABLE: &[(&str, &str)] = &[
         "no grid found: the drawings touch or there is only one",
         "nenhuma grade encontrada: os desenhos se tocam ou só há um",
     ),
+    ("no harmony", "sem harmonia"),
     ("no image", "sem imagem"),
     ("no image yet", "nenhuma imagem ainda"),
     ("no keys", "sem teclas"),
@@ -1566,6 +1573,7 @@ pub(crate) static TABLE: &[(&str, &str)] = &[
     ("sort palette", "ordenar paleta"),
     ("source", "original"),
     ("spacing", "espaçamento"),
+    ("split complementary", "complementar dividida"),
     ("split view on or off", "visão dividida ligada ou desligada"),
     ("split-complementary", "complementar dividida"),
     ("spray", "spray"),
