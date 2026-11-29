@@ -38,3 +38,15 @@ fingerprints come out of debug and release builds; a change to the noise that al
 any saved picture fails there first. A property test throws random seeds and points
 between -10 000 and 10 000 at all three and checks that every value is a number from
 -1 to 1.
+
+## Fractal noise
+
+`noise::fractal::sum` adds octaves of a base noise: octave `k` samples it at
+`lacunarity^k` times the frequency and weighs it `gain^k`, so with the defaults (four
+octaves, lacunarity 2, gain 0.5) each octave is twice as fine and half as strong as
+the one before. Gain is also known as persistence. The sum is divided by the total
+weight, so it stays from -1 to 1 for any number of octaves (1 to 16; other counts are
+brought into range). Every octave after the first is moved by a fixed offset, so the
+octaves do not all pass through zero at the same points. One octave is exactly the
+base noise, which a test checks; another checks that eight octaves change faster from
+pixel to pixel than one.

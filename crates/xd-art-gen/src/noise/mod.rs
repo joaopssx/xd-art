@@ -1,8 +1,10 @@
 //! Noise for generators: seeded, smooth and the same on every machine.
 //!
-//! [`simplex`] is gradient noise on a simplex lattice in two to four dimensions.
-//! [`fill`] writes any noise into a buffer row by row across threads.
+//! [`simplex`] is gradient noise on a simplex lattice in two to four dimensions,
+//! [`fractal`] adds octaves of it. [`fill`] writes any noise into a buffer row by row
+//! across threads.
 
+pub mod fractal;
 pub mod simplex;
 
 use xd_art_core::cancel::Cancel;
