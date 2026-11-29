@@ -63,6 +63,7 @@ pub mod dither;
 pub mod error;
 pub mod export;
 pub mod harmony;
+pub mod hsl;
 pub mod io;
 pub mod ok;
 pub mod palette;
@@ -73,6 +74,7 @@ pub mod post;
 pub mod prep;
 pub mod preset;
 pub mod quant;
+pub mod ramp;
 #[cfg(feature = "serde")]
 pub mod recipe;
 pub mod sampling;

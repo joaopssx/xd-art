@@ -172,3 +172,31 @@ Ctrl+V (Cmd+V on macOS) in any open field pastes the first line of the clipboard
 it. The color window's hex code opens such a field with a click, and its paste button
 reads the clipboard straight into the window's color. The color panel's hex field
 reads the same forms; a color with alpha sets the alpha of the edited color too.
+
+## Hue modes, ramps and wheels
+
+`xd_art_core::ramp` makes ramps between two colors and whole wheels of colors. How it
+walks the hue circle is a hue mode, and each mode is a wheel of its own:
+
+- RGB is the light wheel, HSV's hue as it is: red, green and blue a third apart, and
+  red's opposite is cyan.
+- RYB is the painter's wheel: red, yellow and blue a third apart, red's opposite green
+  and yellow's purple. I made it by stretching HSV's hue piece by piece so that red
+  (0 degrees of HSV), orange (30), yellow (60), green (120), blue (240) and violet
+  (300) land on sixths of the wheel, with straight lines between them. Going back is
+  the same pieces read the other way, so a place and its hue convert both ways.
+- RYGB has four primaries a quarter apart: red, yellow (60), green (120), blue (240).
+- Oklab uses Okhsl's hue, where equal steps look equal.
+
+RGB, RYB and RYGB use HSL for saturation and lightness, Oklab uses Okhsl.
+
+A ramp has a hue mode, a curve (even steps, or smooth: smaller steps at the ends) and
+a path for the hue (the short way round or the long way). Its two ends are exactly
+the two colors given, hue, saturation, lightness and alpha move together in between,
+and a gray end takes the other end's hue, so a ramp from a blue to white stays blue
+instead of turning through red. Two equal ends give copies of that color. A wheel is
+`n` colors evenly around a mode's wheel with one saturation and lightness, starting
+at red.
+
+HSL and HSV themselves live in `xd_art_core::hsl`, shared by the ramps and the
+color window's sliders.

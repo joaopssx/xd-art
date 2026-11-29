@@ -111,7 +111,7 @@ fn hsl(parts: &[&str]) -> Result<[u8; 4], Error> {
         let v = number(p.trim_end_matches('%'), 1.0)?;
         Ok((v / 100.0).clamp(0.0, 1.0))
     };
-    let [r, g, b] = crate::sliders::from_hsl([h.rem_euclid(1.0), pc(parts[1])?, pc(parts[2])?]);
+    let [r, g, b] = xd_art_core::hsl::from_hsl([h.rem_euclid(1.0), pc(parts[1])?, pc(parts[2])?]);
     Ok([r, g, b, alpha(parts)?])
 }
 
