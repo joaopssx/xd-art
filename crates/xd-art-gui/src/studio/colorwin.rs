@@ -230,6 +230,22 @@ impl Pick {
     }
 }
 
+/// Small and large steps of each value, in its units.
+pub const STEPS: [(f32, f32); 4] = [(1.0, 15.0), (1.0, 10.0), (1.0, 10.0), (1.0, 16.0)];
+
+/// What each value goes back to: no hue, no saturation, middle lightness, opaque.
+pub const DEFAULTS: [f32; 4] = [0.0, 0.0, 50.0, 255.0];
+
+impl Pick {
+    /// The color with value `i` moved `by` steps, small or `large`; the hue goes round.
+    #[must_use]
+    pub fn step(self, i: usize, by: f32, large: bool) -> Self {
+        let (small, big) = STEPS[i.min(3)];
+        let v = self.value(i) as f32 + by * if large { big } else { small };
+        self.with_value(i, v)
+    }
+}
+
 impl Default for Pick {
     fn default() -> Self {
         Self::new(
@@ -265,6 +281,8 @@ pub struct State {
     pub textures: RefCell<Textures>,
     /// Where each part was laid out last frame.
     pub places: Rc<RefCell<HashMap<Part, Bounds<Pixels>>>>,
+    /// The value the keys change: 0 hue, 1 saturation, 2 lightness, 3 alpha.
+    pub focus: usize,
 }
 
 fn rgba(c: [u8; 3], a: f32) -> Rgba {
@@ -358,8 +376,28 @@ impl Studio {
         cx.notify();
     }
 
+    /// Moves the chosen value `by` steps.
+    pub(crate) fn color_step(&mut self, by: f32, large: bool, cx: &mut Context<Self>) {
+        let p = self.okwin.pick.step(self.okwin.focus, by, large);
+        self.set_pick(p, cx);
+    }
+
+    /// Chooses the value `by` places on, going round.
+    pub(crate) fn color_focus_by(&mut self, by: usize, cx: &mut Context<Self>) {
+        self.okwin.focus = (self.okwin.focus + by) % 4;
+        cx.notify();
+    }
+
+    /// Puts the chosen value back to its default.
+    pub(crate) fn color_reset(&mut self, cx: &mut Context<Self>) {
+        let i = self.okwin.focus;
+        let p = self.okwin.pick.with_value(i, DEFAULTS[i]);
+        self.set_pick(p, cx);
+    }
+
     /// Starts typing value `i` of the window.
     fn type_color_value(&mut self, i: usize, cx: &mut Context<Self>) {
+        self.okwin.focus = i;
         let v = self.okwin.pick.value(i).to_string();
         self.open_field(Target::OkValue(i as u8), &v, cx);
     }
@@ -380,8 +418,14 @@ impl Studio {
             .relative()
             .on_mouse_down(
                 MouseButton::Left,
-                cx.listener(move |s, e: &gpui::MouseDownEvent, _, cx| {
+                cx.listener(move |s, e: &gpui::MouseDownEvent, window, cx| {
                     cx.stop_propagation();
+                    window.focus(&s.okwin_keys);
+                    s.okwin.focus = match part {
+                        Part::Wheel => s.okwin.focus.min(1),
+                        Part::Lightness => 2,
+                        Part::Alpha => 3,
+                    };
                     s.drag = Some(Drag::ColorWheel(part));
                     s.color_window_at(part, e.position, cx);
                 }),
@@ -485,10 +529,13 @@ impl Studio {
                             .child(pick.value(i).to_string())
                             .into_any_element()
                     });
+                let chosen = self.okwin.focus == i;
                 div()
                     .flex()
                     .items_center()
                     .gap_1()
+                    .border_b_1()
+                    .border_color(if chosen { t.accent } else { t.panel })
                     .child(div().text_color(t.muted).child(n))
                     .child(shown)
             }),
@@ -525,6 +572,8 @@ impl Studio {
         Some(
             div()
                 .id("color-window")
+                .key_context(super::keys::WINDOW_CONTEXT)
+                .track_focus(&self.okwin_keys)
                 .absolute()
                 .top(px(f32::from(y)))
                 .left(px(f32::from(x)))
@@ -536,7 +585,13 @@ impl Studio {
                 .bg(t.panel)
                 .border_1()
                 .border_color(t.border)
-                .on_mouse_down(MouseButton::Left, |_, _, cx| cx.stop_propagation())
+                .on_mouse_down(
+                    MouseButton::Left,
+                    cx.listener(|s, _, window, cx| {
+                        window.focus(&s.okwin_keys);
+                        cx.stop_propagation();
+                    }),
+                )
                 .child(
                     div()
                         .flex()
@@ -659,6 +714,24 @@ mod tests {
         assert_eq!(back.rgb, p.rgb, "the hue and saturation came back");
         let other = p.follow([10, 200, 30, 128]);
         assert_eq!((other.rgb, other.alpha), ([10, 200, 30], 128));
+    }
+
+    #[test]
+    fn steps_go_round_the_hue_and_stop_at_the_ends() {
+        let p = Pick::new(
+            Hsl {
+                h: 0.0,
+                s: 0.95,
+                l: 0.5,
+            },
+            250,
+        );
+        assert_eq!(p.step(0, -1.0, false).value(0), 359);
+        assert_eq!(p.step(0, 1.0, true).value(0), 15);
+        assert_eq!(p.step(1, 1.0, true).value(1), 100);
+        assert_eq!(p.step(3, 1.0, true).alpha, 255);
+        assert_eq!(p.step(2, -1.0, true).value(2), 40);
+        assert_eq!(p.with_value(2, DEFAULTS[2]).value(2), 50);
     }
 
     #[test]

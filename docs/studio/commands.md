@@ -119,3 +119,10 @@ window.
 | `InstallScript` | install a script | interface | none |
 | `ScriptConsole` | script console | interface | none |
 | `ColorWindow` | color window | interface | none |
+| `ColorValueLess` | color window: value down | interface | none |
+| `ColorValueMore` | color window: value up | interface | none |
+| `ColorValueMuchLess` | color window: value down a lot | interface | none |
+| `ColorValueMuchMore` | color window: value up a lot | interface | none |
+| `ColorValuePrevious` | color window: previous value | interface | none |
+| `ColorValueNext` | color window: next value | interface | none |
+| `ColorValueReset` | color window: reset the value | interface | none |

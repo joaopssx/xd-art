@@ -86,3 +86,19 @@ preferences.
 
 A gray has no hue, so the window keeps the hue and saturation it had: moving the
 lightness all the way to white and back gives the same color again.
+
+### Keys and buttons
+
+While the window has the keys (after a click inside it), the arrows work on one of
+its four values, the one underlined: left and right take a small step off it or add
+one (1 degree of hue, 1 percent of saturation or lightness, 1 of alpha), Shift with
+them takes a large step (15 degrees, 10 percent, 16), up and down choose the value
+before or after it, and Ctrl+Backspace puts it back to its default (no hue, no
+saturation, middle lightness, opaque). The hue goes round; the others stop at their
+ends. A click on the wheel chooses hue or saturation, a click on a bar chooses its
+value, and typing a value chooses it too. A click anywhere else gives the keys back
+to Studio, so the arrows only reach the window while it has them. The seven keys are
+in the shortcut editor like any other, under "color window".
+
+Which buttons the window shows is chosen in the preferences, under Look: one switch
+for each.

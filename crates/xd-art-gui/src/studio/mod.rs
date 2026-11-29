@@ -251,6 +251,8 @@ pub struct Studio {
     ryb_wheel: bool,
     /// The color window's color and wheel pictures.
     okwin: colorwin::State,
+    /// Where keys go while the color window has them.
+    okwin_keys: FocusHandle,
     /// The selection outline's width in screen pixels, 1 to 3.
     outline_width: u8,
     snap: bool,
@@ -419,6 +421,7 @@ impl Studio {
             outline_still: false,
             ryb_wheel: false,
             okwin: colorwin::State::default(),
+            okwin_keys: cx.focus_handle(),
             outline_width: 1,
             snap: true,
             pan: None,
@@ -1962,6 +1965,23 @@ impl Render for Studio {
             .on_action(cx.listener(|s, _: &keys::ScriptsMenu, _, cx| s.toggle_scripts_menu(cx)))
             .on_action(cx.listener(|s, _: &keys::ScriptConsole, _, cx| s.toggle_console(cx)))
             .on_action(cx.listener(|s, _: &keys::ColorWindow, _, cx| s.toggle_color_window(cx)))
+            .on_action(
+                cx.listener(|s, _: &keys::ColorValueLess, _, cx| s.color_step(-1.0, false, cx)),
+            )
+            .on_action(
+                cx.listener(|s, _: &keys::ColorValueMore, _, cx| s.color_step(1.0, false, cx)),
+            )
+            .on_action(
+                cx.listener(|s, _: &keys::ColorValueMuchLess, _, cx| s.color_step(-1.0, true, cx)),
+            )
+            .on_action(
+                cx.listener(|s, _: &keys::ColorValueMuchMore, _, cx| s.color_step(1.0, true, cx)),
+            )
+            .on_action(
+                cx.listener(|s, _: &keys::ColorValuePrevious, _, cx| s.color_focus_by(3, cx)),
+            )
+            .on_action(cx.listener(|s, _: &keys::ColorValueNext, _, cx| s.color_focus_by(1, cx)))
+            .on_action(cx.listener(|s, _: &keys::ColorValueReset, _, cx| s.color_reset(cx)))
             .on_action(cx.listener(|s, _: &keys::RescanScripts, _, cx| {
                 s.script_catalog = None;
                 s.rescan_scripts(cx);
@@ -2229,6 +2249,14 @@ impl Render for Studio {
                 }
             }))
             .on_mouse_move(cx.listener(Self::drag_move))
+            .on_mouse_down(
+                gpui::MouseButton::Left,
+                cx.listener(|s, _, window, _| {
+                    if s.okwin_keys.is_focused(window) {
+                        window.focus(&s.focus);
+                    }
+                }),
+            )
             .on_mouse_up(
                 gpui::MouseButton::Left,
                 cx.listener(|s, e: &gpui::MouseUpEvent, _, cx| {

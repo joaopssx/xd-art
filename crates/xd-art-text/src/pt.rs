@@ -151,6 +151,22 @@ pub(crate) static TABLE: &[(&str, &str)] = &[
     ),
     ("Use the nearest colors", "Usar as cores mais próximas"),
     (
+        "a button that adds the window's color to the palette",
+        "um botão que adiciona a cor da janela à paleta",
+    ),
+    (
+        "a button that makes the window's color the background",
+        "um botão que torna a cor da janela a cor de fundo",
+    ),
+    (
+        "a button that makes the window's color the foreground",
+        "um botão que torna a cor da janela a cor de frente",
+    ),
+    (
+        "a button that switches to the color picking tool",
+        "um botão que passa para a ferramenta de pegar cor",
+    ),
+    (
         "a copy of each changed document is kept now and then, for after a crash",
         "uma cópia de cada documento mudado é guardada de tempos em tempos, para depois de uma falha",
     ),
@@ -401,6 +417,44 @@ pub(crate) static TABLE: &[(&str, &str)] = &[
     ("color mode", "modo de cor"),
     ("color picker", "conta-gotas"),
     ("color window", "janela de cor"),
+    (
+        "color window: background button",
+        "janela de cor: botão de fundo",
+    ),
+    (
+        "color window: foreground button",
+        "janela de cor: botão de frente",
+    ),
+    ("color window: next value", "janela de cor: próximo valor"),
+    (
+        "color window: palette button",
+        "janela de cor: botão da paleta",
+    ),
+    (
+        "color window: pick button",
+        "janela de cor: botão de pegar cor",
+    ),
+    (
+        "color window: previous value",
+        "janela de cor: valor anterior",
+    ),
+    (
+        "color window: reset the value",
+        "janela de cor: voltar o valor ao padrão",
+    ),
+    (
+        "color window: value down",
+        "janela de cor: diminuir o valor",
+    ),
+    (
+        "color window: value down a lot",
+        "janela de cor: diminuir muito o valor",
+    ),
+    ("color window: value up", "janela de cor: aumentar o valor"),
+    (
+        "color window: value up a lot",
+        "janela de cor: aumentar muito o valor",
+    ),
     (
         "color {0}: {1}   enter applies, escape cancels",
         "cor {0}: {1}   enter aplica, esc cancela",

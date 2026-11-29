@@ -165,6 +165,8 @@ pub enum Knob {
     Shortcuts,
     /// The automation server, for this session.
     Automation,
+    /// Button `i` of the color window's row shown or not.
+    ColorButton(u8),
 }
 
 /// The groups the preferences are shown in.
@@ -236,7 +238,7 @@ const fn item(section: Section, label: &'static str, hint: &'static str, knob: K
 }
 
 /// Every preference, in the order shown.
-pub const ITEMS: [Item; 19] = [
+pub const ITEMS: [Item; 23] = [
     item(
         Section::General,
         mark("back up changed documents"),
@@ -355,6 +357,30 @@ pub const ITEMS: [Item; 19] = [
         ),
         Knob::Automation,
     ),
+    item(
+        Section::Look,
+        mark("color window: foreground button"),
+        mark("a button that makes the window's color the foreground"),
+        Knob::ColorButton(0),
+    ),
+    item(
+        Section::Look,
+        mark("color window: background button"),
+        mark("a button that makes the window's color the background"),
+        Knob::ColorButton(1),
+    ),
+    item(
+        Section::Look,
+        mark("color window: palette button"),
+        mark("a button that adds the window's color to the palette"),
+        Knob::ColorButton(2),
+    ),
+    item(
+        Section::Look,
+        mark("color window: pick button"),
+        mark("a button that switches to the color picking tool"),
+        Knob::ColorButton(3),
+    ),
 ];
 
 impl Knob {
@@ -378,7 +404,12 @@ impl Knob {
     pub fn own(self) -> bool {
         !matches!(
             self,
-            Self::Language | Self::Theme | Self::Animations | Self::Shortcuts | Self::Automation
+            Self::Language
+                | Self::Theme
+                | Self::Animations
+                | Self::Shortcuts
+                | Self::Automation
+                | Self::ColorButton(_)
         )
     }
 }
@@ -408,9 +439,12 @@ pub fn value(s: &Settings, knob: Knob) -> String {
         Knob::ScrollSpeed => format!("{}x", s.scroll_speed),
         Knob::TextScale => format!("{}%", s.text_scale),
         Knob::DevicePixels => on(s.device_pixels),
-        Knob::Language | Knob::Theme | Knob::Animations | Knob::Shortcuts | Knob::Automation => {
-            String::new()
-        }
+        Knob::Language
+        | Knob::Theme
+        | Knob::Animations
+        | Knob::Shortcuts
+        | Knob::Automation
+        | Knob::ColorButton(_) => String::new(),
     }
 }
 
@@ -475,7 +509,12 @@ pub fn reset(s: Settings, knob: Knob) -> Settings {
             device_pixels: d.device_pixels,
             ..s
         },
-        Knob::Language | Knob::Theme | Knob::Animations | Knob::Shortcuts | Knob::Automation => s,
+        Knob::Language
+        | Knob::Theme
+        | Knob::Animations
+        | Knob::Shortcuts
+        | Knob::Automation
+        | Knob::ColorButton(_) => s,
     }
 }
 
@@ -568,7 +607,12 @@ fn step(s: Settings, knob: Knob, up: bool) -> Settings {
                 ..s
             }
         }
-        Knob::Language | Knob::Theme | Knob::Animations | Knob::Shortcuts | Knob::Automation => s,
+        Knob::Language
+        | Knob::Theme
+        | Knob::Animations
+        | Knob::Shortcuts
+        | Knob::Automation
+        | Knob::ColorButton(_) => s,
     }
 }
 
@@ -654,6 +698,13 @@ impl Studio {
                 self.toggle_key_editor(cx);
             }
             Knob::Automation => self.toggle_automation(cx),
+            Knob::ColorButton(i) => {
+                if let Some(&b) = super::colorwin::Button::ALL.get(usize::from(i)) {
+                    let w = &mut self.prefs.colorwin;
+                    w.show(b, !w.shows(b));
+                }
+                self.store(cx);
+            }
             _ => {
                 self.prefs.settings = step(self.prefs.settings, knob, up);
                 self.apply_settings(cx);
@@ -691,6 +742,12 @@ impl Studio {
                 .unwrap_or_else(|| tr(variant.name()).to_owned()),
             Knob::Animations => tr(if self.reduced_motion { "off" } else { "on" }).to_owned(),
             Knob::Shortcuts => tr("change").to_owned(),
+            Knob::ColorButton(i) => {
+                let on = super::colorwin::Button::ALL
+                    .get(usize::from(i))
+                    .is_some_and(|&b| self.prefs.colorwin.shows(b));
+                tr(if on { "on" } else { "off" }).to_owned()
+            }
             Knob::Automation => tr(if self.automation.is_some() {
                 "on"
             } else {

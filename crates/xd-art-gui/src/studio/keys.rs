@@ -219,6 +219,20 @@ actions!(
         ScriptConsole,
         /// Open or close the color window.
         ColorWindow,
+        /// Take a small step off the color window's chosen value.
+        ColorValueLess,
+        /// Add a small step to the color window's chosen value.
+        ColorValueMore,
+        /// Take a large step off the color window's chosen value.
+        ColorValueMuchLess,
+        /// Add a large step to the color window's chosen value.
+        ColorValueMuchMore,
+        /// Choose the color window's previous value.
+        ColorValuePrevious,
+        /// Choose the color window's next value.
+        ColorValueNext,
+        /// Put the color window's chosen value back to its default.
+        ColorValueReset,
         /// Shift the layer's pixels left, wrapping around the canvas.
         ShiftLeft,
         /// Shift the layer's pixels right, wrapping around the canvas.
@@ -425,6 +439,25 @@ pub const SHORTCUTS: &[(&str, &str, &str)] = &[
     ("", "", mark("install a script")),
     ("", "", mark("script console")),
     ("alt-w", "alt-w", mark("color window")),
+    ("left", "left", mark("color window: value down")),
+    ("right", "right", mark("color window: value up")),
+    (
+        "shift-left",
+        "shift-left",
+        mark("color window: value down a lot"),
+    ),
+    (
+        "shift-right",
+        "shift-right",
+        mark("color window: value up a lot"),
+    ),
+    ("up", "up", mark("color window: previous value")),
+    ("down", "down", mark("color window: next value")),
+    (
+        "ctrl-backspace",
+        "cmd-backspace",
+        mark("color window: reset the value"),
+    ),
 ];
 
 /// `docs/studio/shortcuts.md`, made from [`SHORTCUTS`] and the tool keys, so the page
@@ -663,6 +696,13 @@ pub fn command(i: usize) -> Option<Box<dyn Action>> {
         105 => Box::new(InstallScript),
         106 => Box::new(ScriptConsole),
         107 => Box::new(ColorWindow),
+        108 => Box::new(ColorValueLess),
+        109 => Box::new(ColorValueMore),
+        110 => Box::new(ColorValueMuchLess),
+        111 => Box::new(ColorValueMuchMore),
+        112 => Box::new(ColorValuePrevious),
+        113 => Box::new(ColorValueNext),
+        114 => Box::new(ColorValueReset),
         _ => return None,
     })
 }
@@ -736,12 +776,26 @@ pub fn conflicts(keys: &[String]) -> Vec<(usize, usize)> {
     out
 }
 
+/// The context the color window adds while it has the keys.
+pub const WINDOW_CONTEXT: &str = "colorwindow";
+
+/// Whether action `i` is bound only while the color window has the keys: its arrows
+/// would otherwise take the arrows from everything else.
+#[must_use]
+pub fn window_only(i: usize) -> bool {
+    command(i).is_some_and(|c| c.name().contains("ColorValue"))
+}
+
 /// Binds every Studio shortcut, with the user's changes.
 pub fn bind(cx: &mut App, over: &[Override]) {
-    let Ok(context) = KeyBindingContextPredicate::parse(CONTEXT) else {
+    let (Ok(context), Ok(window)) = (
+        KeyBindingContextPredicate::parse(CONTEXT),
+        KeyBindingContextPredicate::parse(WINDOW_CONTEXT),
+    ) else {
         return;
     };
     let context: Rc<KeyBindingContextPredicate> = context.into();
+    let window: Rc<KeyBindingContextPredicate> = window.into();
     let keys = effective(over);
     let bindings = keys.iter().enumerate().filter_map(|(i, keys)| {
         if keys.is_empty() {
@@ -750,7 +804,11 @@ pub fn bind(cx: &mut App, over: &[Override]) {
         KeyBinding::load(
             keys,
             command(i)?,
-            Some(context.clone()),
+            Some(if window_only(i) {
+                window.clone()
+            } else {
+                context.clone()
+            }),
             false,
             None,
             &DummyKeyboardMapper,
@@ -973,6 +1031,13 @@ mod tests {
             ("InstallScript", "install a script"),
             ("ScriptConsole", "script console"),
             ("ColorWindow", "color window"),
+            ("ColorValueLess", "color window: value down"),
+            ("ColorValueMore", "color window: value up"),
+            ("ColorValueMuchLess", "color window: value down a lot"),
+            ("ColorValueMuchMore", "color window: value up a lot"),
+            ("ColorValuePrevious", "color window: previous value"),
+            ("ColorValueNext", "color window: next value"),
+            ("ColorValueReset", "color window: reset the value"),
         ];
         assert_eq!(pairs.len(), SHORTCUTS.len());
         for (i, (action, label)) in pairs.iter().enumerate() {

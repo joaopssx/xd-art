@@ -14,6 +14,8 @@ changes apply at once, with nothing to confirm. The sections:
   interface's text, in Studio and Convert, at once. Panels, buttons and boxes keep
   their size, since xd-art sizes them in fixed logical pixels and the framework does
   not scale a window by itself (see `docs/decisions.md`).
+- Theme and language also has a switch for each button of the color window
+  (`ext-okhsl.md`): foreground, background, palette and picking from the canvas.
 - Performance: threads for conversions.
 - Experimental, set apart in its own color: keeping undone steps as history branches, and
   the automation server (`docs/studio/automation.md`), which is on for the session only

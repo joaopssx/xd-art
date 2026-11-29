@@ -117,6 +117,13 @@ command palette (Ctrl+K) runs any of them, with or without keys.
 | install a script | none | none |
 | script console | none | none |
 | color window | `alt-w` | `alt-w` |
+| color window: value down | `left` | `left` |
+| color window: value up | `right` | `right` |
+| color window: value down a lot | `shift-left` | `shift-left` |
+| color window: value up a lot | `shift-right` | `shift-right` |
+| color window: previous value | `up` | `up` |
+| color window: next value | `down` | `down` |
+| color window: reset the value | `ctrl-backspace` | `cmd-backspace` |
 
 ## Tools
 
