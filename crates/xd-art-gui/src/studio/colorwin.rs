@@ -18,6 +18,7 @@ use xd_art_core::harmony::{self, Scheme};
 use xd_art_core::ok::{self, Hsl};
 use xd_art_text::{mark, tr};
 use xd_art_ui::form;
+use xd_art_ui::sliders::{self, Axis};
 use xd_art_ui::theme::{self, Palette};
 use xd_art_ui::wheel::{self, Textures};
 use xd_art_ui::widgets::Tooltip;
@@ -78,11 +79,14 @@ pub struct Window {
     pub size: u16,
     /// The buttons shown, one bit per [`Button::ALL`] entry.
     pub buttons: u8,
+    /// Sliders for RGB, HSL, HSV and Oklab instead of the wheel.
+    pub sliders: bool,
 }
 
 impl Default for Window {
     fn default() -> Self {
         Self {
+            sliders: false,
             open: false,
             at: (40, 40),
             size: 180,
@@ -110,13 +114,15 @@ impl Window {
         }
     }
 
-    /// `open, x, y, size, buttons`: x, y and size little endian.
+    /// `flags, x, y, size, buttons`: flags bit 0 open, bit 1 sliders; x, y and size
+    /// little endian.
     #[must_use]
     pub fn encode(&self) -> [u8; Self::BYTES] {
         let [x0, x1] = self.at.0.to_le_bytes();
         let [y0, y1] = self.at.1.to_le_bytes();
         let [s0, s1] = self.size.to_le_bytes();
-        [u8::from(self.open), x0, x1, y0, y1, s0, s1, self.buttons]
+        let flags = u8::from(self.open) | u8::from(self.sliders) << 1;
+        [flags, x0, x1, y0, y1, s0, s1, self.buttons]
     }
 
     /// The window from [`Window::encode`]'s bytes, its size brought into range.
@@ -125,6 +131,7 @@ impl Window {
         let b = b.get(..Self::BYTES)?;
         Some(Self {
             open: b[0] & 1 != 0,
+            sliders: b[0] & 2 != 0,
             at: (
                 i16::from_le_bytes([b[1], b[2]]),
                 i16::from_le_bytes([b[3], b[4]]),
@@ -271,6 +278,16 @@ pub enum Part {
     Alpha,
     /// A harmony marker on the wheel, dragged to widen or narrow its scheme.
     Spread,
+    /// A bar of the sliders.
+    Bar(Axis),
+}
+
+/// Every bar of the sliders, in order; a bar's typed value is kept under its place
+/// here.
+pub fn axes() -> impl Iterator<Item = Axis> {
+    sliders::GROUPS
+        .into_iter()
+        .flat_map(|(_, a)| a.iter().copied())
 }
 
 /// A scheme's name in the window, marked for translation.
@@ -383,6 +400,10 @@ impl Studio {
             }
             Part::Lightness => pick.with_value(2, x * 100.0),
             Part::Alpha => pick.with_value(3, x * 255.0),
+            Part::Bar(axis) => {
+                let c = axis.set(pick.rgba(), x, pick.hsl.h);
+                pick.follow(c)
+            }
             Part::Spread => {
                 if let Some(s) = self.okwin.scheme.filter(|s| s.spreads()) {
                     self.okwin.spread = harmony::spread_at(s, pick.hsl.h, wheel::at(x, y).0);
@@ -477,6 +498,99 @@ impl Studio {
         self.set_pick(p, cx);
     }
 
+    /// Switches between the wheel and the sliders.
+    fn toggle_sliders(&mut self, cx: &mut Context<Self>) {
+        self.prefs.colorwin.sliders = !self.prefs.colorwin.sliders;
+        self.store(cx);
+    }
+
+    /// The typed text of bar `i` of [`axes`].
+    pub(crate) fn color_axis_typed(&mut self, i: u8, text: &str, cx: &mut Context<Self>) {
+        let Some(axis) = axes().nth(usize::from(i)) else {
+            return;
+        };
+        match text.trim().trim_end_matches(['%', '°']).parse::<f32>() {
+            Ok(v) if v.is_finite() => {
+                let pick = self.okwin.pick;
+                let c = axis.set(pick.rgba(), axis.from_shown(v), pick.hsl.h);
+                self.set_pick(pick.follow(c), cx);
+            }
+            _ => self.notice = Some(tr("not a number").to_owned().into()),
+        }
+    }
+
+    /// The sliders: a labeled group of bars per space, each with its gradient, the
+    /// place of the color on it and its value.
+    fn slider_view(&self, width: f32, t: Palette, cx: &mut Context<Self>) -> gpui::Div {
+        let pick = self.okwin.pick;
+        let c = pick.rgba();
+        let mut index = 0u8;
+        div()
+            .flex()
+            .flex_col()
+            .gap_1()
+            .children(sliders::GROUPS.into_iter().map(|(name, group)| {
+                div()
+                    .flex()
+                    .flex_col()
+                    .gap(px(2.0))
+                    .child(div().text_color(t.muted).child(name))
+                    .children(group.iter().map(|&axis| {
+                        let i = index;
+                        index += 1;
+                        let f = axis.get(c);
+                        let stops = axis.stops(c, 9, pick.hsl.h);
+                        let bar = self
+                            .pressable_part(Part::Bar(axis), cx)
+                            .h(px(10.0))
+                            .w(px(width - 70.0))
+                            .flex()
+                            .children(stops.windows(2).map(|w| {
+                                div().h_full().flex_1().bg(linear_gradient(
+                                    90.0,
+                                    linear_color_stop(rgba([w[0][0], w[0][1], w[0][2]], 1.0), 0.0),
+                                    linear_color_stop(rgba([w[1][0], w[1][1], w[1][2]], 1.0), 1.0),
+                                ))
+                            }))
+                            .child(
+                                div()
+                                    .absolute()
+                                    .left(gpui::relative(f))
+                                    .top_0()
+                                    .ml(px(-2.0))
+                                    .w(px(4.0))
+                                    .h_full()
+                                    .rounded(px(1.0))
+                                    .border_1()
+                                    .border_color(t.text),
+                            );
+                        let shown = self.field_view(Target::OkAxis(i), t).unwrap_or_else(|| {
+                            let text = axis.shown(f);
+                            div()
+                                .id(("okwin-axis", usize::from(i)))
+                                .w(px(44.0))
+                                .px_1()
+                                .rounded(px(3.0))
+                                .font(theme::number_font())
+                                .text_color(t.text)
+                                .hover(|d| d.bg(t.elevated))
+                                .on_click(cx.listener(move |s, _, _, cx| {
+                                    s.open_field(Target::OkAxis(i), &text, cx);
+                                }))
+                                .child(axis.shown(f))
+                                .into_any_element()
+                        });
+                        div()
+                            .flex()
+                            .items_center()
+                            .gap_1()
+                            .child(div().w(px(10.0)).text_color(t.muted).child(axis.label()))
+                            .child(bar)
+                            .child(shown)
+                    }))
+            }))
+    }
+
     /// Starts typing value `i` of the window.
     fn type_color_value(&mut self, i: usize, cx: &mut Context<Self>) {
         self.okwin.focus = i;
@@ -505,8 +619,10 @@ impl Studio {
                     window.focus(&s.okwin_keys);
                     s.okwin.focus = match part {
                         Part::Wheel | Part::Spread => s.okwin.focus.min(1),
-                        Part::Lightness => 2,
-                        Part::Alpha => 3,
+                        Part::Lightness | Part::Bar(Axis::HslLightness | Axis::LabL) => 2,
+                        Part::Alpha | Part::Bar(Axis::Alpha) => 3,
+                        Part::Bar(Axis::HslHue | Axis::HsvHue) => 0,
+                        Part::Bar(_) => 1,
                     };
                     s.drag = Some(Drag::ColorWheel(part));
                     s.color_window_at(part, e.position, cx);
@@ -800,12 +916,43 @@ impl Studio {
                                 .child("x"),
                         ),
                 )
-                .child(wheel)
-                .child(schemes)
-                .children(swatches)
-                .child(light)
-                .child(alpha)
-                .child(values)
+                .child(
+                    div()
+                        .flex()
+                        .gap_1()
+                        .child(
+                            form::chip("okwin-mode-wheel", tr("wheel").to_owned(), !w.sliders, t)
+                                .on_click(cx.listener(|s, _, _, cx| {
+                                    if s.prefs.colorwin.sliders {
+                                        s.toggle_sliders(cx);
+                                    }
+                                })),
+                        )
+                        .child(
+                            form::chip(
+                                "okwin-mode-sliders",
+                                tr("sliders").to_owned(),
+                                w.sliders,
+                                t,
+                            )
+                            .on_click(cx.listener(|s, _, _, cx| {
+                                if !s.prefs.colorwin.sliders {
+                                    s.toggle_sliders(cx);
+                                }
+                            })),
+                        ),
+                )
+                .when(!w.sliders, |d| {
+                    d.child(wheel)
+                        .child(schemes)
+                        .children(swatches)
+                        .child(light)
+                        .child(alpha)
+                        .child(values)
+                })
+                .when(w.sliders, |d| {
+                    d.child(self.slider_view(side.max(220.0), t, cx))
+                })
                 .child(result)
                 .child(buttons)
                 .child(
@@ -862,6 +1009,7 @@ mod tests {
             at: (-20, 300),
             size: 250,
             buttons: 0,
+            sliders: false,
         };
         w.show(Button::Palette, true);
         assert!(w.shows(Button::Palette) && !w.shows(Button::Foreground));
@@ -870,6 +1018,12 @@ mod tests {
         b[5..7].copy_from_slice(&9000u16.to_le_bytes());
         assert_eq!(Window::decode(&b).unwrap().size, SIZES.1);
         assert_eq!(Window::decode(&b[..5]), None);
+        let s = Window {
+            sliders: true,
+            open: false,
+            ..w
+        };
+        assert_eq!(Window::decode(&s.encode()), Some(s));
     }
 
     #[test]

@@ -136,3 +136,24 @@ main point's place, so they show only as swatches.
 The swatches of the harmony sit under the choices: a click makes one the foreground,
 Shift and a click the background, and "add all to palette" adds the whole harmony to
 the end of the palette as one undo step.
+
+## Sliders
+
+The color window has a second face, chosen at its top and kept with the preferences:
+sliders instead of the wheel. They come in four groups. RGB has red, green, blue and
+alpha (0 to 255). HSL has hue in degrees, then saturation and lightness in percent;
+HSV has hue, saturation and value. Oklab has lightness in percent and the two opponent
+axes, a (green to red) and b (blue to yellow), shown as they are from -0.4 to 0.4,
+which covers all of sRGB.
+
+Each bar is drawn as what dragging it would give: the saturation bar shows the color
+from no saturation to full with its hue and lightness held, and so on. A bar changes
+the color through its own space only, so HSL's saturation bar does not touch HSL's hue
+or lightness. A gray keeps the hue the window had, so raising a gray's saturation
+brings that hue back rather than red. An Oklab color outside sRGB is brought back by
+keeping its lightness and hue. A click on a value lets it be typed in the same units.
+The model is `xd_art_ui::sliders`, with tests for HSL and HSV round trips and for each
+bar changing only its own channel.
+
+The Oklab group stands where a CIE LAB one could. I chose Oklab here because the rest
+of the window already works in it.

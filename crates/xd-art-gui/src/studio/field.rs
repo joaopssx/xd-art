@@ -52,6 +52,8 @@ pub enum Target {
     ConsoleInput,
     /// Value `i` of the color window: hue, saturation, lightness, alpha.
     OkValue(u8),
+    /// Bar `i` of the color window's sliders.
+    OkAxis(u8),
 }
 
 /// An open field.
@@ -158,6 +160,7 @@ impl Studio {
             Target::ScriptValue(i) => self.script_dialog_typed(i, &f.text, cx),
             Target::ConsoleInput => self.console_submit(&f.text, cx),
             Target::OkValue(i) => self.color_value_typed(i, &f.text, cx),
+            Target::OkAxis(i) => self.color_axis_typed(i, &f.text, cx),
             Target::KernelWeight(_) | Target::KernelDivisor | Target::KernelBias => {
                 self.kernel_typed(&f.target, &f.text, cx);
             }
