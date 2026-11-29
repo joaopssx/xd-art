@@ -204,3 +204,20 @@ Tests check that a preview arriving after a newer one was asked for is dropped a
 last one shown stays until the new one comes, that a preview changes neither the sprite
 nor its history and shows exactly what applying gives, and that "every shown layer"
 leaves out hidden and locked layers.
+
+## Hue and saturation
+
+`filter::hue` turns the hue by a number of degrees and moves saturation and lightness
+(or value) by a number of percentage points, in HSL or in HSV; alpha stays. So +10 of
+saturation takes 40% to 50%, and both stop at their ends.
+
+A gray has no hue to turn, so the shift says what grays do: cooled (tinted toward a
+blue, 220 degrees), warmed (toward an orange, 30 degrees), left alone, or with any
+faint saturation they had taken away. Cooling and warming give them a saturation of a
+quarter of the strength (0 to 1), enough to read as a tint and no more. Under 4%
+saturation counts as gray. Grays still take the lightness change unless left alone.
+
+In an indexed sprite the palette's colors are shifted by default, and every pixel that
+uses them follows; the other choice shifts only the targeted pixels to the closest
+palette color, as with inversion. `shift_palette` changes the palette alone in any
+color mode. Each is one undo step called "hue and saturation".

@@ -14,6 +14,7 @@
 
 pub mod convolve;
 pub mod curve;
+pub mod hue;
 pub mod invert;
 pub mod kernels;
 pub mod median;

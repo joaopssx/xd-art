@@ -214,3 +214,8 @@ is one undo step.
 
 The harmonies turn on the same wheel: with RYB chosen, red's complement is green and
 not cyan. On RGB, RYB and RYGB they keep HSL's saturation and lightness.
+
+## Shifting hue in bulk
+
+The batch shift of hue, saturation and lightness, with its choice for the grays, is a
+filter like the others: see "Hue and saturation" in [filters.md](filters.md).
