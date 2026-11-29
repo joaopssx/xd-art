@@ -217,6 +217,8 @@ actions!(
         InstallScript,
         /// Open or close the script console.
         ScriptConsole,
+        /// Open or close the color window.
+        ColorWindow,
         /// Shift the layer's pixels left, wrapping around the canvas.
         ShiftLeft,
         /// Shift the layer's pixels right, wrapping around the canvas.
@@ -422,6 +424,7 @@ pub const SHORTCUTS: &[(&str, &str, &str)] = &[
     ("", "", mark("open the scripts folder")),
     ("", "", mark("install a script")),
     ("", "", mark("script console")),
+    ("alt-w", "alt-w", mark("color window")),
 ];
 
 /// `docs/studio/shortcuts.md`, made from [`SHORTCUTS`] and the tool keys, so the page
@@ -659,6 +662,7 @@ pub fn command(i: usize) -> Option<Box<dyn Action>> {
         104 => Box::new(OpenScriptsFolder),
         105 => Box::new(InstallScript),
         106 => Box::new(ScriptConsole),
+        107 => Box::new(ColorWindow),
         _ => return None,
     })
 }
@@ -968,6 +972,7 @@ mod tests {
             ("OpenScriptsFolder", "open the scripts folder"),
             ("InstallScript", "install a script"),
             ("ScriptConsole", "script console"),
+            ("ColorWindow", "color window"),
         ];
         assert_eq!(pairs.len(), SHORTCUTS.len());
         for (i, (action, label)) in pairs.iter().enumerate() {

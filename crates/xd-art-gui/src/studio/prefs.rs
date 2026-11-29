@@ -23,6 +23,7 @@
 //!   empty for a built-in theme
 //! language file (may be missing): the same, for the language file in use
 //! quick actions (may be missing): quick::Quick::encode
+//! color window (may be missing): colorwin::Window::encode
 //! ```
 //!
 //! Anything damaged or of another version gives the defaults, like the rest of the
@@ -145,6 +146,8 @@ pub struct Prefs {
     pub lang_file: Option<String>,
     /// The quick actions bar.
     pub quick: super::quick::Quick,
+    /// The color window.
+    pub colorwin: super::colorwin::Window,
 }
 
 impl Default for Prefs {
@@ -163,6 +166,7 @@ impl Default for Prefs {
             theme_file: None,
             lang_file: None,
             quick: super::quick::Quick::default(),
+            colorwin: super::colorwin::Window::default(),
         }
     }
 }
@@ -234,6 +238,7 @@ impl Prefs {
         b.push(lang.len() as u8);
         b.extend(lang.as_bytes());
         b.extend(self.quick.encode());
+        b.extend(self.colorwin.encode());
         b
     }
 
@@ -301,9 +306,14 @@ impl Prefs {
         let theme_len = after.get(22).map_or(0, |&n| usize::from(n));
         let lang_file = name_at(23 + theme_len);
         let lang_len = after.get(23 + theme_len).map_or(0, |&n| usize::from(n));
+        let quick_at = 24 + theme_len + lang_len;
         let quick = after
-            .get(24 + theme_len + lang_len..)
+            .get(quick_at..)
             .and_then(super::quick::Quick::decode)
+            .unwrap_or_default();
+        let colorwin = after
+            .get(quick_at + 1 + super::quick::SLOTS..)
+            .and_then(super::colorwin::Window::decode)
             .unwrap_or_default();
         let overlays = after
             .get(1..)
@@ -327,6 +337,7 @@ impl Prefs {
             theme_file,
             lang_file,
             quick,
+            colorwin,
         })
     }
 
@@ -426,7 +437,7 @@ mod tests {
         // A file from before shortcuts ends right after the layouts.
         // After the shortcuts: settings, the recents count, flags, overlays, checker.
         let after =
-            super::super::settings::Settings::BYTES + 1 + 1 + 4 + 8 + 1 + 6 + 1 + 1 + 1 + 1 + 6;
+            super::super::settings::Settings::BYTES + 1 + 1 + 4 + 8 + 1 + 6 + 1 + 1 + 1 + 1 + 6 + 8;
         let old = &b[..b.len() - (1 + 2 + 10 + 2) - after];
         let back = Prefs::decode(old);
         assert!(back.keys.is_empty());
@@ -465,7 +476,8 @@ mod tests {
                 - 1
                 - 1
                 - 1
-                - 1],
+                - 1
+                - 8],
         );
         assert_eq!(cut.settings, super::super::settings::Settings::default());
     }
@@ -489,7 +501,7 @@ mod tests {
         p.overlays.hide_all();
         let b = p.encode();
         assert_eq!(Prefs::decode(&b).overlays, p.overlays);
-        let older = Prefs::decode(&b[..b.len() - 4 - 8 - 1 - 6 - 1 - 1 - 1 - 1 - 6]);
+        let older = Prefs::decode(&b[..b.len() - 4 - 8 - 1 - 6 - 1 - 1 - 1 - 1 - 6 - 8]);
         assert_eq!(older.overlays, super::super::overlays::Overlays::default());
         assert_eq!(older.recents, p.recents);
     }
@@ -550,7 +562,7 @@ mod tests {
         let b = p.encode();
         assert!(!Prefs::decode(&b).advanced);
         assert!(
-            Prefs::decode(&b[..b.len() - 10]).advanced,
+            Prefs::decode(&b[..b.len() - 10 - 8]).advanced,
             "older files show everything"
         );
     }
@@ -584,7 +596,7 @@ mod tests {
         p.settings.scroll_speed = 3;
         let back = Prefs::decode(&p.encode());
         assert_eq!(back.settings, p.settings);
-        let older = Prefs::decode(&p.encode()[..p.encode().len() - 1 - 6 - 1 - 1 - 1 - 1 - 6]);
+        let older = Prefs::decode(&p.encode()[..p.encode().len() - 1 - 6 - 1 - 1 - 1 - 1 - 6 - 8]);
         assert_eq!(
             older.settings.scroll_speed, 1,
             "a file from before has the default"
@@ -601,7 +613,7 @@ mod tests {
         let b = p.encode();
         assert_eq!(Prefs::decode(&b).recents, p.recents);
         assert!(
-            Prefs::decode(&b[..b.len() - 3 - 4 - 8 - 1 - 6 - 1 - 1 - 1 - 1 - 6])
+            Prefs::decode(&b[..b.len() - 3 - 4 - 8 - 1 - 6 - 1 - 1 - 1 - 1 - 6 - 8])
                 .recents
                 .len()
                 < 2,

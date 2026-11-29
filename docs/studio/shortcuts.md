@@ -116,6 +116,7 @@ command palette (Ctrl+K) runs any of them, with or without keys.
 | open the scripts folder | none | none |
 | install a script | none | none |
 | script console | none | none |
+| color window | `alt-w` | `alt-w` |
 
 ## Tools
 

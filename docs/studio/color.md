@@ -1,5 +1,9 @@
 # Color
 
+The color panel works in RGB and HSV. For picking by eye there is also the color
+window, an Okhsl wheel whose lightness and hue match what the eye sees; it and the
+Oklab math under it are in [ext-okhsl.md](ext-okhsl.md).
+
 ## Wheels and harmonies
 
 Harmonies turn a color's hue and keep its saturation and value: the complement (half

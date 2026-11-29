@@ -15,6 +15,7 @@ pub mod checker;
 pub mod clip;
 pub mod closing;
 pub mod cmdpal;
+pub mod colorwin;
 pub mod console;
 pub mod cursor;
 pub mod curvedit;
@@ -248,6 +249,8 @@ pub struct Studio {
     outline_still: bool,
     /// Harmonies turn on the painter's wheel.
     ryb_wheel: bool,
+    /// The color window's color and wheel pictures.
+    okwin: colorwin::State,
     /// The selection outline's width in screen pixels, 1 to 3.
     outline_width: u8,
     snap: bool,
@@ -415,6 +418,7 @@ impl Studio {
             reduced_motion: false,
             outline_still: false,
             ryb_wheel: false,
+            okwin: colorwin::State::default(),
             outline_width: 1,
             snap: true,
             pan: None,
@@ -1771,6 +1775,7 @@ impl Render for Studio {
         if !self.listeners.is_empty() {
             self.watch_events();
         }
+        self.sync_color_window();
         self.dpr = window.scale_factor();
         let t = shell::colors(cx);
         let dpr = self.dpr;
@@ -1956,6 +1961,7 @@ impl Render for Studio {
             .on_action(cx.listener(|s, _: &keys::RunScript, window, cx| s.pick_script(window, cx)))
             .on_action(cx.listener(|s, _: &keys::ScriptsMenu, _, cx| s.toggle_scripts_menu(cx)))
             .on_action(cx.listener(|s, _: &keys::ScriptConsole, _, cx| s.toggle_console(cx)))
+            .on_action(cx.listener(|s, _: &keys::ColorWindow, _, cx| s.toggle_color_window(cx)))
             .on_action(cx.listener(|s, _: &keys::RescanScripts, _, cx| {
                 s.script_catalog = None;
                 s.rescan_scripts(cx);
@@ -2231,6 +2237,7 @@ impl Render for Studio {
                     match s.drag.take() {
                         Some(
                             panels::Drag::Picker(_)
+                            | panels::Drag::ColorWheel(_)
                             | panels::Drag::Minimap
                             | panels::Drag::CurvePoint(_),
                         ) => {}
@@ -2296,7 +2303,8 @@ impl Render for Studio {
                                         self.with_rulers(b, t, cx)
                                     })
                                     .children(self.split_view(t, window, cx))
-                                    .children(self.mini_rail(t, cx)),
+                                    .children(self.mini_rail(t, cx))
+                                    .children(self.color_window(t, cx)),
                             )
                             .children(self.dock_view(dock::Side::Bottom, t, cx)),
                     )

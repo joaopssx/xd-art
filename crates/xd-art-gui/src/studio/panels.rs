@@ -26,6 +26,12 @@ pub enum Drag {
     CurvePoint(usize),
     /// The floating tool column, held this far from its corner.
     Rail((f32, f32)),
+    /// A part of the color window.
+    ColorWheel(super::colorwin::Part),
+    /// The color window, held this far from its corner.
+    ColorWindow((f32, f32)),
+    /// The color window's size handle: where the drag started and the size then.
+    ColorWindowSize(f32, u16),
 }
 
 impl Studio {
@@ -72,6 +78,10 @@ impl Studio {
             Drag::Picker(part) => self.picker_at(part, e.position, cx),
             Drag::Minimap => self.minimap_at(e.position, cx),
             Drag::CurvePoint(i) => self.curve_drag(i, e.position, cx),
+            Drag::ColorWheel(part) => self.color_window_at(part, e.position, cx),
+            d @ (Drag::ColorWindow(_) | Drag::ColorWindowSize(..)) => {
+                self.color_window_drag(d, e.position);
+            }
             Drag::Rail(grip) => {
                 let at = self.local(e.position);
                 let b = self.canvas_bounds.get();

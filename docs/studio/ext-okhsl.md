@@ -67,3 +67,22 @@ moving the lightness bar makes a new picture the first time it lands on a hundre
 A 200 pixel wheel takes about 7.8 ms to make in a release build on the machine in
 [performance.md](../performance.md) (`cargo test --release -p xd-art-ui` with a
 timing loop of ten wheels, removed afterwards).
+
+## The color window
+
+"Color window" in the command palette (Alt+W) opens a small window that floats over
+the canvas: the wheel, a lightness bar under it, an alpha bar over a checkerboard, the
+four values (H in degrees, S and L in percent, A from 0 to 255) and the color with its
+hex code. A click or drag on the wheel or a bar sets the color; a click on a value
+lets it be typed.
+
+The window keeps its own color. It loads the foreground whenever the foreground
+changes elsewhere, and changes things only through its buttons: make it the
+foreground, make it the background, add it to the end of the palette (one undo step),
+or switch to the color picking tool, whose pick then comes back to the window. Its
+title bar moves it, the handle in its corner makes the wheel bigger or smaller (120 to
+320 pixels), and where it is, how big and whether it is open are kept with the
+preferences.
+
+A gray has no hue, so the window keeps the hue and saturation it had: moving the
+lightness all the way to white and back gives the same color again.

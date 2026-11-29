@@ -50,6 +50,8 @@ pub enum Target {
     ScriptValue(usize),
     /// The script console's input line.
     ConsoleInput,
+    /// Value `i` of the color window: hue, saturation, lightness, alpha.
+    OkValue(u8),
 }
 
 /// An open field.
@@ -155,6 +157,7 @@ impl Studio {
             Target::PrefSearch => self.pref_query = f.text,
             Target::ScriptValue(i) => self.script_dialog_typed(i, &f.text, cx),
             Target::ConsoleInput => self.console_submit(&f.text, cx),
+            Target::OkValue(i) => self.color_value_typed(i, &f.text, cx),
             Target::KernelWeight(_) | Target::KernelDivisor | Target::KernelBias => {
                 self.kernel_typed(&f.target, &f.text, cx);
             }
