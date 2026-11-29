@@ -107,9 +107,79 @@ pub fn from_srgb(c: [f32; 3]) -> Lab {
     from_linear_srgb(c.map(to_linear))
 }
 
+/// The linear channels of the color at lightness 1 and saturation `s` along hue
+/// `(a, b)`; a negative one means outside sRGB.
+fn channels(a: f32, b: f32, s: f32) -> [f32; 3] {
+    to_linear_srgb(Lab {
+        l: 1.0,
+        a: s * a,
+        b: s * b,
+    })
+}
+
+/// Past this saturation every hue is outside sRGB (the most saturated, blue, is
+/// about 0.7).
+const TOP: f32 = 2.0;
+
 /// The largest saturation (chroma over lightness) sRGB reaches along hue `(a, b)`,
-/// a unit vector: a fitted polynomial and one Halley step, as in the article.
+/// a unit vector.
+///
+/// The edge is where a channel goes negative for good. That is not always the first
+/// place a channel goes negative: at the hue of pure blue the slice of sRGB has a
+/// notch, red dipping to about -0.007 a little before the corner and coming back.
+/// Colors in the notch count as inside (they are clamped when shown), so pure blue
+/// itself stays in the gamut.
+///
+/// The article's fitted polynomial with a Halley step finds the edge almost
+/// everywhere; its answer is kept when the channel that goes negative just past it
+/// stays negative, and otherwise the edge is found by scanning.
 fn max_saturation(a: f32, b: f32) -> f32 {
+    let s = fitted_saturation(a, b);
+    if s.is_finite() && s > 0.0 && s < TOP {
+        let past = channels(a, b, s * 1.002);
+        let k = (0..3)
+            .min_by(|&i, &j| past[i].total_cmp(&past[j]))
+            .unwrap_or(0);
+        let stays = [1.05, 1.25, 1.6, TOP / s]
+            .iter()
+            .all(|m| channels(a, b, s * m)[k] < 0.0);
+        if past[k] < 0.0 && channels(a, b, s * 0.998)[k] >= 0.0 && stays {
+            return s;
+        }
+    }
+    scanned_saturation(a, b)
+}
+
+/// The edge by scanning: for each channel negative at [`TOP`], its last crossing from
+/// positive to negative, refined by bisection; the edge is the nearest of those.
+fn scanned_saturation(a: f32, b: f32) -> f32 {
+    const STEPS: u16 = 256;
+    let step = TOP / f32::from(STEPS);
+    let top = channels(a, b, TOP);
+    let mut edge = TOP;
+    for k in (0..3).filter(|&k| top[k] < 0.0) {
+        let at = |s: f32| channels(a, b, s)[k];
+        let last = (0..STEPS)
+            .rev()
+            .find(|&i| at(f32::from(i) * step) >= 0.0)
+            .unwrap_or(0);
+        let (mut lo, mut hi) = (f32::from(last) * step, f32::from(last + 1) * step);
+        for _ in 0..24 {
+            let mid = 0.5 * (lo + hi);
+            if at(mid) >= 0.0 {
+                lo = mid;
+            } else {
+                hi = mid;
+            }
+        }
+        edge = edge.min(lo);
+    }
+    edge
+}
+
+/// The article's fit: which channel reaches zero first picks a polynomial, then one
+/// Halley step on that channel.
+fn fitted_saturation(a: f32, b: f32) -> f32 {
     // Which channel hits zero first decides the fit.
     let (k, w) = if -1.881_703_3 * a - 0.809_364_9 * b > 1.0 {
         (
@@ -149,14 +219,18 @@ fn max_saturation(a: f32, b: f32) -> f32 {
     let kl = 0.396_337_78 * a + 0.215_803_76 * b;
     let km = -0.105_561_346 * a - 0.063_854_17 * b;
     let ks = -0.089_484_18 * a - 1.291_485_5 * b;
-    let (l_, m_, s_) = (1.0 + s * kl, 1.0 + s * km, 1.0 + s * ks);
-    let (l, m, ss) = (l_ * l_ * l_, m_ * m_ * m_, s_ * s_ * s_);
-    let (l1, m1, s1) = (3.0 * kl * l_ * l_, 3.0 * km * m_ * m_, 3.0 * ks * s_ * s_);
-    let (l2, m2, s2) = (6.0 * kl * kl * l_, 6.0 * km * km * m_, 6.0 * ks * ks * s_);
-    let f = w[0] * l + w[1] * m + w[2] * ss;
-    let f1 = w[0] * l1 + w[1] * m1 + w[2] * s1;
-    let f2 = w[0] * l2 + w[1] * m2 + w[2] * s2;
-    s -= f * f1 / (f1 * f1 - 0.5 * f * f2);
+    // The article takes one step; a second one brings the purples, where the fit is
+    // weakest, from about one 8-bit step off to well under one.
+    for _ in 0..2 {
+        let (l_, m_, s_) = (1.0 + s * kl, 1.0 + s * km, 1.0 + s * ks);
+        let (l, m, ss) = (l_ * l_ * l_, m_ * m_ * m_, s_ * s_ * s_);
+        let (l1, m1, s1) = (3.0 * kl * l_ * l_, 3.0 * km * m_ * m_, 3.0 * ks * s_ * s_);
+        let (l2, m2, s2) = (6.0 * kl * kl * l_, 6.0 * km * km * m_, 6.0 * ks * ks * s_);
+        let f = w[0] * l + w[1] * m + w[2] * ss;
+        let f1 = w[0] * l1 + w[1] * m1 + w[2] * s1;
+        let f2 = w[0] * l2 + w[1] * m2 + w[2] * s2;
+        s -= f * f1 / (f1 * f1 - 0.5 * f * f2);
+    }
     s
 }
 
@@ -602,5 +676,87 @@ mod tests {
             (l - lab.l).abs() < 1e-3 && (chroma - c).abs() < 1e-3,
             "{l} {chroma}"
         );
+    }
+
+    /// Every 16th value of each channel, 4913 colors.
+    fn grid() -> impl Iterator<Item = [f32; 3]> {
+        let steps: Vec<f32> = (0..=16)
+            .map(|i| (i as f32 * 16.0).min(255.0) / 255.0)
+            .collect();
+        let s2 = steps.clone();
+        steps.into_iter().flat_map(move |r| {
+            let s3 = s2.clone();
+            s2.clone()
+                .into_iter()
+                .flat_map(move |g| s3.clone().into_iter().map(move |b| [r, g, b]))
+        })
+    }
+
+    fn worst(f: impl Fn([f32; 3]) -> [f32; 3]) -> f32 {
+        grid()
+            .map(|c| {
+                let back = f(c);
+                (0..3).map(|i| (back[i] - c[i]).abs()).fold(0.0, f32::max)
+            })
+            .fold(0.0, f32::max)
+    }
+
+    #[test]
+    fn colors_come_back_from_every_space() {
+        // Measured: Oklab about 3e-5, Okhsl and Okhsv about 1.2e-4 at worst, both
+        // far under one 8-bit step (0.0039).
+        assert!(worst(|c| to_srgb(from_srgb(c)).0) < 5e-4);
+        assert!(worst(|c| okhsl_to_srgb(okhsl_from_srgb(c))) < 5e-4);
+        assert!(worst(|c| okhsv_to_srgb(okhsv_from_srgb(c))) < 5e-4);
+    }
+
+    #[test]
+    fn oklab_matches_values_worked_out_by_hand() {
+        // From the article's matrices in double precision, outside this code.
+        let cases = [
+            ([1.0, 1.0, 1.0], [1.0, 0.0, 0.0]),
+            ([0.0, 0.0, 0.0], [0.0, 0.0, 0.0]),
+            ([0.5, 0.5, 0.5], [0.598_18, 0.0, 0.0]),
+            ([1.0, 0.0, 0.0], [0.627_96, 0.224_86, 0.125_85]),
+            ([0.0, 1.0, 0.0], [0.866_44, -0.233_89, 0.179_50]),
+            ([0.0, 0.0, 1.0], [0.452_01, -0.032_46, -0.311_53]),
+        ];
+        for (rgb, [l, a, b]) in cases {
+            let c = from_srgb(rgb);
+            for (got, want) in [(c.l, l), (c.a, a), (c.b, b)] {
+                assert!((got - want).abs() < 2e-4, "{rgb:?}: {c:?}");
+            }
+        }
+    }
+
+    #[test]
+    fn primaries_sit_on_the_edge_of_okhsl() {
+        for rgb in [
+            [1.0, 0.0, 0.0],
+            [0.0, 1.0, 0.0],
+            [0.0, 0.0, 1.0],
+            [1.0, 0.0, 1.0],
+        ] {
+            let c = okhsl_from_srgb(rgb);
+            assert!(c.s > 0.999, "{rgb:?}: {c:?}");
+            let v = okhsv_from_srgb(rgb);
+            assert!(v.s > 0.999 && v.l > 0.999, "{rgb:?}: {v:?}");
+        }
+    }
+
+    proptest::proptest! {
+        #[test]
+        fn lightness_ends_are_black_and_white(h in 0.0f32..1.0, s in 0.0f32..=1.0) {
+            proptest::prop_assert_eq!(okhsl_to_srgb(Hsl { h, s, l: 0.0 }), [0.0; 3]);
+            proptest::prop_assert_eq!(okhsl_to_srgb(Hsl { h, s, l: 1.0 }), [1.0; 3]);
+            proptest::prop_assert_eq!(okhsv_to_srgb(Hsl { h, s, l: 0.0 }), [0.0; 3]);
+        }
+
+        #[test]
+        fn okhsl_always_gives_an_srgb_color(h in 0.0f32..1.0, s in 0.0f32..=1.0, l in 0.0f32..=1.0) {
+            for v in okhsl_to_srgb(Hsl { h, s, l }).into_iter().chain(okhsv_to_srgb(Hsl { h, s, l })) {
+                proptest::prop_assert!((0.0..=1.0).contains(&v));
+            }
+        }
     }
 }

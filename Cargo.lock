@@ -7080,6 +7080,7 @@ dependencies = [
  "gif",
  "image",
  "png 0.18.1",
+ "proptest",
  "rayon",
  "serde_json",
  "ureq",

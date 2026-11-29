@@ -44,3 +44,7 @@ required-features = ["serde"]
 
 [lints]
 workspace = true
+
+[dev-dependencies]
+# Already used by the other crates; failing cases are saved under proptest-regressions/.
+proptest = { version = "1.12.0", default-features = false, features = ["std"] }

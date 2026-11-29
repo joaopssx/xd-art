@@ -34,3 +34,24 @@ hue is a turn `0..1`.
 Lightness 0 is black and 1 is white whatever the hue and saturation. A gray has
 saturation 0; the `f32` matrices leave about a millionth of chroma on a neutral gray,
 so anything under 0.0001 counts as gray, far below a visible color.
+
+## Accuracy and the blue corner
+
+Every 16th value of each channel (4913 colors) is converted to each space and back
+by the tests. Oklab comes back within 0.00003 per channel, Okhsl and Okhsv within
+0.00012, all far under one 8-bit step (0.0039). The tests also check Oklab against
+values worked out separately in double precision for white, black, middle gray and
+the three primaries, and, over random hues and saturations, that lightness 0 is black,
+lightness 1 is white and every result is a real sRGB color.
+
+The round trip test found one real problem. The article finds the edge of sRGB at a
+hue with a fitted polynomial and one Newton-like step, and at the hue of pure blue that
+lands far from the right answer: Okhsl turned pure blue into a duller blue. The reason
+is the shape of sRGB there. Walking out from gray toward pure blue, red goes slightly
+negative (about -0.007 in linear light) a little before the corner and comes back to
+zero right at it, so the slice of the gamut has a small notch. I now take the edge to
+be where a channel goes negative for good. The fitted answer is kept when the channel
+that goes negative just past it stays negative; otherwise the edge comes from a scan
+of each channel refined by bisection. Colors inside the notch count as in range and
+are clamped when shown. A second step on the fit, where the article stops at one,
+fixed the purples, which were about one 8-bit step off.
