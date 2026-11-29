@@ -233,6 +233,8 @@ actions!(
         ColorValueNext,
         /// Put the color window's chosen value back to its default.
         ColorValueReset,
+        /// Shift hue, saturation and lightness.
+        HueFilter,
         /// Shift the layer's pixels left, wrapping around the canvas.
         ShiftLeft,
         /// Shift the layer's pixels right, wrapping around the canvas.
@@ -458,6 +460,7 @@ pub const SHORTCUTS: &[(&str, &str, &str)] = &[
         "cmd-backspace",
         mark("color window: reset the value"),
     ),
+    ("", "", mark("hue and saturation filter")),
 ];
 
 /// `docs/studio/shortcuts.md`, made from [`SHORTCUTS`] and the tool keys, so the page
@@ -703,6 +706,7 @@ pub fn command(i: usize) -> Option<Box<dyn Action>> {
         112 => Box::new(ColorValuePrevious),
         113 => Box::new(ColorValueNext),
         114 => Box::new(ColorValueReset),
+        115 => Box::new(HueFilter),
         _ => return None,
     })
 }
@@ -1038,6 +1042,7 @@ mod tests {
             ("ColorValuePrevious", "color window: previous value"),
             ("ColorValueNext", "color window: next value"),
             ("ColorValueReset", "color window: reset the value"),
+            ("HueFilter", "hue and saturation filter"),
         ];
         assert_eq!(pairs.len(), SHORTCUTS.len());
         for (i, (action, label)) in pairs.iter().enumerate() {

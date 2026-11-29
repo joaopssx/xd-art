@@ -19,6 +19,9 @@ the alpha alone softens a sprite's edge without touching its colors, and a curve
 alone leaves green and blue. `filter::Filter` holds any filter with its settings and
 runs it the way that filter runs in each color mode.
 
+Every filter dialog has "hold to see the original": while the button is held the
+canvas shows the sprite as it is, and letting go brings the preview back.
+
 Tests check that a filter is one undo step named after it, stays inside the selection
 and its channels, runs once on linked cels and refuses a locked layer or a missing
 frame without changing anything.
@@ -217,7 +220,13 @@ faint saturation they had taken away. Cooling and warming give them a saturation
 quarter of the strength (0 to 1), enough to read as a tint and no more. Under 4%
 saturation counts as gray. Grays still take the lightness change unless left alone.
 
-In an indexed sprite the palette's colors are shifted by default, and every pixel that
-uses them follows; the other choice shifts only the targeted pixels to the closest
-palette color, as with inversion. `shift_palette` changes the palette alone in any
-color mode. Each is one undo step called "hue and saturation".
+What changes is chosen too. By default it is the image: in an indexed sprite that
+means its palette (every pixel using a color follows it), in the other modes its
+pixels, inside the selection and the target's layers and frames. "The palette only"
+changes the palette's colors and no pixels, in any mode. The dialog says in a line
+which of the two will happen. Each is one undo step called "hue and saturation".
+
+The dialog ("hue and saturation filter" in the command palette) has steppers for hue
+(5 degrees a click, going round), saturation and lightness (5 points a click), HSL or
+HSV, the four choices for grays and, for cooling and warming, their strength. The
+canvas shows the result while they change, like every filter here.

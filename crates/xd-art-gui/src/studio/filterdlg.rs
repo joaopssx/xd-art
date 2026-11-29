@@ -14,7 +14,7 @@ use std::collections::HashMap;
 use gpui::{AnyElement, Context, ElementId, Task, div, prelude::*, px};
 use xd_art_doc::image::Image;
 use xd_art_paint::filter::{
-    Channels, Filter, Target, convolve, curve, invert, kernels, median, replace,
+    Channels, Filter, Target, convolve, curve, hue, invert, kernels, median, replace,
 };
 use xd_art_text::{mark, tr};
 use xd_art_ui::theme::{self, Palette};
@@ -34,6 +34,8 @@ pub enum Kind {
     Convolve,
     /// Despeckle.
     Despeckle,
+    /// Hue and saturation.
+    Hue,
 }
 
 impl Kind {
@@ -46,6 +48,7 @@ impl Kind {
             Self::Curves => mark("curves"),
             Self::Convolve => mark("convolution"),
             Self::Despeckle => mark("despeckle"),
+            Self::Hue => mark("hue and saturation"),
         }
     }
 
@@ -58,6 +61,7 @@ impl Kind {
             Filter::Curves(_) => Self::Curves,
             Filter::Convolve(_) => Self::Convolve,
             Filter::Despeckle(_) => Self::Despeckle,
+            Filter::Hue(..) => Self::Hue,
         }
     }
 
@@ -71,6 +75,7 @@ impl Kind {
             Self::Curves => Filter::Curves(curve::Curves::default()),
             Self::Convolve => Filter::Convolve(kernels::gaussian(1)),
             Self::Despeckle => Filter::Despeckle(median::Despeckle::default()),
+            Self::Hue => Filter::Hue(hue::Shift::default(), hue::Scope::Image),
         }
     }
 }
@@ -127,6 +132,8 @@ pub struct FilterDialog {
     pub saved: Vec<(String, curve::Curves)>,
     /// Kernels kept by the user, read when the dialog opened.
     pub kernels: Vec<(String, convolve::Convolution)>,
+    /// The original is shown while the compare button is held.
+    pub comparing: bool,
     task: Option<Task<()>>,
 }
 
@@ -298,6 +305,7 @@ impl Studio {
             } else {
                 Vec::new()
             },
+            comparing: false,
             task: None,
         });
         self.preview_filter(cx);
@@ -772,8 +780,133 @@ impl Studio {
                     ));
                 }
             }
+            Filter::Hue(sh, scope) => {
+                let set = |f: fn(&mut hue::Shift, i32)| {
+                    move |d: &mut FilterDialog, by: i32| {
+                        if let Filter::Hue(sh, _) = &mut d.filter {
+                            f(sh, by);
+                        }
+                    }
+                };
+                out.push(stepper(
+                    "hue-turn",
+                    mark("hue"),
+                    format!("{:+}", sh.hue.round() as i32),
+                    t,
+                    cx,
+                    set(|sh, by| {
+                        let v = (sh.hue + 5.0 * by as f32 + 180.0).rem_euclid(360.0) - 180.0;
+                        sh.hue = v;
+                    }),
+                ));
+                out.push(stepper(
+                    "hue-saturation",
+                    mark("saturation"),
+                    format!("{:+}", sh.saturation.round() as i32),
+                    t,
+                    cx,
+                    set(|sh, by| {
+                        sh.saturation = (sh.saturation + 5.0 * by as f32).clamp(-100.0, 100.0)
+                    }),
+                ));
+                out.push(stepper(
+                    "hue-lightness",
+                    mark("lightness"),
+                    format!("{:+}", sh.lightness.round() as i32),
+                    t,
+                    cx,
+                    set(|sh, by| {
+                        sh.lightness = (sh.lightness + 5.0 * by as f32).clamp(-100.0, 100.0)
+                    }),
+                ));
+                for (i, (space, name)) in [(hue::Space::Hsl, "HSL"), (hue::Space::Hsv, "HSV")]
+                    .into_iter()
+                    .enumerate()
+                {
+                    out.push(chip(
+                        ("hue-space", i),
+                        name.to_owned(),
+                        sh.space == space,
+                        t,
+                        cx,
+                        move |d, _| {
+                            if let Filter::Hue(sh, _) = &mut d.filter {
+                                sh.space = space;
+                            }
+                        },
+                    ));
+                }
+                out.push(note(mark("grays"), t));
+                let grays = [
+                    (hue::Grays::Ignore, mark("leave alone")),
+                    (hue::Grays::Cool, mark("cool")),
+                    (hue::Grays::Warm, mark("warm")),
+                    (hue::Grays::Desaturate, mark("take any tint away")),
+                ];
+                for (i, (g, name)) in grays.into_iter().enumerate() {
+                    out.push(chip(
+                        ("hue-grays", i),
+                        tr(name).to_owned(),
+                        sh.grays == g,
+                        t,
+                        cx,
+                        move |d, _| {
+                            if let Filter::Hue(sh, _) = &mut d.filter {
+                                sh.grays = g;
+                            }
+                        },
+                    ));
+                }
+                if matches!(sh.grays, hue::Grays::Cool | hue::Grays::Warm) {
+                    out.push(stepper(
+                        "hue-strength",
+                        mark("strength"),
+                        format!("{}%", (sh.strength * 100.0).round() as i32),
+                        t,
+                        cx,
+                        set(|sh, by| sh.strength = (sh.strength + 0.1 * by as f32).clamp(0.0, 1.0)),
+                    ));
+                }
+                let palette = *scope == hue::Scope::Palette;
+                out.push(chip(
+                    "hue-scope",
+                    tr(mark("the palette only")).to_owned(),
+                    palette,
+                    t,
+                    cx,
+                    |d, _| {
+                        if let Filter::Hue(_, s) = &mut d.filter {
+                            *s = match s {
+                                hue::Scope::Image => hue::Scope::Palette,
+                                hue::Scope::Palette => hue::Scope::Image,
+                            };
+                        }
+                    },
+                ));
+                out.push(note(
+                    if indexed || palette {
+                        mark("the palette's colors change, and the pixels using them")
+                    } else {
+                        mark("the pixels change; the palette stays")
+                    },
+                    t,
+                ));
+            }
         }
         out
+    }
+
+    /// Shows the original while held.
+    pub(crate) fn compare_filter(&mut self, on: bool, cx: &mut Context<Self>) {
+        if let Some(d) = self.filter_dlg.as_mut()
+            && d.comparing != on
+        {
+            d.comparing = on;
+            if let Some(doc) = self.docs.get_mut(self.active) {
+                doc.view.invalidate_all(&doc.sprite);
+            }
+            cx.notify();
+        }
     }
 
     /// The dialog, when open.
@@ -866,7 +999,27 @@ impl Studio {
                         .flex()
                         .gap_2()
                         .child(button("filter-apply", mark("apply"), true))
-                        .child(button("filter-cancel", mark("Cancel"), false)),
+                        .child(button("filter-cancel", mark("Cancel"), false))
+                        .child(
+                            div()
+                                .id("filter-compare")
+                                .px_2()
+                                .py(px(2.0))
+                                .rounded(px(3.0))
+                                .border_1()
+                                .border_color(if d.comparing { t.accent } else { t.border })
+                                .text_color(t.muted)
+                                .hover(|d| d.text_color(t.text))
+                                .on_mouse_down(
+                                    gpui::MouseButton::Left,
+                                    cx.listener(|s, _, _, cx| s.compare_filter(true, cx)),
+                                )
+                                .on_mouse_up(
+                                    gpui::MouseButton::Left,
+                                    cx.listener(|s, _, _, cx| s.compare_filter(false, cx)),
+                                )
+                                .child(tr(mark("hold to see the original")).to_owned()),
+                        ),
                 )
                 .into_any_element(),
         )
@@ -977,6 +1130,7 @@ mod tests {
             Kind::Curves,
             Kind::Convolve,
             Kind::Despeckle,
+            Kind::Hue,
         ] {
             assert_eq!(Kind::of(&k.start([1; 4], [2; 4])), k);
         }

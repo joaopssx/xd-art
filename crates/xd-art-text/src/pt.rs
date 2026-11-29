@@ -522,6 +522,7 @@ pub(crate) static TABLE: &[(&str, &str)] = &[
     ("converting...", "convertendo..."),
     ("convolution", "convolução"),
     ("convolution filter", "filtro de convolução"),
+    ("cool", "esfriar"),
     ("copied {0}", "copiado: {0}"),
     ("copies", "cópias"),
     ("copy", "copiar"),
@@ -792,6 +793,7 @@ pub(crate) static TABLE: &[(&str, &str)] = &[
     ("go to frame", "ir para o quadro"),
     ("gradient", "degradê"),
     ("gray", "cinza"),
+    ("grays", "cinzas"),
     ("green", "verde"),
     ("grid", "grade"),
     ("group {0}", "grupo {0}"),
@@ -818,6 +820,7 @@ pub(crate) static TABLE: &[(&str, &str)] = &[
         "esconder tudo, ou mostrar de novo",
     ),
     ("histogram", "histograma"),
+    ("hold to see the original", "segure para ver o original"),
     (
         "how far one notch of the wheel zooms",
         "quanto um clique da roda dá de zoom",
@@ -839,6 +842,8 @@ pub(crate) static TABLE: &[(&str, &str)] = &[
         "hsl() recebe três valores e um alfa opcional",
     ),
     ("hue", "matiz"),
+    ("hue and saturation", "matiz e saturação"),
+    ("hue and saturation filter", "filtro de matiz e saturação"),
     ("hue shift", "desvio de matiz"),
     ("hue wheel", "roda de matiz"),
     (
@@ -946,6 +951,7 @@ pub(crate) static TABLE: &[(&str, &str)] = &[
     ("layer {0}", "camada {0}"),
     ("layers", "camadas"),
     ("layers are flattened", "as camadas são achatadas"),
+    ("leave alone", "deixar como estão"),
     ("left", "esquerda"),
     ("length", "duração"),
     (
@@ -1669,6 +1675,7 @@ pub(crate) static TABLE: &[(&str, &str)] = &[
     ("system fonts", "fontes do sistema"),
     ("tag {0}", "tag {0}"),
     ("tags", "etiquetas"),
+    ("take any tint away", "tirar qualquer tom"),
     ("take back", "revogar"),
     ("take back all", "revogar todas"),
     ("target colors", "cores-alvo"),
@@ -1733,6 +1740,15 @@ pub(crate) static TABLE: &[(&str, &str)] = &[
     ),
     ("the order the other way round", "a ordem ao contrário"),
     ("the palette is full", "a paleta está cheia"),
+    ("the palette only", "só a paleta"),
+    (
+        "the palette's colors change, and the pixels using them",
+        "as cores da paleta mudam, e os pixels que as usam",
+    ),
+    (
+        "the pixels change; the palette stays",
+        "os pixels mudam; a paleta fica",
+    ),
     ("the reference is locked", "a referência está travada"),
     (
         "the result, scaled, with the effects below",

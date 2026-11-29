@@ -10,15 +10,15 @@
 //! saturation count as gray. Lightness still moves for grays unless they are left
 //! alone.
 //!
-//! In an indexed sprite the palette colors change by default, and every pixel using
-//! them with them, as with inversion ([`super::invert::Indexed`]).
+//! What changes is a [`Scope`]: the image, which in an indexed sprite means its
+//! palette (every pixel using a color follows it) and in the other modes its pixels;
+//! or the palette alone, in any mode.
 
 use xd_art_core::hsl::{from_hsl, from_hsv, to_hsl, to_hsv};
 use xd_art_doc::color::{ColorMode, Rgba, pack, unpack};
 use xd_art_doc::image::Image;
 use xd_art_doc::sprite::Sprite;
 
-use super::invert::Indexed;
 use super::{Target, apply, recolor_palette};
 use crate::Result;
 
@@ -44,6 +44,16 @@ pub enum Grays {
     Ignore,
     /// Any saturation they had taken away.
     Desaturate,
+}
+
+/// What a shift changes.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Hash)]
+pub enum Scope {
+    /// The image: the palette of an indexed sprite, the pixels of the others.
+    #[default]
+    Image,
+    /// The palette alone, in any color mode.
+    Palette,
 }
 
 /// Saturation under this counts as gray.
@@ -146,14 +156,14 @@ pub fn shift(img: &Image, s: &Shift) -> Image {
     out
 }
 
-/// Shifts the cels of `target` as one undo step; in an indexed sprite the palette or
-/// the pixels, as `indexed` says. Returns how many pixels or palette colors changed.
+/// Shifts what `scope` names as one undo step: the cels of `target`, or the palette.
+/// Returns how many pixels or palette colors changed.
 ///
 /// # Errors
 ///
 /// A layer of `target` cannot be drawn on, or a frame is past the end.
-pub fn shift_in(s: &mut Sprite, target: &Target, sh: &Shift, indexed: Indexed) -> Result<usize> {
-    if s.mode() == ColorMode::Indexed && indexed == Indexed::Palette {
+pub fn shift_in(s: &mut Sprite, target: &Target, sh: &Shift, scope: Scope) -> Result<usize> {
+    if s.mode() == ColorMode::Indexed || scope == Scope::Palette {
         return shift_palette(s, target, sh);
     }
     apply(s, "hue and saturation", target, |img| shift(img, sh))
@@ -240,7 +250,7 @@ mod tests {
             .unwrap();
         let l = s.image_layers()[0];
         let t = Target::cel(l, 0);
-        let n = shift_in(&mut s, &t, &turn(120.0), Indexed::Palette).unwrap();
+        let n = shift_in(&mut s, &t, &turn(120.0), Scope::Image).unwrap();
         assert_eq!(n, 1);
         assert_eq!(s.palette().get(1), [0, 255, 0, 255]);
         assert_eq!(

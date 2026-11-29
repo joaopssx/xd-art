@@ -126,3 +126,4 @@ window.
 | `ColorValuePrevious` | color window: previous value | interface | none |
 | `ColorValueNext` | color window: next value | interface | none |
 | `ColorValueReset` | color window: reset the value | interface | none |
+| `HueFilter` | hue and saturation filter | interface | none |

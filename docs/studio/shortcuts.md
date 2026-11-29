@@ -124,6 +124,7 @@ command palette (Ctrl+K) runs any of them, with or without keys.
 | color window: previous value | `up` | `up` |
 | color window: next value | `down` | `down` |
 | color window: reset the value | `ctrl-backspace` | `cmd-backspace` |
+| hue and saturation filter | none | none |
 
 ## Tools
 

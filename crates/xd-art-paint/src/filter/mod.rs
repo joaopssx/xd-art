@@ -118,6 +118,8 @@ pub enum Filter {
     Convolve(convolve::Convolution),
     /// Median despeckle.
     Despeckle(median::Despeckle),
+    /// Hue, saturation and lightness shift, and what it changes.
+    Hue(hue::Shift, hue::Scope),
 }
 
 impl Filter {
@@ -130,6 +132,7 @@ impl Filter {
             Self::Curves(_) => "curves",
             Self::Convolve(_) => "convolution",
             Self::Despeckle(_) => "despeckle",
+            Self::Hue(..) => "hue and saturation",
         }
     }
 
@@ -148,6 +151,7 @@ impl Filter {
             Self::Curves(c) => curve::curves_in(s, target, c),
             Self::Convolve(c) => apply(s, self.name(), target, |img| convolve::convolve(img, c)),
             Self::Despeckle(d) => median::despeckle_in(s, target, d),
+            Self::Hue(sh, scope) => hue::shift_in(s, target, sh, *scope),
         }
     }
 }

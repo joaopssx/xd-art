@@ -1412,7 +1412,7 @@ impl Studio {
         let shown = self
             .filter_dlg
             .as_ref()
-            .filter(|d| d.frame == doc.frame)
+            .filter(|d| d.frame == doc.frame && !d.comparing)
             .and_then(|d| d.preview.image())
             .filter(|i| i.width() == w && i.height() == h)
             .unwrap_or(doc.view.image());
@@ -2098,6 +2098,9 @@ impl Render for Studio {
             .on_action(cx.listener(|s, _: &keys::ConvolveFilter, _, cx| {
                 s.open_filter(filterdlg::Kind::Convolve, cx);
             }))
+            .on_action(cx.listener(|s, _: &keys::HueFilter, _, cx| {
+                s.open_filter(filterdlg::Kind::Hue, cx);
+            }))
             .on_action(cx.listener(|s, _: &keys::DespeckleFilter, _, cx| {
                 s.open_filter(filterdlg::Kind::Despeckle, cx);
             }))
@@ -2260,6 +2263,7 @@ impl Render for Studio {
             .on_mouse_up(
                 gpui::MouseButton::Left,
                 cx.listener(|s, e: &gpui::MouseUpEvent, _, cx| {
+                    s.compare_filter(false, cx);
                     s.finish_zoom_box(cx);
                     s.release(e, cx);
                     match s.drag.take() {
