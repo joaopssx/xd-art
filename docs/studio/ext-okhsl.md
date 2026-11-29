@@ -200,3 +200,17 @@ at red.
 
 HSL and HSV themselves live in `xd_art_core::hsl`, shared by the ramps and the
 color window's sliders.
+
+### Ramps and wheels in the color window
+
+The window's "ramps" button shows a part under it for ramps and wheels. There the hue
+wheel is chosen (RGB, RYB, RYGB or Oklab), with even or smooth steps, the short or
+the long way round, and how many colors (2 to 32). Two strips show the results: the
+ramp from the foreground to the background, and a whole wheel with the window's
+saturation and lightness. Each can be added at the end of the palette or used as a
+new palette; the ramp can also be written over the range marked in the palette,
+spread so that its ends land on the range's ends whatever its length. Each of these
+is one undo step.
+
+The harmonies turn on the same wheel: with RYB chosen, red's complement is green and
+not cyan. On RGB, RYB and RYGB they keep HSL's saturation and lightness.

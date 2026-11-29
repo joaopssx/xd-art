@@ -238,7 +238,7 @@ const fn item(section: Section, label: &'static str, hint: &'static str, knob: K
 }
 
 /// Every preference, in the order shown.
-pub const ITEMS: [Item; 23] = [
+pub const ITEMS: [Item; 24] = [
     item(
         Section::General,
         mark("back up changed documents"),
@@ -380,6 +380,12 @@ pub const ITEMS: [Item; 23] = [
         mark("color window: pick button"),
         mark("a button that switches to the color picking tool"),
         Knob::ColorButton(3),
+    ),
+    item(
+        Section::Look,
+        mark("color window: ramps button"),
+        mark("a button that shows the ramps and wheels"),
+        Knob::ColorButton(4),
     ),
 ];
 

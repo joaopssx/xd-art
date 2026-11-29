@@ -16,6 +16,7 @@ use gpui::{
 };
 use xd_art_core::harmony::{self, Scheme};
 use xd_art_core::ok::{self, Hsl};
+use xd_art_core::ramp::{self, Curve, HueMode, Path, Ramp};
 use xd_art_text::{mark, tr};
 use xd_art_ui::form;
 use xd_art_ui::sliders::{self, Axis};
@@ -41,15 +42,18 @@ pub enum Button {
     Palette,
     /// Switches to the color picking tool; what it picks comes back to the window.
     Eyedropper,
+    /// Shows or hides the ramps and wheels.
+    Ramps,
 }
 
 impl Button {
     /// Every button, in the order of the row.
-    pub const ALL: [Self; 4] = [
+    pub const ALL: [Self; 5] = [
         Self::Foreground,
         Self::Background,
         Self::Palette,
         Self::Eyedropper,
+        Self::Ramps,
     ];
 
     fn bit(self) -> u8 {
@@ -64,6 +68,7 @@ impl Button {
             Self::Background => mark("background"),
             Self::Palette => mark("add to palette"),
             Self::Eyedropper => mark("pick from canvas"),
+            Self::Ramps => mark("ramps"),
         }
     }
 }
@@ -90,7 +95,7 @@ impl Default for Window {
             open: false,
             at: (40, 40),
             size: 180,
-            buttons: 0b1111,
+            buttons: 0b1_1111,
         }
     }
 }
@@ -267,6 +272,37 @@ impl Default for Pick {
     }
 }
 
+/// What a ramp or a wheel is used for.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+enum RampUse {
+    /// Added at the end of the palette.
+    Add,
+    /// Written over the palette's marked range.
+    Range,
+    /// As the whole palette.
+    Replace,
+}
+
+/// Writes `colors` over palette entries `a` to `b` (either order), as one undo step:
+/// the colors are spread over the range, so a ramp of any length fills it from end to
+/// end. Returns how many entries changed.
+pub fn fill_range(s: &mut xd_art_doc::sprite::Sprite, a: u8, b: u8, colors: &[[u8; 4]]) -> usize {
+    let (lo, hi) = (usize::from(a.min(b)), usize::from(a.max(b)));
+    if colors.is_empty() || hi >= s.palette().len() {
+        return 0;
+    }
+    let span = hi - lo;
+    s.begin("ramp into range");
+    for k in lo..=hi {
+        let i = ((k - lo) * (colors.len() - 1) + span / 2)
+            .checked_div(span)
+            .unwrap_or(0);
+        s.set_palette_color(k, colors[i]);
+    }
+    s.commit();
+    span + 1
+}
+
 /// A place in the window that takes presses and drags.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
 pub enum Part {
@@ -320,18 +356,51 @@ pub struct State {
     pub scheme: Option<Scheme>,
     /// Its spread, a turn, for the schemes that have one.
     pub spread: f32,
+    /// The ramps and wheels shown.
+    pub ramps: bool,
+    /// How ramps and wheels walk the hue circle; harmonies turn on the same wheel.
+    pub ramp: Ramp,
+    /// How many colors a ramp or a wheel has.
+    pub count: usize,
 }
+
+/// Fewest and most colors in a ramp or a wheel.
+pub const COUNTS: (usize, usize) = (2, 32);
 
 impl State {
     /// The colors of the harmony shown, base first, or none.
     #[must_use]
     pub fn harmony(&self) -> Vec<Pick> {
-        self.scheme.map_or_else(Vec::new, |s| {
-            harmony::colors(s, self.pick.hsl, self.spread)
+        let Some(s) = self.scheme else {
+            return Vec::new();
+        };
+        let mode = self.ramp.mode;
+        if mode == HueMode::Oklab {
+            return harmony::colors(s, self.pick.hsl, self.spread)
                 .into_iter()
                 .map(|hsl| Pick::new(hsl, self.pick.alpha))
-                .collect()
-        })
+                .collect();
+        }
+        // On another wheel the harmony turns that wheel's places and keeps HSL's
+        // saturation and lightness.
+        let [t, sat, l] = ramp::place(mode, self.pick.rgb);
+        harmony::colors(s, Hsl { h: t, s: sat, l }, self.spread)
+            .into_iter()
+            .enumerate()
+            .map(|(i, c)| {
+                if i == 0 {
+                    return self.pick;
+                }
+                let [r, g, b] = ramp::color(mode, c.h, c.s, c.l);
+                self.pick.follow([r, g, b, self.pick.alpha])
+            })
+            .collect()
+    }
+
+    /// The count, or its default before one was chosen.
+    #[must_use]
+    pub fn count(&self) -> usize {
+        if self.count == 0 { 8 } else { self.count }
     }
 }
 
@@ -406,7 +475,18 @@ impl Studio {
             }
             Part::Spread => {
                 if let Some(s) = self.okwin.scheme.filter(|s| s.spreads()) {
-                    self.okwin.spread = harmony::spread_at(s, pick.hsl.h, wheel::at(x, y).0);
+                    let mode = self.okwin.ramp.mode;
+                    let at = wheel::at(x, y).0;
+                    let (base, at) = if mode == HueMode::Oklab {
+                        (pick.hsl.h, at)
+                    } else {
+                        let under = Pick::new(Hsl { h: at, ..pick.hsl }, pick.alpha);
+                        (
+                            ramp::place(mode, pick.rgb)[0],
+                            ramp::place(mode, under.rgb)[0],
+                        )
+                    };
+                    self.okwin.spread = harmony::spread_at(s, base, at);
                 }
                 cx.notify();
                 return;
@@ -438,6 +518,7 @@ impl Studio {
                 }
             }
             Button::Eyedropper => self.select_tool(super::tool::Tool::Picker),
+            Button::Ramps => self.okwin.ramps = !self.okwin.ramps,
         }
         cx.notify();
     }
@@ -521,6 +602,209 @@ impl Studio {
                 cx.notify();
             }
         }
+    }
+
+    /// The ramp from the foreground to the background, as the window's settings ask.
+    fn current_ramp(&self) -> Vec<[u8; 4]> {
+        ramp::ramp(
+            self.okwin.ramp,
+            self.tools.fg,
+            self.tools.bg,
+            self.okwin.count(),
+        )
+    }
+
+    /// The wheel of colors with the window's saturation and lightness.
+    fn current_wheel(&self) -> Vec<[u8; 3]> {
+        let p = self.okwin.pick;
+        let (s, l) = if self.okwin.ramp.mode == HueMode::Oklab {
+            (p.hsl.s, p.hsl.l)
+        } else {
+            let [_, s, l] = ramp::place(self.okwin.ramp.mode, p.rgb);
+            (s, l)
+        };
+        ramp::wheel(self.okwin.ramp.mode, self.okwin.count(), s, l)
+    }
+
+    /// Puts `colors` to use: added to the palette, written over the palette's marked
+    /// range (stretched or cut to fit), or as the whole palette.
+    fn use_ramp(&mut self, colors: &[[u8; 4]], how: RampUse, cx: &mut Context<Self>) {
+        let rgb: Vec<[u8; 3]> = colors.iter().map(|c| [c[0], c[1], c[2]]).collect();
+        let range = self.tools.ramp;
+        let r = match self.docs.get_mut(self.active) {
+            None => Err("no sprite is open".into()),
+            Some(doc) => {
+                let r = match how {
+                    RampUse::Add => super::genpanel::use_colors(doc, &rgb, false),
+                    RampUse::Replace => super::genpanel::use_colors(doc, &rgb, true),
+                    RampUse::Range => match range {
+                        Some((a, b)) => {
+                            fill_range(&mut doc.sprite, a, b, colors);
+                            Ok(())
+                        }
+                        None => Err("mark a range of the palette first".into()),
+                    },
+                };
+                doc.refresh();
+                r
+            }
+        };
+        if let Err(e) = r {
+            self.notice = Some(tr(&e).to_owned().into());
+        }
+        cx.notify();
+    }
+
+    /// The ramps and wheels: the hue mode, curve, path and count, the ramp from the
+    /// foreground to the background and a whole wheel, each with what can be done
+    /// with it.
+    fn ramp_view(&self, t: Palette, cx: &mut Context<Self>) -> gpui::Div {
+        let r = self.okwin.ramp;
+        let chips = div().flex().flex_wrap().gap_1();
+        let modes = chips.children(HueMode::ALL.into_iter().enumerate().map(|(i, m)| {
+            form::chip(("okwin-hue-mode", i), m.name(), r.mode == m, t).on_click(cx.listener(
+                move |s, _, _, cx| {
+                    s.okwin.ramp.mode = m;
+                    cx.notify();
+                },
+            ))
+        }));
+        let set = div().flex().flex_wrap().gap_1();
+        let options = set
+            .child(
+                form::chip(
+                    "okwin-curve-linear",
+                    tr("even").to_owned(),
+                    r.curve == Curve::Linear,
+                    t,
+                )
+                .on_click(cx.listener(|s, _, _, cx| {
+                    s.okwin.ramp.curve = Curve::Linear;
+                    cx.notify();
+                })),
+            )
+            .child(
+                form::chip(
+                    "okwin-curve-smooth",
+                    tr("smooth").to_owned(),
+                    r.curve == Curve::Smooth,
+                    t,
+                )
+                .on_click(cx.listener(|s, _, _, cx| {
+                    s.okwin.ramp.curve = Curve::Smooth;
+                    cx.notify();
+                })),
+            )
+            .child(
+                form::chip(
+                    "okwin-path-short",
+                    tr("short way").to_owned(),
+                    r.path == Path::Short,
+                    t,
+                )
+                .on_click(cx.listener(|s, _, _, cx| {
+                    s.okwin.ramp.path = Path::Short;
+                    cx.notify();
+                })),
+            )
+            .child(
+                form::chip(
+                    "okwin-path-long",
+                    tr("long way").to_owned(),
+                    r.path == Path::Long,
+                    t,
+                )
+                .on_click(cx.listener(|s, _, _, cx| {
+                    s.okwin.ramp.path = Path::Long;
+                    cx.notify();
+                })),
+            );
+        let (minus, value, plus) = form::stepper("okwin-count", self.okwin.count().to_string(), t);
+        let step = |by: isize| {
+            cx.listener(
+                move |s: &mut Studio, _: &gpui::ClickEvent, _, cx: &mut Context<Studio>| {
+                    let n = s.okwin.count().saturating_add_signed(by);
+                    s.okwin.count = n.clamp(COUNTS.0, COUNTS.1);
+                    cx.notify();
+                },
+            )
+        };
+        let count = div()
+            .flex()
+            .items_center()
+            .gap_1()
+            .child(div().text_color(t.muted).child(tr("colors").to_owned()))
+            .child(minus.on_click(step(-1)))
+            .child(value)
+            .child(plus.on_click(step(1)));
+        let strip = |id: &'static str, colors: Vec<[u8; 4]>| {
+            div()
+                .flex()
+                .children(colors.into_iter().enumerate().map(move |(i, c)| {
+                    div()
+                        .id((id, i))
+                        .h(px(16.0))
+                        .flex_1()
+                        .bg(form::rgba(c))
+                        .tooltip(Tooltip::text(xd_art_ui::colortext::hex_of(c), None, t))
+                }))
+        };
+        let ramp_colors = self.current_ramp();
+        let wheel_colors: Vec<[u8; 4]> = self
+            .current_wheel()
+            .into_iter()
+            .map(|c| [c[0], c[1], c[2], 255])
+            .collect();
+        let uses = |id: &'static str, colors: Vec<[u8; 4]>, range: bool| {
+            let act = |how: RampUse, colors: Vec<[u8; 4]>| {
+                cx.listener(
+                    move |s: &mut Studio, _: &gpui::ClickEvent, _, cx: &mut Context<Studio>| {
+                        s.use_ramp(&colors, how, cx);
+                    },
+                )
+            };
+            div()
+                .flex()
+                .flex_wrap()
+                .gap_1()
+                .child(
+                    form::button((id, 0usize), tr("add to palette").to_owned(), t)
+                        .on_click(act(RampUse::Add, colors.clone())),
+                )
+                .when(range, |d| {
+                    d.child(
+                        form::button((id, 1usize), tr("over the marked range").to_owned(), t)
+                            .on_click(act(RampUse::Range, colors.clone())),
+                    )
+                })
+                .child(
+                    form::button((id, 2usize), tr("as a new palette").to_owned(), t)
+                        .on_click(act(RampUse::Replace, colors.clone())),
+                )
+        };
+        div()
+            .flex()
+            .flex_col()
+            .gap_1()
+            .child(form::separator(t))
+            .child(div().text_color(t.muted).child(tr("hue wheel").to_owned()))
+            .child(modes)
+            .child(options)
+            .child(count)
+            .child(
+                div()
+                    .text_color(t.muted)
+                    .child(tr("foreground to background").to_owned()),
+            )
+            .child(strip("okwin-ramp", ramp_colors.clone()))
+            .child(uses("okwin-ramp-use", ramp_colors, true))
+            .child(
+                div()
+                    .text_color(t.muted)
+                    .child(tr("whole wheel").to_owned()),
+            )
+            .child(strip("okwin-wheel", wheel_colors.clone()))
+            .child(uses("okwin-wheel-use", wheel_colors, false))
     }
 
     /// Switches between the wheel and the sliders.
@@ -997,6 +1281,7 @@ impl Studio {
                     d.child(self.slider_view(side.max(220.0), t, cx))
                 })
                 .child(result)
+                .when(self.okwin.ramps, |d| d.child(self.ramp_view(t, cx)))
                 .child(buttons)
                 .child(
                     div().flex().justify_end().child(
@@ -1107,6 +1392,44 @@ mod tests {
         assert_eq!(h[0].rgb, st.pick.rgb, "the base comes first");
         assert!(h.iter().all(|p| p.alpha == 90));
         assert!((h[1].hsl.h - (0.1 + 1.0 / 3.0)).abs() < 1e-5);
+    }
+
+    #[test]
+    fn a_ramp_fills_the_marked_range_from_end_to_end() {
+        use xd_art_doc::color::ColorMode;
+        use xd_art_doc::palette::Palette as Pal;
+        let mut s = xd_art_doc::sprite::Sprite::new(4, 4, ColorMode::Indexed).unwrap();
+        s.set_palette(Pal::new([[0, 0, 0, 255]; 8])).unwrap();
+        let colors = [[10, 0, 0, 255], [20, 0, 0, 255], [30, 0, 0, 255]];
+        assert_eq!(fill_range(&mut s, 6, 2, &colors), 5);
+        let got: Vec<u8> = (0..8).map(|k| s.palette().get(k)[0]).collect();
+        assert_eq!(got, [0, 0, 10, 20, 20, 30, 30, 0]);
+        assert_eq!(fill_range(&mut s, 2, 9, &colors), 0, "past the palette");
+    }
+
+    #[test]
+    fn harmonies_turn_on_the_chosen_wheel() {
+        let mut st = State {
+            pick: Pick::new(
+                Hsl {
+                    h: 0.0,
+                    s: 0.0,
+                    l: 0.0,
+                },
+                255,
+            )
+            .follow([255, 0, 0, 255]),
+            scheme: Some(Scheme::Complementary),
+            ..State::default()
+        };
+        st.ramp.mode = HueMode::Ryb;
+        assert_eq!(st.harmony()[1].rgb, [0, 255, 0], "green across from red");
+        st.ramp.mode = HueMode::Rgb;
+        assert_eq!(
+            st.harmony()[1].rgb,
+            [0, 255, 255],
+            "cyan on the light wheel"
+        );
     }
 
     #[test]

@@ -163,6 +163,10 @@ pub(crate) static TABLE: &[(&str, &str)] = &[
         "um botão que torna a cor da janela a cor de frente",
     ),
     (
+        "a button that shows the ramps and wheels",
+        "um botão que mostra as rampas e rodas",
+    ),
+    (
         "a button that switches to the color picking tool",
         "um botão que passa para a ferramenta de pegar cor",
     ),
@@ -245,6 +249,7 @@ pub(crate) static TABLE: &[(&str, &str)] = &[
         "area average that keeps edges hard",
         "média da área que mantém as bordas duras",
     ),
+    ("as a new palette", "como paleta nova"),
     ("as in Convert", "como no Convert"),
     ("asking lospec.com for {0}", "pedindo {0} ao lospec.com"),
     ("at the corner", "no canto"),
@@ -446,6 +451,10 @@ pub(crate) static TABLE: &[(&str, &str)] = &[
     (
         "color window: previous value",
         "janela de cor: valor anterior",
+    ),
+    (
+        "color window: ramps button",
+        "janela de cor: botão das rampas",
     ),
     (
         "color window: reset the value",
@@ -661,6 +670,7 @@ pub(crate) static TABLE: &[(&str, &str)] = &[
     ),
     ("errors", "erros"),
     ("escape closes", "esc fecha"),
+    ("even", "uniforme"),
     (
         "every action's keys, to see and change",
         "as teclas de cada ação, para ver e mudar",
@@ -735,6 +745,7 @@ pub(crate) static TABLE: &[(&str, &str)] = &[
     ),
     ("for new sprites", "para novos sprites"),
     ("foreground", "frente"),
+    ("foreground to background", "da frente ao fundo"),
     ("forward", "para frente"),
     ("frame duration", "duração do quadro"),
     ("frame timing", "tempo dos quadros"),
@@ -829,6 +840,7 @@ pub(crate) static TABLE: &[(&str, &str)] = &[
     ),
     ("hue", "matiz"),
     ("hue shift", "desvio de matiz"),
+    ("hue wheel", "roda de matiz"),
     (
         "image only, full screen (escape leaves)",
         "só a imagem, tela cheia (esc sai)",
@@ -964,6 +976,7 @@ pub(crate) static TABLE: &[(&str, &str)] = &[
     ("loading", "carregando"),
     ("lock", "travar"),
     ("log", "registro"),
+    ("long way", "pelo caminho longo"),
     ("longer", "mais longo"),
     ("loop", "repetir"),
     (
@@ -985,6 +998,10 @@ pub(crate) static TABLE: &[(&str, &str)] = &[
     ),
     ("manage extensions", "gerenciar extensões"),
     ("margin", "margem"),
+    (
+        "mark a range of the palette first",
+        "marque antes uma faixa da paleta",
+    ),
     (
         "mark at least three frames to ping-pong",
         "marque pelo menos três quadros para o vaivém",
@@ -1243,6 +1260,7 @@ pub(crate) static TABLE: &[(&str, &str)] = &[
     ("other fonts", "outras fontes"),
     ("outline", "contorno"),
     ("outline (color 0)", "contorno (cor 0)"),
+    ("over the marked range", "sobre a faixa marcada"),
     ("overlay", "sobrepor"),
     ("packed", "compactada"),
     ("padding", "preenchimento"),
@@ -1336,6 +1354,7 @@ pub(crate) static TABLE: &[(&str, &str)] = &[
     ("radial", "radial"),
     ("radius", "raio"),
     ("ramp", "rampa"),
+    ("ramps", "rampas"),
     ("read files", "ler arquivos"),
     ("reading the scripts folder", "lendo a pasta de scripts"),
     ("reading the system's fonts", "lendo as fontes do sistema"),
@@ -1518,6 +1537,7 @@ pub(crate) static TABLE: &[(&str, &str)] = &[
         "shift the layer's pixels up by 8",
         "deslocar os pixels da camada 8 para cima",
     ),
+    ("short way", "pelo caminho curto"),
     ("shortcuts", "atalhos"),
     ("shorter", "mais curto"),
     (
@@ -1569,6 +1589,7 @@ pub(crate) static TABLE: &[(&str, &str)] = &[
     ("sliders", "controles deslizantes"),
     ("slot {0} is locked", "o espaço {0} está trancado"),
     ("smaller brush", "pincel menor"),
+    ("smooth", "suave"),
     ("smooth zoom", "zoom suave"),
     ("smooth, keep edges", "suavizar mantendo bordas"),
     ("smoothing", "suavização"),
@@ -1912,6 +1933,7 @@ pub(crate) static TABLE: &[(&str, &str)] = &[
     ("whiteness", "brancura"),
     ("whole cells of", "células inteiras de"),
     ("whole screen pixels", "pixels inteiros na tela"),
+    ("whole wheel", "roda inteira"),
     ("width", "largura"),
     ("window", "janela"),
     ("work grid", "grade de trabalho"),
