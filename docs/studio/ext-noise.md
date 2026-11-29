@@ -22,3 +22,12 @@ clamped so a rarer larger value stays in range. `noise::unit` turns a value into
 
 `noise::fill` writes any noise into a buffer row by row, split across threads, with
 nothing allocated per cell, and stops when the generator is cancelled.
+
+Sampling allocates nothing: the gradient tables are made once, on first use, and
+`crates/xd-art-gen/tests/alloc.rs` counts allocations over thirty thousand samples in
+2D, 3D and 4D to check that it stays at zero. A fill on one thread and on eight gives
+the very same buffer, and a cancelled fill stops before writing. The skew factors of
+each dimension are written out as constants (a test checks them against their
+formulas) instead of being worked out for every point. `cargo bench -p xd-art-bench
+--bench noise` times a 2D fill of 256 and of 1024 pixels square on every core; the
+numbers are in [performance.md](../performance.md).

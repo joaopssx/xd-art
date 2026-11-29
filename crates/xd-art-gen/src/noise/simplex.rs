@@ -32,6 +32,15 @@ const MASK: i64 = SIZE as i64 - 1;
 /// The kernel's radius, squared.
 const R2: f64 = 0.5;
 
+/// The factors that skew a point onto the simplex lattice and back, for 2, 3 and 4
+/// dimensions: `(sqrt(n + 1) - 1) / n` and `(1 - 1 / sqrt(n + 1)) / n`, written out so
+/// they are not worked out again for every point.
+const SKEW: [(f64, f64); 3] = [
+    (0.366_025_403_784_438_6, 0.211_324_865_405_187_1),
+    (1.0 / 3.0, 1.0 / 6.0),
+    (0.309_016_994_374_947_4, 0.138_196_601_125_010_5),
+];
+
 /// Seeded noise.
 #[derive(Clone)]
 pub struct Simplex {
@@ -123,10 +132,7 @@ impl Simplex {
 
     /// The raw sum at `p`, before scaling.
     fn sum<const N: usize>(&self, p: [f64; N]) -> f64 {
-        let n = N as f64;
-        let root = (n + 1.0).sqrt();
-        let skew = (root - 1.0) / n;
-        let unskew = (1.0 - 1.0 / root) / n;
+        let (skew, unskew) = SKEW[N - 2];
         let s = p.iter().sum::<f64>() * skew;
         let cell = p.map(|v| (v + s).floor() as i64);
         let t = cell.iter().sum::<i64>() as f64 * unskew;
@@ -263,6 +269,43 @@ mod tests {
             let d = (n.noise3(x, y, 0.5) - n.noise3(x, y, 0.5 + step)).abs();
             assert!(d < 0.01, "3d jump of {d}");
         }
+    }
+
+    #[test]
+    fn the_skew_factors_are_the_formulas() {
+        for (i, &(f, g)) in SKEW.iter().enumerate() {
+            let n = (i + 2) as f64;
+            let root = (n + 1.0).sqrt();
+            assert!((f - (root - 1.0) / n).abs() < 1e-15);
+            assert!((g - (1.0 - 1.0 / root) / n).abs() < 1e-15);
+        }
+    }
+
+    #[test]
+    fn one_thread_and_many_fill_the_same() {
+        let n = Simplex::new(11);
+        let cancel = xd_art_core::cancel::Cancel::default();
+        let make = || {
+            let mut buf = vec![0f32; 300 * 200];
+            super::super::fill(&mut buf, 300, &cancel, |x, y| {
+                n.noise2(x as f64 * 0.05, y as f64 * 0.05) as f32
+            })
+            .unwrap();
+            buf
+        };
+        let one = xd_art_core::par::with_threads(1, make);
+        let many = xd_art_core::par::with_threads(8, make);
+        assert_eq!(one, many);
+        assert!(one.iter().any(|&v| v != 0.0));
+    }
+
+    #[test]
+    fn a_cancelled_fill_stops() {
+        let cancel = xd_art_core::cancel::Cancel::default();
+        cancel.cancel();
+        let mut buf = vec![0f32; 64 * 64];
+        let r = super::super::fill(&mut buf, 64, &cancel, |_, _| 1.0);
+        assert!(matches!(r, Err(crate::Error::Cancelled)));
     }
 
     #[test]
