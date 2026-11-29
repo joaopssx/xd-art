@@ -108,3 +108,25 @@ animation has no seam at any of its frames, column past the edge against the fir
 column and row past the edge against the top row; and in rendered frames with six
 levels, pixels next to each other across the edge differ no more than pixels next to
 each other inside.
+
+## The noise dialog
+
+"Noise generator" in the command palette opens a dialog with every setting: the seed,
+scale, radius, origin x and y, octaves, lacunarity, gain and levels, the width and
+height of the picture, still or animated, tileable or not, and for an animation the
+frames, frames per second and speed. Each number has minus and plus buttons and can
+be typed after a click; every value is kept in its range. The two colors start as the
+background (for the lowest values) and the foreground (for the highest), and can be
+taken from them again or swapped.
+
+The preview follows the changes. It waits 150 ms after the last one, so dragging
+through values does not start a picture for each, and is made in the background at a
+reduced size, at most 96 pixels on its longer side, with the scale reduced by the same
+ratio, so it shows the same picture smaller (a test checks that a point of the reduced
+picture has the value of the matching point of the full one). An animation previews
+its first frame. When the full picture will take half a second or more, the dialog
+says about how long, from what the preview took per pixel.
+
+The settings the dialog was closed with come back when it opens again, in this
+session or the next: they are kept in `noise.json` next to the config file, read only
+when the dialog opens.

@@ -235,6 +235,8 @@ actions!(
         ColorValueReset,
         /// Shift hue, saturation and lightness.
         HueFilter,
+        /// Open or close the noise generator.
+        NoiseGenerator,
         /// Shift the layer's pixels left, wrapping around the canvas.
         ShiftLeft,
         /// Shift the layer's pixels right, wrapping around the canvas.
@@ -461,6 +463,7 @@ pub const SHORTCUTS: &[(&str, &str, &str)] = &[
         mark("color window: reset the value"),
     ),
     ("", "", mark("hue and saturation filter")),
+    ("", "", mark("noise generator")),
 ];
 
 /// `docs/studio/shortcuts.md`, made from [`SHORTCUTS`] and the tool keys, so the page
@@ -707,6 +710,7 @@ pub fn command(i: usize) -> Option<Box<dyn Action>> {
         113 => Box::new(ColorValueNext),
         114 => Box::new(ColorValueReset),
         115 => Box::new(HueFilter),
+        116 => Box::new(NoiseGenerator),
         _ => return None,
     })
 }
@@ -1043,6 +1047,7 @@ mod tests {
             ("ColorValueNext", "color window: next value"),
             ("ColorValueReset", "color window: reset the value"),
             ("HueFilter", "hue and saturation filter"),
+            ("NoiseGenerator", "noise generator"),
         ];
         assert_eq!(pairs.len(), SHORTCUTS.len());
         for (i, (action, label)) in pairs.iter().enumerate() {

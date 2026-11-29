@@ -56,6 +56,8 @@ pub enum Target {
     OkAxis(u8),
     /// The color window's color as text.
     OkHex,
+    /// Number `i` of the noise dialog.
+    NoiseValue(u8),
 }
 
 /// An open field.
@@ -179,6 +181,7 @@ impl Studio {
             Target::OkValue(i) => self.color_value_typed(i, &f.text, cx),
             Target::OkAxis(i) => self.color_axis_typed(i, &f.text, cx),
             Target::OkHex => self.color_text(&f.text, cx),
+            Target::NoiseValue(i) => self.noise_typed(i, &f.text, cx),
             Target::KernelWeight(_) | Target::KernelDivisor | Target::KernelBias => {
                 self.kernel_typed(&f.target, &f.text, cx);
             }
