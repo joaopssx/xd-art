@@ -13,6 +13,10 @@
 //! circles are as long as the patch the picture would cover flat, so a feature keeps
 //! its size.
 //!
+//! An animated picture loops: time walks round a circle through two more coordinates
+//! of the noise, so the frame after the last is the first again. A tileable animation
+//! needs the two circles of the tile and the one of time, six coordinates in all.
+//!
 //! Colors mix in linear light: the two colors are taken out of the sRGB curve, mixed,
 //! and put back, which gives an even ramp instead of the dark middle a mix of the
 //! stored values gives.
@@ -61,6 +65,39 @@ impl Default for Field {
     }
 }
 
+/// How an animation moves.
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub struct Motion {
+    /// How many frames one loop has, 1 to [`Motion::MOST`].
+    pub frames: u32,
+    /// Frames per second, 1 to 60.
+    pub fps: f64,
+    /// How far through the noise one loop goes: more is faster change from frame to
+    /// frame.
+    pub speed: f64,
+}
+
+impl Default for Motion {
+    fn default() -> Self {
+        Self {
+            frames: 16,
+            fps: 12.0,
+            speed: 2.0,
+        }
+    }
+}
+
+impl Motion {
+    /// The most frames.
+    pub const MOST: u32 = 256;
+
+    /// How long each frame shows, in milliseconds, from the frame rate.
+    #[must_use]
+    pub fn duration_ms(&self) -> u32 {
+        (1000.0 / self.fps.clamp(1.0, 60.0)).round() as u32
+    }
+}
+
 /// `v` (`0..=1`) cut into `levels` flat steps from 0 to 1, both ends included; with
 /// fewer than 2 levels it is left as it is.
 ///
@@ -99,17 +136,48 @@ impl Field {
     /// applied. The size only matters for a tileable picture, whose circles it sets.
     #[must_use]
     pub fn at(&self, n: &Simplex, x: f64, y: f64, size: (u32, u32)) -> f64 {
+        self.sample(n, x, y, size, None)
+    }
+
+    /// [`Field::at`] at a moment of a looping animation: `time` is the moment (a turn,
+    /// so 0 and 1 are the same) and how far through the noise one loop goes, or `None`
+    /// for a still picture.
+    #[must_use]
+    pub fn sample(
+        &self,
+        n: &Simplex,
+        x: f64,
+        y: f64,
+        size: (u32, u32),
+        time: Option<(f64, f64)>,
+    ) -> f64 {
         let k = self.radius / self.scale.max(1e-6);
         let [ox, oy, oz] = self.origin;
-        let v = if self.tile {
+        let torus = self.tile.then(|| {
             let (w, h) = (f64::from(size.0.max(1)), f64::from(size.1.max(1)));
             let ((cx, sx), (cy, sy)) = (super::circle(x / w), super::circle(y / h));
             let (rx, ry) = (w * k / TAU, h * k / TAU);
-            let p = [ox + rx * cx, ox + rx * sx, oy + ry * cy, oy + oz + ry * sy];
-            fractal::sum(&self.octaves, p, |q| n.noise4(q[0], q[1], q[2], q[3]))
-        } else {
-            let p = [ox + x * k, oy + y * k, oz];
-            fractal::sum(&self.octaves, p, |q| n.noise3(q[0], q[1], q[2]))
+            [ox + rx * cx, ox + rx * sx, oy + ry * cy, oy + ry * sy]
+        });
+        let clock = time.map(|(t, speed)| {
+            let (c, s) = super::circle(t);
+            let r = speed / TAU;
+            [oz + r * c, r * s]
+        });
+        let o = &self.octaves;
+        let v = match (torus, clock) {
+            (Some([a, b, c, d]), Some([e, f])) => {
+                fractal::sum(o, [a, b, c, d, e, f], |q| n.noise6(q))
+            }
+            (Some([a, b, c, d]), None) => {
+                fractal::sum(o, [a, b, c, d + oz], |q| n.noise4(q[0], q[1], q[2], q[3]))
+            }
+            (None, Some([e, f])) => fractal::sum(o, [ox + x * k, oy + y * k, e, f], |q| {
+                n.noise4(q[0], q[1], q[2], q[3])
+            }),
+            (None, None) => fractal::sum(o, [ox + x * k, oy + y * k, oz], |q| {
+                n.noise3(q[0], q[1], q[2])
+            }),
         };
         quantize(super::unit(v), self.levels)
     }
@@ -119,11 +187,25 @@ impl Field {
     /// # Errors
     ///
     /// [`crate::Error::Cancelled`] when cancelled.
-    pub fn values(&self, (w, h): (u32, u32), cancel: &Cancel) -> Result<Vec<f32>> {
+    pub fn values(&self, size: (u32, u32), cancel: &Cancel) -> Result<Vec<f32>> {
+        self.values_at(size, None, cancel)
+    }
+
+    /// [`Field::values`] at a moment of an animation, as in [`Field::sample`].
+    ///
+    /// # Errors
+    ///
+    /// [`crate::Error::Cancelled`] when cancelled.
+    pub fn values_at(
+        &self,
+        (w, h): (u32, u32),
+        time: Option<(f64, f64)>,
+        cancel: &Cancel,
+    ) -> Result<Vec<f32>> {
         let n = Simplex::new(self.seed);
         let mut out = vec![0f32; w as usize * h as usize];
         super::fill(&mut out, w as usize, cancel, |x, y| {
-            self.at(&n, x as f64 + 0.5, y as f64 + 0.5, (w, h)) as f32
+            self.sample(&n, x as f64 + 0.5, y as f64 + 0.5, (w, h), time) as f32
         })?;
         Ok(out)
     }
@@ -136,10 +218,41 @@ impl Field {
     pub fn render(
         &self,
         size: (u32, u32),
-        (a, b): ([u8; 3], [u8; 3]),
+        colors: ([u8; 3], [u8; 3]),
         cancel: &Cancel,
     ) -> Result<Image> {
-        let values = self.values(size, cancel)?;
+        self.render_at(size, colors, None, cancel)
+    }
+
+    /// The frames of a looping animation, each a picture as [`Field::render`] makes.
+    ///
+    /// # Errors
+    ///
+    /// The size is refused, or the work was cancelled.
+    pub fn render_frames(
+        &self,
+        size: (u32, u32),
+        colors: ([u8; 3], [u8; 3]),
+        motion: &Motion,
+        cancel: &Cancel,
+    ) -> Result<Vec<Image>> {
+        let frames = motion.frames.clamp(1, Motion::MOST);
+        (0..frames)
+            .map(|i| {
+                let t = f64::from(i) / f64::from(frames);
+                self.render_at(size, colors, Some((t, motion.speed)), cancel)
+            })
+            .collect()
+    }
+
+    fn render_at(
+        &self,
+        size: (u32, u32),
+        (a, b): ([u8; 3], [u8; 3]),
+        time: Option<(f64, f64)>,
+        cancel: &Cancel,
+    ) -> Result<Image> {
+        let values = self.values_at(size, time, cancel)?;
         let mut img = Image::new(size.0, size.1, ColorMode::Rgba)?;
         for (i, &v) in values.iter().enumerate() {
             let [r, g, bl] = mix_linear(a, b, f64::from(v));
@@ -223,6 +336,35 @@ mod tests {
             let d = (f.at(&n, x, 0.5, size) - f.at(&n, x, 24.5, size)).abs();
             assert!(d < 1e-12, "column {i}");
         }
+    }
+
+    #[test]
+    fn an_animation_has_its_frames_and_their_duration() {
+        let m = Motion {
+            frames: 6,
+            fps: 12.0,
+            ..Motion::default()
+        };
+        assert_eq!(m.duration_ms(), 83);
+        assert_eq!(Motion { fps: 500.0, ..m }.duration_ms(), 17, "60 at most");
+        let f = Field {
+            scale: 6.0,
+            ..Field::default()
+        };
+        let colors = ([0; 3], [255; 3]);
+        let frames = f
+            .render_frames((16, 16), colors, &m, &Cancel::new())
+            .unwrap();
+        assert_eq!(frames.len(), 6);
+        let differ = |a: &Image, b: &Image| {
+            (0..16)
+                .flat_map(|y| (0..16).map(move |x| (x, y)))
+                .filter(|&(x, y)| a.at(x, y) != b.at(x, y))
+                .count()
+        };
+        assert!(differ(&frames[0], &frames[1]) > 0, "it moves");
+        let still = f.render((16, 16), colors, &Cancel::new()).unwrap();
+        assert!(differ(&frames[0], &still) > 0, "time is another slice");
     }
 
     #[test]

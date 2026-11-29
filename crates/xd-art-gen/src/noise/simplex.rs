@@ -25,11 +25,22 @@ const R2: f64 = 0.5;
 /// The factors that skew a point onto the simplex lattice and back, for 2, 3 and 4
 /// dimensions: `(sqrt(n + 1) - 1) / n` and `(1 - 1 / sqrt(n + 1)) / n`, written out so
 /// they are not worked out again for every point.
-const SKEW: [(f64, f64); 3] = [
+const SKEW: [(f64, f64); 4] = [
     (0.366_025_403_784_438_6, 0.211_324_865_405_187_1),
     (1.0 / 3.0, 1.0 / 6.0),
     (0.309_016_994_374_947_4, 0.138_196_601_125_010_5),
+    (0.274_291_885_177_431_8, 0.103_672_587_831_795_5),
 ];
+
+/// Where dimension `n` (2, 3, 4 or 6) is in the per-dimension tables.
+const fn slot(n: usize) -> usize {
+    match n {
+        2 => 0,
+        3 => 1,
+        4 => 2,
+        _ => 3,
+    }
+}
 
 /// Seeded noise.
 #[derive(Clone)]
@@ -85,14 +96,14 @@ fn gradients(n: usize) -> Vec<f64> {
 
 /// The gradients for dimensions 2, 3 and 4, made once.
 fn table(n: usize) -> &'static [f64] {
-    static T: OnceLock<[Vec<f64>; 3]> = OnceLock::new();
-    &T.get_or_init(|| [gradients(2), gradients(3), gradients(4)])[n - 2]
+    static T: OnceLock<[Vec<f64>; 4]> = OnceLock::new();
+    &T.get_or_init(|| [gradients(2), gradients(3), gradients(4), gradients(6)])[slot(n)]
 }
 
 /// What brings the largest sums seen to about 1, per dimension: one over the largest
 /// raw value over 640 000 samples on four seeds (0.0101 in 2D, 0.00926 in 3D, 0.00919
-/// in 4D). The result is clamped, so a rare larger value stays in range.
-const SCALE: [f64; 3] = [99.0, 108.0, 108.0];
+/// in 4D, 0.00875 in 6D). The result is clamped, so a rare larger value stays in range.
+const SCALE: [f64; 4] = [99.0, 108.0, 108.0, 114.0];
 
 impl Simplex {
     /// Noise for `seed`.
@@ -122,7 +133,7 @@ impl Simplex {
 
     /// The raw sum at `p`, before scaling.
     fn sum<const N: usize>(&self, p: [f64; N]) -> f64 {
-        let (skew, unskew) = SKEW[N - 2];
+        let (skew, unskew) = SKEW[slot(N)];
         let s = p.iter().sum::<f64>() * skew;
         let cell = p.map(|v| (v + s).floor() as i64);
         let t = cell.iter().sum::<i64>() as f64 * unskew;
@@ -163,7 +174,7 @@ impl Simplex {
     }
 
     fn scaled<const N: usize>(&self, p: [f64; N]) -> f64 {
-        (self.sum(p) * SCALE[N - 2]).clamp(-1.0, 1.0)
+        (self.sum(p) * SCALE[slot(N)]).clamp(-1.0, 1.0)
     }
 
     /// The noise at `(x, y)`, in `-1..=1`.
@@ -191,6 +202,13 @@ impl Simplex {
     #[must_use]
     pub fn noise4(&self, x: f64, y: f64, z: f64, w: f64) -> f64 {
         self.scaled([x, y, z, w])
+    }
+
+    /// The noise at a point of six coordinates, in `-1..=1`: room for two circles of a
+    /// tile and one of time.
+    #[must_use]
+    pub fn noise6(&self, p: [f64; 6]) -> f64 {
+        self.scaled(p)
     }
 }
 
@@ -225,7 +243,7 @@ mod tests {
                     3 => n.sum([x, y, x * 0.3 - y]),
                     _ => n.sum([x, y, y * 0.7, x - y * 0.2]),
                 };
-                let v = raw * SCALE[dims - 2];
+                let v = raw * SCALE[slot(dims)];
                 sum += v;
                 sq += v * v;
                 most = most.max(v.abs());
@@ -263,8 +281,7 @@ mod tests {
 
     #[test]
     fn the_skew_factors_are_the_formulas() {
-        for (i, &(f, g)) in SKEW.iter().enumerate() {
-            let n = (i + 2) as f64;
+        for (&(f, g), n) in SKEW.iter().zip([2.0f64, 3.0, 4.0, 6.0]) {
             let root = (n + 1.0).sqrt();
             assert!((f - (root - 1.0) / n).abs() < 1e-15);
             assert!((g - (1.0 - 1.0 / root) / n).abs() < 1e-15);
@@ -337,7 +354,8 @@ mod tests {
             w in -1e4f64..1e4,
         ) {
             let n = Simplex::new(seed);
-            for v in [n.noise2(x, y), n.noise3(x, y, z), n.noise4(x, y, z, w)] {
+            let six = n.noise6([x, y, z, w, x - z, y + w]);
+            for v in [n.noise2(x, y), n.noise3(x, y, z), n.noise4(x, y, z, w), six] {
                 proptest::prop_assert!(v.is_finite() && (-1.0..=1.0).contains(&v));
             }
         }

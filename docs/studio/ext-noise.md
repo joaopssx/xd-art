@@ -86,3 +86,17 @@ their power series with additions and multiplications only, so a tile is the sam
 every machine; the platform's own `sin` and `cos` do not promise the same last bits
 everywhere. It is exact at whole and quarter turns and within 1e-15 of the platform's
 elsewhere.
+
+## Animation that loops
+
+`Field::render_frames` makes the frames of an animation that loops: time walks round
+a circle through two more coordinates of the noise, so the frame after the last one
+is the first again and the loop has no jump. A `Motion` has the number of frames (1
+to 256), the frames per second (1 to 60), from which each frame's duration comes
+(`duration_ms`: 12 frames a second is 83 ms a frame), and the speed, how far through
+the noise one loop goes: more speed, more change from frame to frame.
+
+Tiled and animated at once is possible too. The tile's two circles and the circle of
+time need six coordinates, so the simplex noise also works in 6D (`noise6`), with its
+own skew factors, gradients (every vector of -1, 0 and 1, made unit length) and scale
+(114, measured like the others).
