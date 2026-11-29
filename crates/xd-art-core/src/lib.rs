@@ -63,6 +63,7 @@ pub mod dither;
 pub mod error;
 pub mod export;
 pub mod io;
+pub mod ok;
 pub mod palette;
 pub mod par;
 pub mod pipeline;
