@@ -69,3 +69,20 @@ The picture runs from one color to the other, mixed in linear light: both are ta
 out of the sRGB curve, mixed, and put back. Halfway from black to white is then 188,
 not 128, the gray that looks halfway, and ramps between two colors do not sag in the
 middle.
+
+## Tiles
+
+A tileable picture (`Field::tile`) repeats without a seam on both axes, so copies laid
+side by side join. Each axis becomes a circle in the 4D noise: x walks round one
+circle and y round another, so the column past the last one is the first column again,
+and the row past the last is the top row. Each circle is as long as the patch the
+picture would cover flat, so a feature has the same size tiled or not; the origin's
+third coordinate still picks another slice. A test samples the column just past the
+edge and finds the first column within 1e-12 (the only difference is the rounding of
+the turn), and the same for rows.
+
+The circles' points come from `noise::circle`, a cosine and sine worked out from
+their power series with additions and multiplications only, so a tile is the same on
+every machine; the platform's own `sin` and `cos` do not promise the same last bits
+everywhere. It is exact at whole and quarter turns and within 1e-15 of the platform's
+elsewhere.

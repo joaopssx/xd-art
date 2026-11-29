@@ -7,9 +7,17 @@
 //! picture without changing the seed. The value goes through the octaves, is brought
 //! to `0..=1` and, with `levels` of 2 or more, cut into that many flat steps.
 //!
+//! A tileable picture repeats without a seam on both axes. Each axis becomes a circle
+//! in 4D noise: the picture's x walks round one circle, its y round another, so the
+//! last column leads back into the first and the last row into the top one. The
+//! circles are as long as the patch the picture would cover flat, so a feature keeps
+//! its size.
+//!
 //! Colors mix in linear light: the two colors are taken out of the sRGB curve, mixed,
 //! and put back, which gives an even ramp instead of the dark middle a mix of the
 //! stored values gives.
+
+use std::f64::consts::TAU;
 
 use xd_art_core::cancel::Cancel;
 use xd_art_core::ok::{from_linear, to_linear};
@@ -35,6 +43,8 @@ pub struct Field {
     pub octaves: Octaves,
     /// How many flat levels the values are cut into; 0 or 1 for none.
     pub levels: u32,
+    /// Repeats without a seam on both axes.
+    pub tile: bool,
 }
 
 impl Default for Field {
@@ -46,6 +56,7 @@ impl Default for Field {
             radius: 1.0,
             octaves: Octaves::default(),
             levels: 0,
+            tile: false,
         }
     }
 }
@@ -84,16 +95,22 @@ pub fn mix_linear(a: [u8; 3], b: [u8; 3], t: f64) -> [u8; 3] {
 }
 
 impl Field {
-    /// The value at pixel `(x, y)`, `0..=1`, with the levels applied.
+    /// The value at pixel `(x, y)` of a picture of `size`, `0..=1`, with the levels
+    /// applied. The size only matters for a tileable picture, whose circles it sets.
     #[must_use]
-    pub fn at(&self, n: &Simplex, x: f64, y: f64) -> f64 {
+    pub fn at(&self, n: &Simplex, x: f64, y: f64, size: (u32, u32)) -> f64 {
         let k = self.radius / self.scale.max(1e-6);
-        let p = [
-            self.origin[0] + x * k,
-            self.origin[1] + y * k,
-            self.origin[2],
-        ];
-        let v = fractal::sum(&self.octaves, p, |q| n.noise3(q[0], q[1], q[2]));
+        let [ox, oy, oz] = self.origin;
+        let v = if self.tile {
+            let (w, h) = (f64::from(size.0.max(1)), f64::from(size.1.max(1)));
+            let ((cx, sx), (cy, sy)) = (super::circle(x / w), super::circle(y / h));
+            let (rx, ry) = (w * k / TAU, h * k / TAU);
+            let p = [ox + rx * cx, ox + rx * sx, oy + ry * cy, oy + oz + ry * sy];
+            fractal::sum(&self.octaves, p, |q| n.noise4(q[0], q[1], q[2], q[3]))
+        } else {
+            let p = [ox + x * k, oy + y * k, oz];
+            fractal::sum(&self.octaves, p, |q| n.noise3(q[0], q[1], q[2]))
+        };
         quantize(super::unit(v), self.levels)
     }
 
@@ -106,7 +123,7 @@ impl Field {
         let n = Simplex::new(self.seed);
         let mut out = vec![0f32; w as usize * h as usize];
         super::fill(&mut out, w as usize, cancel, |x, y| {
-            self.at(&n, x as f64 + 0.5, y as f64 + 0.5) as f32
+            self.at(&n, x as f64 + 0.5, y as f64 + 0.5, (w, h)) as f32
         })?;
         Ok(out)
     }
@@ -187,6 +204,28 @@ mod tests {
     }
 
     #[test]
+    fn a_tileable_picture_wraps_round_both_edges() {
+        // One turn and the start differ by a rounding step of the turn itself.
+        let n = Simplex::new(8);
+        let f = Field {
+            tile: true,
+            scale: 7.0,
+            ..Field::default()
+        };
+        let size = (40, 24);
+        for i in 0..24 {
+            let y = f64::from(i) + 0.5;
+            let d = (f.at(&n, 0.5, y, size) - f.at(&n, 40.5, y, size)).abs();
+            assert!(d < 1e-12, "row {i}");
+        }
+        for i in 0..40 {
+            let x = f64::from(i) + 0.5;
+            let d = (f.at(&n, x, 0.5, size) - f.at(&n, x, 24.5, size)).abs();
+            assert!(d < 1e-12, "column {i}");
+        }
+    }
+
+    #[test]
     fn the_radius_widens_the_patch_shown() {
         let n = Simplex::new(1);
         let wide = Field {
@@ -194,6 +233,9 @@ mod tests {
             ..Field::default()
         };
         let base = Field::default();
-        assert_eq!(wide.at(&n, 10.0, 5.0), base.at(&n, 20.0, 10.0));
+        assert_eq!(
+            wide.at(&n, 10.0, 5.0, (1, 1)),
+            base.at(&n, 20.0, 10.0, (1, 1))
+        );
     }
 }
