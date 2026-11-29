@@ -367,6 +367,86 @@ mod tests {
         assert!(differ(&frames[0], &still) > 0, "time is another slice");
     }
 
+    /// How close two values that should meet must be: the only difference allowed
+    /// is the rounding of a whole turn.
+    const MEET: f64 = 1e-12;
+
+    #[test]
+    fn the_frame_after_the_last_is_the_first() {
+        let n = Simplex::new(21);
+        for tile in [false, true] {
+            let f = Field {
+                tile,
+                scale: 5.0,
+                octaves: Octaves {
+                    count: 3,
+                    ..Octaves::default()
+                },
+                ..Field::default()
+            };
+            for (x, y) in [(0.5, 0.5), (7.5, 3.5), (15.5, 11.5)] {
+                let first = f.sample(&n, x, y, (16, 12), Some((0.0, 3.0)));
+                let after_last = f.sample(&n, x, y, (16, 12), Some((1.0, 3.0)));
+                assert!((first - after_last).abs() < MEET, "tile {tile} at {x} {y}");
+                let half = f.sample(&n, x, y, (16, 12), Some((0.5, 3.0)));
+                assert!((first - half).abs() > 0.0, "it moves in between");
+            }
+        }
+    }
+
+    #[test]
+    fn a_tiled_animation_has_no_seam_at_any_moment() {
+        let n = Simplex::new(5);
+        let f = Field {
+            tile: true,
+            scale: 4.0,
+            ..Field::default()
+        };
+        let size = (20, 10);
+        for frame in 0..5 {
+            let time = Some((f64::from(frame) / 5.0, 2.0));
+            for i in 0..10 {
+                let y = f64::from(i) + 0.5;
+                let d =
+                    (f.sample(&n, 0.5, y, size, time) - f.sample(&n, 20.5, y, size, time)).abs();
+                assert!(d < MEET, "frame {frame}, row {i}");
+            }
+            for i in 0..20 {
+                let x = f64::from(i) + 0.5;
+                let d =
+                    (f.sample(&n, x, 0.5, size, time) - f.sample(&n, x, 10.5, size, time)).abs();
+                assert!(d < MEET, "frame {frame}, column {i}");
+            }
+        }
+    }
+
+    #[test]
+    fn rendered_frames_wrap_like_the_samples() {
+        let f = Field {
+            tile: true,
+            scale: 3.0,
+            levels: 6,
+            ..Field::default()
+        };
+        let m = Motion {
+            frames: 4,
+            ..Motion::default()
+        };
+        let frames = f
+            .render_frames((12, 12), ([0; 3], [255; 3]), &m, &Cancel::new())
+            .unwrap();
+        // Neighbors across the edge differ about as much as neighbors inside.
+        let step = |img: &Image, a: (i32, i32), b: (i32, i32)| {
+            i64::from(img.at(a.0 as u32, a.1 as u32) & 0xff)
+                - i64::from(img.at(b.0 as u32, b.1 as u32) & 0xff)
+        };
+        for img in &frames {
+            let across: i64 = (0..12).map(|y| step(img, (11, y), (0, y)).abs()).sum();
+            let inside: i64 = (0..12).map(|y| step(img, (5, y), (6, y)).abs()).sum();
+            assert!(across <= inside * 3 + 255, "{across} {inside}");
+        }
+    }
+
     #[test]
     fn the_radius_widens_the_patch_shown() {
         let n = Simplex::new(1);

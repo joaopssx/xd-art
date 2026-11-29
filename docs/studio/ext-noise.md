@@ -100,3 +100,11 @@ Tiled and animated at once is possible too. The tile's two circles and the circl
 time need six coordinates, so the simplex noise also works in 6D (`noise6`), with its
 own skew factors, gradients (every vector of -1, 0 and 1, made unit length) and scale
 (114, measured like the others).
+
+What the tests check, with a tolerance of 1e-12 (the rounding of a whole turn, the
+only difference there can be): the moment after the last frame gives the first frame's
+values, still or tiled, while the middle of the loop differs from both; a tiled
+animation has no seam at any of its frames, column past the edge against the first
+column and row past the edge against the top row; and in rendered frames with six
+levels, pixels next to each other across the edge differ no more than pixels next to
+each other inside.
