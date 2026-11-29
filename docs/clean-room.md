@@ -36,6 +36,13 @@ the work stops there and the question goes to the owner of the project instead.
 - Public descriptions of the classic algorithms listed above.
 - gpui's own source and examples, which is how the canvas is drawn (Apache-2.0).
 
+- For the color and noise work of November 2026 (`docs/studio/ext-okhsl.md`,
+  `docs/studio/ext-noise.md`): Björn Ottosson's two public articles on Oklab (2020) and
+  on Okhsv and Okhsl (2021), and the general description of simplex noise (a skewed
+  lattice, gradients at the corners, a radial falloff). The features themselves came
+  from a list the owner wrote of what popular editor extensions and scripts do; no
+  extension or script was opened, downloaded or read.
+
 No source file of LibreSprite or Aseprite has been opened while writing xd-art.
 
 ## Other editors' files

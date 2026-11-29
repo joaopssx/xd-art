@@ -13,6 +13,7 @@ pub mod external;
 pub mod frames;
 pub mod generator;
 pub mod live;
+pub mod noise;
 pub mod palettes;
 pub mod procedural;
 pub mod recipe;

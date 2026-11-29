@@ -1,0 +1,24 @@
+# Noise
+
+Studio's noise generators make clouds, marble, terrain and water from smooth random
+values. All of it is in `xd_art_gen::noise`; the generators that use it come later in
+this page.
+
+## Simplex noise
+
+`noise::simplex::Simplex` is gradient noise on a simplex lattice in two, three and
+four dimensions: `noise2(x, y)`, `noise3(x, y, z)` and `noise4(x, y, z, w)`, each
+giving a value from -1 to 1. A seed (64 bits) picks a shuffle of 1024 numbers through
+a linear congruential generator, and the shuffle picks a gradient for every lattice
+corner. The same seed and the same point give the same value on every machine; the
+reasons are in [decisions.md](../decisions.md) (2026-11-29).
+
+Values are 0 on the lattice points, change smoothly in between, and average about 0.
+Their spread was measured on a 160 by 160 grid: a standard deviation of about 0.54 in
+2D, 0.39 in 3D and 0.25 in 4D. The scale that brings the largest values to about 1 was
+found from the largest raw value over 640 000 samples on four seeds, and the result is
+clamped so a rarer larger value stays in range. `noise::unit` turns a value into
+0 to 1 and `noise::gray` into a gray level.
+
+`noise::fill` writes any noise into a buffer row by row, split across threads, with
+nothing allocated per cell, and stops when the generator is cancelled.

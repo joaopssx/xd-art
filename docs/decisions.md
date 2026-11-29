@@ -802,3 +802,17 @@ advance: there is no kerning, no ligatures and no shaping, so scripts that need 
 (Arabic, Devanagari and the like) and right to left text do not come out right. Doing
 better means a shaping library, which can come later without changing how fonts are
 listed or named.
+
+## 2026-11-29: simplex noise of its own
+
+The noise generators need smooth gradient noise in two, three and four dimensions that
+gives the same values for the same seed everywhere. I wrote it from the general idea
+of simplex noise (skew the grid into simplices, put a hashed gradient at each corner,
+fade each corner's share with the distance) instead of reproducing a published
+implementation, so its values are xd-art's own and will not match another program's
+noise for the same seed. The gradients are small integer vectors made unit length with
+`sqrt` rather than angles through `sin` and `cos`, because the square root is rounded
+the same on every machine and the trigonometric functions are not guaranteed to be.
+The falloff radius is the one that makes every corner's share reach zero at the far
+side of the simplex, so the noise has no seams; a larger radius looks a little softer
+but needs more corners per point to stay seamless.
