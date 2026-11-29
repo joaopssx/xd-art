@@ -102,3 +102,25 @@ in the shortcut editor like any other, under "color window".
 
 Which buttons the window shows is chosen in the preferences, under Look: one switch
 for each.
+
+## Harmonies
+
+`xd_art_core::harmony` places colors around the hue circle from a base color. The
+hues are turns and wrap past zero, so a complement of 270 degrees is 90 and an
+analogous pair around 5 degrees is 335 and 35. The schemes:
+
+- complementary: the opposite hue;
+- analogous: the hues on each side, 30 degrees away to start with;
+- triad: thirds of the circle;
+- rectangle: two pairs of opposites, 60 degrees apart to start with;
+- square: quarters of the circle;
+- split complementary: the two hues on each side of the opposite one, 30 degrees
+  from it to start with;
+- monochromatic: the same hue, with the lightness two and four tenths up and down
+  (kept inside the range).
+
+All but the monochromatic one keep the base's saturation and lightness and only turn
+its hue. The color window works them out on Okhsl's hue, where a quarter turn looks
+like a quarter turn whatever the colors; the older harmonies of the color panel turn
+HSV's hue (`color.md`). For the three that have a spread, `spread_at` turns the
+place a marker was dragged to back into a spread.
