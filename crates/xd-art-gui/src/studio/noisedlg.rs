@@ -281,6 +281,102 @@ impl Settings {
     }
 }
 
+/// A preset: only the look of the noise and its colors. The size, the mode and the
+/// frames stay as they are when one is picked.
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub struct Look {
+    scale: f64,
+    octaves: u32,
+    lacunarity: f64,
+    gain: f64,
+    levels: u32,
+    tile: bool,
+    colors: ([u8; 3], [u8; 3]),
+}
+
+/// The presets that come with Studio.
+pub const BUILT_IN: [(&str, Look); 4] = [
+    (
+        mark("clouds"),
+        Look {
+            scale: 48.0,
+            octaves: 5,
+            lacunarity: 2.0,
+            gain: 0.5,
+            levels: 0,
+            tile: false,
+            colors: ([96, 150, 220], [250, 250, 255]),
+        },
+    ),
+    (
+        mark("marble"),
+        Look {
+            scale: 24.0,
+            octaves: 7,
+            lacunarity: 2.2,
+            gain: 0.65,
+            levels: 0,
+            tile: false,
+            colors: ([70, 64, 60], [236, 232, 224]),
+        },
+    ),
+    (
+        mark("terrain"),
+        Look {
+            scale: 40.0,
+            octaves: 6,
+            lacunarity: 2.0,
+            gain: 0.5,
+            levels: 8,
+            tile: false,
+            colors: ([38, 74, 34], [232, 222, 190]),
+        },
+    ),
+    (
+        mark("water"),
+        Look {
+            scale: 20.0,
+            octaves: 3,
+            lacunarity: 2.5,
+            gain: 0.4,
+            levels: 5,
+            tile: true,
+            colors: ([12, 40, 92], [96, 172, 224]),
+        },
+    ),
+];
+
+impl Settings {
+    /// These settings with `look`'s noise and colors.
+    #[must_use]
+    pub fn with_look(mut self, look: &Look) -> Self {
+        let f = &mut self.field;
+        f.scale = look.scale;
+        f.octaves.count = look.octaves;
+        f.octaves.lacunarity = look.lacunarity;
+        f.octaves.gain = look.gain;
+        f.levels = look.levels;
+        f.tile = look.tile;
+        self.colors = look.colors;
+        self
+    }
+
+    /// The look of these settings, as a preset keeps it.
+    #[must_use]
+    pub fn look(&self) -> Look {
+        let f = &self.field;
+        Look {
+            scale: f.scale,
+            octaves: f.octaves.count,
+            lacunarity: f.octaves.lacunarity,
+            gain: f.octaves.gain,
+            levels: f.levels,
+            tile: f.tile,
+            colors: self.colors,
+        }
+    }
+}
+
 /// The open dialog.
 pub struct NoiseDialog {
     /// The settings.
@@ -294,6 +390,10 @@ pub struct NoiseDialog {
     /// Previews asked for; an older one that arrives late is dropped.
     asked: u64,
     task: Option<Task<()>>,
+    /// The presets the user saved.
+    pub saved: Vec<(String, Settings)>,
+    /// The picture being made, which this stops.
+    making: Option<(Cancel, Task<()>)>,
 }
 
 /// `values` (`0..=1`) painted from `low` to `high`, as BGRA bytes, each cell `cell`
@@ -318,6 +418,9 @@ impl Studio {
     /// Opens the dialog, with the settings it had last time, or closes it.
     pub(crate) fn toggle_noise_dialog(&mut self, cx: &mut Context<Self>) {
         if let Some(d) = self.noise_dlg.take() {
+            if let Some((c, _)) = &d.making {
+                c.cancel();
+            }
             let mut store = super::noisestore::load();
             store.last = Some(d.settings);
             if let Err(e) = super::noisestore::save(&store) {
@@ -326,7 +429,8 @@ impl Studio {
             cx.notify();
             return;
         }
-        let mut settings = super::noisestore::load().last.unwrap_or_default();
+        let store = super::noisestore::load();
+        let mut settings = store.last.unwrap_or_default();
         if settings == Settings::default() {
             let (fg, bg) = (self.tools.fg, self.tools.bg);
             settings.colors = ([bg[0], bg[1], bg[2]], [fg[0], fg[1], fg[2]]);
@@ -338,8 +442,100 @@ impl Studio {
             per_pixel: None,
             asked: 0,
             task: None,
+            saved: store.presets,
+            making: None,
         });
         self.preview_noise(cx);
+    }
+
+    /// Keeps the current look under `name`, replacing a preset of the same name.
+    pub(crate) fn save_noise_preset(&mut self, name: &str, cx: &mut Context<Self>) {
+        let name = name.trim();
+        let Some(d) = self.noise_dlg.as_mut() else {
+            return;
+        };
+        if name.is_empty() {
+            return;
+        }
+        d.saved.retain(|(n, _)| n != name);
+        d.saved.push((name.to_owned(), d.settings));
+        let mut store = super::noisestore::load();
+        store.presets.clone_from(&d.saved);
+        if let Err(e) = super::noisestore::save(&store) {
+            self.notice = Some(e.into());
+        }
+        cx.notify();
+    }
+
+    /// Forgets the user's preset `i`.
+    fn drop_noise_preset(&mut self, i: usize, cx: &mut Context<Self>) {
+        let Some(d) = self.noise_dlg.as_mut() else {
+            return;
+        };
+        if i < d.saved.len() {
+            d.saved.remove(i);
+            let mut store = super::noisestore::load();
+            store.presets.clone_from(&d.saved);
+            if let Err(e) = super::noisestore::save(&store) {
+                self.notice = Some(e.into());
+            }
+        }
+        cx.notify();
+    }
+
+    /// Makes the picture at its real size in the background, and opens it as a new
+    /// sprite when done; a second press stops it.
+    fn make_noise(&mut self, cx: &mut Context<Self>) {
+        let Some(d) = self.noise_dlg.as_mut() else {
+            return;
+        };
+        if let Some((c, _)) = d.making.take() {
+            c.cancel();
+            cx.notify();
+            return;
+        }
+        let s = d.settings;
+        let cancel = Cancel::new();
+        let stop = cancel.clone();
+        let task = cx.spawn(async move |this, cx| {
+            let made = cx
+                .background_executor()
+                .spawn(async move {
+                    let frames = match s.mode {
+                        Mode::Still => vec![s.field.render(s.size, s.colors, &stop)?],
+                        Mode::Animated => {
+                            s.field.render_frames(s.size, s.colors, &s.motion, &stop)?
+                        }
+                    };
+                    let ms = if s.mode == Mode::Animated {
+                        s.motion.duration_ms()
+                    } else {
+                        100
+                    };
+                    xd_art_gen::noise::sprite::new_sprite(&frames, ms)
+                })
+                .await;
+            this.update(cx, |st, cx| {
+                if let Some(d) = st.noise_dlg.as_mut() {
+                    d.making = None;
+                }
+                match made {
+                    Ok(sprite) => {
+                        st.untitled += 1;
+                        let n = st.untitled;
+                        st.add(super::session::Session::new(sprite, n), cx);
+                    }
+                    Err(xd_art_gen::Error::Cancelled) => {
+                        st.notice = Some(tr("stopped").to_owned().into());
+                    }
+                    Err(e) => st.notice = Some(e.to_string().into()),
+                }
+                cx.notify();
+            })
+            .ok();
+        });
+        d.making = Some((cancel, task));
+        cx.notify();
     }
 
     /// Changes the settings with `f` and asks for a new preview.
@@ -509,6 +705,51 @@ impl Studio {
                     |st, _, _, cx| st.tweak_noise(|s| s.colors = (s.colors.1, s.colors.0), cx),
                 )),
             );
+        let presets = div()
+            .flex()
+            .flex_wrap()
+            .gap_1()
+            .child(div().text_color(t.muted).child(tr("presets").to_owned()))
+            .children(BUILT_IN.iter().enumerate().map(|(i, (name, look))| {
+                let look = *look;
+                form::chip(
+                    ("noise-preset", i),
+                    tr(name).to_owned(),
+                    s.look() == look,
+                    t,
+                )
+                .on_click(cx.listener(move |st, _, _, cx| {
+                    st.tweak_noise(|s| *s = s.with_look(&look), cx);
+                }))
+            }))
+            .children(d.saved.iter().enumerate().map(|(i, (name, p))| {
+                let look = p.look();
+                div()
+                    .flex()
+                    .child(
+                        form::chip(("noise-mine", i), name.clone(), s.look() == look, t).on_click(
+                            cx.listener(move |st, _, _, cx| {
+                                st.tweak_noise(|s| *s = s.with_look(&look), cx);
+                            }),
+                        ),
+                    )
+                    .child(
+                        div()
+                            .id(("noise-forget", i))
+                            .px_1()
+                            .text_color(t.muted)
+                            .hover(|d| d.text_color(t.text))
+                            .on_click(cx.listener(move |st, _, _, cx| st.drop_noise_preset(i, cx)))
+                            .child("x"),
+                    )
+            }))
+            .child(self.field_view(Target::NoisePreset, t).unwrap_or_else(|| {
+                form::button("noise-save-preset", tr("save as a preset").to_owned(), t)
+                    .on_click(
+                        cx.listener(|st, _, _, cx| st.open_field(Target::NoisePreset, "", cx)),
+                    )
+                    .into_any_element()
+            }));
         let picture = d.preview.as_ref().map(|(_, img)| {
             div()
                 .size(px(192.0))
@@ -555,13 +796,35 @@ impl Studio {
                 .child(modes)
                 .children(rows)
                 .child(colors)
+                .child(presets)
                 .children(note.map(|n| div().text_color(t.muted).child(n)))
                 .child(
-                    div().flex().gap_2().child(
-                        form::button("noise-close", tr("close").to_owned(), t)
-                            .on_click(cx.listener(|st, _, _, cx| st.toggle_noise_dialog(cx))),
-                    ),
+                    div()
+                        .flex()
+                        .gap_2()
+                        .child(
+                            form::button(
+                                "noise-make",
+                                tr(if d.making.is_some() {
+                                    mark("stop")
+                                } else {
+                                    mark("make as a new sprite")
+                                })
+                                .to_owned(),
+                                t,
+                            )
+                            .on_click(cx.listener(|st, _, _, cx| st.make_noise(cx))),
+                        )
+                        .child(
+                            form::button("noise-close", tr("close").to_owned(), t)
+                                .on_click(cx.listener(|st, _, _, cx| st.toggle_noise_dialog(cx))),
+                        ),
                 )
+                .children(d.making.is_some().then(|| {
+                    div()
+                        .text_color(t.muted)
+                        .child(tr("making the picture").to_owned())
+                }))
                 .into_any_element(),
         )
     }
@@ -627,6 +890,28 @@ mod tests {
         assert_eq!(back.field.octaves.count, 16);
         assert_eq!(back.colors.0, Settings::default().colors.0);
         assert_eq!(back.field.origin[0], 10_000.0);
+    }
+
+    #[test]
+    fn a_preset_changes_the_look_and_keeps_the_size_and_frames() {
+        let s = Settings {
+            size: (100, 50),
+            mode: Mode::Animated,
+            ..Settings::default()
+        };
+        let (_, water) = BUILT_IN[3];
+        let w = s.with_look(&water);
+        assert_eq!((w.size, w.mode, w.motion), (s.size, s.mode, s.motion));
+        assert!(w.field.tile);
+        assert_eq!(w.look(), water);
+        for (_, look) in BUILT_IN {
+            let p = Settings::default().with_look(&look);
+            for i in 0..NUMBERS.len() {
+                let mut q = p;
+                q.set(i, p.get(i));
+                assert_eq!(q, p, "a built-in preset is inside every range");
+            }
+        }
     }
 
     #[test]

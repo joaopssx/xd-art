@@ -423,6 +423,7 @@ pub(crate) static TABLE: &[(&str, &str)] = &[
         "closest color only; flat areas, hard edges",
         "só a cor mais próxima; áreas chapadas, bordas duras",
     ),
+    ("clouds", "nuvens"),
     (
         "clustered dots, like print halftone",
         "pontos agrupados, como retícula de impressão",
@@ -999,6 +1000,7 @@ pub(crate) static TABLE: &[(&str, &str)] = &[
     ("made {0} x {1}", "feito {0} x {1}"),
     ("magic wand", "varinha mágica"),
     ("make", "fazer"),
+    ("make as a new sprite", "gerar como sprite novo"),
     ("make ramp", "criar rampa"),
     (
         "make the active layer the background, or not",
@@ -1008,7 +1010,9 @@ pub(crate) static TABLE: &[(&str, &str)] = &[
         "make the bottom layer the background, or not",
         "tornar a camada de baixo o fundo, ou não",
     ),
+    ("making the picture", "gerando a imagem"),
     ("manage extensions", "gerenciar extensões"),
+    ("marble", "mármore"),
     ("margin", "margem"),
     (
         "mark a range of the palette first",
@@ -1356,6 +1360,7 @@ pub(crate) static TABLE: &[(&str, &str)] = &[
     ("post-processing", "acabamento"),
     ("power of two sides", "lados em potência de dois"),
     ("preferences", "preferências"),
+    ("presets", "predefinições"),
     ("press keys", "pressione as teclas"),
     ("preview", "prévia"),
     ("preview, click for exact", "prévia, clique para o exato"),
@@ -1458,6 +1463,7 @@ pub(crate) static TABLE: &[(&str, &str)] = &[
     ("save", "salvar"),
     ("save a copy", "salvar uma cópia"),
     ("save as", "salvar como"),
+    ("save as a preset", "salvar como predefinição"),
     ("save recipe", "salvar receita"),
     (
         "save the selection as a picture",
@@ -1668,6 +1674,7 @@ pub(crate) static TABLE: &[(&str, &str)] = &[
     ("stop", "parar"),
     ("stop at cells of", "parar em células de"),
     ("stop the running script", "parar o script em execução"),
+    ("stopped", "interrompido"),
     (
         "store repeated frames once",
         "guardar quadros repetidos uma vez",
@@ -1694,6 +1701,7 @@ pub(crate) static TABLE: &[(&str, &str)] = &[
     ("take back", "revogar"),
     ("take back all", "revogar todas"),
     ("target colors", "cores-alvo"),
+    ("terrain", "terreno"),
     ("tetrad", "tétrade"),
     ("text size", "tamanho do texto"),
     (
@@ -1955,6 +1963,7 @@ pub(crate) static TABLE: &[(&str, &str)] = &[
     ("visible layers only", "só camadas visíveis"),
     ("warm", "quente"),
     ("warnings", "avisos"),
+    ("water", "água"),
     ("what is seen", "o que se vê"),
     (
         "what scripts were allowed for good; a script that changes asks again",

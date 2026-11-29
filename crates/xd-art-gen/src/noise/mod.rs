@@ -19,6 +19,7 @@
 pub mod field;
 pub mod fractal;
 pub mod simplex;
+pub mod sprite;
 
 use xd_art_core::cancel::Cancel;
 

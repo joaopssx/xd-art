@@ -130,3 +130,20 @@ says about how long, from what the preview took per pixel.
 The settings the dialog was closed with come back when it opens again, in this
 session or the next: they are kept in `noise.json` next to the config file, read only
 when the dialog opens.
+
+### Presets and making the picture
+
+Four presets come with the dialog: clouds (large soft shapes, sky blue to white),
+marble (many strong octaves, dark to light stone), terrain (eight flat levels, from
+green lowland to sand) and water (a few octaves cut into five levels, tileable, deep
+to light blue). A preset only fills in the look: scale, octaves, lacunarity, gain,
+levels, tiling and the two colors. The size, the mode and the frames stay as they
+were. "Save as a preset" keeps the current look under a name of one's choosing
+(saving under a name already there replaces it), and the small x next to a preset of
+one's own forgets it. The user's presets are in the same `noise.json`.
+
+"Make as a new sprite" makes the picture at its real size in the background and opens
+it as a new sprite: one frame, or one frame per frame of the animation, each lasting
+1000 / fps milliseconds (`xd_art_gen::noise::sprite::new_sprite`). While it works the
+button reads "stop" and stops it; closing the dialog stops it too, and nothing is
+opened then.

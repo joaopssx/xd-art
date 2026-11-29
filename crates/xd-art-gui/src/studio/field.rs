@@ -58,6 +58,8 @@ pub enum Target {
     OkHex,
     /// Number `i` of the noise dialog.
     NoiseValue(u8),
+    /// The name a noise preset is saved under.
+    NoisePreset,
 }
 
 /// An open field.
@@ -182,6 +184,7 @@ impl Studio {
             Target::OkAxis(i) => self.color_axis_typed(i, &f.text, cx),
             Target::OkHex => self.color_text(&f.text, cx),
             Target::NoiseValue(i) => self.noise_typed(i, &f.text, cx),
+            Target::NoisePreset => self.save_noise_preset(&f.text, cx),
             Target::KernelWeight(_) | Target::KernelDivisor | Target::KernelBias => {
                 self.kernel_typed(&f.target, &f.text, cx);
             }
