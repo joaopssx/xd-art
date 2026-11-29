@@ -409,6 +409,32 @@ fn script_errors_name_the_line_in_json() {
 }
 
 #[test]
+fn the_hue_filter_runs_from_the_command_line() {
+    let d = workdir("hue");
+    let a = sample(&d);
+    let out_dir = d.join("turned");
+    let out = bin()
+        .args(["command", "HueFilter", "hue=180", "grays=ignore"])
+        .arg(&a)
+        .arg("--out")
+        .arg(&out_dir)
+        .output()
+        .unwrap();
+    assert!(
+        out.status.success(),
+        "{}",
+        String::from_utf8_lossy(&out.stderr)
+    );
+    let before = xd_art_core::io::load(&a).unwrap();
+    let after = xd_art_core::io::load(&out_dir.join("in.png")).unwrap();
+    let [r0, g0, b0, _] = before.get(40, 20).unwrap();
+    let [r1, g1, b1, _] = after.get(40, 20).unwrap();
+    let hue = |c: [u8; 3]| xd_art_core::hsl::to_hsl(c)[0];
+    let turn = (hue([r1, g1, b1]) - hue([r0, g0, b0])).rem_euclid(1.0);
+    assert!((turn - 0.5).abs() < 0.01, "half a turn: {turn}");
+}
+
+#[test]
 fn command_runs_one_studio_command_over_many_files() {
     let d = workdir("command");
     let a = sample(&d);

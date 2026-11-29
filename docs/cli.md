@@ -254,7 +254,14 @@ refused, with exit code 2.
 ```text
 xd-art-cli command ChangeColorMode mode=indexed dither=40 sprites/*.png -o indexed
 xd-art-cli command RoundDurations step=20 walk.xda run.xda --in-place --json
+xd-art-cli command HueFilter hue=-30 saturation=10 grays=cool strength=40 art/*.png -o cooler
 ```
+
+`HueFilter` is the hue and saturation filter (`docs/studio/filters.md`): `hue` in
+degrees from -180 to 180, `saturation` and `lightness` in points from -100 to 100,
+`space` (`hsl` or `hsv`), `grays` (`ignore`, `cool`, `warm` or `desaturate`), the
+`strength` of cooling or warming from 0 to 100, and `palette=true` to change only the
+palette. A Lua script runs the same with `app.command('HueFilter', { hue = 120 })`.
 
 With `--json`, every file gives one line, `{"input":"a.png","output":"out/a.png","ok":true}`
 or the same with `"ok":false,"error":"..."`. The exit code is 1 when any file failed.

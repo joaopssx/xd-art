@@ -230,3 +230,7 @@ The dialog ("hue and saturation filter" in the command palette) has steppers for
 (5 degrees a click, going round), saturation and lightness (5 points a click), HSL or
 HSV, the four choices for grays and, for cooling and warming, their strength. The
 canvas shows the result while they change, like every filter here.
+
+Scripts and the command line run it as the document command `HueFilter`, on the
+active layer in the frame shown, with the same settings as named parameters (see
+`docs/cli.md`).

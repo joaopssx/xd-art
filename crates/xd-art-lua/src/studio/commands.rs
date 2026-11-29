@@ -501,6 +501,76 @@ pub const COMMANDS: &[Command] = &[
             filter_here(c, &Filter::Despeckle(d))
         },
     },
+    Command {
+        name: "HueFilter",
+        about: "shifts hue, saturation and lightness of the active layer in the frame shown",
+        params: &[
+            p("hue", Kind::Number, false, "degrees to turn, -180 to 180"),
+            p(
+                "saturation",
+                Kind::Number,
+                false,
+                "points to add, -100 to 100",
+            ),
+            p(
+                "lightness",
+                Kind::Number,
+                false,
+                "points to add, -100 to 100",
+            ),
+            p("space", Kind::Text, false, "hsl (the default) or hsv"),
+            p(
+                "grays",
+                Kind::Text,
+                false,
+                "ignore (the default), cool, warm or desaturate",
+            ),
+            p(
+                "strength",
+                Kind::Number,
+                false,
+                "of cooling or warming, 0 to 100, 50 by default",
+            ),
+            p("palette", Kind::Bool, false, "change the palette only"),
+        ],
+        run: |c, t| {
+            use filter::hue::{Grays, Scope, Shift, Space};
+            let within = |k: &str, lo: i64, hi: i64, d: i64| -> mlua::Result<f32> {
+                let v = num(t, k, d)?;
+                if (lo..=hi).contains(&v) {
+                    Ok(v as f32)
+                } else {
+                    Err(fail(format!("{k} runs from {lo} to {hi}")))
+                }
+            };
+            let space = match t.get::<Option<String>>("space")?.as_deref() {
+                None | Some("hsl") => Space::Hsl,
+                Some("hsv") => Space::Hsv,
+                Some(_) => return Err(fail("space is hsl or hsv")),
+            };
+            let grays = match t.get::<Option<String>>("grays")?.as_deref() {
+                None | Some("ignore") => Grays::Ignore,
+                Some("cool") => Grays::Cool,
+                Some("warm") => Grays::Warm,
+                Some("desaturate") => Grays::Desaturate,
+                Some(_) => return Err(fail("grays is ignore, cool, warm or desaturate")),
+            };
+            let sh = Shift {
+                space,
+                hue: within("hue", -180, 180, 0)?,
+                saturation: within("saturation", -100, 100, 0)?,
+                lightness: within("lightness", -100, 100, 0)?,
+                grays,
+                strength: within("strength", 0, 100, 50)? / 100.0,
+            };
+            let scope = if t.get::<Option<bool>>("palette")?.unwrap_or(false) {
+                Scope::Palette
+            } else {
+                Scope::Image
+            };
+            filter_here(c, &Filter::Hue(sh, scope))
+        },
+    },
 ];
 
 /// The command called `name`.
@@ -646,6 +716,29 @@ mod tests {
         ")
         .unwrap();
         assert_eq!(o.log, [COMMANDS.len().to_string()]);
+    }
+
+    #[test]
+    fn the_hue_filter_turns_the_active_layer() {
+        let o = go(r"
+            local img = image.new(1, 1)
+            img:set(0, 0, color.rgba(255, 0, 0, 255))
+            sprite:newCel(sprite.layer, sprite.frame, img)
+            app.command('HueFilter', { hue = 120 })
+            local c = sprite.layer:cel(sprite.frame).image:get(0, 0)
+            local u = color.unpack(c)
+            print(u.r, u.g, u.b, u.a)
+        ")
+        .unwrap();
+        assert_eq!(o.log, ["0\t255\t0\t255"]);
+        let f = go("app.command('HueFilter', { grays = 'pink' })").unwrap_err();
+        assert!(f.message.contains("grays is"), "{}", f.message);
+        let f = go("app.command('HueFilter', { hue = 400 })").unwrap_err();
+        assert!(
+            f.message.contains("hue runs from -180 to 180"),
+            "{}",
+            f.message
+        );
     }
 
     #[test]
