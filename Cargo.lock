@@ -7113,6 +7113,7 @@ dependencies = [
 name = "xd-art-gen"
 version = "0.1.0"
 dependencies = [
+ "proptest",
  "rayon",
  "serde_json",
  "xd-art-core",

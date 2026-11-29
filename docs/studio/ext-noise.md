@@ -31,3 +31,10 @@ each dimension are written out as constants (a test checks them against their
 formulas) instead of being worked out for every point. `cargo bench -p xd-art-bench
 --bench noise` times a 2D fill of 256 and of 1024 pixels square on every core; the
 numbers are in [performance.md](../performance.md).
+
+The tests pin the values down. A fingerprint of a 64 by 64 grid for seed 7, every
+value rounded to a millionth, is written in the test for 2D, 3D and 4D, and the same
+fingerprints come out of debug and release builds; a change to the noise that alters
+any saved picture fails there first. A property test throws random seeds and points
+between -10 000 and 10 000 at all three and checks that every value is a number from
+-1 to 1.

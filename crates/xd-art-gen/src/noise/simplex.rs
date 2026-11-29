@@ -308,6 +308,51 @@ mod tests {
         assert!(matches!(r, Err(crate::Error::Cancelled)));
     }
 
+    /// A fingerprint of a grid of values for seed 7, each rounded to a millionth.
+    fn fingerprint(dims: usize) -> u64 {
+        let n = Simplex::new(7);
+        let mut h = 0xcbf2_9ce4_8422_2325u64;
+        for i in 0..64 {
+            for j in 0..64 {
+                let (x, y) = (f64::from(i) * 0.137, f64::from(j) * 0.211);
+                let v = match dims {
+                    2 => n.noise2(x, y),
+                    3 => n.noise3(x, y, 0.75),
+                    _ => n.noise4(x, y, 0.75, -1.25),
+                };
+                for b in ((v * 1e6).round() as i64).to_le_bytes() {
+                    h = (h ^ u64::from(b)).wrapping_mul(0x0100_0000_01b3);
+                }
+            }
+        }
+        h
+    }
+
+    /// Changing these means every saved noise picture comes out different: only on
+    /// purpose, and the pictures in recipes are made again.
+    #[test]
+    fn the_values_for_a_seed_stay_the_same() {
+        assert_eq!(fingerprint(2), 0x8a67_8b86_02c0_0539);
+        assert_eq!(fingerprint(3), 0x17ce_7914_48b8_4446);
+        assert_eq!(fingerprint(4), 0x328d_12ce_a33b_53a3);
+    }
+
+    proptest::proptest! {
+        #[test]
+        fn every_value_is_in_range(
+            seed: u64,
+            x in -1e4f64..1e4,
+            y in -1e4f64..1e4,
+            z in -1e4f64..1e4,
+            w in -1e4f64..1e4,
+        ) {
+            let n = Simplex::new(seed);
+            for v in [n.noise2(x, y), n.noise3(x, y, z), n.noise4(x, y, z, w)] {
+                proptest::prop_assert!(v.is_finite() && (-1.0..=1.0).contains(&v));
+            }
+        }
+    }
+
     #[test]
     fn lattice_points_are_zero() {
         let n = Simplex::new(9);
