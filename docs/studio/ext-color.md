@@ -18,3 +18,20 @@ of 8-bit colors through LAB and LCH and back to the same bytes. A color outside 
 until it fits, found by halving; the conversion says when that happened, so tools can
 count the cut pixels. The two matrices are the published seven-digit ones, inverse to
 about 1e-7, so "fits" allows a millionth outside.
+
+## Blending two layers in LAB or LCH
+
+`xd_art_paint::labmix` mixes two colors in CIELAB, along a straight line, or in LCH,
+where lightness, chroma and hue move each on their own and the hue turns the short
+way, the long way, clockwise or counterclockwise. RGB mixing passes through dull grays
+between two hues; in LAB the middle keeps a lightness between the two ends (yellow and
+blue meet near L 65, not at a middle gray), and in LCH it keeps the chroma as well.
+Alpha mixes straight, and where one side is transparent the other side's color is
+taken, so edges do not darken.
+
+`blend_layers` blends two layers in each of the given frames onto a new layer called
+"blend" above the second one, as one undo step. The amount of the second layer is one
+number from 0 to 1, or comes pixel by pixel from a third layer's lightness (black is
+all of the first, white all of the second). A blend can describe colors sRGB cannot
+show; those keep lightness and hue and have their chroma cut, and the function counts
+how many pixels that happened to.

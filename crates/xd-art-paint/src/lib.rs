@@ -29,6 +29,7 @@ pub mod filter;
 pub mod fonts;
 pub mod gradient;
 pub mod ink;
+pub mod labmix;
 pub mod line;
 pub mod normal;
 pub mod onion;
