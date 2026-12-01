@@ -219,3 +219,13 @@ not cyan. On RGB, RYB and RYGB they keep HSL's saturation and lightness.
 
 The batch shift of hue, saturation and lightness, with its choice for the grays, is a
 filter like the others: see "Hue and saturation" in [filters.md](filters.md).
+
+## Wheels for other spaces
+
+What a place on the wheel means is a `wheel::Map`. Okhsl is laid over the edge of
+sRGB, so every place is a color the screen can show. CIE LCH is not: its radius is
+chroma from 0 to 150, more than any sRGB color has at most hues, so part of the disc
+describes colors sRGB cannot show. Those places are drawn at a third of their opacity
+in the nearest color that fits, and the pixels just inside the edge of sRGB are drawn
+light, an outline of the gamut on the wheel. The pictures are kept per map, size and
+lightness like before.
