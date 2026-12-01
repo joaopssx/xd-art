@@ -497,6 +497,21 @@ impl Studio {
                     },
                 ));
                 out.push(chip(
+                    "replace-lightness",
+                    tr(mark("keep lightness")).to_owned(),
+                    first.keep_lightness,
+                    t,
+                    cx,
+                    |d, _| {
+                        if let Filter::Replace(r) = &mut d.filter {
+                            let on = !r[0].keep_lightness;
+                            for x in r {
+                                x.keep_lightness = on;
+                            }
+                        }
+                    },
+                ));
+                out.push(chip(
                     "replace-add",
                     tr(mark("add a pair: foreground to background")).to_owned(),
                     false,

@@ -76,6 +76,12 @@ within the same tolerance, which takes colors close the way the eye sees them; a
 `contiguous`, which keeps only the matching pixels joined through their sides to the
 one clicked, like the wand, with any of the three ways of comparing.
 
+The dialog offers all three ways ("by channels", "by hue", "by LAB"). "Only joined"
+keeps the matching pixels joined to the pixel under the pointer when it is over the
+sprite, or else to the first pixel of exactly the current color. The result can
+replace the selection there was, add to it, take from it or keep only where both are,
+and the canvas shows the combined result while the settings change.
+
 ## Growing, shrinking and borders
 
 Growing, shrinking and taking the border of a selection use an exact Euclidean

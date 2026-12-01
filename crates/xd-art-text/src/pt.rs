@@ -348,6 +348,7 @@ pub(crate) static TABLE: &[(&str, &str)] = &[
     ("brush saved", "pincel salvo"),
     ("built in", "embutidas"),
     ("built-in palettes", "paletas embutidas"),
+    ("by LAB", "por LAB"),
     ("by channels", "por canais"),
     ("by hue", "por matiz"),
     ("by layer", "por camada"),
@@ -936,6 +937,7 @@ pub(crate) static TABLE: &[(&str, &str)] = &[
         "keep current settings as a variation",
         "guardar as configurações atuais como variação",
     ),
+    ("keep lightness", "manter a luminosidade"),
     ("keep the image's shape", "manter o formato da imagem"),
     ("keep the picture", "manter a imagem"),
     (
@@ -1274,6 +1276,7 @@ pub(crate) static TABLE: &[(&str, &str)] = &[
         "só imagens PNG podem ser coladas",
     ),
     ("only inside the selection", "só dentro da seleção"),
+    ("only joined", "só as ligadas"),
     (
         "only one frame fits: the others need numbered files or a sheet",
         "só cabe um quadro: os outros precisam de arquivos numerados ou de uma folha",

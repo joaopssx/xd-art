@@ -1,11 +1,13 @@
 //! The "select by color" dialog: every pixel of the active layer close to the current
-//! color, by channels or by hue, shown live as the selection while the tolerance and
-//! the way of comparing change. Cancelling puts back the selection there was before.
+//! color, by channels, by hue or by LAB distance, everywhere or only joined to one
+//! point, and replacing, adding to, taking from or meeting the selection there was.
+//! It shows live as the selection while the settings change; cancelling puts back the
+//! selection there was before.
 
 use gpui::{AnyElement, Context, div, prelude::*, px};
 use xd_art_doc::color::Rgba;
 use xd_art_doc::selection::{Mask, Op};
-use xd_art_paint::select::{By, range};
+use xd_art_paint::select::{By, contiguous, range};
 use xd_art_text::{fill, mark, tr};
 use xd_art_ui::theme::{self, Palette};
 
@@ -20,6 +22,10 @@ pub struct RangeDialog {
     pub by: By,
     /// Per channel, or degrees of hue.
     pub tolerance: u8,
+    /// Only the matching pixels joined to this point, when set.
+    pub joined: Option<(i32, i32)>,
+    /// How the result meets the selection there was.
+    pub op: Op,
     /// The selection when the dialog opened, put back on cancel.
     before: Option<Mask>,
 }
@@ -28,8 +34,37 @@ pub struct RangeDialog {
 #[must_use]
 pub fn preview(doc: &Session, d: &RangeDialog) -> Option<Mask> {
     let layer = doc.layer?;
-    let m = range(&doc.sprite, layer, doc.frame, d.target, d.by, d.tolerance);
+    let s = &doc.sprite;
+    let found = match d.joined {
+        Some(at) => contiguous(s, layer, doc.frame, at, d.by, d.tolerance),
+        None => range(s, layer, doc.frame, d.target, d.by, d.tolerance),
+    };
+    let m = match (&d.before, d.op) {
+        (Some(before), op) if op != Op::Replace => {
+            let mut m = before.clone();
+            m.combine(&found, op);
+            m
+        }
+        _ => found,
+    };
     (!m.is_empty()).then_some(m)
+}
+
+/// Where "joined" grows from: the pixel under `pointer` (sprite coordinates) when it is
+/// on the sprite, or else the first pixel of exactly `target` in reading order.
+#[must_use]
+pub fn seed(doc: &Session, pointer: Option<(i32, i32)>, target: Rgba) -> Option<(i32, i32)> {
+    let s = &doc.sprite;
+    let (w, h) = s.size();
+    if let Some((x, y)) = pointer.filter(|&(x, y)| x >= 0 && y >= 0 && x < w as i32 && y < h as i32)
+    {
+        return Some((x, y));
+    }
+    let layer = doc.layer?;
+    let exact = range(s, layer, doc.frame, target, By::Channels, 0);
+    (0..h as i32)
+        .flat_map(|y| (0..w as i32).map(move |x| (x, y)))
+        .find(|&(x, y)| exact.get(x, y) > 0)
 }
 
 impl Studio {
@@ -50,6 +85,8 @@ impl Studio {
             target: self.tools.fg,
             by: By::Channels,
             tolerance: 0,
+            joined: None,
+            op: Op::Replace,
             before: doc.sprite.selection().cloned(),
         };
         self.range_dlg = Some(d);
@@ -66,6 +103,25 @@ impl Studio {
             doc.sprite.put_selection(m);
         }
         cx.notify();
+    }
+
+    /// Turns "only joined" on, growing from the pixel under the pointer, or off.
+    fn toggle_joined(&mut self, cx: &mut Context<Self>) {
+        let pointer = self.doc().map(|doc| {
+            let (x, y) = doc.camera.to_sprite(self.local(self.last_pointer));
+            (x.floor() as i32, y.floor() as i32)
+        });
+        if let (Some(doc), Some(d)) = (self.docs.get(self.active), self.range_dlg.as_ref()) {
+            let at = if d.joined.is_some() {
+                None
+            } else {
+                seed(doc, pointer, d.target)
+            };
+            if let Some(d) = self.range_dlg.as_mut() {
+                d.joined = at;
+            }
+        }
+        self.refresh_range(cx);
     }
 
     /// Keeps the selection: the one from before goes on the reselect stack.
@@ -174,6 +230,44 @@ impl Studio {
                                     s.refresh_range(cx);
                                 }),
                             ),
+                        )
+                        .child(
+                            button("range-lab", tr(mark("by LAB")), d.by == By::Lab).on_click(
+                                cx.listener(|s, _, _, cx| {
+                                    if let Some(d) = s.range_dlg.as_mut() {
+                                        d.by = By::Lab;
+                                    }
+                                    s.refresh_range(cx);
+                                }),
+                            ),
+                        ),
+                )
+                .child(
+                    div()
+                        .flex()
+                        .flex_wrap()
+                        .gap_1()
+                        .child(
+                            button("range-joined", tr(mark("only joined")), d.joined.is_some())
+                                .on_click(cx.listener(|s, _, _, cx| s.toggle_joined(cx))),
+                        )
+                        .children(
+                            [
+                                (Op::Replace, mark("replace"), "range-replace"),
+                                (Op::Add, mark("add"), "range-add"),
+                                (Op::Subtract, mark("subtract"), "range-subtract"),
+                                (Op::Intersect, mark("intersect"), "range-intersect"),
+                            ]
+                            .map(|(op, label, id)| {
+                                button(id, tr(label), d.op == op).on_click(cx.listener(
+                                    move |s, _, _, cx| {
+                                        if let Some(d) = s.range_dlg.as_mut() {
+                                            d.op = op;
+                                        }
+                                        s.refresh_range(cx);
+                                    },
+                                ))
+                            }),
                         ),
                 )
                 .child(
@@ -259,6 +353,8 @@ mod tests {
             target: [200, 30, 30, 255],
             by: By::Channels,
             tolerance: 0,
+            joined: None,
+            op: Op::Replace,
             before: None,
         };
         assert_eq!(preview(&d, &dlg).map(|m| m.count()), Some(1));
@@ -268,5 +364,20 @@ mod tests {
         dlg.target = [1, 2, 3, 100];
         dlg.by = By::Channels;
         assert_eq!(preview(&d, &dlg), None, "nothing that close");
+        // Added to a selection there was, the result keeps both.
+        dlg.target = [200, 30, 30, 255];
+        let mut before = Mask::new(d.sprite.size().0, d.sprite.size().1);
+        before.set(3, 0, 255);
+        dlg.before = Some(before);
+        dlg.op = Op::Add;
+        let n = preview(&d, &dlg).map(|m| m.count());
+        dlg.op = Op::Replace;
+        assert_eq!(n, preview(&d, &dlg).map(|m| m.count() + 1));
+        assert_eq!(seed(&d, Some((0, 0)), dlg.target), Some((0, 0)));
+        assert_eq!(
+            seed(&d, Some((-4, 0)), [1, 1, 1, 1]),
+            None,
+            "off the sprite and nowhere"
+        );
     }
 }

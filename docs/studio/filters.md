@@ -61,7 +61,8 @@ both scales, and the two alpha choices.
 A replacement can also keep each pixel's lightness: a matching pixel then takes only
 the hue and chroma of the "to" color (in CIELAB) at its own lightness, so a shaded red
 area turns into a shaded blue one instead of one flat blue. A test turns a dark and a
-light red into blues of the same lightness.
+light red into blues of the same lightness. In the dialog it is "keep lightness", next to "keep
+alpha", and "hold to see the original" compares while the preview shows the result.
 
 ## Invert
 
