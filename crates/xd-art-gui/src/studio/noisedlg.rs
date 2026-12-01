@@ -1018,7 +1018,7 @@ mod tests {
         };
         let (field, size) = s.reduced(96);
         assert_eq!(size, (96, 48));
-        let n = xd_art_gen::noise::simplex::Simplex::new(s.field.seed);
+        let n = xd_art_gen::noise::field::Noises::new(s.field.seed);
         let full = s.field.at(&n, 200.0, 100.0, s.size);
         let small = field.at(&n, 50.0, 25.0, size);
         assert!((full - small).abs() < 1e-9);

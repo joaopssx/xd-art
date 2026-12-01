@@ -1,6 +1,7 @@
 //! Noise for generators: seeded, smooth and the same on every machine.
 //!
-//! [`simplex`] is gradient noise on a simplex lattice in two to four dimensions,
+//! [`simplex`] is gradient noise on a simplex lattice in two to four dimensions and
+//! [`perlin`] on a square grid;
 //! [`fractal`] adds octaves of it and [`field`] turns settings into a picture. [`fill`]
 //! writes any noise into a buffer row by row
 //! across threads.
@@ -18,6 +19,7 @@
 
 pub mod field;
 pub mod fractal;
+pub mod perlin;
 pub mod simplex;
 pub mod sprite;
 

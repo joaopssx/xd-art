@@ -29,6 +29,7 @@ use xd_art_doc::color::{ColorMode, pack};
 use xd_art_doc::image::Image;
 
 use super::fractal::{self, Octaves};
+use super::perlin::Perlin;
 use super::simplex::Simplex;
 use crate::Result;
 
@@ -49,6 +50,18 @@ pub struct Field {
     pub levels: u32,
     /// Repeats without a seam on both axes.
     pub tile: bool,
+    /// Which noise.
+    pub kind: Kind,
+}
+
+/// The noise a picture is made of.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Hash)]
+pub enum Kind {
+    /// Simplex noise, smooth in every direction.
+    #[default]
+    Simplex,
+    /// Grid noise: a little blockier, its features lined up with the axes.
+    Perlin,
 }
 
 impl Default for Field {
@@ -61,6 +74,27 @@ impl Default for Field {
             octaves: Octaves::default(),
             levels: 0,
             tile: false,
+            kind: Kind::Simplex,
+        }
+    }
+}
+
+/// The noises a seed gives, made once per picture.
+#[derive(Clone, Debug)]
+pub struct Noises {
+    /// Simplex noise.
+    pub simplex: Simplex,
+    /// Grid noise.
+    pub perlin: Perlin,
+}
+
+impl Noises {
+    /// Both noises for `seed`.
+    #[must_use]
+    pub fn new(seed: u64) -> Self {
+        Self {
+            simplex: Simplex::new(seed),
+            perlin: Perlin::new(seed),
         }
     }
 }
@@ -135,7 +169,7 @@ impl Field {
     /// The value at pixel `(x, y)` of a picture of `size`, `0..=1`, with the levels
     /// applied. The size only matters for a tileable picture, whose circles it sets.
     #[must_use]
-    pub fn at(&self, n: &Simplex, x: f64, y: f64, size: (u32, u32)) -> f64 {
+    pub fn at(&self, n: &Noises, x: f64, y: f64, size: (u32, u32)) -> f64 {
         self.sample(n, x, y, size, None)
     }
 
@@ -145,7 +179,7 @@ impl Field {
     #[must_use]
     pub fn sample(
         &self,
-        n: &Simplex,
+        noises: &Noises,
         x: f64,
         y: f64,
         size: (u32, u32),
@@ -165,6 +199,15 @@ impl Field {
             [oz + r * c, r * s]
         });
         let o = &self.octaves;
+        if self.kind == Kind::Perlin {
+            // Grid noise goes along a straight line in time; its tiles and loops
+            // come from periods instead of circles.
+            let z = oz + time.map_or(0.0, |(t, speed)| t * speed);
+            let p = [ox + x * k, oy + y * k, z];
+            let v = fractal::sum(o, p, |q| noises.perlin.noise3(q[0], q[1], q[2], [0; 3]));
+            return quantize(super::unit(v), self.levels);
+        }
+        let n = &noises.simplex;
         let v = match (torus, clock) {
             (Some([a, b, c, d]), Some([e, f])) => {
                 fractal::sum(o, [a, b, c, d, e, f], |q| n.noise6(q))
@@ -202,7 +245,7 @@ impl Field {
         time: Option<(f64, f64)>,
         cancel: &Cancel,
     ) -> Result<Vec<f32>> {
-        let n = Simplex::new(self.seed);
+        let n = Noises::new(self.seed);
         let mut out = vec![0f32; w as usize * h as usize];
         super::fill(&mut out, w as usize, cancel, |x, y| {
             self.sample(&n, x as f64 + 0.5, y as f64 + 0.5, (w, h), time) as f32
@@ -335,7 +378,7 @@ mod tests {
     #[test]
     fn a_tileable_picture_wraps_round_both_edges() {
         // One turn and the start differ by a rounding step of the turn itself.
-        let n = Simplex::new(8);
+        let n = Noises::new(8);
         let f = Field {
             tile: true,
             scale: 7.0,
@@ -389,7 +432,7 @@ mod tests {
 
     #[test]
     fn the_frame_after_the_last_is_the_first() {
-        let n = Simplex::new(21);
+        let n = Noises::new(21);
         for tile in [false, true] {
             let f = Field {
                 tile,
@@ -412,7 +455,7 @@ mod tests {
 
     #[test]
     fn a_tiled_animation_has_no_seam_at_any_moment() {
-        let n = Simplex::new(5);
+        let n = Noises::new(5);
         let f = Field {
             tile: true,
             scale: 4.0,
@@ -464,8 +507,28 @@ mod tests {
     }
 
     #[test]
+    fn perlin_pictures_differ_from_simplex_ones_and_keep_their_range() {
+        let base = Field {
+            scale: 6.0,
+            ..Field::default()
+        };
+        let grid = Field {
+            kind: Kind::Perlin,
+            ..base
+        };
+        let a = base.values((24, 24), &Cancel::new()).unwrap();
+        let b = grid.values((24, 24), &Cancel::new()).unwrap();
+        assert_ne!(a, b);
+        assert!(b.iter().all(|v| (0.0..=1.0).contains(v)));
+        let n = Noises::new(0);
+        let still = grid.sample(&n, 3.5, 2.5, (24, 24), None);
+        let moved = grid.sample(&n, 3.5, 2.5, (24, 24), Some((0.5, 2.0)));
+        assert_ne!(still, moved, "time moves it");
+    }
+
+    #[test]
     fn the_radius_widens_the_patch_shown() {
-        let n = Simplex::new(1);
+        let n = Noises::new(1);
         let wide = Field {
             radius: 2.0,
             ..Field::default()
