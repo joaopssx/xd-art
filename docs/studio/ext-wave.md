@@ -109,3 +109,14 @@ noise whether the loop closes in time. Numbers set the contrast and brightness, 
 stretch and its angle, and the repeat across and down (0 for none). When grid noise
 had to round its scale to repeat, a line says the scale it used on each axis. Gain is
 shown as persistence.
+
+## Normal maps
+
+`xd_art_paint::normal::normal_map` reads a picture as a height field and gives, for
+every pixel, the direction its surface faces as a color. The slope comes from the
+Sobel operators, worked out in the code from a smoothing row and a difference row.
+Its settings are the strength (how much the slope counts), which channel is the height
+(lightness, red or alpha), what lies past the edge (the nearest edge pixel, the other
+side of the picture for tiles, or a mirror) and the direction of y. A flat picture
+gives `(128, 128, 255)` everywhere and a straight ramp one color everywhere inside it,
+which the tests check.

@@ -1,0 +1,257 @@
+//! Normal maps from height: a picture read as a height field, and for every pixel the
+//! direction its surface faces, written as a color.
+//!
+//! The slope across and down comes from the Sobel operators, worked out here as the
+//! outer product of a smoothing row `[1, 2, 1]` and a difference row `[-1, 0, 1]`,
+//! divided by 8 so a height that rises by one per pixel gives a slope of exactly 1.
+//! The surface's normal is then `(-strength * dx, strength * dy, 1)` made unit length:
+//! x to the right and y up, as most engines read tangent space normal maps (flip y for
+//! the ones that want y down). It is written as a color with `(n + 1) / 2` per channel,
+//! so a flat surface is `(128, 128, 255)`, the pale blue of normal maps.
+
+use xd_art_doc::color::{ColorMode, pack, unpack};
+use xd_art_doc::image::Image;
+
+use crate::Result;
+
+/// What lies past the edge of the picture.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Hash)]
+pub enum Edges {
+    /// The nearest edge pixel.
+    #[default]
+    Clamp,
+    /// The picture again from the other side, for tiles.
+    Wrap,
+    /// The pixels just inside, mirrored.
+    Mirror,
+}
+
+/// Which channel is the height.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Hash)]
+pub enum Height {
+    /// The lightness (Rec. 709 luma of the color).
+    #[default]
+    Luma,
+    /// The red channel.
+    Red,
+    /// The alpha channel.
+    Alpha,
+}
+
+/// How a normal map is made.
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub struct Normals {
+    /// How much the slope counts, 0 (flat) to 16.
+    pub strength: f64,
+    /// Green points down instead of up.
+    pub flip_y: bool,
+    /// What lies past the edge.
+    pub edges: Edges,
+    /// Which channel is the height.
+    pub height: Height,
+}
+
+impl Default for Normals {
+    fn default() -> Self {
+        Self {
+            strength: 2.0,
+            flip_y: false,
+            edges: Edges::Clamp,
+            height: Height::Luma,
+        }
+    }
+}
+
+/// The Sobel operator for the slope across (`across`) or down, `[row][column]`.
+#[must_use]
+pub fn sobel(across: bool) -> [[f64; 3]; 3] {
+    let smooth = [1.0, 2.0, 1.0];
+    let diff = [-1.0, 0.0, 1.0];
+    std::array::from_fn(|r| {
+        std::array::from_fn(|c| {
+            if across {
+                smooth[r] * diff[c]
+            } else {
+                diff[r] * smooth[c]
+            }
+        })
+    })
+}
+
+/// Where coordinate `v` past `0..n` reads from.
+fn edge(e: Edges, v: i64, n: i64) -> i64 {
+    if (0..n).contains(&v) {
+        return v;
+    }
+    match e {
+        Edges::Clamp => v.clamp(0, n - 1),
+        Edges::Wrap => v.rem_euclid(n),
+        Edges::Mirror => {
+            if n == 1 {
+                return 0;
+            }
+            let period = 2 * (n - 1);
+            let m = v.rem_euclid(period);
+            if m < n { m } else { period - m }
+        }
+    }
+}
+
+/// The heights of `img` (RGBA), `0..=1`, row by row.
+fn heights(img: &Image, h: Height) -> Vec<f64> {
+    img.pixels()
+        .map(|v| {
+            let [r, g, b, a] = unpack(v);
+            match h {
+                Height::Luma => {
+                    (0.2126 * f64::from(r) + 0.7152 * f64::from(g) + 0.0722 * f64::from(b)) / 255.0
+                }
+                Height::Red => f64::from(r) / 255.0,
+                Height::Alpha => f64::from(a) / 255.0,
+            }
+        })
+        .collect()
+}
+
+/// A unit normal as an opaque color.
+#[must_use]
+pub fn encode(n: [f64; 3]) -> [u8; 4] {
+    let c = |v: f64| (f64::midpoint(v.clamp(-1.0, 1.0), 1.0) * 255.0).round() as u8;
+    [c(n[0]), c(n[1]), c(n[2]), 255]
+}
+
+/// A color back to its unit normal.
+#[must_use]
+pub fn decode(c: [u8; 4]) -> [f64; 3] {
+    let v = |b: u8| f64::from(b) / 255.0 * 2.0 - 1.0;
+    let n = [v(c[0]), v(c[1]), v(c[2])];
+    let len = (n[0] * n[0] + n[1] * n[1] + n[2] * n[2]).sqrt().max(1e-9);
+    n.map(|x| x / len)
+}
+
+/// The normal map of `img` (RGBA): same size, every pixel opaque.
+///
+/// # Errors
+///
+/// The image cannot be made (it has no pixels).
+pub fn normal_map(img: &Image, o: &Normals) -> Result<Image> {
+    let (w, h) = (i64::from(img.width()), i64::from(img.height()));
+    let hs = heights(img, o.height);
+    let at = |x: i64, y: i64| hs[(edge(o.edges, y, h) * w + edge(o.edges, x, w)) as usize];
+    let (kx, ky) = (sobel(true), sobel(false));
+    let strength = o.strength.clamp(0.0, 16.0);
+    let mut out = Image::new(img.width(), img.height(), ColorMode::Rgba)?;
+    for y in 0..h {
+        for x in 0..w {
+            let (mut dx, mut dy) = (0.0, 0.0);
+            for r in 0..3 {
+                for c in 0..3 {
+                    let v = at(x + c as i64 - 1, y + r as i64 - 1);
+                    dx += kx[r][c] * v;
+                    dy += ky[r][c] * v;
+                }
+            }
+            // Divided by 8, the weights' total on one side, a unit ramp's slope is 1.
+            let (dx, dy) = (dx / 8.0, dy / 8.0);
+            let ny = if o.flip_y { -dy } else { dy };
+            let n = [-strength * dx, strength * ny, 1.0];
+            let len = (n[0] * n[0] + n[1] * n[1] + 1.0).sqrt();
+            out.set(x as i32, y as i32, pack(encode(n.map(|v| v / len))));
+        }
+    }
+    Ok(out)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn picture(w: u32, h: u32, f: impl Fn(u32, u32) -> u8) -> Image {
+        let mut img = Image::new(w, h, ColorMode::Rgba).unwrap();
+        for y in 0..h {
+            for x in 0..w {
+                let v = f(x, y);
+                img.set(x as i32, y as i32, pack([v, v, v, 255]));
+            }
+        }
+        img
+    }
+
+    #[test]
+    fn the_kernels_are_the_outer_products() {
+        assert_eq!(
+            sobel(true),
+            [[-1.0, 0.0, 1.0], [-2.0, 0.0, 2.0], [-1.0, 0.0, 1.0]]
+        );
+        assert_eq!(
+            sobel(false),
+            [[-1.0, -2.0, -1.0], [0.0, 0.0, 0.0], [1.0, 2.0, 1.0]]
+        );
+    }
+
+    #[test]
+    fn a_flat_picture_faces_straight_out() {
+        let n = normal_map(&picture(5, 4, |_, _| 90), &Normals::default()).unwrap();
+        assert!(n.pixels().all(|v| unpack(v) == [128, 128, 255, 255]));
+    }
+
+    #[test]
+    fn a_ramp_gives_one_normal_everywhere_inside() {
+        let ramp = picture(12, 6, |x, _| (x * 20) as u8);
+        let o = Normals {
+            strength: 4.0,
+            ..Normals::default()
+        };
+        let n = normal_map(&ramp, &o).unwrap();
+        let inside: Vec<u32> = (1..11)
+            .flat_map(|x| (0..6).map(move |y| (x, y)))
+            .map(|(x, y)| n.at(x, y))
+            .collect();
+        assert!(inside.windows(2).all(|w| w[0] == w[1]), "constant");
+        let [r, g, b, _] = unpack(inside[0]);
+        assert!(
+            r < 128 && g == 128 && b > 128,
+            "leans away from the rise: {r} {g} {b}"
+        );
+        // The slope is 20/255 a pixel; times 4, normalized.
+        let s: f64 = 4.0 * 20.0 / 255.0;
+        let want = encode([-s / (s * s + 1.0).sqrt(), 0.0, 1.0 / (s * s + 1.0).sqrt()]);
+        assert_eq!(unpack(inside[0]), want);
+    }
+
+    #[test]
+    fn flipping_y_mirrors_green_and_edges_matter_only_at_the_edge() {
+        let hill = picture(8, 8, |_, y| (y * 30) as u8);
+        let up = normal_map(&hill, &Normals::default()).unwrap();
+        let down = normal_map(
+            &hill,
+            &Normals {
+                flip_y: true,
+                ..Normals::default()
+            },
+        )
+        .unwrap();
+        let (g_up, g_down) = (unpack(up.at(3, 3))[1], unpack(down.at(3, 3))[1]);
+        assert!(g_up > 128 && g_down < 128 && i32::from(g_up) + i32::from(g_down) - 255 <= 1);
+        let wrap = normal_map(
+            &hill,
+            &Normals {
+                edges: Edges::Wrap,
+                ..Normals::default()
+            },
+        )
+        .unwrap();
+        assert_eq!(wrap.at(3, 3), up.at(3, 3));
+        assert_ne!(
+            wrap.at(3, 0),
+            up.at(3, 0),
+            "the top row sees the bottom when wrapped"
+        );
+    }
+
+    #[test]
+    fn colors_go_back_to_unit_normals() {
+        let n = decode([128, 128, 255, 255]);
+        assert!(n[0].abs() < 0.01 && n[1].abs() < 0.01 && (n[2] - 1.0).abs() < 1e-3);
+    }
+}
