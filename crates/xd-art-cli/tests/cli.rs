@@ -409,6 +409,60 @@ fn script_errors_name_the_line_in_json() {
 }
 
 #[test]
+fn noise_with_a_fixed_seed_gives_the_same_picture() {
+    let d = workdir("noise");
+    let out = d.join("clouds.png");
+    let run = bin()
+        .args([
+            "noise", "--kind", "simplex", "--seed", "7", "--size", "48x32",
+        ])
+        .args([
+            "--scale", "12", "--levels", "6", "--low", "203040", "--high", "f0e0d0",
+        ])
+        .arg(&out)
+        .output()
+        .unwrap();
+    assert!(
+        run.status.success(),
+        "{}",
+        String::from_utf8_lossy(&run.stderr)
+    );
+    let img = xd_art_core::io::load(&out).unwrap();
+    assert_eq!((img.width(), img.height()), (48, 32));
+    let mut h = 0xcbf2_9ce4_8422_2325u64;
+    for y in 0..32 {
+        for x in 0..48 {
+            for b in img.get(x, y).unwrap() {
+                h = (h ^ u64::from(b)).wrapping_mul(0x0100_0000_01b3);
+            }
+        }
+    }
+    // Recorded once; a change here means every saved noise picture changed too.
+    assert_eq!(h, 0x2d71_4504_27df_0d18);
+    let anim = d.join("loop.gif");
+    let run = bin()
+        .args([
+            "noise", "--seed", "1", "--size", "16x16", "--frames", "4", "--fps", "10",
+        ])
+        .arg(&anim)
+        .output()
+        .unwrap();
+    assert!(
+        run.status.success(),
+        "{}",
+        String::from_utf8_lossy(&run.stderr)
+    );
+    assert!(
+        bin()
+            .args(["noise", "--seed", "x", "a.png"])
+            .status()
+            .unwrap()
+            .code()
+            == Some(2)
+    );
+}
+
+#[test]
 fn the_hue_filter_runs_from_the_command_line() {
     let d = workdir("hue");
     let a = sample(&d);

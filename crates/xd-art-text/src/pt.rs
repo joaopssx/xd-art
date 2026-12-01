@@ -1181,6 +1181,10 @@ pub(crate) static TABLE: &[(&str, &str)] = &[
     ),
     ("noise", "ruído"),
     ("noise generator", "gerador de ruído"),
+    (
+        "noise needs a file to write, like clouds.png",
+        "noise precisa de um arquivo para gravar, como nuvens.png",
+    ),
     ("none", "nenhuma"),
     ("normal", "normal"),
     ("not a hex digit", "não é um dígito hexadecimal"),
@@ -1933,6 +1937,7 @@ pub(crate) static TABLE: &[(&str, &str)] = &[
         "unknown metric {0}, see `xd-art-cli list metrics`",
         "métrica desconhecida {0}, veja `xd-art-cli list metrics`",
     ),
+    ("unknown noise kind {0}", "tipo de ruído desconhecido: {0}"),
     (
         "unknown option {0}, try --help",
         "opção desconhecida {0}, tente --help",
@@ -2096,10 +2101,26 @@ pub(crate) static TABLE: &[(&str, &str)] = &[
         "{0} is not a command scripts run on documents; see docs/studio/commands.md",
         "{0} não é um comando que scripts rodam em documentos; veja docs/studio/commands.md",
     ),
+    (
+        "{0} is not a format Studio writes",
+        "{0} não é um formato que o Studio grava",
+    ),
     ("{0} is not a frame number", "{0} não é um número de quadro"),
+    (
+        "{0} is not a number for --{1}",
+        "{0} não é um número para --{1}",
+    ),
     (
         "{0} is not a permission; read, write, fetch, serve or run",
         "{0} não é uma permissão; read, write, fetch, serve ou run",
+    ),
+    (
+        "{0} is not a size like 128x64",
+        "{0} não é um tamanho como 128x64",
+    ),
+    (
+        "{0} is not an origin like 10,4",
+        "{0} não é uma origem como 10,4",
     ),
     ("{0} ms", "{0} ms"),
     ("{0} ms each, {1} fps", "{0} ms cada, {1} qps"),

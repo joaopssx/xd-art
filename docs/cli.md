@@ -20,6 +20,7 @@ xd-art-cli list palettes
 | `script <file.lua> [options] [args]...` | runs a Studio document script, see below |
 | `command <Name> [key=value]... <files>...` | runs one Studio command on many files, see below |
 | `shell [--on <file>] [--allow <list>]` | Lua typed line by line on one document, see below |
+| `noise [options] <out>` | a noise picture or a looping animation, see below |
 | `info <file>...` | prints size (and frame count for GIFs) from the file header |
 | `list <what>` | `palettes`, `presets`, `samplers`, `metrics` or `dithers` |
 | `--version`, `--help` | |
@@ -284,3 +285,33 @@ xd-art-cli shell --on hero.xda
 > sprite.layers[3].name
 outline
 ```
+
+## noise
+
+`noise` makes the picture Studio's noise generator makes (`docs/studio/ext-noise.md`)
+and writes it in the format the file's extension names: a still picture, or with
+`--frames` an animation that loops, which wants a format with frames (`.gif`, `.xda`).
+
+| option | what it sets |
+|---|---|
+| `--kind simplex` | the noise; simplex is the only kind for now |
+| `--seed <n>` | the seed |
+| `--size <w>x<h>` | the picture's size, 1 to 4096 each way (64x64) |
+| `--scale <px>` | about how many pixels a feature spans, 1 to 512 (32) |
+| `--radius <r>` | how large a patch of noise it covers, 0.1 to 16 (1) |
+| `--origin <x>,<y>[,<z>]` | where it starts; z picks another slice |
+| `--octaves <n>`, `--lacunarity <f>`, `--gain <f>` | the octaves (4, 2, 0.5) |
+| `--levels <n>` | flat levels, 0 for none |
+| `--tile` | repeats without a seam |
+| `--frames <n>`, `--fps <n>`, `--speed <f>` | an animation that loops (16, 12, 2) |
+| `--low <rrggbb>`, `--high <rrggbb>` | the colors for the lowest and highest values |
+
+Values outside a range are brought into it.
+
+```text
+xd-art-cli noise --seed 7 --size 128x128 --scale 24 --levels 6 --tile water.png
+xd-art-cli noise --seed 3 --size 64x64 --frames 24 --fps 12 --low 102040 --high e0f0ff mist.gif
+```
+
+A document script has the same with `noise.image{...}` (`docs/studio/scripting.md`).
+

@@ -7070,6 +7070,7 @@ dependencies = [
  "xd-art-core",
  "xd-art-doc",
  "xd-art-fmt",
+ "xd-art-gen",
  "xd-art-lua",
  "xd-art-text",
 ]
@@ -7149,6 +7150,7 @@ dependencies = [
  "xd-art-core",
  "xd-art-doc",
  "xd-art-fmt",
+ "xd-art-gen",
  "xd-art-paint",
 ]
 

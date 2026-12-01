@@ -487,6 +487,21 @@ going through the sprite's palette for indexed images.
 `load` and `save` take the raster formats Studio opens: png, bmp, tga, pcx, ico, qoi,
 jpeg and webp.
 
+### noise
+
+The noise of Studio's noise generator (`ext-noise.md`), the same for the same seed.
+
+| Name | What it is |
+| --- | --- |
+| `noise.sample(seed, x, y[, z[, w]])` | The raw noise at a point in 2D, 3D or 4D, from -1 to 1. |
+| `noise.image{...}` | An RGBA image made with the generator's settings: `width`, `height`, `seed`, `scale`, `radius`, `origin = { x, y, z }`, `octaves`, `lacunarity`, `gain`, `levels`, `tile`, and `low` and `high` colors. With `frames` (the loop's length), `frame` (from 0) and `speed` it is that frame of a looping animation. A value out of its range is an error that names it. |
+
+```lua
+local img = noise.image{ width = sprite.width, height = sprite.height, seed = 4,
+  scale = 16, levels = 4, low = color.rgba(20, 30, 60), high = color.rgba(200, 220, 255) }
+sprite:newCel(sprite.layer, sprite.frame, img)
+```
+
 ### Files
 
 Document scripts reach files only through `fs`: Lua's `io` library is not there, `os`

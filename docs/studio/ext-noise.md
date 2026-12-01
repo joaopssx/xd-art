@@ -162,3 +162,11 @@ refused without changing anything (`xd_art_gen::noise::sprite::put`).
 the palette's entries in order, so with 0 to 1 cut into as many parts as the palette
 has colors, each part takes the next entry. In an indexed sprite that is the index
 itself, which is what an indexed picture wants.
+
+## Command line and scripts
+
+`xd-art-cli noise` makes the same pictures without a window, with every setting as an
+option, and writes any format Studio writes (`docs/cli.md`). A test there makes a seed
+7 picture and checks a hash of its pixels against one recorded when it was written, so
+a change that alters saved pictures shows up. Document scripts have `noise.sample` and
+`noise.image` (`scripting.md`).

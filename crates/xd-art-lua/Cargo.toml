@@ -10,6 +10,8 @@ repository.workspace = true
 publish = false
 
 [dependencies]
+# The noise generators, for the `noise` table.
+xd-art-gen = { path = "../xd-art-gen" }
 xd-art-core = { path = "../xd-art-core" }
 # Studio's documents, drawing and files, for scripts that work on a sprite.
 xd-art-doc = { path = "../xd-art-doc" }

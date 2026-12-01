@@ -22,6 +22,8 @@ xd-art-lua = { path = "../xd-art-lua", optional = true }
 xd-art-doc = { path = "../xd-art-doc", optional = true }
 # Studio's file formats, for `export`.
 xd-art-fmt = { path = "../xd-art-fmt" }
+# The noise generators, for `noise`.
+xd-art-gen = { path = "../xd-art-gen" }
 
 [features]
 default = ["lua", "jpeg", "webp"]

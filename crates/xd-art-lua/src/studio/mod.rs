@@ -40,6 +40,7 @@ mod image;
 mod masks;
 #[cfg(feature = "net")]
 mod net;
+mod noise;
 pub mod perm;
 pub mod rpc;
 mod system;
@@ -380,6 +381,7 @@ fn install(lua: &Lua, ctx: &Shared) -> mlua::Result<()> {
     lua.globals().set("tools", color::LTools(ctx.clone()))?;
     color::install(lua)?;
     image::install(lua, ctx)?;
+    noise::install(lua, ctx)?;
     fs::sandbox(lua)?;
     fs::install(lua, ctx)?;
     files::install(lua, ctx)?;

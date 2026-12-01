@@ -37,7 +37,7 @@ impl From<lexopt::Error> for Usage {
     }
 }
 
-fn hex(s: &str) -> Result<[u8; 3], Usage> {
+pub fn hex(s: &str) -> Result<[u8; 3], Usage> {
     let t = s.trim_start_matches('#');
     let v = u32::from_str_radix(t, 16).ok().filter(|_| t.len() == 6);
     v.map(|n| [(n >> 16) as u8, (n >> 8) as u8, n as u8])

@@ -245,6 +245,22 @@ impl Field {
             .collect()
     }
 
+    /// One moment of a loop: `time` is a turn (frame `i` of `n` is `i / n`) and `speed`
+    /// how far through the noise the whole loop goes, as in [`Motion`].
+    ///
+    /// # Errors
+    ///
+    /// The size is refused, or the work was cancelled.
+    pub fn render_moment(
+        &self,
+        size: (u32, u32),
+        colors: ([u8; 3], [u8; 3]),
+        (time, speed): (f64, f64),
+        cancel: &Cancel,
+    ) -> Result<Image> {
+        self.render_at(size, colors, Some((time, speed)), cancel)
+    }
+
     fn render_at(
         &self,
         size: (u32, u32),
