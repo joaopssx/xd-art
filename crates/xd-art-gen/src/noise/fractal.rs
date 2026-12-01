@@ -7,6 +7,43 @@
 //! the first is moved by a fixed offset so the octaves do not all pass through zero at
 //! the same lattice points; with one octave the result is exactly the base noise.
 
+/// How each octave goes into the total.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Hash)]
+pub enum Compose {
+    /// The octaves as they are: soft hills and valleys, from -1 to 1.
+    #[default]
+    Sum,
+    /// The size of the plain sum: wherever it crosses zero a sharp fold appears, like
+    /// creases or veins. From 0 to 1.
+    Folded,
+    /// The size of every octave added up: billowing, cloud and fire like. From 0 to 1.
+    Turbulence,
+}
+
+impl Compose {
+    /// Every way, in menu order.
+    pub const ALL: [Self; 3] = [Self::Sum, Self::Folded, Self::Turbulence];
+
+    /// Short name.
+    #[must_use]
+    pub fn name(self) -> &'static str {
+        match self {
+            Self::Sum => "sum",
+            Self::Folded => "folded",
+            Self::Turbulence => "turbulence",
+        }
+    }
+
+    /// A total of this way brought to `0..=1`.
+    #[must_use]
+    pub fn unit(self, v: f64) -> f64 {
+        match self {
+            Self::Sum => super::unit(v),
+            Self::Folded | Self::Turbulence => v.clamp(0.0, 1.0),
+        }
+    }
+}
+
 /// How octaves are added.
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub struct Octaves {
@@ -49,21 +86,38 @@ const SHIFT: f64 = 17.137;
 /// ```
 #[must_use]
 pub fn sum<const N: usize>(o: &Octaves, p: [f64; N], base: impl Fn([f64; N]) -> f64) -> f64 {
+    sum_with(o, Compose::Sum, p, base)
+}
+
+/// [`sum`] with the octaves going in the way `how` says.
+#[must_use]
+pub fn sum_with<const N: usize>(
+    o: &Octaves,
+    how: Compose,
+    p: [f64; N],
+    base: impl Fn([f64; N]) -> f64,
+) -> f64 {
     let (mut total, mut weight) = (0.0, 0.0);
     let (mut freq, mut amp) = (1.0, 1.0);
     for k in 0..o.count.clamp(1, MOST) {
         let shift = f64::from(k) * SHIFT;
         let q = p.map(|v| v * freq + shift);
-        total += base(q) * amp;
+        let v = base(q);
+        total += if how == Compose::Turbulence {
+            v.abs()
+        } else {
+            v
+        } * amp;
         weight += amp;
         freq *= o.lacunarity;
         amp *= o.gain;
     }
-    if weight > 0.0 {
+    let v = if weight > 0.0 {
         (total / weight).clamp(-1.0, 1.0)
     } else {
         0.0
-    }
+    };
+    if how == Compose::Folded { v.abs() } else { v }
 }
 
 #[cfg(test)]
@@ -114,6 +168,30 @@ mod tests {
             change8 > change1 * 1.5,
             "finer octaves move faster: {change8} {change1}"
         );
+    }
+
+    #[test]
+    fn the_three_ways_relate_as_they_should() {
+        let n = Simplex::new(6);
+        let base = |q: [f64; 2]| n.noise2(q[0], q[1]);
+        let o = Octaves::default();
+        let one = Octaves {
+            count: 1,
+            ..Octaves::default()
+        };
+        for i in 0..400 {
+            let p = [f64::from(i) * 0.093, f64::from(i) * 0.051];
+            let plain = sum(&o, p, base);
+            let folded = sum_with(&o, Compose::Folded, p, base);
+            let turb = sum_with(&o, Compose::Turbulence, p, base);
+            assert_eq!(folded, plain.abs());
+            assert!(folded >= 0.0 && (0.0..=1.0).contains(&turb));
+            assert!(
+                turb >= folded - 1e-12,
+                "the size of a sum is at most the sum of sizes"
+            );
+            assert_eq!(sum_with(&one, Compose::Turbulence, p, base), base(p).abs());
+        }
     }
 
     #[test]

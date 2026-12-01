@@ -28,7 +28,7 @@ use xd_art_core::ok::{from_linear, to_linear};
 use xd_art_doc::color::{ColorMode, pack};
 use xd_art_doc::image::Image;
 
-use super::fractal::{self, Octaves};
+use super::fractal::{self, Compose, Octaves};
 use super::perlin::Perlin;
 use super::simplex::Simplex;
 use crate::Result;
@@ -52,6 +52,8 @@ pub struct Field {
     pub tile: bool,
     /// Which noise.
     pub kind: Kind,
+    /// How the octaves go into the total.
+    pub compose: Compose,
 }
 
 /// The noise a picture is made of.
@@ -75,6 +77,7 @@ impl Default for Field {
             levels: 0,
             tile: false,
             kind: Kind::Simplex,
+            compose: Compose::Sum,
         }
     }
 }
@@ -204,25 +207,29 @@ impl Field {
             // come from periods instead of circles.
             let z = oz + time.map_or(0.0, |(t, speed)| t * speed);
             let p = [ox + x * k, oy + y * k, z];
-            let v = fractal::sum(o, p, |q| noises.perlin.noise3(q[0], q[1], q[2], [0; 3]));
-            return quantize(super::unit(v), self.levels);
+            let v = fractal::sum_with(o, self.compose, p, |q| {
+                noises.perlin.noise3(q[0], q[1], q[2], [0; 3])
+            });
+            return quantize(self.compose.unit(v), self.levels);
         }
-        let n = &noises.simplex;
+        let (n, how) = (&noises.simplex, self.compose);
         let v = match (torus, clock) {
             (Some([a, b, c, d]), Some([e, f])) => {
-                fractal::sum(o, [a, b, c, d, e, f], |q| n.noise6(q))
+                fractal::sum_with(o, how, [a, b, c, d, e, f], |q| n.noise6(q))
             }
-            (Some([a, b, c, d]), None) => {
-                fractal::sum(o, [a, b, c, d + oz], |q| n.noise4(q[0], q[1], q[2], q[3]))
-            }
-            (None, Some([e, f])) => fractal::sum(o, [ox + x * k, oy + y * k, e, f], |q| {
+            (Some([a, b, c, d]), None) => fractal::sum_with(o, how, [a, b, c, d + oz], |q| {
                 n.noise4(q[0], q[1], q[2], q[3])
             }),
-            (None, None) => fractal::sum(o, [ox + x * k, oy + y * k, oz], |q| {
+            (None, Some([e, f])) => {
+                fractal::sum_with(o, how, [ox + x * k, oy + y * k, e, f], |q| {
+                    n.noise4(q[0], q[1], q[2], q[3])
+                })
+            }
+            (None, None) => fractal::sum_with(o, how, [ox + x * k, oy + y * k, oz], |q| {
                 n.noise3(q[0], q[1], q[2])
             }),
         };
-        quantize(super::unit(v), self.levels)
+        quantize(how.unit(v), self.levels)
     }
 
     /// Every pixel's value for a `w` by `h` picture, row by row, across threads.
@@ -245,12 +252,31 @@ impl Field {
         time: Option<(f64, f64)>,
         cancel: &Cancel,
     ) -> Result<Vec<f32>> {
-        let n = Noises::new(self.seed);
         let mut out = vec![0f32; w as usize * h as usize];
-        super::fill(&mut out, w as usize, cancel, |x, y| {
-            self.sample(&n, x as f64 + 0.5, y as f64 + 0.5, (w, h), time) as f32
-        })?;
+        self.values_into(&mut out, (w, h), time, cancel)?;
         Ok(out)
+    }
+
+    /// [`Field::values_at`] written into `out`, which must hold `w * h` values, so a
+    /// caller making many pictures of one size keeps one buffer.
+    ///
+    /// # Errors
+    ///
+    /// `out` is the wrong size, or the work was cancelled.
+    pub fn values_into(
+        &self,
+        out: &mut [f32],
+        (w, h): (u32, u32),
+        time: Option<(f64, f64)>,
+        cancel: &Cancel,
+    ) -> Result<()> {
+        if out.len() != w as usize * h as usize {
+            return Err(crate::Error::Invalid("buffer size"));
+        }
+        let n = Noises::new(self.seed);
+        super::fill(out, w as usize, cancel, |x, y| {
+            self.sample(&n, x as f64 + 0.5, y as f64 + 0.5, (w, h), time) as f32
+        })
     }
 
     /// The picture, `w` by `h`, from color `a` (value 0) to `b` (value 1), opaque.
@@ -524,6 +550,33 @@ mod tests {
         let still = grid.sample(&n, 3.5, 2.5, (24, 24), None);
         let moved = grid.sample(&n, 3.5, 2.5, (24, 24), Some((0.5, 2.0)));
         assert_ne!(still, moved, "time moves it");
+    }
+
+    #[test]
+    fn every_way_of_adding_stays_in_range_and_a_buffer_is_reused() {
+        let mut buf = vec![0f32; 20 * 10];
+        for kind in [Kind::Simplex, Kind::Perlin] {
+            for compose in Compose::ALL {
+                let f = Field {
+                    kind,
+                    compose,
+                    scale: 5.0,
+                    ..Field::default()
+                };
+                f.values_into(&mut buf, (20, 10), None, &Cancel::new())
+                    .unwrap();
+                assert!(
+                    buf.iter().all(|v| (0.0..=1.0).contains(v)),
+                    "{kind:?} {compose:?}"
+                );
+                assert_eq!(buf, f.values((20, 10), &Cancel::new()).unwrap());
+            }
+        }
+        let f = Field::default();
+        assert!(
+            f.values_into(&mut buf, (3, 3), None, &Cancel::new())
+                .is_err()
+        );
     }
 
     #[test]

@@ -19,3 +19,23 @@ Compared with simplex noise its features line up a little with the axes, which s
 textures want (wood, weave). A noise picture chooses one or the other with
 `Field::kind`. Grid noise goes along a straight line in time rather than round a
 circle; it repeats with periods instead (below).
+
+## Three ways to add octaves
+
+`Field::compose` says how each octave goes into the total
+(`noise::fractal::sum_with`):
+
+- sum, the octaves as they are: soft hills and valleys;
+- folded, the size of the plain sum: wherever the sum crosses zero it folds sharply,
+  which draws creases and veins (marble, cracks, lightning);
+- turbulence, the size of each octave added up: billowing shapes, for clouds, smoke
+  and fire.
+
+Folded and turbulence already run from 0 to 1; the sum is brought there from -1 to 1.
+All three work with either kind of noise and every mode. The tests check that folded
+is exactly the size of the sum, that turbulence is never smaller than it (the size of
+a sum is at most the sum of the sizes), and that one octave of turbulence is the size
+of the base noise.
+
+`Field::values_into` writes a picture's values into a buffer the caller keeps, so
+making many pictures of one size, such as the frames of an animation, needs one.
