@@ -37,6 +37,18 @@ pub enum Mode {
     Animated,
 }
 
+/// Where the picture goes.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub enum Place {
+    /// A new sprite of the dialog's size.
+    #[default]
+    NewSprite,
+    /// A new layer of the active sprite, above the active layer.
+    NewLayer,
+    /// The active layer, inside the selection when there is one.
+    ThisLayer,
+}
+
 /// Everything the dialog sets.
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub struct Settings {
@@ -392,6 +404,10 @@ pub struct NoiseDialog {
     task: Option<Task<()>>,
     /// The presets the user saved.
     pub saved: Vec<(String, Settings)>,
+    /// Where the picture goes.
+    pub place: Place,
+    /// Levels take the palette's colors instead of the two colors.
+    pub palette: bool,
     /// The picture being made, which this stops.
     making: Option<(Cancel, Task<()>)>,
 }
@@ -444,6 +460,12 @@ impl Studio {
             task: None,
             saved: store.presets,
             making: None,
+            place: if self.doc().is_some() {
+                Place::NewLayer
+            } else {
+                Place::NewSprite
+            },
+            palette: false,
         });
         self.preview_noise(cx);
     }
@@ -483,6 +505,89 @@ impl Studio {
         cx.notify();
     }
 
+    /// Makes the picture at the active sprite's size in the background and puts it on a
+    /// new layer or the active one, as one undo step.
+    fn make_noise_here(&mut self, cx: &mut Context<Self>) {
+        let Some(doc) = self.doc() else {
+            self.notice = Some(tr("no sprite is open").to_owned().into());
+            cx.notify();
+            return;
+        };
+        let size = doc.sprite.size();
+        let (layer, frame) = (doc.layer, doc.frame);
+        let Some(d) = self.noise_dlg.as_mut() else {
+            return;
+        };
+        let s = d.settings;
+        let target = xd_art_gen::noise::sprite::Target {
+            layer: if d.place == Place::ThisLayer {
+                layer
+            } else {
+                None
+            },
+            above: layer,
+            frame,
+            palette: d.palette,
+        };
+        if d.place == Place::ThisLayer && layer.is_none() {
+            self.notice = Some(tr("no layer is active").to_owned().into());
+            cx.notify();
+            return;
+        }
+        let cancel = Cancel::new();
+        let stop = cancel.clone();
+        let task = cx.spawn(async move |this, cx| {
+            let made = cx
+                .background_executor()
+                .spawn(async move {
+                    match s.mode {
+                        Mode::Still => s.field.values(size, &stop).map(|v| vec![v]),
+                        Mode::Animated => (0..s.motion.frames.clamp(1, Motion::MOST))
+                            .map(|i| {
+                                let t = f64::from(i) / f64::from(s.motion.frames.max(1));
+                                s.field.values_at(size, Some((t, s.motion.speed)), &stop)
+                            })
+                            .collect(),
+                    }
+                })
+                .await;
+            this.update(cx, |st, cx| {
+                if let Some(d) = st.noise_dlg.as_mut() {
+                    d.making = None;
+                }
+                let done = made.and_then(|frames| {
+                    let doc = st
+                        .docs
+                        .get_mut(st.active)
+                        .ok_or(xd_art_gen::Error::Invalid("sprite"))?;
+                    let l =
+                        xd_art_gen::noise::sprite::put(&mut doc.sprite, &frames, s.colors, target)?;
+                    if s.mode == Mode::Animated {
+                        let last = frame + frames.len() - 1;
+                        doc.sprite
+                            .set_duration(frame..=last, s.motion.duration_ms().min(65_535) as u16)
+                            .ok();
+                    }
+                    doc.layer = Some(l);
+                    doc.refresh();
+                    doc.view.invalidate_all(&doc.sprite);
+                    Ok(())
+                });
+                match done {
+                    Ok(()) => {}
+                    Err(xd_art_gen::Error::Cancelled) => {
+                        st.notice = Some(tr("stopped").to_owned().into());
+                    }
+                    Err(e) => st.notice = Some(e.to_string().into()),
+                }
+                cx.notify();
+            })
+            .ok();
+        });
+        d.making = Some((cancel, task));
+        cx.notify();
+    }
+
     /// Makes the picture at its real size in the background, and opens it as a new
     /// sprite when done; a second press stops it.
     fn make_noise(&mut self, cx: &mut Context<Self>) {
@@ -495,6 +600,10 @@ impl Studio {
             return;
         }
         let s = d.settings;
+        if d.place != Place::NewSprite {
+            self.make_noise_here(cx);
+            return;
+        }
         let cancel = Cancel::new();
         let stop = cancel.clone();
         let task = cx.spawn(async move |this, cx| {
@@ -750,6 +859,53 @@ impl Studio {
                     )
                     .into_any_element()
             }));
+        let place = |id: &'static str, label: &'static str, p: Place| {
+            form::chip(id, tr(label).to_owned(), d.place == p, t).on_click(cx.listener(
+                move |st, _, _, cx| {
+                    if let Some(d) = st.noise_dlg.as_mut() {
+                        d.place = p;
+                    }
+                    cx.notify();
+                },
+            ))
+        };
+        let has_doc = self.doc().is_some();
+        let places = div()
+            .flex()
+            .flex_wrap()
+            .gap_1()
+            .child(div().text_color(t.muted).child(tr("put it on").to_owned()))
+            .child(place(
+                "noise-new-sprite",
+                mark("a new sprite"),
+                Place::NewSprite,
+            ))
+            .when(has_doc, |row| {
+                row.child(place(
+                    "noise-new-layer",
+                    mark("a new layer"),
+                    Place::NewLayer,
+                ))
+                .child(place(
+                    "noise-this-layer",
+                    mark("this layer"),
+                    Place::ThisLayer,
+                ))
+                .child(
+                    form::chip(
+                        "noise-palette",
+                        tr("palette colors").to_owned(),
+                        d.palette,
+                        t,
+                    )
+                    .on_click(cx.listener(|st, _, _, cx| {
+                        if let Some(d) = st.noise_dlg.as_mut() {
+                            d.palette = !d.palette;
+                        }
+                        cx.notify();
+                    })),
+                )
+            });
         let picture = d.preview.as_ref().map(|(_, img)| {
             div()
                 .size(px(192.0))
@@ -797,6 +953,7 @@ impl Studio {
                 .children(rows)
                 .child(colors)
                 .child(presets)
+                .child(places)
                 .children(note.map(|n| div().text_color(t.muted).child(n)))
                 .child(
                     div()
@@ -808,7 +965,7 @@ impl Studio {
                                 tr(if d.making.is_some() {
                                     mark("stop")
                                 } else {
-                                    mark("make as a new sprite")
+                                    mark("make")
                                 })
                                 .to_owned(),
                                 t,

@@ -187,6 +187,8 @@ pub(crate) static TABLE: &[(&str, &str)] = &[
         "a group cannot be the background",
         "um grupo não pode ser o fundo",
     ),
+    ("a new layer", "uma camada nova"),
+    ("a new sprite", "um sprite novo"),
     ("a palette per frame", "uma paleta por quadro"),
     (
         "a script is already running",
@@ -1141,6 +1143,7 @@ pub(crate) static TABLE: &[(&str, &str)] = &[
     ("no image yet", "nenhuma imagem ainda"),
     ("no keys", "sem teclas"),
     ("no layer", "nenhuma camada"),
+    ("no layer is active", "nenhuma camada ativa"),
     (
         "no line {0} in the history",
         "não há a linha {0} no histórico",
@@ -1295,6 +1298,7 @@ pub(crate) static TABLE: &[(&str, &str)] = &[
         "pinta onde o dithering vale",
     ),
     ("palette", "paleta"),
+    ("palette colors", "cores da paleta"),
     ("palette from lospec.com", "paleta do lospec.com"),
     (
         "palette of {0} colors from {1}",
@@ -1368,6 +1372,7 @@ pub(crate) static TABLE: &[(&str, &str)] = &[
     ("previous frame in the tag", "quadro anterior na etiqueta"),
     ("prewitt across", "prewitt na horizontal"),
     ("prewitt down", "prewitt na vertical"),
+    ("put it on", "colocar em"),
     (
         "put the pixel art on a new layer",
         "pôr a pixel art numa camada nova",

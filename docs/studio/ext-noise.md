@@ -142,8 +142,23 @@ were. "Save as a preset" keeps the current look under a name of one's choosing
 (saving under a name already there replaces it), and the small x next to a preset of
 one's own forgets it. The user's presets are in the same `noise.json`.
 
-"Make as a new sprite" makes the picture at its real size in the background and opens
-it as a new sprite: one frame, or one frame per frame of the animation, each lasting
+"Make" with "a new sprite" chosen makes the picture at its real size in the
+background and opens it as a new sprite: one frame, or one frame per frame of the animation, each lasting
 1000 / fps milliseconds (`xd_art_gen::noise::sprite::new_sprite`). While it works the
 button reads "stop" and stops it; closing the dialog stops it too, and nothing is
 opened then.
+
+## Into a sprite
+
+With a sprite open, the dialog can also put the noise on a new layer, placed above
+the active one, or on the active layer itself, where only the pixels inside the
+selection change when there is one. The picture is then made at the sprite's size. An
+animation writes its frames from the frame on screen onwards, adds frames at the end
+when the sprite has too few, and gives those frames the duration from the frame rate.
+Everything is one undo step called "generate noise", and a locked layer or a group is
+refused without changing anything (`xd_art_gen::noise::sprite::put`).
+
+"Palette colors" replaces the two colors with the palette: the values are spread over
+the palette's entries in order, so with 0 to 1 cut into as many parts as the palette
+has colors, each part takes the next entry. In an indexed sprite that is the index
+itself, which is what an indexed picture wants.
