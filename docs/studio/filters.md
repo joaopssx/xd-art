@@ -240,3 +240,22 @@ canvas shows the result while they change, like every filter here.
 Scripts and the command line run it as the document command `HueFilter`, on the
 active layer in the frame shown, with the same settings as named parameters (see
 `docs/cli.md`).
+
+## Color adjust
+
+`filter::adjust` moves every channel through one table of 256 values, worked out once
+per run: exposure in stops (times `2^stops` in linear light, the sRGB curve taken off
+and put back, as a camera would), gamma (`v^(1/gamma)`, which lightens or darkens the
+middle and keeps black and white), contrast around the middle and brightness added.
+Contrast is a straight line, which clips at the ends when it is strong, or an S curve
+(a logistic curve scaled so 0 and 1 stay put), which steepens the middle and softens
+toward the ends instead; lowering contrast flattens toward gray the same either way.
+Hue, saturation and lightness then move as in the hue filter. Alpha stays. Because the
+channel part is a table, the cost does not grow with the settings, only with the
+number of pixels. In an indexed sprite the palette changes and the pixels follow.
+
+The tests check that the defaults change nothing, that each part moves values the way
+it should (exposure lightens the middle and keeps black, gamma keeps the ends, zero
+contrast is all gray, brightness shifts everything), and that the S curve keeps 0 and
+255, steepens the middle, stays softer than the straight line near the ends and never
+goes back down.

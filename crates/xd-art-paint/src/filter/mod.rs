@@ -12,6 +12,7 @@
 //! they had, on pixels and on palette colors alike, so a blur of the alpha alone or a
 //! curve on the red alone is the same filter with a narrower target.
 
+pub mod adjust;
 pub mod convolve;
 pub mod curve;
 pub mod hue;
