@@ -1707,6 +1707,7 @@ pub(crate) static TABLE: &[(&str, &str)] = &[
     ("sobel down", "sobel na vertical"),
     ("soft contrast curve", "curva de contraste suave"),
     ("soft light", "luz suave"),
+    ("solarize", "solarizar"),
     ("sort", "ordenar"),
     ("sort by hue", "ordenar por matiz"),
     ("sort by lightness", "ordenar por luminosidade"),

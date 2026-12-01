@@ -230,7 +230,7 @@ pub fn curves(img: &Image, curves: &Curves) -> Image {
 }
 
 /// The curves that come with xd-art, by name: more contrast, lighter shadows, an S
-/// curve and invert. All on red, green and blue together.
+/// curve, invert and solarize. All on red, green and blue together.
 #[must_use]
 pub fn presets() -> Vec<(&'static str, Curves)> {
     let rgb = |points: Vec<(u8, u8)>| Curves {
@@ -248,6 +248,9 @@ pub fn presets() -> Vec<(&'static str, Curves)> {
             rgb(vec![(0, 0), (64, 40), (128, 128), (192, 216), (255, 255)]),
         ),
         ("invert", rgb(vec![(0, 255), (255, 0)])),
+        // Up to full at the middle and back down: the light half comes out inverted,
+        // the darkroom effect of exposing a print to light while it develops.
+        ("solarize", rgb(vec![(0, 0), (128, 255), (255, 0)])),
     ]
 }
 
@@ -342,6 +345,20 @@ mod tests {
     }
 
     #[test]
+    fn solarize_peaks_in_the_middle_and_inverts_the_light_half() {
+        let (name, c) = presets().into_iter().last().unwrap();
+        assert_eq!(name, "solarize");
+        let t = c.rgb.table();
+        assert_eq!((t[0], t[128], t[255]), (0, 255, 0));
+        assert!(t[64] > 64 && t[192] < 192);
+        assert!(
+            t[..=128].windows(2).all(|w| w[0] <= w[1]),
+            "up to the middle"
+        );
+        assert!(t[128..].windows(2).all(|w| w[0] >= w[1]), "down after it");
+    }
+
+    #[test]
     fn the_identity_changes_nothing() {
         let img = picture();
         assert_eq!(curves(&img, &Curves::default()).bytes(), img.bytes());
@@ -415,7 +432,7 @@ mod tests {
             names.push(name);
             assert_eq!(Curves::from_text(&c.to_text()), Some(c), "{name}");
         }
-        assert_eq!(names.len(), 4);
+        assert_eq!(names.len(), 5);
         let own = Curves {
             red: Curve::new(vec![(0, 20), (255, 230)]),
             alpha: Curve::new(vec![(0, 0), (100, 255)]),
