@@ -243,6 +243,8 @@ actions!(
         LabBlend,
         /// Show every color of the frame as a dot on two axes.
         ColorPlot,
+        /// Assign or convert the sprite's color profile.
+        ColorProfile,
         /// Shift the layer's pixels left, wrapping around the canvas.
         ShiftLeft,
         /// Shift the layer's pixels right, wrapping around the canvas.
@@ -473,6 +475,7 @@ pub const SHORTCUTS: &[(&str, &str, &str)] = &[
     ("", "", mark("normal map")),
     ("", "", mark("lab blend")),
     ("", "", mark("color plot")),
+    ("", "", mark("color profile")),
 ];
 
 /// `docs/studio/shortcuts.md`, made from [`SHORTCUTS`] and the tool keys, so the page
@@ -723,6 +726,7 @@ pub fn command(i: usize) -> Option<Box<dyn Action>> {
         117 => Box::new(NormalMap),
         118 => Box::new(LabBlend),
         119 => Box::new(ColorPlot),
+        120 => Box::new(ColorProfile),
         _ => return None,
     })
 }
@@ -1063,6 +1067,7 @@ mod tests {
             ("NormalMap", "normal map"),
             ("LabBlend", "lab blend"),
             ("ColorPlot", "color plot"),
+            ("ColorProfile", "color profile"),
         ];
         assert_eq!(pairs.len(), SHORTCUTS.len());
         for (i, (action, label)) in pairs.iter().enumerate() {

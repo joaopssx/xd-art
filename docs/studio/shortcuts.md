@@ -129,6 +129,7 @@ command palette (Ctrl+K) runs any of them, with or without keys.
 | normal map | none | none |
 | lab blend | none | none |
 | color plot | none | none |
+| color profile | none | none |
 
 ## Tools
 

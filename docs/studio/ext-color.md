@@ -111,3 +111,6 @@ the tests measured at most 7 steps off for P3 and 4 for linear sRGB: a strong gr
 with no red has a little red in P3, and red there comes from the difference of two
 large numbers, so one rounding step shows as several; linear sRGB loses the darkest
 steps the curve keeps.
+
+"Color profile" in the command palette shows the sprite's profile and lets another
+be assigned or converted to; converting says how many colors changed.

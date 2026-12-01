@@ -131,3 +131,4 @@ window.
 | `NormalMap` | normal map | document | `strength` (number): 0 to 16, 2 by default; `height` (text): lightness (the default), red or alpha; `edges` (text): clamp (the default), wrap or mirror; `flip` (bool): green points down; `all` (bool): every frame instead of the one shown |
 | `LabBlend` | lab blend | interface | none |
 | `ColorPlot` | color plot | interface | none |
+| `ColorProfile` | color profile | interface | none |
