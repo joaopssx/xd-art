@@ -70,6 +70,7 @@ pub(crate) static TABLE: &[(&str, &str)] = &[
     ("LAB", "LAB"),
     ("LAB a and b", "a e b de LAB"),
     ("LAB blend", "Mistura em LAB"),
+    ("LAB distance {0}", "distância LAB {0}"),
     ("LCH hue and lightness", "matiz e luminosidade LCH"),
     ("LCH, clockwise", "LCH, sentido horário"),
     ("LCH, counterclockwise", "LCH, sentido anti-horário"),
@@ -2225,4 +2226,5 @@ pub(crate) static TABLE: &[(&str, &str)] = &[
         "{0}: {1} is not a valid number",
         "{0}: {1} não é um número válido",
     ),
+    ("{0}: {1} pixels", "{0}: {1} pixels"),
 ];

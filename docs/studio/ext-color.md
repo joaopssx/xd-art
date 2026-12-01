@@ -61,3 +61,10 @@ the click. That color becomes the foreground, so in an indexed sprite its palett
 entry is the one in use, and its pixels on the active layer become the selection, so
 the picture shows where it is. The status line gives its hex code and how many pixels
 have it.
+
+## Replacing and selecting by LAB distance
+
+Replace color measures its tolerance in RGB or in CIELAB, and can now keep each
+pixel's lightness (only hue and chroma change) as well as its alpha (`filters.md`).
+Selecting by color can compare by LAB distance too, globally or only the pixels joined
+to the one clicked (`selection.md`).

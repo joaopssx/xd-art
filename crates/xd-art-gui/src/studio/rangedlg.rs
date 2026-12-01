@@ -117,6 +117,7 @@ impl Studio {
         let (unit, max) = match d.by {
             By::Channels => (tr("tolerance {0}"), 255),
             By::Hue => (tr("{0} degrees of hue"), 180),
+            By::Lab => (tr("LAB distance {0}"), 255),
         };
         Some(
             div()

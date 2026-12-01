@@ -11,7 +11,9 @@
 //!   apart here or close, the way the eye sees them.
 //!
 //! A matching pixel takes the "to" color, or only its red, green and blue when the
-//! pixel's own alpha is kept.
+//! pixel's own alpha is kept. With the lightness kept it takes only the "to" color's
+//! hue and chroma (in CIELAB) and keeps its own lightness, so a shaded area changes
+//! color and stays shaded.
 //!
 //! Several replacements can run at once ([`replace_all`]), for color variants of a
 //! character: each pixel takes the first one that matches its original color, so
@@ -68,6 +70,8 @@ pub struct Replace {
     pub distance: Distance,
     /// Matching pixels keep their own alpha.
     pub keep_alpha: bool,
+    /// Matching pixels keep their own lightness and take only the hue and chroma.
+    pub keep_lightness: bool,
 }
 
 impl Replace {
@@ -80,6 +84,7 @@ impl Replace {
             tolerance: 0,
             distance: Distance::Rgb,
             keep_alpha: false,
+            keep_lightness: false,
         }
     }
 }
@@ -122,11 +127,16 @@ pub fn matches(r: &Replace, c: Rgba) -> bool {
 
 /// What `c` becomes.
 fn swap(r: &Replace, c: Rgba) -> Rgba {
-    if r.keep_alpha {
-        [r.to[0], r.to[1], r.to[2], c[3]]
-    } else {
-        r.to
+    use xd_art_core::cielab;
+    let [mut red, mut green, mut blue, _] = r.to;
+    if r.keep_lightness {
+        let own = cielab::from_srgb(cielab::unit([c[0], c[1], c[2]]));
+        let to = cielab::lch(cielab::from_srgb(cielab::unit([red, green, blue])));
+        let lab = cielab::lab(cielab::Lch { l: own.l, ..to });
+        [red, green, blue] = cielab::bytes(cielab::to_srgb(lab).0);
     }
+    let alpha = if r.keep_alpha { c[3] } else { r.to[3] };
+    [red, green, blue, alpha]
 }
 
 /// `img` with every matching pixel replaced.
@@ -222,6 +232,23 @@ mod tests {
 
     fn colors(img: &Image) -> Vec<Rgba> {
         img.pixels().map(unpack).collect()
+    }
+
+    #[test]
+    fn kept_lightness_takes_only_hue_and_chroma() {
+        use xd_art_core::cielab;
+        let r = Replace {
+            keep_lightness: true,
+            tolerance: 255,
+            ..Replace::new([200, 40, 40, 255], [40, 40, 220, 255])
+        };
+        for shade in [[90u8, 20, 20, 255], [230, 120, 120, 200]] {
+            let out = swapped(std::slice::from_ref(&r), shade);
+            let l = |c: Rgba| cielab::from_srgb(cielab::unit([c[0], c[1], c[2]])).l;
+            assert!((l(out) - l(shade)).abs() < 1.0, "{shade:?} -> {out:?}");
+            assert!(out[2] > out[0], "now blue: {out:?}");
+            assert_eq!(out[3], 255, "alpha from the new color");
+        }
     }
 
     #[test]

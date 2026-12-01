@@ -110,6 +110,10 @@ pub enum By {
     /// saturation, so every shade of one color comes along. Grays have no hue: a gray
     /// target takes the grays, a colored one leaves them.
     Hue,
+    /// The CIELAB distance within the tolerance, on the scale replace color uses
+    /// (black to white is 255), and the alpha within it too: close the way the eye
+    /// sees it.
+    Lab,
 }
 
 /// Hue in degrees and saturation 0 to 1 of `c`.
@@ -138,6 +142,14 @@ const GRAY: f32 = 0.12;
 pub fn matches(target: Rgba, c: Rgba, by: By, tolerance: u8) -> bool {
     match by {
         By::Channels => (0..4).all(|i| target[i].abs_diff(c[i]) <= tolerance),
+        By::Lab => {
+            let r = crate::filter::replace::Replace {
+                tolerance,
+                distance: crate::filter::replace::Distance::Perceptual,
+                ..crate::filter::replace::Replace::new(target, target)
+            };
+            crate::filter::replace::matches(&r, c)
+        }
         By::Hue => {
             if c[3] == 0 {
                 return target[3] == 0;
@@ -181,6 +193,46 @@ pub fn range(
         }
     }
     m
+}
+
+/// The pixels of `layer` in `frame` close to the one at `at`, as [`matches`] says, and
+/// joined to it through their sides: like the wand, with any way of comparing.
+#[must_use]
+pub fn contiguous(
+    s: &Sprite,
+    layer: LayerId,
+    frame: usize,
+    at: (i32, i32),
+    by: By,
+    tolerance: u8,
+) -> Mask {
+    let (w, h) = s.size();
+    let all = range(s, layer, frame, pick_at(s, layer, frame, at), by, tolerance);
+    let mut m = Mask::new(w, h);
+    if !Rect::new(0, 0, w, h).contains(at.0, at.1) || all.get(at.0, at.1) == 0 {
+        return m;
+    }
+    let mut todo = vec![at];
+    m.set(at.0, at.1, 255);
+    while let Some((x, y)) = todo.pop() {
+        for (nx, ny) in [(x + 1, y), (x - 1, y), (x, y + 1), (x, y - 1)] {
+            if all.get(nx, ny) > 0 && m.get(nx, ny) == 0 {
+                m.set(nx, ny, 255);
+                todo.push((nx, ny));
+            }
+        }
+    }
+    m
+}
+
+/// The color of `layer` at `at` in `frame`, or the sprite's clear color where there is
+/// no pixel.
+fn pick_at(s: &Sprite, layer: LayerId, frame: usize, at: (i32, i32)) -> Rgba {
+    s.cel(layer, frame)
+        .copied()
+        .zip(s.cel_image(layer, frame))
+        .and_then(|(c, img)| img.get(at.0 - c.x, at.1 - c.y))
+        .map_or_else(|| s.rgba(s.clear()), |v| s.rgba(v))
 }
 
 /// The border of the selection as segments between pixel corners, each `(from, to)`.
@@ -229,6 +281,39 @@ mod tests {
     use super::*;
     use crate::stroke::Stroke;
     use crate::stroke::tests::{blank, pencil};
+
+    #[test]
+    fn lab_matching_follows_the_eye_and_contiguous_stays_joined() {
+        use xd_art_doc::color::{ColorMode, pack};
+        // Two greens a few RGB steps apart are close in LAB; a blue the same RGB
+        // distance from the first is not.
+        let g = [40, 160, 60, 255];
+        assert!(matches(g, [44, 166, 62, 255], By::Lab, 12));
+        assert!(!matches(g, [40, 160, 255, 255], By::Lab, 60));
+        let mut s = Sprite::new(5, 1, ColorMode::Rgba).unwrap();
+        let l = s.image_layers()[0];
+        let all = Rect::new(0, 0, 5, 1);
+        let id = s.ensure_cel(l, 0, all).unwrap();
+        let img = s.edit(id, all).unwrap();
+        for (x, c) in [g, g, [255, 0, 0, 255], g, g].into_iter().enumerate() {
+            img.set(x as i32, 0, pack(c));
+        }
+        let joined = contiguous(&s, l, 0, (0, 0), By::Lab, 5);
+        let everywhere = range(&s, l, 0, g, By::Lab, 5);
+        assert_eq!(
+            (0..5).map(|x| joined.get(x, 0)).collect::<Vec<_>>(),
+            [255, 255, 0, 0, 0]
+        );
+        assert_eq!(
+            (0..5).map(|x| everywhere.get(x, 0)).collect::<Vec<_>>(),
+            [255, 255, 0, 255, 255]
+        );
+        assert_eq!(
+            contiguous(&s, l, 0, (9, 9), By::Lab, 5).get(0, 0),
+            0,
+            "outside"
+        );
+    }
 
     #[test]
     fn whole_cells_and_their_numbers() {

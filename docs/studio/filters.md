@@ -58,6 +58,11 @@ Tests replace one color of a three color picture and check every pixel, check th
 tolerance 0 takes only the exact color, that a nearby red is taken at tolerance 10 on
 both scales, and the two alpha choices.
 
+A replacement can also keep each pixel's lightness: a matching pixel then takes only
+the hue and chroma of the "to" color (in CIELAB) at its own lightness, so a shaded red
+area turns into a shaded blue one instead of one flat blue. A test turns a dark and a
+light red into blues of the same lightness.
+
 ## Invert
 
 Each of red, green and blue becomes 255 minus itself; alpha stays, and fully clear

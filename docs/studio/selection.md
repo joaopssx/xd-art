@@ -70,6 +70,12 @@ the number of pixels selected; "Select" keeps it, and the selection from before 
 on the reselect stack; "Cancel" puts back the selection from before. Previews use
 `Sprite::put_selection`, which sets a selection without touching the reselect stack.
 
+Two more ways of comparing are in the engine (`xd_art_paint::select`): by LAB, the
+CIELAB distance on the scale replace color uses (black to white is 255) with the alpha
+within the same tolerance, which takes colors close the way the eye sees them; and
+`contiguous`, which keeps only the matching pixels joined through their sides to the
+one clicked, like the wand, with any of the three ways of comparing.
+
 ## Growing, shrinking and borders
 
 Growing, shrinking and taking the border of a selection use an exact Euclidean
