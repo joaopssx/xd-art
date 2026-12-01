@@ -54,6 +54,10 @@ pub struct Field {
     pub kind: Kind,
     /// How the octaves go into the total.
     pub compose: Compose,
+    /// How much longer features are along `angle`, 1 to 8 (1 for none).
+    pub stretch: f64,
+    /// The direction features are stretched in, degrees, 0 along x and 90 along y.
+    pub angle: f64,
 }
 
 /// The noise a picture is made of.
@@ -78,6 +82,8 @@ impl Default for Field {
             tile: false,
             kind: Kind::Simplex,
             compose: Compose::Sum,
+            stretch: 1.0,
+            angle: 0.0,
         }
     }
 }
@@ -176,6 +182,31 @@ impl Field {
         self.sample(n, x, y, size, None)
     }
 
+    /// `(x, y)` squeezed along the stretch direction, so features come out longer that
+    /// way: the part of the position along the direction is divided by the stretch.
+    fn stretched(&self, x: f64, y: f64) -> (f64, f64) {
+        let s = self.stretch.clamp(1.0, 8.0);
+        if s <= 1.0 {
+            return (x, y);
+        }
+        let (dx, dy) = super::circle(self.angle / 360.0);
+        let along = (x * dx + y * dy) * (1.0 - 1.0 / s);
+        (x - along * dx, y - along * dy)
+    }
+
+    /// Whether the stretch runs along x (`Some(true)`), along y (`Some(false)`), or
+    /// another way (`None`); a tile can only be stretched along an axis.
+    fn axis(&self) -> Option<bool> {
+        let a = self.angle.rem_euclid(180.0);
+        if a < 1e-9 || 180.0 - a < 1e-9 {
+            Some(true)
+        } else if (a - 90.0).abs() < 1e-9 {
+            Some(false)
+        } else {
+            None
+        }
+    }
+
     /// [`Field::at`] at a moment of a looping animation: `time` is the moment (a turn,
     /// so 0 and 1 are the same) and how far through the noise one loop goes, or `None`
     /// for a still picture.
@@ -193,7 +224,15 @@ impl Field {
         let torus = self.tile.then(|| {
             let (w, h) = (f64::from(size.0.max(1)), f64::from(size.1.max(1)));
             let ((cx, sx), (cy, sy)) = (super::circle(x / w), super::circle(y / h));
-            let (rx, ry) = (w * k / TAU, h * k / TAU);
+            // Along an axis a stretch makes that axis's circle shorter: fewer features
+            // fit across, so each is longer.
+            let s = self.stretch.clamp(1.0, 8.0);
+            let (kx, ky) = match self.axis() {
+                Some(true) => (s, 1.0),
+                Some(false) => (1.0, s),
+                None => (1.0, 1.0),
+            };
+            let (rx, ry) = (w * k / TAU / kx, h * k / TAU / ky);
             [ox + rx * cx, ox + rx * sx, oy + ry * cy, oy + ry * sy]
         });
         let clock = time.map(|(t, speed)| {
@@ -202,6 +241,11 @@ impl Field {
             [oz + r * c, r * s]
         });
         let o = &self.octaves;
+        let (x, y) = if self.tile {
+            (x, y)
+        } else {
+            self.stretched(x, y)
+        };
         if self.kind == Kind::Perlin {
             // Grid noise goes along a straight line in time; its tiles and loops
             // come from periods instead of circles.
@@ -577,6 +621,72 @@ mod tests {
             f.values_into(&mut buf, (3, 3), None, &Cancel::new())
                 .is_err()
         );
+    }
+
+    #[test]
+    fn a_stretch_makes_features_longer_that_way() {
+        let n = Noises::new(4);
+        let flat = Field {
+            scale: 8.0,
+            ..Field::default()
+        };
+        let wide = Field {
+            stretch: 4.0,
+            ..flat
+        };
+        // Along x, four pixels of the stretched picture are one of the plain one.
+        let d = (wide.at(&n, 40.0, 7.0, (1, 1)) - flat.at(&n, 10.0, 7.0, (1, 1))).abs();
+        assert!(d < 1e-12);
+        let tall = Field {
+            stretch: 4.0,
+            angle: 90.0,
+            ..flat
+        };
+        let d = (tall.at(&n, 7.0, 40.0, (1, 1)) - flat.at(&n, 7.0, 10.0, (1, 1))).abs();
+        assert!(d < 1e-12);
+        let slanted = Field {
+            stretch: 2.0,
+            angle: 30.0,
+            ..flat
+        };
+        assert_ne!(
+            slanted.at(&n, 9.0, 3.0, (1, 1)),
+            flat.at(&n, 9.0, 3.0, (1, 1))
+        );
+        assert_eq!(
+            Field {
+                stretch: 1.0,
+                angle: 30.0,
+                ..flat
+            }
+            .at(&n, 9.0, 3.0, (1, 1)),
+            flat.at(&n, 9.0, 3.0, (1, 1))
+        );
+    }
+
+    #[test]
+    fn a_stretched_tile_still_wraps() {
+        let n = Noises::new(2);
+        let f = Field {
+            tile: true,
+            stretch: 3.0,
+            scale: 4.0,
+            ..Field::default()
+        };
+        for i in 0..12 {
+            let y = f64::from(i) + 0.5;
+            let d = (f.at(&n, 0.5, y, (30, 12)) - f.at(&n, 30.5, y, (30, 12))).abs();
+            assert!(d < 1e-12);
+        }
+        // The torus itself still uses both of its circles' sines.
+        let plain = Field { stretch: 1.0, ..f };
+        let differ = (0..30)
+            .filter(|&i| {
+                let x = f64::from(i) + 0.5;
+                f.at(&n, x, 3.5, (30, 12)) != plain.at(&n, x, 3.5, (30, 12))
+            })
+            .count();
+        assert!(differ > 20, "{differ}");
     }
 
     #[test]

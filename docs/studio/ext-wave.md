@@ -39,3 +39,14 @@ of the base noise.
 
 `Field::values_into` writes a picture's values into a buffer the caller keeps, so
 making many pictures of one size, such as the frames of an animation, needs one.
+
+## Stretching
+
+`Field::stretch` (1 to 8) and `Field::angle` (degrees: 0 along x, 90 along y) make
+features longer in one direction, for wood grain, smoke drifting sideways or wind.
+Each point's position along the direction is divided by the stretch before the noise
+is sampled, so a stretch of 4 along x shows in four pixels what the plain picture
+shows in one; across the direction nothing changes. A tileable picture can only be
+stretched along x or y, since another direction would break the seam: there the
+stretch shortens that axis's circle instead, and the tile still wraps (both are
+tested). At other angles a tileable picture ignores the stretch.
