@@ -77,7 +77,9 @@ sharing it, and the images are turned on several threads at once
   Cels grow while drawing near their edge, so this gives back that memory.
 
 Both are one undo step. A test checks that trimming cels leaves the picture exactly as
-it was.
+it was. Others check the edges: a sprite with nothing drawn and one with
+every pixel drawn are left as they are, and content in two frames is trimmed to the
+area of both with every pixel keeping its place relative to the others.
 
 The Canvas dialog has "trim empty borders", "trim, keep 1 pixel" (a margin of one) and
 "trim cels" next to each other; each says so in the status bar when there was nothing

@@ -715,6 +715,43 @@ mod tests {
     }
 
     #[test]
+    fn trimming_at_the_edges_of_what_can_happen() {
+        use crate::color::pack;
+        // Nothing drawn: nothing to keep, so nothing is cut.
+        let mut empty = Sprite::new(5, 4, ColorMode::Rgba).unwrap();
+        assert!(!empty.trim().unwrap());
+        assert_eq!(empty.size(), (5, 4));
+        // Every pixel drawn: nothing to cut.
+        let mut full = Sprite::new(3, 2, ColorMode::Rgba).unwrap();
+        let l = full.image_layers()[0];
+        let all = Rect::new(0, 0, 3, 2);
+        let id = full.ensure_cel(l, 0, all).unwrap();
+        full.edit(id, all).unwrap().fill(pack([1, 2, 3, 255]));
+        assert!(!full.trim().unwrap());
+        assert_eq!(full.size(), (3, 2));
+        assert_eq!(full.trim_cels(), 0);
+        // Content in two frames: the trim keeps both, and every pixel keeps its place
+        // relative to the others.
+        let mut s = Sprite::new(10, 10, ColorMode::Rgba).unwrap();
+        let l = s.image_layers()[0];
+        s.add_frame(1);
+        for (f, (x, y)) in [(0usize, (2, 3)), (1, (6, 7))] {
+            let r = Rect::new(x, y, 1, 1);
+            let id = s.ensure_cel(l, f, r).unwrap();
+            s.edit(id, Rect::new(0, 0, 1, 1))
+                .unwrap()
+                .set(0, 0, pack([200, 0, 0, 255]));
+        }
+        assert!(s.trim().unwrap());
+        assert_eq!(s.size(), (5, 5));
+        let at = |s: &Sprite, f: usize| {
+            let c = *s.cel(l, f).unwrap();
+            (c.x, c.y)
+        };
+        assert_eq!((at(&s, 0), at(&s, 1)), ((0, 0), (4, 4)));
+    }
+
+    #[test]
     fn crop_and_trim() {
         let mut s = sprite();
         s.select(&Mask::rect(4, 3, Rect::new(2, 0, 2, 3)), Op::Replace)
