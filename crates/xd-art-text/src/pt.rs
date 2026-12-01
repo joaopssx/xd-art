@@ -744,6 +744,7 @@ pub(crate) static TABLE: &[(&str, &str)] = &[
     ("flip top to bottom", "espelhar na vertical"),
     ("floating tools", "ferramentas flutuantes"),
     ("focus mode on or off", "modo foco liga e desliga"),
+    ("folded", "dobrada"),
     ("font: {0}", "fonte: {0}"),
     ("for an editor", "para um editor"),
     (
@@ -994,6 +995,7 @@ pub(crate) static TABLE: &[(&str, &str)] = &[
     ("long way", "pelo caminho longo"),
     ("longer", "mais longo"),
     ("loop", "repetir"),
+    ("loop in time", "fechar o laço no tempo"),
     (
         "loop the marked frames, or stop",
         "repetir os quadros marcados, ou parar",
@@ -1326,6 +1328,7 @@ pub(crate) static TABLE: &[(&str, &str)] = &[
     ("pause", "pausar"),
     ("pencil", "lápis"),
     ("per row", "por linha"),
+    ("persistence", "persistência"),
     (
         "pick a layer to draw on",
         "escolha uma camada para desenhar",
@@ -1419,6 +1422,8 @@ pub(crate) static TABLE: &[(&str, &str)] = &[
     ("rename color", "renomear cor"),
     ("rename layer", "renomear camada"),
     ("rename slice", "renomear slice"),
+    ("repeat across", "repetir na horizontal"),
+    ("repeat down", "repetir na vertical"),
     ("replace", "substituir"),
     ("replace color", "substituir cor"),
     ("replace color filter", "filtro de substituir cor"),
@@ -1597,6 +1602,7 @@ pub(crate) static TABLE: &[(&str, &str)] = &[
     ("show the sprite at 100%", "mostrar o sprite em 100%"),
     ("shrink the selection", "diminuir a seleção"),
     ("simple", "simples"),
+    ("simplex", "simplex"),
     (
         "six by six blend; sharpest of the smooth ones",
         "mistura seis por seis; a mais nítida das suaves",
@@ -1691,11 +1697,14 @@ pub(crate) static TABLE: &[(&str, &str)] = &[
     ("straight", "reta"),
     ("stray pixels", "pixels soltos"),
     ("strength", "força"),
+    ("stretch", "esticar"),
+    ("stretch angle", "ângulo do esticamento"),
     ("stretched", "esticada"),
     ("stripes", "listras"),
     ("stroke", "traço"),
     ("strong", "forte"),
     ("subtract", "subtrair"),
+    ("sum", "soma"),
     ("swap", "trocar"),
     ("swap colors", "trocar as cores"),
     ("swap foreground and background", "trocar frente e fundo"),
@@ -1750,6 +1759,10 @@ pub(crate) static TABLE: &[(&str, &str)] = &[
     (
         "the first marked frame has no cel",
         "o primeiro quadro marcado não tem cel",
+    ),
+    (
+        "the grid's scale was rounded to repeat: {0} across, {1} down",
+        "a escala da grade foi arredondada para repetir: {0} na horizontal, {1} na vertical",
     ),
     (
         "the language of Studio and Convert",
@@ -1895,6 +1908,7 @@ pub(crate) static TABLE: &[(&str, &str)] = &[
     ("trim cels", "aparar células"),
     ("trim empty borders", "aparar bordas vazias"),
     ("trim, keep 1 pixel", "aparar, deixar 1 pixel"),
+    ("turbulence", "turbulência"),
     ("turn", "girar"),
     ("turn frames to fit", "girar quadros para caber"),
     ("turn left", "girar à esquerda"),

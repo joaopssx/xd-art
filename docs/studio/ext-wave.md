@@ -97,3 +97,15 @@ step is no quantization, and 32 steps stay within a step of the smooth values).
 `noise::field::histogram` counts how many values fall in each of a number of equal
 parts of the range, which is what the dialog draws to show how the settings spread
 the values.
+
+## In the noise dialog
+
+The noise dialog has all of this. Under the preview, a histogram of sixteen bars
+shows how its values spread from low to high, made with the preview, so moving the
+contrast, brightness, steps or persistence shows at once whether the picture is
+mostly dark, mostly light or evenly spread. Choices pick the kind of noise (simplex or
+grid) and how the octaves add (sum, folded, turbulence), and for an animated grid
+noise whether the loop closes in time. Numbers set the contrast and brightness, the
+stretch and its angle, and the repeat across and down (0 for none). When grid noise
+had to round its scale to repeat, a line says the scale it used on each axis. Gain is
+shown as persistence.

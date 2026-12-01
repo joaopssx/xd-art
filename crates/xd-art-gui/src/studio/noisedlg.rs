@@ -13,7 +13,8 @@ use gpui::{AnyElement, Context, RenderImage, Task, div, prelude::*, px};
 use image::{Frame, RgbaImage};
 use serde_json::{Value, json};
 use xd_art_core::cancel::Cancel;
-use xd_art_gen::noise::field::{Field, Motion, mix_linear};
+use xd_art_gen::noise::field::{Field, Kind, Motion, histogram, mix_linear};
+use xd_art_gen::noise::fractal::Compose;
 use xd_art_text::{fill, mark, tr};
 use xd_art_ui::form;
 use xd_art_ui::theme::{self, Palette};
@@ -23,6 +24,9 @@ use super::field::Target;
 
 /// The preview's longer side, in pixels of the picture.
 pub const PREVIEW: u32 = 96;
+
+/// Bars of the histogram under the preview.
+pub const BARS: usize = 16;
 
 /// How long the preview waits after a change.
 const SETTLE: Duration = Duration::from_millis(150);
@@ -100,7 +104,7 @@ const fn num(label: &'static str, min: f64, max: f64, step: f64) -> Number {
 
 /// The numbers, in the dialog's order. Their values are [`Settings::get`] and
 /// [`Settings::set`] by place here.
-pub const NUMBERS: [Number; 14] = [
+pub const NUMBERS: [Number; 20] = [
     num(mark("seed"), 0.0, 4_294_967_295.0, 1.0),
     num(mark("scale"), 1.0, 512.0, 1.0),
     num(mark("radius"), 0.1, 16.0, 0.1),
@@ -108,13 +112,19 @@ pub const NUMBERS: [Number; 14] = [
     num(mark("origin y"), -10_000.0, 10_000.0, 1.0),
     num(mark("octaves"), 1.0, 16.0, 1.0),
     num(mark("lacunarity"), 1.0, 4.0, 0.1),
-    num(mark("gain"), 0.0, 1.0, 0.05),
+    num(mark("persistence"), 0.0, 1.0, 0.05),
     num(mark("levels"), 0.0, 32.0, 1.0),
     num(mark("width"), 1.0, 4096.0, 8.0),
     num(mark("height"), 1.0, 4096.0, 8.0),
     num(mark("frames"), 1.0, 256.0, 1.0),
     num(mark("frames per second"), 1.0, 60.0, 1.0),
     num(mark("speed"), 0.1, 20.0, 0.1),
+    num(mark("contrast"), 0.0, 4.0, 0.1),
+    num(mark("brightness"), -1.0, 1.0, 0.05),
+    num(mark("stretch"), 1.0, 8.0, 0.5),
+    num(mark("stretch angle"), 0.0, 180.0, 15.0),
+    num(mark("repeat across"), 0.0, 4096.0, 8.0),
+    num(mark("repeat down"), 0.0, 4096.0, 8.0),
 ];
 
 /// The places of the numbers that only matter for an animation.
@@ -139,7 +149,13 @@ impl Settings {
             10 => f64::from(self.size.1),
             11 => f64::from(self.motion.frames),
             12 => self.motion.fps,
-            _ => self.motion.speed,
+            13 => self.motion.speed,
+            14 => f.contrast,
+            15 => f.brightness,
+            16 => f.stretch,
+            17 => f.angle,
+            18 => f64::from(f.repeat[0]),
+            _ => f64::from(f.repeat[1]),
         }
     }
 
@@ -170,7 +186,13 @@ impl Settings {
             10 => self.size.1 = whole as u32,
             11 => self.motion.frames = whole as u32,
             12 => self.motion.fps = v,
-            _ => self.motion.speed = v,
+            13 => self.motion.speed = v,
+            14 => f.contrast = v,
+            15 => f.brightness = v,
+            16 => f.stretch = v,
+            17 => f.angle = v,
+            18 => f.repeat[0] = whole as u32,
+            _ => f.repeat[1] = whole as u32,
         }
     }
 
@@ -237,6 +259,14 @@ impl Settings {
             "height": self.size.1,
             "low": self.colors.0,
             "high": self.colors.1,
+            "contrast": f.contrast,
+            "brightness": f.brightness,
+            "stretch": f.stretch,
+            "angle": f.angle,
+            "repeat": f.repeat,
+            "kind": match f.kind { Kind::Simplex => "simplex", Kind::Perlin => "grid" },
+            "compose": f.compose.name(),
+            "loop": f.loop_time,
         })
     }
 
@@ -260,6 +290,10 @@ impl Settings {
             "frames",
             "fps",
             "speed",
+            "contrast",
+            "brightness",
+            "stretch",
+            "angle",
         ];
         for (i, k) in keys.iter().enumerate() {
             if let Some(x) = v.get(k).and_then(Value::as_f64) {
@@ -274,6 +308,22 @@ impl Settings {
             }
         }
         s.field.tile = v.get("tile").and_then(Value::as_bool).unwrap_or(false);
+        s.field.loop_time = v.get("loop").and_then(Value::as_bool).unwrap_or(false);
+        if let Some(r) = v.get("repeat").and_then(Value::as_array) {
+            for (i, x) in r.iter().take(2).enumerate() {
+                if let Some(x) = x.as_f64() {
+                    s.set(18 + i, x);
+                }
+            }
+        }
+        if v.get("kind").and_then(Value::as_str) == Some("grid") {
+            s.field.kind = Kind::Perlin;
+        }
+        let compose = v.get("compose").and_then(Value::as_str);
+        s.field.compose = Compose::ALL
+            .into_iter()
+            .find(|c| Some(c.name()) == compose)
+            .unwrap_or_default();
         if v.get("animated").and_then(Value::as_bool) == Some(true) {
             s.mode = Mode::Animated;
         }
@@ -399,6 +449,8 @@ pub struct NoiseDialog {
     retired: Vec<Arc<RenderImage>>,
     /// How long the last preview took per pixel, for estimating the real thing.
     per_pixel: Option<Duration>,
+    /// How the preview's values spread, in [`BARS`] parts of the range.
+    bars: Vec<u32>,
     /// Previews asked for; an older one that arrives late is dropped.
     asked: u64,
     task: Option<Task<()>>,
@@ -456,6 +508,7 @@ impl Studio {
             preview: None,
             retired: Vec::new(),
             per_pixel: None,
+            bars: Vec::new(),
             asked: 0,
             task: None,
             saved: store.presets,
@@ -689,17 +742,23 @@ impl Studio {
                     // Drawn at whole device pixels so the cells stay sharp.
                     let cell = ((192.0 * dpr) / size.0.max(size.1) as f32).floor().max(1.0) as u32;
                     let img = painted(&values, size, s.colors, cell);
-                    Some((Arc::new(RenderImage::new(vec![Frame::new(img)])), took))
+                    let bars = histogram(&values, BARS);
+                    Some((
+                        Arc::new(RenderImage::new(vec![Frame::new(img)])),
+                        took,
+                        bars,
+                    ))
                 })
                 .await;
             this.update(cx, |st, cx| {
-                if let (Some(d), Some((img, took))) = (st.noise_dlg.as_mut(), made)
+                if let (Some(d), Some((img, took, bars))) = (st.noise_dlg.as_mut(), made)
                     && d.asked == n
                 {
                     if let Some((_, old)) = d.preview.replace((s, img)) {
                         d.retired.push(old);
                     }
                     d.per_pixel = Some(took);
+                    d.bars = bars;
                     cx.notify();
                 }
             })
@@ -916,6 +975,79 @@ impl Studio {
         let estimate = d
             .per_pixel
             .map(|p| p * u32::try_from(pixels).unwrap_or(u32::MAX));
+        let tallest = d.bars.iter().copied().max().unwrap_or(0).max(1);
+        let bars = (!d.bars.is_empty()).then(|| {
+            div()
+                .h(px(28.0))
+                .w(px(192.0))
+                .flex()
+                .items_end()
+                .gap(px(1.0))
+                .children(d.bars.iter().map(|&b| {
+                    div()
+                        .flex_1()
+                        .h(gpui::relative(b as f32 / tallest as f32))
+                        .bg(t.muted)
+                }))
+        });
+        let kinds = div()
+            .flex()
+            .flex_wrap()
+            .gap_1()
+            .child(chip(
+                "noise-simplex",
+                mark("simplex"),
+                s.field.kind == Kind::Simplex,
+                |s| {
+                    s.field.kind = Kind::Simplex;
+                },
+            ))
+            .child(chip(
+                "noise-grid",
+                mark("grid"),
+                s.field.kind == Kind::Perlin,
+                |s| {
+                    s.field.kind = Kind::Perlin;
+                },
+            ))
+            .child(chip(
+                "noise-sum",
+                mark("sum"),
+                s.field.compose == Compose::Sum,
+                |s| {
+                    s.field.compose = Compose::Sum;
+                },
+            ))
+            .child(chip(
+                "noise-folded",
+                mark("folded"),
+                s.field.compose == Compose::Folded,
+                |s| {
+                    s.field.compose = Compose::Folded;
+                },
+            ))
+            .child(chip(
+                "noise-turbulence",
+                mark("turbulence"),
+                s.field.compose == Compose::Turbulence,
+                |s| s.field.compose = Compose::Turbulence,
+            ))
+            .when(animated && s.field.kind == Kind::Perlin, |row| {
+                row.child(chip(
+                    "noise-loop",
+                    mark("loop in time"),
+                    s.field.loop_time,
+                    |s| {
+                        s.field.loop_time = !s.field.loop_time;
+                    },
+                ))
+            });
+        let bent = s.field.scale_used(s.size).map(|[a, b]| {
+            fill(
+                tr("the grid's scale was rounded to repeat: {0} across, {1} down"),
+                &[&format!("{a:.2}"), &format!("{b:.2}")],
+            )
+        });
         let note = estimate
             .filter(|e| *e >= Duration::from_millis(500))
             .map(|e| {
@@ -949,7 +1081,10 @@ impl Studio {
                         .text_color(t.muted)
                         .child(tr("working on the preview").to_owned())
                 }))
+                .children(bars)
                 .child(modes)
+                .child(kinds)
+                .children(bent.map(|b| div().text_color(t.muted).child(b)))
                 .children(rows)
                 .child(colors)
                 .child(presets)
@@ -1027,6 +1162,26 @@ mod tests {
             (64, 64),
             "small enough already"
         );
+    }
+
+    #[test]
+    fn the_new_settings_round_trip_too() {
+        let mut s = Settings::default();
+        s.field.kind = Kind::Perlin;
+        s.field.compose = Compose::Turbulence;
+        s.field.loop_time = true;
+        for (i, v) in [
+            (14, 1.5),
+            (15, -0.25),
+            (16, 3.0),
+            (17, 45.0),
+            (18, 64.0),
+            (19, 32.0),
+        ] {
+            s.set(i, v);
+            assert_eq!(s.get(i), v);
+        }
+        assert_eq!(Settings::from_json(&s.to_json()), s);
     }
 
     #[test]
