@@ -771,6 +771,53 @@ mod tests {
     }
 
     #[test]
+    fn a_repeat_as_wide_as_the_picture_joins_its_edges() {
+        let n = Noises::new(12);
+        for kind in [Kind::Simplex, Kind::Perlin] {
+            let f = Field {
+                kind,
+                repeat: [32, 0],
+                scale: 6.0,
+                ..Field::default()
+            };
+            for i in 0..16 {
+                let y = f64::from(i) + 0.5;
+                // Column W is column 0 again, so columns W-1 and 0 are neighbors.
+                let d = (f.at(&n, 32.5, y, (32, 16)) - f.at(&n, 0.5, y, (32, 16))).abs();
+                assert!(d < 1e-12, "{kind:?} row {i}");
+                let step = (f.at(&n, 31.5, y, (32, 16)) - f.at(&n, 0.5, y, (32, 16))).abs();
+                assert!(step < 0.5, "{kind:?} row {i}: {step}");
+            }
+            // Down is not repeated.
+            let far = f.at(&n, 3.5, 16.5, (32, 16));
+            assert_ne!(far, f.at(&n, 3.5, 0.5, (32, 16)), "{kind:?}");
+        }
+    }
+
+    #[test]
+    fn copies_of_a_repeating_picture_join_like_its_inside() {
+        for kind in [Kind::Simplex, Kind::Perlin] {
+            let f = Field {
+                kind,
+                repeat: [24, 16],
+                scale: 5.0,
+                ..Field::default()
+            };
+            let v = f.values((24, 16), &Cancel::new()).unwrap();
+            let at = |x: usize, y: usize| f64::from(v[y * 24 + x]);
+            let across: f64 = (0..16).map(|y| (at(23, y) - at(0, y)).abs()).sum::<f64>() / 16.0;
+            let inside: f64 = (0..16)
+                .flat_map(|y| (0..23).map(move |x| (x, y)))
+                .map(|(x, y)| (at(x + 1, y) - at(x, y)).abs())
+                .sum::<f64>()
+                / (16.0 * 23.0);
+            assert!(across < inside * 3.0, "{kind:?}: {across} against {inside}");
+            let down: f64 = (0..24).map(|x| (at(x, 15) - at(x, 0)).abs()).sum::<f64>() / 24.0;
+            assert!(down < inside * 3.0, "{kind:?}: {down} against {inside}");
+        }
+    }
+
+    #[test]
     fn a_period_that_is_not_whole_cells_bends_the_scale_and_says_so() {
         let f = Field {
             kind: Kind::Perlin,

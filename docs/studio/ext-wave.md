@@ -72,3 +72,10 @@ In time, grid noise moves through its third coordinate by the animation's speed 
 one loop, a little per frame (small speeds give slow change). With
 `Field::loop_time` that distance is rounded to whole cells and the third coordinate
 wraps there, so the frame after the last is the first. Simplex noise always loops.
+
+The tests check the seams for both kinds of noise. With a repeat as wide as the
+picture, the column past the last one is the first column again (within 1e-12), so the
+last and first columns are neighbors with no jump, while the axis that does not repeat
+keeps changing. In rendered values repeating every 24 by 16, the average step from the
+last column to the first, and from the bottom row to the top, stays within three times
+the average step between neighbors inside the picture.
