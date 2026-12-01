@@ -140,6 +140,21 @@ pub fn dots(colors: &[([u8; 3], u64)], axes: Axes) -> Vec<Dot> {
         .collect()
 }
 
+/// The dot under `(x, y)` (logical pixels from the plot's corner, `side` across): the
+/// nearest one whose radius, plus two pixels of slack, reaches the point.
+#[must_use]
+pub fn hit(dots: &[Dot], x: f32, y: f32, side: f32) -> Option<usize> {
+    dots.iter()
+        .enumerate()
+        .map(|(i, d)| {
+            let (dx, dy) = (d.x * side - x, d.y * side - y);
+            (i, dx * dx + dy * dy, d.r + 2.0)
+        })
+        .filter(|&(_, d2, reach)| d2 <= reach * reach)
+        .min_by(|a, b| a.1.total_cmp(&b.1))
+        .map(|(i, ..)| i)
+}
+
 /// The dots drawn on a dark square `side` pixels across, for saving as a picture.
 #[must_use]
 pub fn raster(dots: &[Dot], side: u32) -> xd_art_core::buffer::Image {
@@ -223,6 +238,43 @@ impl Studio {
         v
     }
 
+    /// Follows a click on the plot at window position `p`: the color under it becomes
+    /// the foreground, and its pixels on the active layer are selected.
+    fn plot_click(&mut self, p: gpui::Point<Pixels>, cx: &mut Context<Self>) {
+        let Some(d) = self.plot_dlg.as_ref() else {
+            return;
+        };
+        let b = d.bounds.get();
+        let (x, y) = (f32::from(p.x - b.origin.x), f32::from(p.y - b.origin.y));
+        let shown = self.plot_dots(d);
+        let Some(i) = hit(&shown, x, y, f32::from(b.size.width)) else {
+            return;
+        };
+        let c = shown[i].color;
+        self.tools.fg = [c[0], c[1], c[2], 255];
+        if let Some(doc) = self.docs.get_mut(self.active)
+            && let Some(layer) = doc.layer
+        {
+            let v = doc.sprite.value([c[0], c[1], c[2], 255]);
+            let mask = xd_art_paint::select::by_color(&doc.sprite, layer, doc.frame, v);
+            if doc
+                .sprite
+                .select(&mask, xd_art_doc::selection::Op::Replace)
+                .is_ok()
+            {
+                doc.refresh();
+            }
+            self.notice = Some(
+                fill(
+                    tr("{0}: {1} pixels"),
+                    &[&super::picker::hex(c), &shown[i].count],
+                )
+                .into(),
+            );
+        }
+        cx.notify();
+    }
+
     /// Saves the plot as a picture, at four times its size on screen.
     fn export_plot(&mut self, cx: &mut Context<Self>) {
         let Some(d) = self.plot_dlg.as_ref() else {
@@ -291,7 +343,18 @@ impl Studio {
         Some(
             panel("plot-dialog", tr("color plot").to_owned(), SIDE + 26.0, t)
                 .child(axes)
-                .child(div().relative().id("plot-area").child(draw))
+                .child(
+                    div()
+                        .relative()
+                        .id("plot-area")
+                        .on_mouse_down(
+                            gpui::MouseButton::Left,
+                            cx.listener(|s, e: &gpui::MouseDownEvent, _, cx| {
+                                s.plot_click(e.position, cx)
+                            }),
+                        )
+                        .child(draw),
+                )
                 .child(
                     div()
                         .text_color(t.muted)
@@ -350,6 +413,38 @@ mod tests {
         assert!(
             (d[1].r - 5.5).abs() < 1e-5,
             "half the radius growth for a quarter"
+        );
+    }
+
+    #[test]
+    fn a_click_finds_the_nearest_dot_it_reaches() {
+        let d = vec![
+            Dot {
+                x: 0.5,
+                y: 0.5,
+                r: 4.0,
+                color: [1; 3],
+                count: 9,
+            },
+            Dot {
+                x: 0.52,
+                y: 0.5,
+                r: 2.0,
+                color: [2; 3],
+                count: 1,
+            },
+        ];
+        assert_eq!(hit(&d, 100.0, 100.0, 200.0), Some(0));
+        assert_eq!(
+            hit(&d, 104.5, 100.0, 200.0),
+            Some(1),
+            "nearer to the small one"
+        );
+        assert_eq!(hit(&d, 150.0, 20.0, 200.0), None);
+        assert_eq!(
+            hit(&d, 100.0, 105.5, 200.0),
+            Some(0),
+            "the slack reaches it"
         );
     }
 

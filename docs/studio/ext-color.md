@@ -55,3 +55,9 @@ picture with thousands of colors shows its 1024 most common.
 The dots are worked out once for each version of the sprite, frame and choice of axes
 and kept, so the canvas only paints them. "Save as a picture" writes the plot at four
 times its size on screen as a PNG, dots on a dark square.
+
+A click on a dot picks the nearest dot whose radius, with two pixels of slack, reaches
+the click. That color becomes the foreground, so in an indexed sprite its palette
+entry is the one in use, and its pixels on the active layer become the selection, so
+the picture shows where it is. The status line gives its hex code and how many pixels
+have it.
