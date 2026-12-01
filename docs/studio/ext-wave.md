@@ -126,3 +126,23 @@ cel on the canvas, makes the maps on as many threads as the machine has, and put
 on a new layer called "normals" just above the source, one cel per frame, as one undo
 step called "normal map". Frames where the source has no cel get none. A locked
 layer, a group or a frame past the end is refused and nothing changes.
+
+### How a normal is stored
+
+A normal map stores, in every pixel, the direction a surface faces, in tangent space:
+x runs to the right along the picture, y runs up the picture, and z comes out of the
+picture toward the viewer. Each axis goes from -1 to 1, and is stored as a channel
+from 0 to 255 by `(n + 1) / 2 * 255`, rounded: red for x, green for y, blue for z. A
+surface facing straight out is `(0, 0, 1)`, stored as `(128, 128, 255)`, which is why
+normal maps look pale blue; z is never negative, so blue never goes below 128.
+
+The slope across and down comes from the Sobel operators divided by 8, in units of
+height (0 to 1) per pixel, and the normal is `(-strength * dx, strength * dy, 1)` made
+unit length. The minus on x is because a surface rising to the right faces left. The
+y has no minus because the picture's rows grow downward: a surface rising toward the
+bottom faces up, which is +y.
+
+Engines differ on y. Some read green as up (the default here), others as down; for
+those, "flip y" stores `-y`, so green goes from light to dark the other way. Getting it
+wrong shows as light coming from below on bumps and from above on dents.
+`normal::decode` turns a stored color back into a unit vector.
