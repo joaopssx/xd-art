@@ -168,3 +168,12 @@ color. Alpha stays, and clear pixels are left alone. The tests check that every 
 holds each threshold once, that a middle gray comes out about half white with every
 way but Atkinson (which leans to the nearer color, as it should), that the seed
 decides the random picture and that serpentine rows differ from one-way rows.
+
+Two ways of choosing the palette go with it. `uniform` takes evenly spaced levels on
+each channel, every combination: 2 levels give the eight corners of the RGB cube, 6
+the 216 colors of the old web palette. `octree` picks at most N colors that represent
+a picture: every distinct opaque color goes into a tree eight levels deep by the bits
+of its channels, and from the deepest level up the nodes whose children are all
+leaves are merged into one, the least used first, until no more than N leaves remain;
+each leaf gives the average of its colors. A picture with fewer colors than asked
+keeps them exactly, and the same picture always gives the same palette.

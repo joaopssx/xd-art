@@ -258,6 +258,122 @@ pub fn reduce(img: &Image, palette: &[[u8; 3]], r: &Reduce) -> Image {
     out
 }
 
+/// A palette of `levels` evenly spaced values on each channel (2 to 16), every
+/// combination: 2 gives the 8 corners of the RGB cube, 6 the 216 colors of the old web
+/// palette.
+#[must_use]
+pub fn uniform(levels: u8) -> Vec<[u8; 3]> {
+    let n = u32::from(levels.clamp(2, 16));
+    let at = |i: u32| ((i * 255 + (n - 1) / 2) / (n - 1)) as u8;
+    (0..n)
+        .flat_map(|r| (0..n).flat_map(move |g| (0..n).map(move |b| [at(r), at(g), at(b)])))
+        .collect()
+}
+
+#[derive(Clone, Default)]
+struct Node {
+    sum: [u64; 3],
+    count: u64,
+    children: [Option<usize>; 8],
+    leaf: bool,
+}
+
+/// At most `n` colors (at least 1) that represent the opaque pixels of `img`, by an
+/// octree: every distinct color is put in a tree eight levels deep by the bits of its
+/// channels, then, from the deepest level up, nodes whose children are all leaves are
+/// merged into one leaf (the least used first) until no more than `n` are left. Each
+/// leaf gives the average of its colors. The same picture always gives the same
+/// palette, in the order of the tree.
+#[must_use]
+pub fn octree(img: &Image, n: usize) -> Vec<[u8; 3]> {
+    let n = n.max(1);
+    let mut seen: std::collections::BTreeMap<[u8; 3], u64> = std::collections::BTreeMap::new();
+    for v in img.pixels() {
+        let [r, g, b, a] = unpack(v);
+        if a > 0 {
+            *seen.entry([r, g, b]).or_default() += 1;
+        }
+    }
+    let mut nodes = vec![Node::default()];
+    let mut by_level: Vec<Vec<usize>> = vec![Vec::new(); 8];
+    for (&c, &count) in &seen {
+        let mut at = 0;
+        for level in 0..8 {
+            let bit = 7 - level;
+            let i = usize::from((c[0] >> bit) & 1) << 2
+                | usize::from((c[1] >> bit) & 1) << 1
+                | usize::from((c[2] >> bit) & 1);
+            at = if let Some(next) = nodes[at].children[i] {
+                next
+            } else {
+                nodes.push(Node::default());
+                let next = nodes.len() - 1;
+                nodes[at].children[i] = Some(next);
+                if level < 7 {
+                    by_level[level + 1].push(next);
+                }
+                next
+            };
+        }
+        let leaf = &mut nodes[at];
+        leaf.leaf = true;
+        leaf.count += count;
+        for (total, &v) in leaf.sum.iter_mut().zip(&c) {
+            *total += u64::from(v) * count;
+        }
+    }
+    by_level[0].push(0);
+    let mut leaves = seen.len();
+    'levels: for level in (0..8).rev() {
+        let mut here: Vec<(u64, usize)> = by_level[level]
+            .iter()
+            .map(|&i| {
+                let total = nodes[i]
+                    .children
+                    .iter()
+                    .flatten()
+                    .map(|&c| nodes[c].count)
+                    .sum();
+                (total, i)
+            })
+            .collect();
+        here.sort_unstable();
+        for (_, i) in here {
+            if leaves <= n {
+                break 'levels;
+            }
+            let kids: Vec<usize> = nodes[i].children.iter().flatten().copied().collect();
+            if kids.is_empty() || !kids.iter().all(|&k| nodes[k].leaf) {
+                continue;
+            }
+            let (mut sum, mut count) = ([0u64; 3], 0);
+            for &k in &kids {
+                for (total, part) in sum.iter_mut().zip(nodes[k].sum) {
+                    *total += part;
+                }
+                count += nodes[k].count;
+            }
+            let node = &mut nodes[i];
+            node.children = [None; 8];
+            node.leaf = true;
+            node.sum = sum;
+            node.count = count;
+            leaves = leaves + 1 - kids.len();
+        }
+    }
+    let mut out = Vec::new();
+    let mut todo = vec![0];
+    while let Some(i) = todo.pop() {
+        let node = &nodes[i];
+        if node.leaf && node.count > 0 {
+            out.push(node.sum.map(|s| ((s + node.count / 2) / node.count) as u8));
+        } else {
+            todo.extend(node.children.iter().rev().flatten());
+        }
+    }
+    out
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -346,6 +462,56 @@ mod tests {
         };
         assert_eq!(reduce(&img, &BW, &r(3)), reduce(&img, &BW, &r(3)));
         assert_ne!(reduce(&img, &BW, &r(3)), reduce(&img, &BW, &r(4)));
+    }
+
+    #[test]
+    fn a_uniform_palette_has_every_combination() {
+        let p = uniform(2);
+        assert_eq!(p.len(), 8);
+        assert!(
+            p.contains(&[0, 0, 0]) && p.contains(&[255, 255, 255]) && p.contains(&[255, 0, 255])
+        );
+        let web = uniform(6);
+        assert_eq!(web.len(), 216);
+        assert!(web.contains(&[51, 102, 153]));
+        assert_eq!(uniform(1).len(), 8, "at least two levels");
+    }
+
+    #[test]
+    fn the_octree_keeps_few_colors_as_they_are_and_merges_many() {
+        let mut img = Image::new(4, 1, ColorMode::Rgba).unwrap();
+        for (x, c) in [
+            [200, 10, 10, 255],
+            [10, 200, 10, 255],
+            [10, 10, 200, 255],
+            [99, 99, 99, 0],
+        ]
+        .iter()
+        .enumerate()
+        {
+            img.set(x as i32, 0, pack(*c));
+        }
+        let mut p = octree(&img, 8);
+        p.sort_unstable();
+        assert_eq!(
+            p,
+            vec![[10, 10, 200], [10, 200, 10], [200, 10, 10]],
+            "clear pixels left out"
+        );
+        let mut ramp = Image::new(256, 1, ColorMode::Rgba).unwrap();
+        for x in 0..256 {
+            ramp.set(x, 0, pack([x as u8, (255 - x) as u8, 128, 255]));
+        }
+        for n in [1, 4, 16, 40] {
+            let p = octree(&ramp, n);
+            assert!(!p.is_empty() && p.len() <= n, "{n}: {}", p.len());
+        }
+        assert_eq!(octree(&ramp, 16), octree(&ramp, 16), "the same every time");
+        let two = octree(&ramp, 2);
+        assert!(
+            two.iter().any(|c| c[0] < 128) && two.iter().any(|c| c[0] >= 128),
+            "{two:?}"
+        );
     }
 
     #[test]
