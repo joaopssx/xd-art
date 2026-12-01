@@ -3,6 +3,8 @@
 Studio's own format is `.xda` (see `format-xda.md`). Everything else is an import or an
 export. The simple formats are written by hand in `crates/xd-art-fmt/src/formats/`,
 from their public descriptions; PNG and GIF go through the `png` and `gif` crates.
+PNG files also carry a color profile in and out when they have one
+(`ext-color.md`).
 
 Every reader checks each length against the file and against the memory limits before
 allocating, so a damaged file gives an error message, never a crash. The tests cut every

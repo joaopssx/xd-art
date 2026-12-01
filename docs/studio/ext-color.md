@@ -114,3 +114,15 @@ steps the curve keeps.
 
 "Color profile" in the command palette shows the sprite's profile and lets another
 be assigned or converted to; converting says how many colors changed.
+
+### Profiles in PNG files
+
+Opening a PNG reads its profile (`xd_art_fmt::png`). An `sRGB` chunk means sRGB. An
+embedded ICC profile is named from the description it carries, version 2 or 4: one
+that mentions P3 is Display P3, one with "linear" and "sRGB" is linear sRGB, one with
+"sRGB" is sRGB, and anything else is "no profile", which the profile dialog points
+out. Its bytes are kept with the sprite either way, so an `.xda` file carries them and
+a PNG export writes them back, as long as the sprite still has the profile they
+describe (after converting to another profile they would lie, so they are left out).
+The list of what an export loses says when a profile other than sRGB cannot be saved,
+so viewers will read the colors as sRGB. Other formats do not carry profiles.

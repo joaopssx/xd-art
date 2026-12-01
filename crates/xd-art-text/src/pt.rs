@@ -1785,6 +1785,10 @@ pub(crate) static TABLE: &[(&str, &str)] = &[
         "a camada de baixo é o fundo",
     ),
     (
+        "the color profile is not saved: viewers will read the colors as sRGB",
+        "o perfil de cor não é salvo: os visualizadores vão ler as cores como sRGB",
+    ),
+    (
         "the conversion is not ready yet",
         "a conversão ainda não terminou",
     ),
@@ -1801,6 +1805,10 @@ pub(crate) static TABLE: &[(&str, &str)] = &[
         "o arquivo passa do limite de memória",
     ),
     ("the file will be {0}", "o arquivo terá {0}"),
+    (
+        "the file's own color profile is kept with the sprite, but xd-art does not know it",
+        "o perfil de cor do próprio arquivo fica guardado no sprite, mas o xd-art não o conhece",
+    ),
     (
         "the first marked frame has no cel",
         "o primeiro quadro marcado não tem cel",

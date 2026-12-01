@@ -85,6 +85,13 @@ impl Studio {
         Some(
             panel("profile-dialog", tr("color profile").to_owned(), 300.0, t)
                 .child(div().text_color(t.text).child(fill(tr("this sprite: {0}"), &[&tr(label(now))])))
+                .children(self.doc().is_some_and(|doc| {
+                    now == Profile::None && doc.sprite.kept().iter().any(|(k, _)| *k == xd_art_fmt::png::ICC)
+                }).then(|| {
+                    div().text_color(t.danger).child(tr(
+                        "the file's own color profile is kept with the sprite, but xd-art does not know it",
+                    ).to_owned())
+                }))
                 .child(choices)
                 .child(div().text_color(t.muted).child(tr(
                     "assign keeps the numbers and changes how they are read; convert changes the numbers so the colors look the same",

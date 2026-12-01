@@ -6,11 +6,18 @@
 //! Gray PNGs become gray sprites and everything else RGBA, with 16 bit channels cut to
 //! 8 bits. Exports are RGBA, except [`indexed`], which writes the sprite's own indices
 //! and palette.
+//!
+//! Color profiles: an `sRGB` chunk means sRGB, which is what a sprite is anyway. An
+//! embedded ICC profile is named from its description (sRGB, Display P3, linear sRGB)
+//! and its bytes are kept with the sprite, so `.xda` files carry them and a PNG export
+//! writes them back as long as the sprite still has that profile. A profile not
+//! recognised makes the sprite "no profile", and its bytes are kept all the same.
 
 use std::io::Cursor;
 use std::path::{Path, PathBuf};
 
 use ::png as codec;
+use xd_art_core::profile::Profile;
 use xd_art_doc::color::{self, ColorMode};
 use xd_art_doc::image::{Image, Rect};
 use xd_art_doc::layer::LayerId;
@@ -119,13 +126,120 @@ pub fn decode(bytes: &[u8], limits: &Limits) -> Result<Decoded> {
     })
 }
 
-/// A new one frame sprite from a PNG file's bytes.
+/// A new one frame sprite from a PNG file's bytes, with its color profile.
 ///
 /// # Errors
 ///
 /// See [`decode`].
 pub fn sprite(bytes: &[u8], limits: &Limits) -> Result<Sprite> {
-    crate::formats::kind::sprite_from(decode(bytes, limits)?, limits)
+    let mut s = crate::formats::kind::sprite_from(decode(bytes, limits)?, limits)?;
+    if let Ok(reader) = codec::Decoder::new(Cursor::new(bytes)).read_info() {
+        let info = reader.info();
+        if let Some(icc) = info.icc_profile.as_deref() {
+            let p = identify(icc);
+            s.keep(ICC, icc.to_vec());
+            if p != Profile::Srgb {
+                s.set_meta(xd_art_paint::profile::KEY, p.name());
+            }
+        }
+        s.clear_history();
+    }
+    Ok(s)
+}
+
+/// The kind of the chunk an ICC profile is kept under in a sprite.
+pub const ICC: [u8; 4] = *b"ICCP";
+
+/// The profile an ICC profile is, by the words in its description: "Display P3" (or
+/// "P3"), "linear" with "sRGB", or "sRGB"; anything else is [`Profile::None`].
+#[must_use]
+pub fn identify(icc: &[u8]) -> Profile {
+    let d = description(icc).to_ascii_lowercase();
+    if d.contains("p3") {
+        Profile::DisplayP3
+    } else if d.contains("srgb") && d.contains("linear") {
+        Profile::LinearSrgb
+    } else if d.contains("srgb") {
+        Profile::Srgb
+    } else {
+        Profile::None
+    }
+}
+
+/// The text of an ICC profile's description tag: `desc` (version 2, ASCII) or `mluc`
+/// (version 4, the first record in UTF-16). Empty when there is none.
+#[must_use]
+pub fn description(icc: &[u8]) -> String {
+    let be32 = |at: usize| -> Option<usize> {
+        Some(u32::from_be_bytes(icc.get(at..at + 4)?.try_into().ok()?) as usize)
+    };
+    let read = || -> Option<String> {
+        let count = be32(128)?;
+        for i in 0..count.min(256) {
+            let e = 132 + i * 12;
+            if icc.get(e..e + 4)? != b"desc" {
+                continue;
+            }
+            let (at, size) = (be32(e + 4)?, be32(e + 8)?);
+            let tag = icc.get(at..at.checked_add(size)?)?;
+            return match tag.get(0..4)? {
+                b"desc" => {
+                    let n = u32::from_be_bytes(tag.get(8..12)?.try_into().ok()?) as usize;
+                    let text = tag.get(12..12 + n)?;
+                    Some(
+                        text.iter()
+                            .take_while(|&&b| b != 0)
+                            .map(|&b| b as char)
+                            .collect(),
+                    )
+                }
+                b"mluc" => {
+                    let len = u32::from_be_bytes(tag.get(20..24)?.try_into().ok()?) as usize;
+                    let off = u32::from_be_bytes(tag.get(24..28)?.try_into().ok()?) as usize;
+                    let raw = tag.get(off..off + len)?;
+                    let units: Vec<u16> = raw
+                        .chunks_exact(2)
+                        .map(|c| u16::from_be_bytes([c[0], c[1]]))
+                        .collect();
+                    Some(String::from_utf16_lossy(&units))
+                }
+                _ => None,
+            };
+        }
+        None
+    };
+    read().unwrap_or_default()
+}
+
+/// The ICC profile a PNG export of `s` should carry: the kept one, when the sprite
+/// still has the profile it describes.
+#[must_use]
+pub fn icc_to_write(s: &Sprite) -> Option<&[u8]> {
+    let kept = s.kept().iter().find(|(k, _)| *k == ICC)?;
+    let now = xd_art_paint::profile::profile(s);
+    (identify(&kept.1) == now && now != Profile::None).then_some(kept.1.as_slice())
+}
+
+/// `png` (a PNG file) written again with `icc` embedded.
+///
+/// # Errors
+///
+/// `png` is not a PNG this module wrote.
+pub fn with_icc(png: &[u8], icc: &[u8]) -> Result<Vec<u8>> {
+    let mut reader = codec::Decoder::new(Cursor::new(png))
+        .read_info()
+        .map_err(bad)?;
+    let mut buf = vec![0; reader.output_buffer_size().ok_or(Error::TooLarge)?];
+    reader.next_frame(&mut buf).map_err(bad)?;
+    let mut info = reader.info().clone();
+    info.icc_profile = Some(std::borrow::Cow::Borrowed(icc));
+    info.srgb = None;
+    let mut out = Vec::new();
+    let enc = codec::Encoder::with_info(&mut out, info).map_err(bad)?;
+    let mut w = enc.write_header().map_err(bad)?;
+    w.write_image_data(&buf).map_err(bad)?;
+    w.finish().map_err(bad)?;
+    Ok(out)
 }
 
 /// Adds a PNG as a new layer on top of `s`, in `frame`, at the top left corner,
@@ -391,6 +505,69 @@ fn natural_key(p: &Path) -> (String, u64, String) {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    /// A tiny ICC profile with only a version 2 description tag.
+    fn icc(text: &str) -> Vec<u8> {
+        let mut v = vec![0u8; 128];
+        v.extend(1u32.to_be_bytes());
+        let tag_at = 128 + 4 + 12;
+        let mut tag = b"desc".to_vec();
+        tag.extend([0; 4]);
+        tag.extend((text.len() as u32 + 1).to_be_bytes());
+        tag.extend(text.as_bytes());
+        tag.push(0);
+        v.extend(b"desc");
+        v.extend((tag_at as u32).to_be_bytes());
+        v.extend((tag.len() as u32).to_be_bytes());
+        v.extend(tag);
+        v
+    }
+
+    #[test]
+    fn icc_profiles_are_named_kept_and_written_back_while_they_hold() {
+        use crate::formats::kind::Kind;
+        use crate::formats::options::{Options, encode as write};
+        assert_eq!(description(&icc("Display P3")), "Display P3");
+        assert_eq!(identify(&icc("sRGB IEC61966-2.1")), Profile::Srgb);
+        assert_eq!(identify(&icc("Linear sRGB")), Profile::LinearSrgb);
+        assert_eq!(identify(&icc("Camera RGB")), Profile::None);
+        assert_eq!(identify(&[1, 2, 3]), Profile::None, "damaged");
+
+        let mut img = Image::new(2, 2, ColorMode::Rgba).unwrap();
+        img.set(1, 1, color::pack([200, 10, 10, 255]));
+        let p3 = icc("Display P3");
+        let file = with_icc(&encode(&img, 1).unwrap(), &p3).unwrap();
+        let mut s = sprite(&file, &Limits::default()).unwrap();
+        assert_eq!(xd_art_paint::profile::profile(&s), Profile::DisplayP3);
+        assert_eq!(s.history().done().count(), 0);
+        let out = write(Kind::Png, &s, 0, &Options::default()).unwrap();
+        let r = codec::Decoder::new(Cursor::new(&out)).read_info().unwrap();
+        assert_eq!(
+            r.info().icc_profile.as_deref(),
+            Some(p3.as_slice()),
+            "written back"
+        );
+        assert!(crate::formats::kind::losses(Kind::Png, &s).is_empty());
+
+        xd_art_paint::profile::convert_to(&mut s, Profile::Srgb).unwrap();
+        assert!(
+            icc_to_write(&s).is_none(),
+            "it no longer describes the sprite"
+        );
+        let plain = sprite(&encode(&img, 1).unwrap(), &Limits::default()).unwrap();
+        assert_eq!(xd_art_paint::profile::profile(&plain), Profile::Srgb);
+        let mut odd = sprite(
+            &with_icc(&encode(&img, 1).unwrap(), &icc("Camera RGB")).unwrap(),
+            &Limits::default(),
+        )
+        .unwrap();
+        assert_eq!(xd_art_paint::profile::profile(&odd), Profile::None);
+        xd_art_paint::profile::assign(&mut odd, Profile::DisplayP3);
+        assert!(
+            !crate::formats::kind::losses(Kind::Png, &odd).is_empty(),
+            "said when not saved"
+        );
+    }
 
     #[test]
     fn a_tiled_preview_repeats_the_frame_the_way_tiled_mode_does() {

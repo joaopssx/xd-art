@@ -171,6 +171,13 @@ pub fn encode(kind: Kind, s: &Sprite, frame: usize, o: &Options) -> Result<Vec<u
             o.quality,
             o.background,
         ),
+        Kind::Png => {
+            let bytes = write_raster(kind, &scaled(&Raster::of_frame(s, frame), k))?;
+            match crate::png::icc_to_write(s) {
+                Some(icc) => crate::png::with_icc(&bytes, icc),
+                None => Ok(bytes),
+            }
+        }
         _ => write_raster(kind, &scaled(&Raster::of_frame(s, frame), k)),
     }
 }

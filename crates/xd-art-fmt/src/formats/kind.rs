@@ -323,6 +323,11 @@ pub fn losses(kind: Kind, s: &Sprite) -> Vec<&'static str> {
     if kind != Kind::Xda && s.image_layers().len() > 1 {
         out.push("layers are flattened");
     }
+    let profile = xd_art_paint::profile::profile(s);
+    let carried = kind == Kind::Xda || (kind == Kind::Png && crate::png::icc_to_write(s).is_some());
+    if profile != xd_art_core::profile::Profile::Srgb && !carried {
+        out.push("the color profile is not saved: viewers will read the colors as sRGB");
+    }
     out
 }
 
