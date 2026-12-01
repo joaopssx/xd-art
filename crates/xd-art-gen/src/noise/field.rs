@@ -60,6 +60,11 @@ pub struct Field {
     pub angle: f64,
     /// Repeats every this many pixels across and down, 0 for no repeat on that axis.
     pub repeat: [u32; 2],
+    /// Contrast of the response curve: how far values are pushed from the middle, 1 as
+    /// they are, 0 all gray, up to 4.
+    pub contrast: f64,
+    /// Brightness of the response curve, added after the contrast, -1 to 1.
+    pub brightness: f64,
     /// Grid noise closes its loop in time: the distance one loop goes is rounded to
     /// whole cells, so the last frame leads back into the first. Simplex noise always
     /// loops.
@@ -91,6 +96,8 @@ impl Default for Field {
             stretch: 1.0,
             angle: 0.0,
             repeat: [0, 0],
+            contrast: 1.0,
+            brightness: 0.0,
             loop_time: false,
         }
     }
@@ -166,6 +173,19 @@ pub fn quantize(v: f64, levels: u32) -> f64 {
     }
     let n = f64::from(levels);
     ((v.clamp(0.0, 1.0) * n).floor().min(n - 1.0)) / (n - 1.0)
+}
+
+/// How many of `values` (`0..=1`) fall in each of `bins` equal parts of the range,
+/// for drawing a histogram.
+#[must_use]
+pub fn histogram(values: &[f32], bins: usize) -> Vec<u32> {
+    let bins = bins.max(1);
+    let mut out = vec![0u32; bins];
+    for &v in values {
+        let i = ((f64::from(v).clamp(0.0, 1.0) * bins as f64) as usize).min(bins - 1);
+        out[i] += 1;
+    }
+    out
 }
 
 /// `a` and `b` mixed in linear light, `t` from 0 (`a`) to 1 (`b`).
@@ -259,7 +279,7 @@ impl Field {
             let p = [ox + x * ks[0], oy + y * ks[1], z];
             let wrap = [cells(0), cells(1), tz];
             let v = fractal::sum_with(o, how, p, |q| noises.perlin.noise3(q[0], q[1], q[2], wrap));
-            return quantize(how.unit(v), self.levels);
+            return quantize(self.respond(how.unit(v)), self.levels);
         }
         // Simplex noise repeats on circles: each repeating axis walks round one as long
         // as its period, the others go straight, and time walks round its own.
@@ -307,7 +327,19 @@ impl Field {
             }),
             _ => fractal::sum_with(o, how, c, |q| n.noise6(q)),
         };
-        quantize(how.unit(v), self.levels)
+        quantize(self.respond(how.unit(v)), self.levels)
+    }
+
+    /// `v` (`0..=1`) through the response curve: pushed from the middle by the contrast,
+    /// then raised by the brightness, kept in `0..=1`. With contrast 1 and brightness 0
+    /// it is left exactly as it is.
+    #[must_use]
+    pub fn respond(&self, v: f64) -> f64 {
+        if (self.contrast - 1.0).abs() < f64::EPSILON && self.brightness.abs() < f64::EPSILON {
+            return v;
+        }
+        ((v - 0.5) * self.contrast.clamp(0.0, 4.0) + 0.5 + self.brightness.clamp(-1.0, 1.0))
+            .clamp(0.0, 1.0)
     }
 
     /// The period of each axis in pixels, 0 where it does not repeat: what `repeat`
@@ -854,6 +886,50 @@ mod tests {
             open.sample(&n, 4.5, 2.5, (8, 8), Some((0.0, 2.6))),
             open.sample(&n, 4.5, 2.5, (8, 8), Some((1.0, 2.6)))
         );
+    }
+
+    #[test]
+    fn the_response_curve_is_neutral_by_default_and_moves_values() {
+        let f = Field::default();
+        for v in [0.0, 0.13, 0.5, 0.99, 1.0] {
+            assert_eq!(f.respond(v), v);
+        }
+        let hard = Field { contrast: 2.0, ..f };
+        assert_eq!(hard.respond(0.75), 1.0);
+        assert_eq!(hard.respond(0.5), 0.5);
+        let bright = Field {
+            brightness: 0.25,
+            ..f
+        };
+        assert_eq!(bright.respond(0.5), 0.75);
+        let flat = Field { contrast: 0.0, ..f };
+        assert_eq!(flat.respond(0.9), 0.5);
+    }
+
+    #[test]
+    fn steps_at_the_extremes() {
+        let one = Field {
+            levels: 1,
+            scale: 5.0,
+            ..Field::default()
+        };
+        let none = Field { levels: 0, ..one };
+        let c = Cancel::new();
+        assert_eq!(
+            one.values((16, 16), &c).unwrap(),
+            none.values((16, 16), &c).unwrap(),
+            "one step is none"
+        );
+        let many = Field { levels: 32, ..one };
+        let a = many.values((16, 16), &c).unwrap();
+        let b = none.values((16, 16), &c).unwrap();
+        assert!(
+            a.iter()
+                .zip(&b)
+                .all(|(x, y)| (x - y).abs() <= 1.0 / 31.0 + 1e-6)
+        );
+        let h = histogram(&[0.0, 0.2, 0.5, 1.0, 1.0], 4);
+        assert_eq!(h, [2, 0, 1, 2]);
     }
 
     #[test]

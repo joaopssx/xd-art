@@ -79,3 +79,21 @@ last and first columns are neighbors with no jump, while the axis that does not 
 keeps changing. In rendered values repeating every 24 by 16, the average step from the
 last column to the first, and from the bottom row to the top, stays within three times
 the average step between neighbors inside the picture.
+
+## Persistence, steps and the response curve
+
+Persistence is the classic name for how much each octave counts against the one
+before: it is the gain of [ext-noise.md](ext-noise.md), the same number under the name
+people know. Steps are the levels: the value is cut into that many flat steps, and 0
+or 1 leaves it smooth.
+
+Before the steps, a response curve decides how much of the picture is light or dark
+(`Field::respond`): the contrast pushes values away from the middle (1 leaves them,
+0 makes everything middle gray, up to 4), then the brightness is added (-1 to 1), and
+the result is kept from 0 to 1. With contrast 1 and brightness 0 the values are left
+exactly as they are, which a test checks; others check the two extremes of steps (one
+step is no quantization, and 32 steps stay within a step of the smooth values).
+
+`noise::field::histogram` counts how many values fall in each of a number of equal
+parts of the range, which is what the dialog draws to show how the settings spread
+the values.
