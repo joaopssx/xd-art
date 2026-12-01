@@ -58,6 +58,7 @@
 pub mod anim;
 pub mod buffer;
 pub mod cancel;
+pub mod cielab;
 pub mod color;
 pub mod dither;
 pub mod error;
