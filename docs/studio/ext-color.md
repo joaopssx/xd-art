@@ -77,3 +77,15 @@ hex: `ReplaceColor` (`from`, `to`, `tolerance`, `distance` rgb or lab, `keepAlph
 ```text
 xd-art-cli command ReplaceColor from=c82828 to=2850c8 tolerance=20 distance=lab keepLightness=true hero.xda -o blue
 ```
+
+## The LCH picker
+
+The color window has a third face, "LCH", next to the wheel and the sliders. Its wheel
+is CIE LCH: hue round the circle, chroma out from the middle (0 to 150) and a
+lightness bar under it, with the edge of sRGB drawn as a light outline and the colors
+past it dim (`ext-okhsl.md`). It shows L, C and H and, like the other faces, the
+resulting color with its hex code and the same row of buttons. A point outside sRGB is
+kept as it was given, while the window uses the nearest color sRGB can show and says
+so in a line. The lightness stays where it was put while hue and chroma are picked,
+and the face opens on the window's current color (the foreground when it last
+changed). Which face is shown is kept with the preferences.

@@ -71,6 +71,7 @@ pub(crate) static TABLE: &[(&str, &str)] = &[
     ("LAB a and b", "a e b de LAB"),
     ("LAB blend", "Mistura em LAB"),
     ("LAB distance {0}", "distância LAB {0}"),
+    ("LCH", "LCH"),
     ("LCH hue and lightness", "matiz e luminosidade LCH"),
     ("LCH, clockwise", "LCH, sentido horário"),
     ("LCH, counterclockwise", "LCH, sentido anti-horário"),
@@ -1319,6 +1320,10 @@ pub(crate) static TABLE: &[(&str, &str)] = &[
     ("other fonts", "outras fontes"),
     ("outline", "contorno"),
     ("outline (color 0)", "contorno (cor 0)"),
+    (
+        "outside sRGB: the nearest color it can show is used",
+        "fora do sRGB: usa a cor mais próxima que ele mostra",
+    ),
     ("over the marked range", "sobre a faixa marcada"),
     ("overlay", "sobrepor"),
     ("packed", "compactada"),

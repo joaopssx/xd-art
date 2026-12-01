@@ -14,6 +14,7 @@ use gpui::{
     AnyElement, Bounds, Context, MouseButton, Pixels, Point, Rgba, canvas, div, linear_color_stop,
     linear_gradient, prelude::*, px,
 };
+use xd_art_core::cielab;
 use xd_art_core::harmony::{self, Scheme};
 use xd_art_core::ok::{self, Hsl};
 use xd_art_core::ramp::{self, Curve, HueMode, Path, Ramp};
@@ -86,12 +87,15 @@ pub struct Window {
     pub buttons: u8,
     /// Sliders for RGB, HSL, HSV and Oklab instead of the wheel.
     pub sliders: bool,
+    /// The CIE LCH wheel instead of the Okhsl one.
+    pub lch: bool,
 }
 
 impl Default for Window {
     fn default() -> Self {
         Self {
             sliders: false,
+            lch: false,
             open: false,
             at: (40, 40),
             size: 180,
@@ -119,14 +123,15 @@ impl Window {
         }
     }
 
-    /// `flags, x, y, size, buttons`: flags bit 0 open, bit 1 sliders; x, y and size
+    /// `flags, x, y, size, buttons`: flags bit 0 open, bit 1 sliders, bit 2 LCH; x, y
+    /// and size
     /// little endian.
     #[must_use]
     pub fn encode(&self) -> [u8; Self::BYTES] {
         let [x0, x1] = self.at.0.to_le_bytes();
         let [y0, y1] = self.at.1.to_le_bytes();
         let [s0, s1] = self.size.to_le_bytes();
-        let flags = u8::from(self.open) | u8::from(self.sliders) << 1;
+        let flags = u8::from(self.open) | u8::from(self.sliders) << 1 | u8::from(self.lch) << 2;
         [flags, x0, x1, y0, y1, s0, s1, self.buttons]
     }
 
@@ -137,6 +142,7 @@ impl Window {
         Some(Self {
             open: b[0] & 1 != 0,
             sliders: b[0] & 2 != 0,
+            lch: b[0] & 4 != 0 && b[0] & 2 == 0,
             at: (
                 i16::from_le_bytes([b[1], b[2]]),
                 i16::from_le_bytes([b[3], b[4]]),
@@ -314,6 +320,10 @@ pub enum Part {
     Alpha,
     /// A harmony marker on the wheel, dragged to widen or narrow its scheme.
     Spread,
+    /// The LCH wheel.
+    LchWheel,
+    /// The LCH lightness bar.
+    LchLightness,
     /// A bar of the sliders.
     Bar(Axis),
 }
@@ -352,6 +362,11 @@ pub struct State {
     pub places: Rc<RefCell<HashMap<Part, Bounds<Pixels>>>>,
     /// The value the keys change: 0 hue, 1 saturation, 2 lightness, 3 alpha.
     pub focus: usize,
+    /// The color as CIE LCH, for the LCH wheel; its lightness stays where it was put
+    /// while the hue and chroma are picked.
+    pub lch: cielab::Lch,
+    /// The LCH point is a color sRGB cannot show; the window shows the nearest one.
+    pub lch_out: bool,
     /// The harmony shown on the wheel, if any.
     pub scheme: Option<Scheme>,
     /// Its spread, a turn, for the schemes that have one.
@@ -439,7 +454,38 @@ impl Studio {
         if self.prefs.colorwin.open && self.okwin.seen != Some(fg) {
             self.okwin.pick = self.okwin.pick.follow(fg);
             self.okwin.seen = Some(fg);
+            self.okwin.lch = cielab::lch(cielab::from_srgb(cielab::unit([fg[0], fg[1], fg[2]])));
+            self.okwin.lch_out = false;
         }
+    }
+
+    /// Sets the window's color from an LCH point, remembering it as it was given.
+    fn set_lch(&mut self, lch: cielab::Lch, cx: &mut Context<Self>) {
+        let (rgb, fits) = wheel::Map::Lch.color(
+            (lch.h / 360.0) as f32,
+            (lch.c / wheel::MAX_CHROMA) as f32,
+            (lch.l / 100.0) as f32,
+        );
+        self.okwin.lch = lch;
+        self.okwin.lch_out = !fits;
+        let p = self
+            .okwin
+            .pick
+            .follow([rgb[0], rgb[1], rgb[2], self.okwin.pick.alpha]);
+        self.set_pick(p, cx);
+    }
+
+    /// Shows the Okhsl wheel, the sliders or the LCH wheel.
+    fn set_face(&mut self, sliders: bool, lch: bool, cx: &mut Context<Self>) {
+        let w = &mut self.prefs.colorwin;
+        w.sliders = sliders;
+        w.lch = lch;
+        if lch {
+            let c = self.okwin.pick.rgb;
+            self.okwin.lch = cielab::lch(cielab::from_srgb(cielab::unit(c)));
+            self.okwin.lch_out = false;
+        }
+        self.store(cx);
     }
 
     /// Sets the window's color.
@@ -468,6 +514,24 @@ impl Studio {
                 Pick::new(Hsl { h, s, l }, pick.alpha)
             }
             Part::Lightness => pick.with_value(2, x * 100.0),
+            Part::LchWheel => {
+                let (h, s) = wheel::at(x, y);
+                let lch = cielab::Lch {
+                    h: f64::from(h) * 360.0,
+                    c: f64::from(s) * wheel::MAX_CHROMA,
+                    ..self.okwin.lch
+                };
+                self.set_lch(lch, cx);
+                return;
+            }
+            Part::LchLightness => {
+                let lch = cielab::Lch {
+                    l: f64::from(x.clamp(0.0, 1.0)) * 100.0,
+                    ..self.okwin.lch
+                };
+                self.set_lch(lch, cx);
+                return;
+            }
             Part::Alpha => pick.with_value(3, x * 255.0),
             Part::Bar(axis) => {
                 let c = axis.set(pick.rgba(), x, pick.hsl.h);
@@ -807,10 +871,84 @@ impl Studio {
             .child(uses("okwin-wheel-use", wheel_colors, false))
     }
 
-    /// Switches between the wheel and the sliders.
-    fn toggle_sliders(&mut self, cx: &mut Context<Self>) {
-        self.prefs.colorwin.sliders = !self.prefs.colorwin.sliders;
-        self.store(cx);
+    /// The LCH wheel, its lightness bar and its values.
+    fn lch_view(&self, side: f32, t: Palette, cx: &mut Context<Self>) -> gpui::Div {
+        let lch = self.okwin.lch;
+        let device = (side * self.dpr).round().max(1.0) as u32;
+        let (img, retired) = self.okwin.textures.borrow_mut().get_for(
+            wheel::Map::Lch,
+            device,
+            (lch.l / 100.0) as f32,
+        );
+        let ring = if lch.l > 60.0 {
+            gpui::black()
+        } else {
+            gpui::white()
+        };
+        let mark = wheel::spot(
+            (lch.h / 360.0) as f32,
+            (lch.c / wheel::MAX_CHROMA).min(1.0) as f32,
+        );
+        let disc = self
+            .pressable_part(Part::LchWheel, cx)
+            .size(px(side))
+            .child(wheel::wheel(img, retired, mark, ring).size_full());
+        let steps = 10;
+        let bar = self
+            .pressable_part(Part::LchLightness, cx)
+            .h(px(12.0))
+            .w(px(side))
+            .flex()
+            .children((0..steps).map(|i| {
+                let at = |k: usize| {
+                    wheel::Map::Lch
+                        .color(
+                            (lch.h / 360.0) as f32,
+                            (lch.c / wheel::MAX_CHROMA) as f32,
+                            k as f32 / steps as f32,
+                        )
+                        .0
+                };
+                div().h_full().flex_1().bg(linear_gradient(
+                    90.0,
+                    linear_color_stop(rgba(at(i), 1.0), 0.0),
+                    linear_color_stop(rgba(at(i + 1), 1.0), 1.0),
+                ))
+            }))
+            .child(
+                div()
+                    .absolute()
+                    .left(gpui::relative((lch.l / 100.0) as f32))
+                    .top_0()
+                    .ml(px(-2.0))
+                    .w(px(4.0))
+                    .h_full()
+                    .rounded(px(1.0))
+                    .border_1()
+                    .border_color(t.text),
+            );
+        let values = div()
+            .flex()
+            .gap_2()
+            .font(theme::number_font())
+            .text_color(t.text)
+            .child(format!("L {:.0}", lch.l))
+            .child(format!("C {:.0}", lch.c))
+            .child(format!("H {:.0}", lch.h));
+        div()
+            .flex()
+            .flex_col()
+            .gap_2()
+            .child(disc)
+            .child(bar)
+            .child(values)
+            .when(self.okwin.lch_out, |d| {
+                d.child(
+                    div().text_color(t.danger).child(
+                        tr("outside sRGB: the nearest color it can show is used").to_owned(),
+                    ),
+                )
+            })
     }
 
     /// The typed text of bar `i` of [`axes`].
@@ -928,7 +1066,10 @@ impl Studio {
                     window.focus(&s.okwin_keys);
                     s.okwin.focus = match part {
                         Part::Wheel | Part::Spread => s.okwin.focus.min(1),
-                        Part::Lightness | Part::Bar(Axis::HslLightness | Axis::LabL) => 2,
+                        Part::Lightness
+                        | Part::LchLightness
+                        | Part::Bar(Axis::HslLightness | Axis::LabL) => 2,
+                        Part::LchWheel => s.okwin.focus.min(1),
                         Part::Alpha | Part::Bar(Axis::Alpha) => 3,
                         Part::Bar(Axis::HslHue | Axis::HsvHue) => 0,
                         Part::Bar(_) => 1,
@@ -1248,12 +1389,13 @@ impl Studio {
                         .flex()
                         .gap_1()
                         .child(
-                            form::chip("okwin-mode-wheel", tr("wheel").to_owned(), !w.sliders, t)
-                                .on_click(cx.listener(|s, _, _, cx| {
-                                    if s.prefs.colorwin.sliders {
-                                        s.toggle_sliders(cx);
-                                    }
-                                })),
+                            form::chip(
+                                "okwin-mode-wheel",
+                                tr("wheel").to_owned(),
+                                !w.sliders && !w.lch,
+                                t,
+                            )
+                            .on_click(cx.listener(|s, _, _, cx| s.set_face(false, false, cx))),
                         )
                         .child(
                             form::chip(
@@ -1262,14 +1404,15 @@ impl Studio {
                                 w.sliders,
                                 t,
                             )
-                            .on_click(cx.listener(|s, _, _, cx| {
-                                if !s.prefs.colorwin.sliders {
-                                    s.toggle_sliders(cx);
-                                }
-                            })),
+                            .on_click(cx.listener(|s, _, _, cx| s.set_face(true, false, cx))),
+                        )
+                        .child(
+                            form::chip("okwin-mode-lch", tr("LCH").to_owned(), w.lch, t)
+                                .on_click(cx.listener(|s, _, _, cx| s.set_face(false, true, cx))),
                         ),
                 )
-                .when(!w.sliders, |d| {
+                .when(w.lch, |d| d.child(self.lch_view(side, t, cx)))
+                .when(!w.sliders && !w.lch, |d| {
                     d.child(wheel)
                         .child(schemes)
                         .children(swatches)
@@ -1338,6 +1481,7 @@ mod tests {
             size: 250,
             buttons: 0,
             sliders: false,
+            lch: false,
         };
         w.show(Button::Palette, true);
         assert!(w.shows(Button::Palette) && !w.shows(Button::Foreground));
@@ -1352,6 +1496,12 @@ mod tests {
             ..w
         };
         assert_eq!(Window::decode(&s.encode()), Some(s));
+        let l = Window {
+            lch: true,
+            sliders: false,
+            ..w
+        };
+        assert_eq!(Window::decode(&l.encode()), Some(l));
     }
 
     #[test]
