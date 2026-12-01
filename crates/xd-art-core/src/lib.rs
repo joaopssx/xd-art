@@ -74,6 +74,7 @@ pub mod pool;
 pub mod post;
 pub mod prep;
 pub mod preset;
+pub mod profile;
 pub mod quant;
 pub mod ramp;
 #[cfg(feature = "serde")]

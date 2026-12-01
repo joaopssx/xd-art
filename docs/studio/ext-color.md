@@ -89,3 +89,25 @@ kept as it was given, while the window uses the nearest color sRGB can show and 
 so in a line. The lightness stays where it was put while hue and chroma are picked,
 and the face opens on the window's current color (the foreground when it last
 changed). Which face is shown is kept with the preferences.
+
+## Color profiles
+
+A profile says what a picture's numbers mean as light (`xd_art_core::profile`): sRGB
+(the screen standard, and what a sprite is when nothing else was said), linear sRGB
+(the same primaries without the curve), Display P3 (wider primaries, the sRGB curve),
+or none (read as sRGB when they have to be read as light). Converting goes through CIE
+XYZ with the D65 white, with the P3 primaries' published matrix and the inverses
+worked out in the code; colors the target cannot hold are clamped.
+
+A sprite keeps its profile in its metadata under `color-profile`, which `.xda` files
+already save (`xd_art_paint::profile`). Assigning a profile only changes that name:
+the pixels stay exactly as they were. Converting changes every pixel, each image once
+even when cels share it (or, in an indexed sprite, every palette color), so the
+sprite looks the same under the new profile, and then assigns it, all as one undo
+step called "convert color profile".
+
+In 8 bits a conversion there and back is not always exact. Over a grid of sRGB colors
+the tests measured at most 7 steps off for P3 and 4 for linear sRGB: a strong green
+with no red has a little red in P3, and red there comes from the difference of two
+large numbers, so one rounding step shows as several; linear sRGB loses the darkest
+steps the curve keeps.
