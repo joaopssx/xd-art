@@ -45,6 +45,7 @@ pub mod minimap;
 pub mod moving;
 pub mod multi;
 
+pub mod colorplot;
 pub mod labdlg;
 pub mod newdlg;
 pub mod noisedlg;
@@ -159,6 +160,8 @@ pub struct Studio {
     filter_dlg: Option<filterdlg::FilterDialog>,
     /// The noise generator dialog, when open.
     noise_dlg: Option<noisedlg::NoiseDialog>,
+    /// The color plot, when open.
+    plot_dlg: Option<colorplot::PlotDialog>,
     /// The LAB blend dialog, when open.
     lab_dlg: Option<labdlg::LabDialog>,
     /// The normal map dialog, when open.
@@ -362,6 +365,7 @@ impl Studio {
             builtins: None,
             filter_dlg: None,
             noise_dlg: None,
+            plot_dlg: None,
             lab_dlg: None,
             normal_dlg: None,
             grid_panel: false,
@@ -2115,6 +2119,7 @@ impl Render for Studio {
                 s.toggle_normal_dialog(cx);
             }))
             .on_action(cx.listener(|s, _: &keys::LabBlend, _, cx| s.toggle_lab_dialog(cx)))
+            .on_action(cx.listener(|s, _: &keys::ColorPlot, _, cx| s.toggle_plot(cx)))
             .on_action(cx.listener(|s, _: &keys::NoiseGenerator, _, cx| {
                 s.toggle_noise_dialog(cx);
             }))
@@ -2387,6 +2392,7 @@ impl Render for Studio {
             .children(self.builtins_view(t, cx).map(gpui::deferred))
             .children(self.filter_view(t, cx).map(gpui::deferred))
             .children(self.noise_view(t, cx).map(gpui::deferred))
+            .children(self.plot_view(t, cx).map(gpui::deferred))
             .children(self.lab_view(t, cx).map(gpui::deferred))
             .children(self.normal_view(t, cx).map(gpui::deferred))
             .children(self.grid_panel_view(t, cx).map(gpui::deferred))

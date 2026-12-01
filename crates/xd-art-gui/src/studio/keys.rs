@@ -241,6 +241,8 @@ actions!(
         NormalMap,
         /// Blend the active layer with another through LAB or LCH.
         LabBlend,
+        /// Show every color of the frame as a dot on two axes.
+        ColorPlot,
         /// Shift the layer's pixels left, wrapping around the canvas.
         ShiftLeft,
         /// Shift the layer's pixels right, wrapping around the canvas.
@@ -470,6 +472,7 @@ pub const SHORTCUTS: &[(&str, &str, &str)] = &[
     ("", "", mark("noise generator")),
     ("", "", mark("normal map")),
     ("", "", mark("lab blend")),
+    ("", "", mark("color plot")),
 ];
 
 /// `docs/studio/shortcuts.md`, made from [`SHORTCUTS`] and the tool keys, so the page
@@ -719,6 +722,7 @@ pub fn command(i: usize) -> Option<Box<dyn Action>> {
         116 => Box::new(NoiseGenerator),
         117 => Box::new(NormalMap),
         118 => Box::new(LabBlend),
+        119 => Box::new(ColorPlot),
         _ => return None,
     })
 }
@@ -1058,6 +1062,7 @@ mod tests {
             ("NoiseGenerator", "noise generator"),
             ("NormalMap", "normal map"),
             ("LabBlend", "lab blend"),
+            ("ColorPlot", "color plot"),
         ];
         assert_eq!(pairs.len(), SHORTCUTS.len());
         for (i, (action, label)) in pairs.iter().enumerate() {

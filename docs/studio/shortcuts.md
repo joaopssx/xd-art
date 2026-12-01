@@ -128,6 +128,7 @@ command palette (Ctrl+K) runs any of them, with or without keys.
 | noise generator | none | none |
 | normal map | none | none |
 | lab blend | none | none |
+| color plot | none | none |
 
 ## Tools
 

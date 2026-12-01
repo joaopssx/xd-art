@@ -41,3 +41,17 @@ another one picked from the sprite's layers, in LAB or in LCH with one of the fo
 hue paths, by an amount from 0 to 100% (5% a click) or by the lightness of a third
 layer, in the frame on screen or every frame. The result goes on a new layer above
 the second one, and when some pixels were outside sRGB the status line says how many.
+
+## The color plot
+
+"Color plot" opens a plot of every color in the frame on screen (all layers as shown),
+each a dot as large as the color is common: the radius grows with the square root of
+its share of the most common color, so the area follows the count. The axes are
+chosen: LCH hue across and lightness up, LAB a and b, HSL hue and lightness, Oklab a
+and b, or red and green. Ramps show as lines, gaps in a palette as empty stretches and
+near duplicates as dots on top of each other. Transparent pixels are left out, and a
+picture with thousands of colors shows its 1024 most common.
+
+The dots are worked out once for each version of the sprite, frame and choice of axes
+and kept, so the canvas only paints them. "Save as a picture" writes the plot at four
+times its size on screen as a PNG, dots on a dark square.
