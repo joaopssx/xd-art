@@ -8,7 +8,8 @@ use lexopt::prelude::*;
 use xd_art_core::cancel::Cancel;
 use xd_art_fmt::formats::kind::Kind;
 use xd_art_fmt::formats::options::{self, Options};
-use xd_art_gen::noise::field::{Field, Motion};
+use xd_art_gen::noise::field::{Field, Kind as NoiseKind, Motion};
+use xd_art_gen::noise::fractal::Compose;
 use xd_art_gen::noise::sprite::new_sprite;
 use xd_art_text::{fill, tr};
 
@@ -54,9 +55,37 @@ pub fn parse(mut p: lexopt::Parser) -> Result<Request, Usage> {
         match arg {
             Long("kind") => {
                 let k = p.value()?.string()?;
-                if k != "simplex" {
-                    return Err(Usage(fill(tr("unknown noise kind {0}"), &[&k])));
-                }
+                field.kind = match k.as_str() {
+                    "simplex" => NoiseKind::Simplex,
+                    "grid" | "perlin" => NoiseKind::Perlin,
+                    _ => return Err(Usage(fill(tr("unknown noise kind {0}"), &[&k]))),
+                };
+            }
+            Long("compose") => {
+                let k = p.value()?.string()?;
+                field.compose = Compose::ALL
+                    .into_iter()
+                    .find(|c| c.name() == k)
+                    .ok_or_else(|| Usage(fill(tr("unknown way of adding octaves {0}"), &[&k])))?;
+            }
+            Long("stretch") => {
+                field.stretch = number::<f64>("stretch", p.value()?)?.clamp(1.0, 8.0)
+            }
+            Long("angle") => field.angle = number::<f64>("angle", p.value()?)?.rem_euclid(180.0),
+            Long("contrast") => {
+                field.contrast = number::<f64>("contrast", p.value()?)?.clamp(0.0, 4.0)
+            }
+            Long("brightness") => {
+                field.brightness = number::<f64>("brightness", p.value()?)?.clamp(-1.0, 1.0);
+            }
+            Long("loop") => field.loop_time = true,
+            Long("repeat") => {
+                let s = p.value()?.string()?;
+                field.repeat = s
+                    .split_once('x')
+                    .and_then(|(w, h)| Some([w.parse().ok()?, h.parse().ok()?]))
+                    .filter(|r: &[u32; 2]| r.iter().all(|&v| v <= 4096))
+                    .ok_or_else(|| Usage(fill(tr("{0} is not a size like 128x64"), &[&s])))?;
             }
             Long("seed") => field.seed = number("seed", p.value()?)?,
             Long("size") => {
@@ -196,7 +225,25 @@ mod tests {
         assert_eq!(r.motion.map(|m| m.frames), Some(8));
         assert_eq!(r.colors.0, [0x10, 0x20, 0x30]);
         assert_eq!(r.out, PathBuf::from("out.gif"));
-        assert!(parsed(&["--kind", "perlin", "a.png"]).is_err());
+        let g = parsed(&[
+            "--kind",
+            "grid",
+            "--compose",
+            "turbulence",
+            "--repeat",
+            "64x0",
+            "--stretch",
+            "3",
+            "--loop",
+            "b.png",
+        ])
+        .unwrap();
+        assert_eq!(g.field.kind, NoiseKind::Perlin);
+        assert_eq!(g.field.compose, Compose::Turbulence);
+        assert_eq!(g.field.repeat, [64, 0]);
+        assert!(g.field.loop_time && (g.field.stretch - 3.0).abs() < 1e-12);
+        assert!(parsed(&["--kind", "worley", "a.png"]).is_err());
+        assert!(parsed(&["--compose", "max", "a.png"]).is_err());
         assert!(parsed(&["--size", "0x9", "a.png"]).is_err());
         assert!(parsed(&["--seed", "7"]).is_err(), "no file");
     }

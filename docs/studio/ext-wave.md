@@ -164,3 +164,24 @@ a new layer above the active one, as one undo step.
 
 Both dialogs open from the Generate panel too, with its buttons "noise..." and
 "normal map...", which keeps the generators in one place.
+
+## Scripts and the command line
+
+Everything above is in `xd-art-cli noise` and in a script's `noise.image{...}`:
+the kind of noise, how the octaves add, stretch and angle, repeats, the time loop,
+contrast and brightness (`docs/cli.md`, `scripting.md`). In Lua the repeat is called
+`period`, because `repeat` is a word Lua keeps for itself. A short example of each:
+
+```text
+xd-art-cli noise --kind grid --compose turbulence --repeat 64x64 --size 64x64 smoke.png
+```
+
+```lua
+local img = noise.image{ width = 64, height = 64, kind = "grid", compose = "folded",
+  stretch = 3, angle = 0, levels = 6 }
+```
+
+Normal maps are the document command `NormalMap`, run from a script with
+`app.command('NormalMap', { strength = 4, edges = 'wrap', all = true })` and from the
+command line with `xd-art-cli command NormalMap strength=4 ... files -o folder`. The
+strength is a whole number there, 0 to 16.

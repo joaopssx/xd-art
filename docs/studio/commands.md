@@ -128,4 +128,4 @@ window.
 | `ColorValueReset` | color window: reset the value | interface | none |
 | `HueFilter` | hue and saturation filter | document | `hue` (number): degrees to turn, -180 to 180; `saturation` (number): points to add, -100 to 100; `lightness` (number): points to add, -100 to 100; `space` (text): hsl (the default) or hsv; `grays` (text): ignore (the default), cool, warm or desaturate; `strength` (number): of cooling or warming, 0 to 100, 50 by default; `palette` (bool): change the palette only |
 | `NoiseGenerator` | noise generator | interface | none |
-| `NormalMap` | normal map | interface | none |
+| `NormalMap` | normal map | document | `strength` (number): 0 to 16, 2 by default; `height` (text): lightness (the default), red or alpha; `edges` (text): clamp (the default), wrap or mirror; `flip` (bool): green points down; `all` (bool): every frame instead of the one shown |

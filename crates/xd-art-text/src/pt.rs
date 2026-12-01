@@ -1976,6 +1976,10 @@ pub(crate) static TABLE: &[(&str, &str)] = &[
         "unknown sampling mode {0}, see `xd-art-cli list samplers`",
         "modo de amostragem desconhecido {0}, veja `xd-art-cli list samplers`",
     ),
+    (
+        "unknown way of adding octaves {0}",
+        "jeito desconhecido de somar oitavas: {0}",
+    ),
     ("unlink", "desligar"),
     ("unlink cel", "desligar cel"),
     ("unlock", "destravar"),

@@ -492,3 +492,25 @@ listeners and tool scripts start only after Studio's first frame. These numbers 
 lower than the 277.28 ms above because they were taken on another day; the comparison
 that counts is the one made side by side. The release executable grew from 14.9 MB to
 17.0 MB.
+
+## Noise and startup after the noise work
+
+`cargo bench -p xd-art-bench --bench noise` on the machine at the top of this page,
+release profile, every core, the machine otherwise idle (median of criterion's
+estimate):
+
+| what | 256 x 256 | 1024 x 1024 |
+|---|---|---|
+| 2D simplex noise into a buffer | 75 to 91 µs | 840 to 879 µs |
+| a noise picture, 4 octaves, simplex | 594 µs | 6.95 ms |
+| a noise picture, 4 octaves, grid | 567 µs | 6.19 ms |
+
+The first row is two runs on different days. A picture costs a little more than four
+times the plain fill because it samples 3D noise four times a pixel.
+
+Startup did not move with the color and noise work: `scripts/measure-startup.sh 15`,
+median first frame, builds taking turns the same day, 264.12 and 263.58 ms before it
+against 264.67 and 262.85 ms after the color picker part. Nothing of it runs at
+startup: the color window adds eight bytes to the preferences, and the noise settings
+file is read when the noise dialog opens. The release executable grew from 17.0 MB to
+17.2 MB with the color picker part.

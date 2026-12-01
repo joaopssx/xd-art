@@ -494,7 +494,7 @@ The noise of Studio's noise generator (`ext-noise.md`), the same for the same se
 | Name | What it is |
 | --- | --- |
 | `noise.sample(seed, x, y[, z[, w]])` | The raw noise at a point in 2D, 3D or 4D, from -1 to 1. |
-| `noise.image{...}` | An RGBA image made with the generator's settings: `width`, `height`, `seed`, `scale`, `radius`, `origin = { x, y, z }`, `octaves`, `lacunarity`, `gain`, `levels`, `tile`, and `low` and `high` colors. With `frames` (the loop's length), `frame` (from 0) and `speed` it is that frame of a looping animation. A value out of its range is an error that names it. |
+| `noise.image{...}` | An RGBA image made with the generator's settings: `width`, `height`, `seed`, `scale`, `radius`, `origin = { x, y, z }`, `octaves`, `lacunarity`, `gain`, `levels`, `tile`, `low` and `high` colors, and from the second noise page (`ext-wave.md`) `kind` (`"simplex"` or `"grid"`), `compose` (`"sum"`, `"folded"`, `"turbulence"`), `stretch`, `angle`, `contrast`, `brightness`, `loop` and `period = { x, y }` (a repeat every so many pixels; `repeat` is a word Lua keeps for itself). With `frames` (the loop's length), `frame` (from 0) and `speed` it is that frame of a looping animation. A value out of its range is an error that names it. |
 
 ```lua
 local img = noise.image{ width = sprite.width, height = sprite.height, seed = 4,

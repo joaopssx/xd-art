@@ -294,7 +294,12 @@ and writes it in the format the file's extension names: a still picture, or with
 
 | option | what it sets |
 |---|---|
-| `--kind simplex` | the noise; simplex is the only kind for now |
+| `--kind <simplex\|grid>` | the noise: simplex, or grid noise (`perlin` works too) |
+| `--compose <sum\|folded\|turbulence>` | how the octaves add (`docs/studio/ext-wave.md`) |
+| `--stretch <f>`, `--angle <deg>` | features longer along a direction, 1 to 8 (1) |
+| `--repeat <x>x<y>` | repeat every so many pixels across and down, 0 for none |
+| `--loop` | grid noise closes its loop in time |
+| `--contrast <f>`, `--brightness <f>` | the response curve (1, 0) |
 | `--seed <n>` | the seed |
 | `--size <w>x<h>` | the picture's size, 1 to 4096 each way (64x64) |
 | `--scale <px>` | about how many pixels a feature spans, 1 to 512 (32) |
@@ -314,4 +319,10 @@ xd-art-cli noise --seed 3 --size 64x64 --frames 24 --fps 12 --low 102040 --high 
 ```
 
 A document script has the same with `noise.image{...}` (`docs/studio/scripting.md`).
+Normal maps run as the document command `NormalMap` (`strength`, `height`, `edges`,
+`flip`, `all`):
+
+```text
+xd-art-cli command NormalMap strength=4 edges=wrap all=true tiles/*.xda -o normals
+```
 

@@ -11,7 +11,8 @@
 use mlua::{Lua, Table, Value};
 use xd_art_core::cancel::Cancel;
 use xd_art_doc::color::unpack;
-use xd_art_gen::noise::field::{Field, Motion};
+use xd_art_gen::noise::field::{Field, Kind, Motion};
+use xd_art_gen::noise::fractal::Compose;
 use xd_art_gen::noise::simplex::Simplex;
 
 use super::image::LImage;
@@ -77,6 +78,31 @@ pub fn install(lua: &Lua, ctx: &Shared) -> mlua::Result<()> {
             f.octaves.count = number(&o, "octaves", 4.0, 1.0, 16.0)? as u32;
             f.octaves.lacunarity = number(&o, "lacunarity", 2.0, 1.0, 4.0)?;
             f.octaves.gain = number(&o, "gain", 0.5, 0.0, 1.0)?;
+            f.kind = match o.get::<Option<String>>("kind")?.as_deref() {
+                None | Some("simplex") => Kind::Simplex,
+                Some("grid") => Kind::Perlin,
+                Some(_) => return Err(fail("kind is simplex or grid")),
+            };
+            let compose = o.get::<Option<String>>("compose")?;
+            f.compose = match compose.as_deref() {
+                None => Compose::Sum,
+                Some(k) => Compose::ALL
+                    .into_iter()
+                    .find(|c| c.name() == k)
+                    .ok_or_else(|| fail("compose is sum, folded or turbulence"))?,
+            };
+            f.stretch = number(&o, "stretch", 1.0, 1.0, 8.0)?;
+            f.angle = number(&o, "angle", 0.0, 0.0, 180.0)?;
+            f.contrast = number(&o, "contrast", 1.0, 0.0, 4.0)?;
+            f.brightness = number(&o, "brightness", 0.0, -1.0, 1.0)?;
+            f.loop_time = o.get::<Option<bool>>("loop")?.unwrap_or(false);
+            // `repeat` is a word Lua keeps for itself, so the period is called `period`.
+            if let Some(r) = o.get::<Option<Table>>("period")? {
+                f.repeat = [
+                    number(&r, "x", 0.0, 0.0, 4096.0)? as u32,
+                    number(&r, "y", 0.0, 0.0, 4096.0)? as u32,
+                ];
+            }
             if let Some(origin) = o.get::<Option<Table>>("origin")? {
                 for (i, k) in ["x", "y", "z"].into_iter().enumerate() {
                     f.origin[i] = number(&origin, k, 0.0, -10_000.0, 10_000.0)?;
@@ -127,6 +153,10 @@ mod tests {
         ")
         .unwrap();
         assert_eq!(o.log, ["true", "4"]);
+        go("assert(noise.image{ width = 4, height = 4, kind = 'grid', compose = 'folded', period = { x = 4 } }.width == 4)")
+            .unwrap();
+        let f = go("noise.image{ compose = 'max' }").unwrap_err();
+        assert!(f.message.contains("compose is"), "{}", f.message);
         let f = go("noise.image{ octaves = 99 }").unwrap_err();
         assert!(
             f.message.contains("octaves runs from 1 to 16"),

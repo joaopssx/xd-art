@@ -571,6 +571,68 @@ pub const COMMANDS: &[Command] = &[
             filter_here(c, &Filter::Hue(sh, scope))
         },
     },
+    Command {
+        name: "NormalMap",
+        about: "makes the active layer's normal map on a new layer above it",
+        params: &[
+            p("strength", Kind::Number, false, "0 to 16, 2 by default"),
+            p(
+                "height",
+                Kind::Text,
+                false,
+                "lightness (the default), red or alpha",
+            ),
+            p(
+                "edges",
+                Kind::Text,
+                false,
+                "clamp (the default), wrap or mirror",
+            ),
+            p("flip", Kind::Bool, false, "green points down"),
+            p(
+                "all",
+                Kind::Bool,
+                false,
+                "every frame instead of the one shown",
+            ),
+        ],
+        run: |c, t| {
+            use xd_art_paint::normal::{Edges, Height, Normals, normals_in};
+            let strength = num(t, "strength", 2)?;
+            if !(0..=16).contains(&strength) {
+                return Err(fail("strength runs from 0 to 16"));
+            }
+            let height = match t.get::<Option<String>>("height")?.as_deref() {
+                None | Some("lightness") => Height::Luma,
+                Some("red") => Height::Red,
+                Some("alpha") => Height::Alpha,
+                Some(_) => return Err(fail("height is lightness, red or alpha")),
+            };
+            let edges = match t.get::<Option<String>>("edges")?.as_deref() {
+                None | Some("clamp") => Edges::Clamp,
+                Some("wrap") => Edges::Wrap,
+                Some("mirror") => Edges::Mirror,
+                Some(_) => return Err(fail("edges is clamp, wrap or mirror")),
+            };
+            let o = Normals {
+                strength: strength as f64,
+                flip_y: t.get::<Option<bool>>("flip")?.unwrap_or(false),
+                edges,
+                height,
+            };
+            let mut x = c.borrow_mut();
+            let layer = x.layer.ok_or_else(|| fail("no layer is active"))?;
+            let frames: Vec<usize> = if t.get::<Option<bool>>("all")?.unwrap_or(false) {
+                (0..x.sprite.frame_count()).collect()
+            } else {
+                vec![x.frame]
+            };
+            let l = normals_in(&mut x.sprite, layer, &frames, &o)
+                .map_err(|e| fail(format!("normal map: {e}")))?;
+            x.layer = Some(l);
+            Ok(())
+        },
+    },
 ];
 
 /// The command called `name`.
@@ -739,6 +801,22 @@ mod tests {
             "{}",
             f.message
         );
+    }
+
+    #[test]
+    fn the_normal_map_goes_on_a_new_layer() {
+        let o = go(r"
+            local img = image.new(4, 3)
+            for x = 0, 3 do for y = 0, 2 do img:set(x, y, color.rgba(x * 60, x * 60, x * 60)) end end
+            sprite:newCel(sprite.layer, sprite.frame, img)
+            local before = #sprite.layers
+            app.command('NormalMap', { strength = 3, edges = 'mirror' })
+            print(#sprite.layers - before, sprite.layer.name)
+        ")
+        .unwrap();
+        assert_eq!(o.log, ["1\tnormals"]);
+        let f = go("app.command('NormalMap', { height = 'blue' })").unwrap_err();
+        assert!(f.message.contains("height is"), "{}", f.message);
     }
 
     #[test]

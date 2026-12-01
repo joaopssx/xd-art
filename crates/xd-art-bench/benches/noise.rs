@@ -1,7 +1,9 @@
-//! Noise speed: filling a buffer with 2D simplex noise, on every core.
+//! Noise speed: filling a buffer with 2D simplex noise, and whole noise pictures of
+//! four octaves, on every core.
 
 use criterion::{BenchmarkId, Criterion, criterion_group, criterion_main};
 use xd_art_core::cancel::Cancel;
+use xd_art_gen::noise::field::{Field, Kind};
 use xd_art_gen::noise::{fill, simplex::Simplex};
 
 fn noise(c: &mut Criterion) {
@@ -19,6 +21,25 @@ fn noise(c: &mut Criterion) {
                 .expect("not cancelled");
             });
         });
+    }
+    g.finish();
+    let mut g = c.benchmark_group("noise picture, 4 octaves");
+    g.sample_size(10);
+    for kind in [Kind::Simplex, Kind::Perlin] {
+        let f = Field {
+            kind,
+            ..Field::default()
+        };
+        for side in [256u32, 1024] {
+            let mut buf = vec![0f32; (side * side) as usize];
+            let id = BenchmarkId::new(format!("{kind:?}").to_lowercase(), side);
+            g.bench_function(id, |b| {
+                b.iter(|| {
+                    f.values_into(&mut buf, (side, side), None, &cancel)
+                        .expect("not cancelled");
+                });
+            });
+        }
     }
     g.finish();
 }
