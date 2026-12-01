@@ -68,3 +68,12 @@ Replace color measures its tolerance in RGB or in CIELAB, and can now keep each
 pixel's lightness (only hue and chroma change) as well as its alpha (`filters.md`).
 Selecting by color can compare by LAB distance too, globally or only the pixels joined
 to the one clicked (`selection.md`).
+
+Scripts and the command line have both as document commands, with colors written in
+hex: `ReplaceColor` (`from`, `to`, `tolerance`, `distance` rgb or lab, `keepAlpha`,
+`keepLightness`) and `SelectColor` (`color`, `tolerance`, `by` channels, hue or lab,
+`x` and `y` for only the pixels joined to that one, `op`).
+
+```text
+xd-art-cli command ReplaceColor from=c82828 to=2850c8 tolerance=20 distance=lab keepLightness=true hero.xda -o blue
+```

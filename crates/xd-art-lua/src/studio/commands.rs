@@ -99,6 +99,23 @@ fn num(t: &Table, k: &str, default: i64) -> mlua::Result<i64> {
     Ok(t.get::<Option<i64>>(k)?.unwrap_or(default))
 }
 
+/// A color parameter written in hex, `rrggbb` or `rrggbbaa`, with or without `#`.
+fn hex_color(t: &Table, k: &str) -> mlua::Result<Option<[u8; 4]>> {
+    let Some(text) = t.get::<Option<String>>(k)? else {
+        return Ok(None);
+    };
+    let h = text.trim().trim_start_matches('#');
+    let bytes: Option<Vec<u8>> = (0..h.len())
+        .step_by(2)
+        .map(|i| h.get(i..i + 2).and_then(|b| u8::from_str_radix(b, 16).ok()))
+        .collect();
+    match bytes.as_deref() {
+        Some([r, g, b]) => Ok(Some([*r, *g, *b, 255])),
+        Some([r, g, b, a]) => Ok(Some([*r, *g, *b, *a])),
+        _ => Err(fail(format!("{k} is a color like ff8800 or ff880080"))),
+    }
+}
+
 /// Grows, shrinks or borders the selection.
 fn reshape(c: &Shared, f: impl FnOnce(&mut Mask)) -> mlua::Result<()> {
     let mut x = c.borrow_mut();
@@ -572,6 +589,117 @@ pub const COMMANDS: &[Command] = &[
         },
     },
     Command {
+        name: "ReplaceColor",
+        about: "replaces a color on the active layer in the frame shown, inside the selection",
+        params: &[
+            p(
+                "from",
+                Kind::Text,
+                true,
+                "the color to look for, like ff0000",
+            ),
+            p("to", Kind::Text, true, "the color it becomes"),
+            p("tolerance", Kind::Number, false, "0 to 255, 0 by default"),
+            p("distance", Kind::Text, false, "rgb (the default) or lab"),
+            p(
+                "keepAlpha",
+                Kind::Bool,
+                false,
+                "matching pixels keep their alpha",
+            ),
+            p(
+                "keepLightness",
+                Kind::Bool,
+                false,
+                "matching pixels keep their lightness",
+            ),
+        ],
+        run: |c, t| {
+            use filter::replace::{Distance, Replace};
+            let need = |k: &str| hex_color(t, k)?.ok_or_else(|| fail(format!("needs {k}")));
+            let tolerance = u8::try_from(num(t, "tolerance", 0)?)
+                .map_err(|_| fail("tolerance runs from 0 to 255"))?;
+            let distance = match t.get::<Option<String>>("distance")?.as_deref() {
+                None | Some("rgb") => Distance::Rgb,
+                Some("lab") => Distance::Perceptual,
+                Some(_) => return Err(fail("distance is rgb or lab")),
+            };
+            let r = Replace {
+                tolerance,
+                distance,
+                keep_alpha: t.get::<Option<bool>>("keepAlpha")?.unwrap_or(false),
+                keep_lightness: t.get::<Option<bool>>("keepLightness")?.unwrap_or(false),
+                ..Replace::new(need("from")?, need("to")?)
+            };
+            filter_here(c, &Filter::Replace(vec![r]))
+        },
+    },
+    Command {
+        name: "SelectColor",
+        about: "selects the pixels of the active layer close to a color",
+        params: &[
+            p("color", Kind::Text, true, "the color, like ff0000"),
+            p(
+                "tolerance",
+                Kind::Number,
+                false,
+                "0 to 255 (degrees up to 180 by hue), 0 by default",
+            ),
+            p(
+                "by",
+                Kind::Text,
+                false,
+                "channels (the default), hue or lab",
+            ),
+            p(
+                "x",
+                Kind::Number,
+                false,
+                "with y: only the pixels joined to this one",
+            ),
+            p("y", Kind::Number, false, "with x"),
+            p(
+                "op",
+                Kind::Text,
+                false,
+                "replace (the default), add, subtract or intersect",
+            ),
+        ],
+        run: |c, t| {
+            use xd_art_doc::selection::Op;
+            use xd_art_paint::select::{By, contiguous, range};
+            let color = hex_color(t, "color")?.ok_or_else(|| fail("needs color"))?;
+            let tolerance = u8::try_from(num(t, "tolerance", 0)?)
+                .map_err(|_| fail("tolerance runs from 0 to 255"))?;
+            let by = match t.get::<Option<String>>("by")?.as_deref() {
+                None | Some("channels") => By::Channels,
+                Some("hue") => By::Hue,
+                Some("lab") => By::Lab,
+                Some(_) => return Err(fail("by is channels, hue or lab")),
+            };
+            let op = match t.get::<Option<String>>("op")?.as_deref() {
+                None | Some("replace") => Op::Replace,
+                Some("add") => Op::Add,
+                Some("subtract") => Op::Subtract,
+                Some("intersect") => Op::Intersect,
+                Some(_) => return Err(fail("op is replace, add, subtract or intersect")),
+            };
+            let at = match (t.get::<Option<i32>>("x")?, t.get::<Option<i32>>("y")?) {
+                (Some(x), Some(y)) => Some((x, y)),
+                (None, None) => None,
+                _ => return Err(fail("x and y go together")),
+            };
+            let mut x = c.borrow_mut();
+            let layer = x.layer.ok_or_else(|| fail("no layer is active"))?;
+            let frame = x.frame;
+            let m = match at {
+                Some(at) => contiguous(&x.sprite, layer, frame, at, by, tolerance),
+                None => range(&x.sprite, layer, frame, color, by, tolerance),
+            };
+            x.sprite.select(&m, op).map_err(|e| fail(e.to_string()))
+        },
+    },
+    Command {
         name: "NormalMap",
         about: "makes the active layer's normal map on a new layer above it",
         params: &[
@@ -817,6 +945,27 @@ mod tests {
         assert_eq!(o.log, ["1\tnormals"]);
         let f = go("app.command('NormalMap', { height = 'blue' })").unwrap_err();
         assert!(f.message.contains("height is"), "{}", f.message);
+    }
+
+    #[test]
+    fn colors_are_replaced_and_selected_by_lab() {
+        let o = go(r"
+            local img = image.new(3, 1)
+            img:set(0, 0, color.rgba(200, 40, 40))
+            img:set(1, 0, color.rgba(204, 44, 42))
+            img:set(2, 0, color.rgba(40, 40, 200))
+            sprite:newCel(sprite.layer, sprite.frame, img)
+            app.command('SelectColor', { color = 'c82828', by = 'lab', tolerance = 10 })
+            print(sprite.selection.bounds.width)
+            app.command('Deselect')
+            app.command('ReplaceColor', { from = '#c82828', to = '00ff00', tolerance = 10, distance = 'lab' })
+            local u = color.unpack(sprite.layer:cel(sprite.frame).image:get(1, 0))
+            print(u.g)
+        ")
+        .unwrap();
+        assert_eq!(o.log, ["2", "255"]);
+        let f = go("app.command('ReplaceColor', { from = 'red', to = '000000' })").unwrap_err();
+        assert!(f.message.contains("like ff8800"), "{}", f.message);
     }
 
     #[test]
