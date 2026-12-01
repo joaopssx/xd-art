@@ -58,6 +58,12 @@ pub struct Field {
     pub stretch: f64,
     /// The direction features are stretched in, degrees, 0 along x and 90 along y.
     pub angle: f64,
+    /// Repeats every this many pixels across and down, 0 for no repeat on that axis.
+    pub repeat: [u32; 2],
+    /// Grid noise closes its loop in time: the distance one loop goes is rounded to
+    /// whole cells, so the last frame leads back into the first. Simplex noise always
+    /// loops.
+    pub loop_time: bool,
 }
 
 /// The noise a picture is made of.
@@ -84,6 +90,8 @@ impl Default for Field {
             compose: Compose::Sum,
             stretch: 1.0,
             angle: 0.0,
+            repeat: [0, 0],
+            loop_time: false,
         }
     }
 }
@@ -221,59 +229,132 @@ impl Field {
     ) -> f64 {
         let k = self.radius / self.scale.max(1e-6);
         let [ox, oy, oz] = self.origin;
-        let torus = self.tile.then(|| {
-            let (w, h) = (f64::from(size.0.max(1)), f64::from(size.1.max(1)));
-            let ((cx, sx), (cy, sy)) = (super::circle(x / w), super::circle(y / h));
-            // Along an axis a stretch makes that axis's circle shorter: fewer features
-            // fit across, so each is longer.
-            let s = self.stretch.clamp(1.0, 8.0);
-            let (kx, ky) = match self.axis() {
-                Some(true) => (s, 1.0),
-                Some(false) => (1.0, s),
-                None => (1.0, 1.0),
-            };
-            let (rx, ry) = (w * k / TAU / kx, h * k / TAU / ky);
-            [ox + rx * cx, ox + rx * sx, oy + ry * cy, oy + ry * sy]
-        });
-        let clock = time.map(|(t, speed)| {
-            let (c, s) = super::circle(t);
-            let r = speed / TAU;
-            [oz + r * c, r * s]
-        });
+        let period = self.periods(size);
         let o = &self.octaves;
-        let (x, y) = if self.tile {
-            (x, y)
-        } else {
+        let how = self.compose;
+        let (x, y) = if period == [0, 0] {
             self.stretched(x, y)
+        } else {
+            (x, y)
         };
         if self.kind == Kind::Perlin {
-            // Grid noise goes along a straight line in time; its tiles and loops
-            // come from periods instead of circles.
-            let z = oz + time.map_or(0.0, |(t, speed)| t * speed);
-            let p = [ox + x * k, oy + y * k, z];
-            let v = fractal::sum_with(o, self.compose, p, |q| {
-                noises.perlin.noise3(q[0], q[1], q[2], [0; 3])
-            });
-            return quantize(self.compose.unit(v), self.levels);
+            // Grid noise repeats by wrapping its grid: a period of `p` pixels becomes a
+            // whole number of cells, and the scale on that axis bends to fit it.
+            let ks = self.grid_steps(size);
+            let cells = |i: usize| {
+                if period[i] == 0 {
+                    0
+                } else {
+                    (f64::from(period[i]) * ks[i]).round() as u32
+                }
+            };
+            let (z, tz) = match time {
+                Some((t, speed)) if self.loop_time => {
+                    let c = speed.round().max(1.0);
+                    (oz + t * c, c as u32)
+                }
+                Some((t, speed)) => (oz + t * speed, 0),
+                None => (oz, 0),
+            };
+            let p = [ox + x * ks[0], oy + y * ks[1], z];
+            let wrap = [cells(0), cells(1), tz];
+            let v = fractal::sum_with(o, how, p, |q| noises.perlin.noise3(q[0], q[1], q[2], wrap));
+            return quantize(how.unit(v), self.levels);
         }
-        let (n, how) = (&noises.simplex, self.compose);
-        let v = match (torus, clock) {
-            (Some([a, b, c, d]), Some([e, f])) => {
-                fractal::sum_with(o, how, [a, b, c, d, e, f], |q| n.noise6(q))
+        // Simplex noise repeats on circles: each repeating axis walks round one as long
+        // as its period, the others go straight, and time walks round its own.
+        let s = self.stretch.clamp(1.0, 8.0);
+        let squeeze = match self.axis() {
+            Some(true) => [s, 1.0],
+            Some(false) => [1.0, s],
+            None => [1.0, 1.0],
+        };
+        let mut c = [0.0f64; 6];
+        let mut n_coords = 0;
+        for (i, (v, o0)) in [(x, ox), (y, oy)].into_iter().enumerate() {
+            if period[i] > 0 {
+                let p = f64::from(period[i]);
+                let (cos, sin) = super::circle(v / p);
+                let r = p * k / TAU / squeeze[i];
+                c[n_coords] = o0 + r * cos;
+                c[n_coords + 1] = o0 + r * sin;
+                n_coords += 2;
+            } else {
+                c[n_coords] = o0 + v * k;
+                n_coords += 1;
             }
-            (Some([a, b, c, d]), None) => fractal::sum_with(o, how, [a, b, c, d + oz], |q| {
+        }
+        match time {
+            Some((t, speed)) => {
+                let (cos, sin) = super::circle(t);
+                let r = speed / TAU;
+                c[n_coords] = oz + r * cos;
+                c[n_coords + 1] = r * sin;
+                n_coords += 2;
+            }
+            // A still picture's slice goes on the last coordinate, or its own.
+            None if n_coords == 4 => c[3] += oz,
+            None => {
+                c[n_coords] = oz;
+                n_coords += 1;
+            }
+        }
+        let n = &noises.simplex;
+        let v = match n_coords {
+            3 => fractal::sum_with(o, how, [c[0], c[1], c[2]], |q| n.noise3(q[0], q[1], q[2])),
+            4 => fractal::sum_with(o, how, [c[0], c[1], c[2], c[3]], |q| {
                 n.noise4(q[0], q[1], q[2], q[3])
             }),
-            (None, Some([e, f])) => {
-                fractal::sum_with(o, how, [ox + x * k, oy + y * k, e, f], |q| {
-                    n.noise4(q[0], q[1], q[2], q[3])
-                })
-            }
-            (None, None) => fractal::sum_with(o, how, [ox + x * k, oy + y * k, oz], |q| {
-                n.noise3(q[0], q[1], q[2])
-            }),
+            _ => fractal::sum_with(o, how, c, |q| n.noise6(q)),
         };
         quantize(how.unit(v), self.levels)
+    }
+
+    /// The period of each axis in pixels, 0 where it does not repeat: what `repeat`
+    /// asks, or the picture's size when tileable.
+    #[must_use]
+    pub fn periods(&self, (w, h): (u32, u32)) -> [u32; 2] {
+        let one = |r: u32, side: u32| {
+            if r > 0 {
+                r
+            } else if self.tile {
+                side.max(1)
+            } else {
+                0
+            }
+        };
+        [one(self.repeat[0], w), one(self.repeat[1], h)]
+    }
+
+    /// For grid noise, how far through the grid one pixel goes on each axis: the scale,
+    /// bent on a repeating axis so its period is a whole number of cells.
+    #[must_use]
+    pub fn grid_steps(&self, size: (u32, u32)) -> [f64; 2] {
+        let k = self.radius / self.scale.max(1e-6);
+        let period = self.periods(size);
+        std::array::from_fn(|i| {
+            if period[i] == 0 {
+                k
+            } else {
+                let p = f64::from(period[i]);
+                (p * k).round().max(1.0) / p
+            }
+        })
+    }
+
+    /// The scale grid noise really uses on each axis, when a period made it bend: the
+    /// value to tell the user. `None` when nothing changed.
+    #[must_use]
+    pub fn scale_used(&self, size: (u32, u32)) -> Option<[f64; 2]> {
+        if self.kind != Kind::Perlin {
+            return None;
+        }
+        let k = self.radius / self.scale.max(1e-6);
+        let steps = self.grid_steps(size);
+        steps
+            .iter()
+            .any(|s| (s - k).abs() > 1e-12)
+            .then(|| steps.map(|s| self.radius / s))
     }
 
     /// Every pixel's value for a `w` by `h` picture, row by row, across threads.
@@ -687,6 +768,45 @@ mod tests {
             })
             .count();
         assert!(differ > 20, "{differ}");
+    }
+
+    #[test]
+    fn a_period_that_is_not_whole_cells_bends_the_scale_and_says_so() {
+        let f = Field {
+            kind: Kind::Perlin,
+            repeat: [50, 0],
+            scale: 16.0,
+            ..Field::default()
+        };
+        // 50 pixels at 16 a cell is 3.125 cells, rounded to 3: 16.67 pixels a cell.
+        let used = f.scale_used((50, 50)).unwrap();
+        assert!((used[0] - 50.0 / 3.0).abs() < 1e-9 && used[1] == 16.0);
+        let whole = Field {
+            repeat: [64, 0],
+            ..f
+        };
+        assert_eq!(whole.scale_used((64, 64)), None);
+    }
+
+    #[test]
+    fn grid_noise_loops_in_time_when_asked() {
+        let n = Noises::new(3);
+        let f = Field {
+            kind: Kind::Perlin,
+            loop_time: true,
+            ..Field::default()
+        };
+        let first = f.sample(&n, 4.5, 2.5, (8, 8), Some((0.0, 2.6)));
+        let after = f.sample(&n, 4.5, 2.5, (8, 8), Some((1.0, 2.6)));
+        assert!((first - after).abs() < 1e-12);
+        let open = Field {
+            loop_time: false,
+            ..f
+        };
+        assert_ne!(
+            open.sample(&n, 4.5, 2.5, (8, 8), Some((0.0, 2.6))),
+            open.sample(&n, 4.5, 2.5, (8, 8), Some((1.0, 2.6)))
+        );
     }
 
     #[test]

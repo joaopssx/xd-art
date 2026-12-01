@@ -50,3 +50,25 @@ shows in one; across the direction nothing changes. A tileable picture can only 
 stretched along x or y, since another direction would break the seam: there the
 stretch shortens that axis's circle instead, and the tile still wraps (both are
 tested). At other angles a tileable picture ignores the stretch.
+
+## Repeats on a grid and in time
+
+`Field::repeat` makes a picture repeat every so many pixels across, down, or both
+(0 for no repeat on that axis), without having to be tileable as a whole: a 256 pixel
+wide strip can repeat every 64. Tileable is the same as repeating every width and
+height.
+
+How each kind of noise does it differs. Grid noise wraps its grid: the corners are
+taken modulo the period before hashing, so the same gradients come back and the
+pattern repeats exactly, with no copying of pixels and no seam. That needs the period
+to be a whole number of cells, so a period that is not is rounded to the nearest
+whole number (at least one) and the scale on that axis bends to fit it:
+`Field::scale_used` gives the scale really used, for the dialog to show (50 pixels
+at 16 a cell is 3.125 cells, so 3 cells of 16.67). Simplex noise has no grid to wrap;
+a repeating axis walks round a circle as long as its period instead, the others go
+straight on, and time walks round a circle of its own.
+
+In time, grid noise moves through its third coordinate by the animation's speed in
+one loop, a little per frame (small speeds give slow change). With
+`Field::loop_time` that distance is rounded to whole cells and the third coordinate
+wraps there, so the frame after the last is the first. Simplex noise always loops.
