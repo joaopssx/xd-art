@@ -146,3 +146,25 @@ moving what is drawn, was already in the canvas dialog (`sprite.md`).
 screen or every frame: alpha to gray, remove alpha over the background color, a layer
 picked from the sprite used as a mask (by lightness or alpha, inverted or not), and
 the two trims.
+
+## Reducing colors with dithering
+
+`xd_art_paint::reduce` turns every pixel of a picture into the nearest color of a
+palette and can spread the error that leaves, so an area between two palette colors
+comes out as a mix of them:
+
+- ordered: a threshold matrix nudges each pixel before it is matched. The Bayer
+  matrices of 2, 4 and 8 are made by recursion in the code, each order the one below
+  repeated four times, scaled by four and offset by 0, 2, 3 and 1; "block" is a 4x4
+  matrix that grows dots from the middle, for a halftone look;
+- error diffusion, by the weights of Floyd and Steinberg, Atkinson, Burkes or Sierra.
+  Atkinson passes on only three quarters of the error, which keeps contrast and lets
+  light and dark areas go flat. Rows can run back and forth (serpentine), which breaks
+  up the diagonal grain of always going the same way;
+- random: a noise from a seed nudges each pixel, the same picture for the same seed.
+
+The strength, 0 to 1, scales the nudge or the error passed on; 0 is plain nearest
+color. Alpha stays, and clear pixels are left alone. The tests check that every matrix
+holds each threshold once, that a middle gray comes out about half white with every
+way but Atkinson (which leans to the nearer color, as it should), that the seed
+decides the random picture and that serpentine rows differ from one-way rows.
