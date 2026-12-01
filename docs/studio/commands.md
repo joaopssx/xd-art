@@ -132,3 +132,4 @@ window.
 | `LabBlend` | lab blend | interface | none |
 | `ColorPlot` | color plot | interface | none |
 | `ColorProfile` | color profile | interface | none |
+| `AlphaTools` | alpha tools | interface | none |

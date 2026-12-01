@@ -245,6 +245,8 @@ actions!(
         ColorPlot,
         /// Assign or convert the sprite's color profile.
         ColorProfile,
+        /// Open the alpha tools: alpha to gray, remove alpha, layer as mask, trim.
+        AlphaTools,
         /// Shift the layer's pixels left, wrapping around the canvas.
         ShiftLeft,
         /// Shift the layer's pixels right, wrapping around the canvas.
@@ -476,6 +478,7 @@ pub const SHORTCUTS: &[(&str, &str, &str)] = &[
     ("", "", mark("lab blend")),
     ("", "", mark("color plot")),
     ("", "", mark("color profile")),
+    ("", "", mark("alpha tools")),
 ];
 
 /// `docs/studio/shortcuts.md`, made from [`SHORTCUTS`] and the tool keys, so the page
@@ -727,6 +730,7 @@ pub fn command(i: usize) -> Option<Box<dyn Action>> {
         118 => Box::new(LabBlend),
         119 => Box::new(ColorPlot),
         120 => Box::new(ColorProfile),
+        121 => Box::new(AlphaTools),
         _ => return None,
     })
 }
@@ -1068,6 +1072,7 @@ mod tests {
             ("LabBlend", "lab blend"),
             ("ColorPlot", "color plot"),
             ("ColorProfile", "color profile"),
+            ("AlphaTools", "alpha tools"),
         ];
         assert_eq!(pairs.len(), SHORTCUTS.len());
         for (i, (action, label)) in pairs.iter().enumerate() {

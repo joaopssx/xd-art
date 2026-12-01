@@ -141,3 +141,8 @@ chosen cels and inside the selection when there is one:
 
 Trimming the empty border, of the whole sprite with a margin or of every cel without
 moving what is drawn, was already in the canvas dialog (`sprite.md`).
+
+"Alpha tools" in the command palette gathers them on the active layer, in the frame on
+screen or every frame: alpha to gray, remove alpha over the background color, a layer
+picked from the sprite used as a mask (by lightness or alpha, inverted or not), and
+the two trims.

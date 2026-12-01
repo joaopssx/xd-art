@@ -45,6 +45,7 @@ pub mod minimap;
 pub mod moving;
 pub mod multi;
 
+pub mod alphadlg;
 pub mod colorplot;
 pub mod labdlg;
 pub mod newdlg;
@@ -161,6 +162,8 @@ pub struct Studio {
     filter_dlg: Option<filterdlg::FilterDialog>,
     /// The noise generator dialog, when open.
     noise_dlg: Option<noisedlg::NoiseDialog>,
+    /// The alpha tools dialog, when open.
+    alpha_dlg: Option<alphadlg::AlphaDialog>,
     /// The color profile dialog, when open.
     profile_dlg: Option<profiledlg::ProfileDialog>,
     /// The color plot, when open.
@@ -368,6 +371,7 @@ impl Studio {
             builtins: None,
             filter_dlg: None,
             noise_dlg: None,
+            alpha_dlg: None,
             profile_dlg: None,
             plot_dlg: None,
             lab_dlg: None,
@@ -2125,6 +2129,7 @@ impl Render for Studio {
             .on_action(cx.listener(|s, _: &keys::LabBlend, _, cx| s.toggle_lab_dialog(cx)))
             .on_action(cx.listener(|s, _: &keys::ColorPlot, _, cx| s.toggle_plot(cx)))
             .on_action(cx.listener(|s, _: &keys::ColorProfile, _, cx| s.toggle_profile_dialog(cx)))
+            .on_action(cx.listener(|s, _: &keys::AlphaTools, _, cx| s.toggle_alpha_dialog(cx)))
             .on_action(cx.listener(|s, _: &keys::NoiseGenerator, _, cx| {
                 s.toggle_noise_dialog(cx);
             }))
@@ -2397,6 +2402,7 @@ impl Render for Studio {
             .children(self.builtins_view(t, cx).map(gpui::deferred))
             .children(self.filter_view(t, cx).map(gpui::deferred))
             .children(self.noise_view(t, cx).map(gpui::deferred))
+            .children(self.alpha_view(t, cx).map(gpui::deferred))
             .children(self.profile_view(t, cx).map(gpui::deferred))
             .children(self.plot_view(t, cx).map(gpui::deferred))
             .children(self.lab_view(t, cx).map(gpui::deferred))
