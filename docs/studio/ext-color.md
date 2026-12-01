@@ -126,3 +126,18 @@ a PNG export writes them back, as long as the sprite still has the profile they
 describe (after converting to another profile they would lie, so they are left out).
 The list of what an export loses says when a profile other than sRGB cannot be saved,
 so viewers will read the colors as sRGB. Other formats do not carry profiles.
+
+## Alpha tools
+
+`xd_art_paint::alpha` has three operations on transparency, each one undo step on the
+chosen cels and inside the selection when there is one:
+
+- alpha to gray: every pixel becomes its alpha as an opaque gray, a picture of where
+  the sprite is see-through (clear is black, opaque white);
+- remove alpha: every pixel is laid over a chosen color and made opaque;
+- layer as mask: another layer's lightness (times its alpha) or its alpha alone
+  becomes how much of each pixel shows, multiplied into the pixel's own alpha, in the
+  frames chosen; black or clear hides, white shows, and "invert" turns that round.
+
+Trimming the empty border, of the whole sprite with a margin or of every cel without
+moving what is drawn, was already in the canvas dialog (`sprite.md`).

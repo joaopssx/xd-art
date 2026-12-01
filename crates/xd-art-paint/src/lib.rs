@@ -18,6 +18,7 @@
 // Blend formulas compare channels with their exact ends (0 and 1) on purpose.
 #![allow(clippy::float_cmp)]
 
+pub mod alpha;
 pub mod blend;
 pub mod brush;
 pub mod compose;
