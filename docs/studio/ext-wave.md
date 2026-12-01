@@ -120,3 +120,9 @@ Its settings are the strength (how much the slope counts), which channel is the 
 side of the picture for tiles, or a mirror) and the direction of y. A flat picture
 gives `(128, 128, 255)` everywhere and a straight ramp one color everywhere inside it,
 which the tests check.
+
+`normal::normals_in` does it for a layer over many frames at once: it lays each frame's
+cel on the canvas, makes the maps on as many threads as the machine has, and puts them
+on a new layer called "normals" just above the source, one cel per frame, as one undo
+step called "normal map". Frames where the source has no cel get none. A locked
+layer, a group or a frame past the end is refused and nothing changes.

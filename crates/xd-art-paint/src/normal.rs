@@ -10,9 +10,13 @@
 //! so a flat surface is `(128, 128, 255)`, the pale blue of normal maps.
 
 use xd_art_doc::color::{ColorMode, pack, unpack};
-use xd_art_doc::image::Image;
+use xd_art_doc::image::{Image, Rect};
+use xd_art_doc::layer::LayerId;
+use xd_art_doc::sprite::Sprite;
 
 use crate::Result;
+use crate::filter::cel_canvas;
+use crate::stroke::drawable;
 
 /// What lies past the edge of the picture.
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Hash)]
@@ -162,6 +166,74 @@ pub fn normal_map(img: &Image, o: &Normals) -> Result<Image> {
     Ok(out)
 }
 
+/// The normal maps of `source`'s cels in `frames`, made on several threads at once,
+/// on a new layer called "normals" just above it, as one undo step. Frames where
+/// `source` has no cel get none. Returns the new layer.
+///
+/// # Errors
+///
+/// `source` is not an image layer, a frame is past the end, or the sprite refused a
+/// change; nothing changes then.
+pub fn normals_in(
+    s: &mut Sprite,
+    source: LayerId,
+    frames: &[usize],
+    o: &Normals,
+) -> Result<LayerId> {
+    drawable(s, source)?;
+    if let Some(&f) = frames.iter().find(|&&f| f >= s.frame_count()) {
+        return Err(crate::Error::Doc(xd_art_doc::Error::NoFrame(f)));
+    }
+    let pictures: Vec<(usize, Image)> = frames
+        .iter()
+        .filter(|&&f| s.cel(source, f).is_some())
+        .map(|&f| (f, cel_canvas(s, source, f)))
+        .collect();
+    let threads = std::thread::available_parallelism().map_or(1, usize::from);
+    let per = pictures.len().div_ceil(threads).max(1);
+    let maps: Vec<Result<(usize, Image)>> = std::thread::scope(|sc| {
+        let jobs: Vec<_> = pictures
+            .chunks(per)
+            .map(|chunk| {
+                sc.spawn(move || {
+                    chunk
+                        .iter()
+                        .map(|(f, img)| normal_map(img, o).map(|m| (*f, m)))
+                        .collect::<Vec<_>>()
+                })
+            })
+            .collect();
+        jobs.into_iter()
+            .flat_map(|j| j.join().unwrap_or_default())
+            .collect()
+    });
+    let maps: Vec<(usize, Image)> = maps.into_iter().collect::<Result<_>>()?;
+    let (w, h) = s.size();
+    s.begin("normal map");
+    let made = (|| {
+        let parent = s.layer(source).and_then(|l| l.parent);
+        let at = s
+            .children(parent)
+            .iter()
+            .position(|&c| c == source)
+            .map_or(0, |i| i + 1);
+        let layer = s.add_layer("normals", parent, at)?;
+        let all = Rect::new(0, 0, w, h);
+        for (f, map) in &maps {
+            let id = s.ensure_cel(layer, *f, all)?;
+            if let Some(img) = s.edit(id, all) {
+                img.blit(map, 0, 0);
+            }
+        }
+        Ok(layer)
+    })();
+    match made {
+        Ok(_) => s.commit(),
+        Err(_) => s.rollback(),
+    }
+    made
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -247,6 +319,37 @@ mod tests {
             up.at(3, 0),
             "the top row sees the bottom when wrapped"
         );
+    }
+
+    #[test]
+    fn every_frame_gets_its_map_on_one_new_layer() {
+        let mut s = Sprite::new(6, 4, ColorMode::Rgba).unwrap();
+        let base = s.image_layers()[0];
+        s.add_frame(1);
+        s.add_frame(2);
+        let all = Rect::new(0, 0, 6, 4);
+        for f in [0, 2] {
+            let id = s.ensure_cel(base, f, all).unwrap();
+            let img = s.edit(id, all).unwrap();
+            for x in 0..6 {
+                for y in 0..4 {
+                    img.set(x, y, pack([(x * 12 * (f as i32 + 1)) as u8, 0, 0, 255]));
+                }
+            }
+        }
+        s.clear_history();
+        let l = normals_in(&mut s, base, &[0, 1, 2], &Normals::default()).unwrap();
+        assert_eq!(s.image_layers(), vec![base, l]);
+        assert!(s.cel(l, 1).is_none(), "no cel, no map");
+        let want = normal_map(&cel_canvas(&s, base, 2), &Normals::default()).unwrap();
+        assert_eq!(s.cel_image(l, 2).unwrap().at(3, 2), want.at(3, 2));
+        assert_ne!(
+            s.cel_image(l, 0).unwrap().at(3, 2),
+            want.at(3, 2),
+            "each its own"
+        );
+        assert_eq!(s.history().done().collect::<Vec<_>>(), ["normal map"]);
+        assert!(normals_in(&mut s, base, &[7], &Normals::default()).is_err());
     }
 
     #[test]
