@@ -127,6 +127,7 @@ command palette (Ctrl+K) runs any of them, with or without keys.
 | hue and saturation filter | none | none |
 | noise generator | none | none |
 | normal map | none | none |
+| lab blend | none | none |
 
 ## Tools
 

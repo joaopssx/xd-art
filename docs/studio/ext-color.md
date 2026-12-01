@@ -35,3 +35,9 @@ number from 0 to 1, or comes pixel by pixel from a third layer's lightness (blac
 all of the first, white all of the second). A blend can describe colors sRGB cannot
 show; those keep lightness and hue and have their chroma cut, and the function counts
 how many pixels that happened to.
+
+The "lab blend" command opens a dialog for it: the active layer is blended with
+another one picked from the sprite's layers, in LAB or in LCH with one of the four
+hue paths, by an amount from 0 to 100% (5% a click) or by the lightness of a third
+layer, in the frame on screen or every frame. The result goes on a new layer above
+the second one, and when some pixels were outside sRGB the status line says how many.
