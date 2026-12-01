@@ -38,6 +38,8 @@ pub enum Kind {
     Hue,
     /// Color adjust.
     Adjust,
+    /// Reduce colors.
+    Reduce,
 }
 
 impl Kind {
@@ -52,6 +54,7 @@ impl Kind {
             Self::Despeckle => mark("despeckle"),
             Self::Hue => mark("hue and saturation"),
             Self::Adjust => mark("color adjust"),
+            Self::Reduce => mark("reduce colors"),
         }
     }
 
@@ -66,6 +69,7 @@ impl Kind {
             Filter::Despeckle(_) => Self::Despeckle,
             Filter::Hue(..) => Self::Hue,
             Filter::Adjust(_) => Self::Adjust,
+            Filter::Reduce(..) => Self::Reduce,
         }
     }
 
@@ -81,6 +85,10 @@ impl Kind {
             Self::Despeckle => Filter::Despeckle(median::Despeckle::default()),
             Self::Hue => Filter::Hue(hue::Shift::default(), hue::Scope::Image),
             Self::Adjust => Filter::Adjust(adjust::Adjust::default()),
+            Self::Reduce => Filter::Reduce(
+                xd_art_paint::reduce::Reduce::default(),
+                xd_art_paint::reduce::Source::default(),
+            ),
         }
     }
 }
@@ -1010,8 +1018,155 @@ impl Studio {
                     },
                 ));
             }
+            Filter::Reduce(r, source) => {
+                use xd_art_paint::reduce::{Dither, Kernel, Source};
+                let set_source = |src: Source| {
+                    move |d: &mut FilterDialog, _: &mut Studio| {
+                        if let Filter::Reduce(_, s) = &mut d.filter {
+                            *s = src;
+                        }
+                    }
+                };
+                out.push(chip(
+                    ("reduce-source", 0usize),
+                    tr(mark("the palette")).to_owned(),
+                    *source == Source::Sprite,
+                    t,
+                    cx,
+                    set_source(Source::Sprite),
+                ));
+                out.push(chip(
+                    ("reduce-source", 1usize),
+                    tr(mark("even levels")).to_owned(),
+                    matches!(source, Source::Uniform(_)),
+                    t,
+                    cx,
+                    set_source(Source::Uniform(4)),
+                ));
+                out.push(chip(
+                    ("reduce-source", 2usize),
+                    tr(mark("best colors")).to_owned(),
+                    matches!(source, Source::Octree(_)),
+                    t,
+                    cx,
+                    set_source(Source::Octree(16)),
+                ));
+                match *source {
+                    Source::Uniform(n) => out.push(stepper(
+                        "reduce-levels",
+                        mark("levels a channel"),
+                        n.to_string(),
+                        t,
+                        cx,
+                        |d, by| {
+                            if let Filter::Reduce(_, Source::Uniform(n)) = &mut d.filter {
+                                *n = (i32::from(*n) + by).clamp(2, 16) as u8;
+                            }
+                        },
+                    )),
+                    Source::Octree(n) => out.push(stepper(
+                        "reduce-count",
+                        mark("colors"),
+                        n.to_string(),
+                        t,
+                        cx,
+                        |d, by| {
+                            if let Filter::Reduce(_, Source::Octree(n)) = &mut d.filter {
+                                let step = if *n >= 32 { 8 } else { 1 };
+                                *n = (i32::from(*n) + by * step).clamp(2, 256) as u16;
+                            }
+                        },
+                    )),
+                    Source::Sprite => {}
+                }
+                let dithers = [
+                    (Dither::None, mark("no dithering")),
+                    (Dither::Bayer(2), mark("Bayer 2")),
+                    (Dither::Bayer(4), mark("Bayer 4")),
+                    (Dither::Bayer(8), mark("Bayer 8")),
+                    (Dither::Block, mark("blocks")),
+                    (Dither::Diffuse(Kernel::Floyd), mark("Floyd and Steinberg")),
+                    (Dither::Diffuse(Kernel::Atkinson), mark("Atkinson")),
+                    (Dither::Diffuse(Kernel::Burkes), mark("Burkes")),
+                    (Dither::Diffuse(Kernel::Sierra), mark("Sierra")),
+                    (Dither::Random(1), mark("random")),
+                ];
+                for (i, (dither, label)) in dithers.into_iter().enumerate() {
+                    out.push(chip(
+                        ("reduce-dither", i),
+                        tr(label).to_owned(),
+                        r.dither == dither,
+                        t,
+                        cx,
+                        move |d, _| {
+                            if let Filter::Reduce(r, _) = &mut d.filter {
+                                r.dither = dither;
+                            }
+                        },
+                    ));
+                }
+                out.push(stepper(
+                    "reduce-strength",
+                    mark("strength"),
+                    format!("{}%", (r.strength * 100.0).round()),
+                    t,
+                    cx,
+                    |d, by| {
+                        if let Filter::Reduce(r, _) = &mut d.filter {
+                            r.strength = (r.strength + 0.1 * by as f32).clamp(0.0, 1.0);
+                        }
+                    },
+                ));
+                if matches!(r.dither, Dither::Diffuse(_)) {
+                    out.push(chip(
+                        "reduce-serpentine",
+                        tr(mark("back and forth rows")).to_owned(),
+                        r.serpentine,
+                        t,
+                        cx,
+                        |d, _| {
+                            if let Filter::Reduce(r, _) = &mut d.filter {
+                                r.serpentine = !r.serpentine;
+                            }
+                        },
+                    ));
+                }
+                if *source != Source::Sprite {
+                    let src = *source;
+                    out.push(chip(
+                        "reduce-keep-palette",
+                        tr(mark("make these the palette")).to_owned(),
+                        false,
+                        t,
+                        cx,
+                        move |_, st| {
+                            st.palette_from_reduce(src);
+                        },
+                    ));
+                }
+            }
         }
         out
+    }
+
+    /// Makes the palette that `source` gives for the frame on screen the sprite's
+    /// palette, as one undo step.
+    fn palette_from_reduce(&mut self, source: xd_art_paint::reduce::Source) {
+        let Some(doc) = self.docs.get_mut(self.active) else {
+            return;
+        };
+        let colors = xd_art_paint::reduce::palette_of(source, &doc.sprite, doc.frame);
+        let pal = xd_art_doc::palette::Palette::new(colors.iter().map(|c| [c[0], c[1], c[2], 255]));
+        match doc.sprite.set_palette(pal) {
+            Ok(()) => {
+                self.notice = Some(
+                    xd_art_text::fill(tr("the palette now has {0} colors"), &[&colors.len()])
+                        .into(),
+                );
+                doc.refresh();
+            }
+            Err(e) => self.notice = Some(e.to_string().into()),
+        }
     }
 
     /// Shows the original while held.
@@ -1250,6 +1405,7 @@ mod tests {
             Kind::Despeckle,
             Kind::Hue,
             Kind::Adjust,
+            Kind::Reduce,
         ] {
             assert_eq!(Kind::of(&k.start([1; 4], [2; 4])), k);
         }

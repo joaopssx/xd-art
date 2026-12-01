@@ -249,6 +249,8 @@ actions!(
         AlphaTools,
         /// Adjust exposure, gamma, contrast, brightness, hue, saturation and lightness.
         AdjustFilter,
+        /// Reduce the colors, dithered, to a palette.
+        ReduceColors,
         /// Shift the layer's pixels left, wrapping around the canvas.
         ShiftLeft,
         /// Shift the layer's pixels right, wrapping around the canvas.
@@ -482,6 +484,7 @@ pub const SHORTCUTS: &[(&str, &str, &str)] = &[
     ("", "", mark("color profile")),
     ("", "", mark("alpha and masks")),
     ("", "", mark("color adjust filter")),
+    ("", "", mark("reduce colors")),
 ];
 
 /// `docs/studio/shortcuts.md`, made from [`SHORTCUTS`] and the tool keys, so the page
@@ -735,6 +738,7 @@ pub fn command(i: usize) -> Option<Box<dyn Action>> {
         120 => Box::new(ColorProfile),
         121 => Box::new(AlphaTools),
         122 => Box::new(AdjustFilter),
+        123 => Box::new(ReduceColors),
         _ => return None,
     })
 }
@@ -1078,6 +1082,7 @@ mod tests {
             ("ColorProfile", "color profile"),
             ("AlphaTools", "alpha and masks"),
             ("AdjustFilter", "color adjust filter"),
+            ("ReduceColors", "reduce colors"),
         ];
         assert_eq!(pairs.len(), SHORTCUTS.len());
         for (i, (action, label)) in pairs.iter().enumerate() {

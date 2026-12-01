@@ -125,6 +125,34 @@ pub fn bayer(n: usize) -> Vec<u32> {
 /// The 4x4 dot growing matrix of [`Dither::Block`], values `0..16`.
 const BLOCK: [u32; 16] = [12, 5, 6, 13, 4, 0, 1, 7, 11, 3, 2, 8, 15, 10, 9, 14];
 
+/// Where the palette of a reduction comes from.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
+pub enum Source {
+    /// The sprite's own palette.
+    Sprite,
+    /// [`uniform`] with this many levels.
+    Uniform(u8),
+    /// [`octree`] with at most this many colors, from the first frame reduced.
+    Octree(u16),
+}
+
+impl Default for Source {
+    fn default() -> Self {
+        Self::Octree(16)
+    }
+}
+
+/// The palette `source` gives for `s`, with `frame` as the picture an octree is made
+/// from.
+#[must_use]
+pub fn palette_of(source: Source, s: &xd_art_doc::sprite::Sprite, frame: usize) -> Vec<[u8; 3]> {
+    match source {
+        Source::Sprite => s.palette().colors().map(|c| [c[0], c[1], c[2]]).collect(),
+        Source::Uniform(n) => uniform(n),
+        Source::Octree(n) => octree(&crate::compose::frame_image(s, frame), usize::from(n)),
+    }
+}
+
 /// The settings of a reduction.
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub struct Reduce {

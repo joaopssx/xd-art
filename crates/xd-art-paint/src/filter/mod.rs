@@ -123,6 +123,8 @@ pub enum Filter {
     Hue(hue::Shift, hue::Scope),
     /// Exposure, gamma, contrast, brightness, hue, saturation and lightness.
     Adjust(adjust::Adjust),
+    /// Fewer colors, dithered, and where the palette comes from.
+    Reduce(crate::reduce::Reduce, crate::reduce::Source),
 }
 
 impl Filter {
@@ -137,6 +139,7 @@ impl Filter {
             Self::Despeckle(_) => "despeckle",
             Self::Hue(..) => "hue and saturation",
             Self::Adjust(_) => "color adjust",
+            Self::Reduce(..) => "reduce colors",
         }
     }
 
@@ -157,6 +160,13 @@ impl Filter {
             Self::Despeckle(d) => median::despeckle_in(s, target, d),
             Self::Hue(sh, scope) => hue::shift_in(s, target, sh, *scope),
             Self::Adjust(a) => adjust::adjust_in(s, target, a),
+            Self::Reduce(r, source) => {
+                let first = target.frames.first().copied().unwrap_or(0);
+                let palette = crate::reduce::palette_of(*source, s, first);
+                apply(s, self.name(), target, |img| {
+                    crate::reduce::reduce(img, &palette, r)
+                })
+            }
         }
     }
 }

@@ -177,3 +177,12 @@ of its channels, and from the deepest level up the nodes whose children are all
 leaves are merged into one, the least used first, until no more than N leaves remain;
 each leaf gives the average of its colors. A picture with fewer colors than asked
 keeps them exactly, and the same picture always gives the same palette.
+
+"Reduce colors" in the command palette is a filter like the others, with the live
+preview and "hold to see the original": the palette comes from the sprite, from even
+levels (2 to 16 a channel) or from the best colors of the frame (2 to 256, by the
+octree, worked out once from the first frame reduced so every cel shares it), with any
+of the dithering ways, its strength, and back and forth rows for error diffusion. "Make
+these the palette" puts the even or best colors into the sprite's palette, so an
+indexed sprite can use them; reducing an indexed sprite takes the nearest palette
+index for every pixel.
