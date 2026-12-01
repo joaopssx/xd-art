@@ -589,7 +589,7 @@ pub const COMMANDS: &[Command] = &[
         },
     },
     Command {
-        name: "ReplaceColor",
+        name: "ReplaceColorFilter",
         about: "replaces a color on the active layer in the frame shown, inside the selection",
         params: &[
             p(
@@ -635,7 +635,7 @@ pub const COMMANDS: &[Command] = &[
         },
     },
     Command {
-        name: "SelectColor",
+        name: "SelectByColor",
         about: "selects the pixels of the active layer close to a color",
         params: &[
             p("color", Kind::Text, true, "the color, like ff0000"),
@@ -955,16 +955,17 @@ mod tests {
             img:set(1, 0, color.rgba(204, 44, 42))
             img:set(2, 0, color.rgba(40, 40, 200))
             sprite:newCel(sprite.layer, sprite.frame, img)
-            app.command('SelectColor', { color = 'c82828', by = 'lab', tolerance = 10 })
+            app.command('SelectByColor', { color = 'c82828', by = 'lab', tolerance = 10 })
             print(sprite.selection.bounds.width)
             app.command('Deselect')
-            app.command('ReplaceColor', { from = '#c82828', to = '00ff00', tolerance = 10, distance = 'lab' })
+            app.command('ReplaceColorFilter', { from = '#c82828', to = '00ff00', tolerance = 10, distance = 'lab' })
             local u = color.unpack(sprite.layer:cel(sprite.frame).image:get(1, 0))
             print(u.g)
         ")
         .unwrap();
         assert_eq!(o.log, ["2", "255"]);
-        let f = go("app.command('ReplaceColor', { from = 'red', to = '000000' })").unwrap_err();
+        let f =
+            go("app.command('ReplaceColorFilter', { from = 'red', to = '000000' })").unwrap_err();
         assert!(f.message.contains("like ff8800"), "{}", f.message);
     }
 

@@ -235,7 +235,10 @@ mod tests {
         }
         .table();
         assert_eq!((s[0], s[255]), (0, 255));
-        assert!((128..=129).contains(&s[128]), "128 is a hair above the middle");
+        assert!(
+            (128..=129).contains(&s[128]),
+            "128 is a hair above the middle"
+        );
         assert!(s[100] < 100 && s[160] > 160, "steeper in the middle");
         assert!(
             s[40] > line[40],

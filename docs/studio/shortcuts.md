@@ -130,7 +130,8 @@ command palette (Ctrl+K) runs any of them, with or without keys.
 | lab blend | none | none |
 | color plot | none | none |
 | color profile | none | none |
-| alpha tools | none | none |
+| alpha and masks | none | none |
+| color adjust filter | none | none |
 
 ## Tools
 

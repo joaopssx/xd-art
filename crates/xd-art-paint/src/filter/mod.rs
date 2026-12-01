@@ -121,6 +121,8 @@ pub enum Filter {
     Despeckle(median::Despeckle),
     /// Hue, saturation and lightness shift, and what it changes.
     Hue(hue::Shift, hue::Scope),
+    /// Exposure, gamma, contrast, brightness, hue, saturation and lightness.
+    Adjust(adjust::Adjust),
 }
 
 impl Filter {
@@ -134,6 +136,7 @@ impl Filter {
             Self::Convolve(_) => "convolution",
             Self::Despeckle(_) => "despeckle",
             Self::Hue(..) => "hue and saturation",
+            Self::Adjust(_) => "color adjust",
         }
     }
 
@@ -153,6 +156,7 @@ impl Filter {
             Self::Convolve(c) => apply(s, self.name(), target, |img| convolve::convolve(img, c)),
             Self::Despeckle(d) => median::despeckle_in(s, target, d),
             Self::Hue(sh, scope) => hue::shift_in(s, target, sh, *scope),
+            Self::Adjust(a) => adjust::adjust_in(s, target, a),
         }
     }
 }

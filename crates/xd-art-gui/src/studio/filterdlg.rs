@@ -14,7 +14,7 @@ use std::collections::HashMap;
 use gpui::{AnyElement, Context, ElementId, Task, div, prelude::*, px};
 use xd_art_doc::image::Image;
 use xd_art_paint::filter::{
-    Channels, Filter, Target, convolve, curve, hue, invert, kernels, median, replace,
+    Channels, Filter, Target, adjust, convolve, curve, hue, invert, kernels, median, replace,
 };
 use xd_art_text::{mark, tr};
 use xd_art_ui::theme::{self, Palette};
@@ -36,6 +36,8 @@ pub enum Kind {
     Despeckle,
     /// Hue and saturation.
     Hue,
+    /// Color adjust.
+    Adjust,
 }
 
 impl Kind {
@@ -49,6 +51,7 @@ impl Kind {
             Self::Convolve => mark("convolution"),
             Self::Despeckle => mark("despeckle"),
             Self::Hue => mark("hue and saturation"),
+            Self::Adjust => mark("color adjust"),
         }
     }
 
@@ -62,6 +65,7 @@ impl Kind {
             Filter::Convolve(_) => Self::Convolve,
             Filter::Despeckle(_) => Self::Despeckle,
             Filter::Hue(..) => Self::Hue,
+            Filter::Adjust(_) => Self::Adjust,
         }
     }
 
@@ -76,6 +80,7 @@ impl Kind {
             Self::Convolve => Filter::Convolve(kernels::gaussian(1)),
             Self::Despeckle => Filter::Despeckle(median::Despeckle::default()),
             Self::Hue => Filter::Hue(hue::Shift::default(), hue::Scope::Image),
+            Self::Adjust => Filter::Adjust(adjust::Adjust::default()),
         }
     }
 }
@@ -179,6 +184,10 @@ pub fn preview_image(
     filter.run(&mut copy, target).ok();
     xd_art_paint::compose::frame_image(&copy, frame)
 }
+
+/// A number of the color adjust settings: label, value as shown, step, bounds, and
+/// which field it is.
+type Row = (&'static str, String, f32, (f32, f32), u8);
 
 /// A choice that is on or off.
 fn chip(
@@ -907,6 +916,100 @@ impl Studio {
                     t,
                 ));
             }
+            Filter::Adjust(a) => {
+                let rows: [Row; 7] = [
+                    (
+                        mark("exposure"),
+                        format!("{:+.1}", a.exposure),
+                        0.1,
+                        (-4.0, 4.0),
+                        0,
+                    ),
+                    (
+                        mark("gamma"),
+                        format!("{:.2}", a.gamma),
+                        0.05,
+                        (0.2, 5.0),
+                        1,
+                    ),
+                    (
+                        mark("contrast"),
+                        format!("{:.2}", a.contrast),
+                        0.05,
+                        (0.0, 4.0),
+                        2,
+                    ),
+                    (
+                        mark("brightness"),
+                        format!("{:+.2}", a.brightness),
+                        0.02,
+                        (-1.0, 1.0),
+                        3,
+                    ),
+                    (
+                        mark("hue"),
+                        format!("{:+}", a.hue.round() as i32),
+                        5.0,
+                        (-180.0, 180.0),
+                        4,
+                    ),
+                    (
+                        mark("saturation"),
+                        format!("{:+}", a.saturation.round() as i32),
+                        5.0,
+                        (-100.0, 100.0),
+                        5,
+                    ),
+                    (
+                        mark("lightness"),
+                        format!("{:+}", a.lightness.round() as i32),
+                        5.0,
+                        (-100.0, 100.0),
+                        6,
+                    ),
+                ];
+                for (label, shown, step, (lo, hi), field) in rows {
+                    out.push(stepper(
+                        [
+                            "adjust-0", "adjust-1", "adjust-2", "adjust-3", "adjust-4", "adjust-5",
+                            "adjust-6",
+                        ][usize::from(field)],
+                        label,
+                        shown,
+                        t,
+                        cx,
+                        move |d, by| {
+                            if let Filter::Adjust(a) = &mut d.filter {
+                                let v = match field {
+                                    0 => &mut a.exposure,
+                                    1 => &mut a.gamma,
+                                    2 => &mut a.contrast,
+                                    3 => &mut a.brightness,
+                                    4 => &mut a.hue,
+                                    5 => &mut a.saturation,
+                                    _ => &mut a.lightness,
+                                };
+                                *v = (*v + step * by as f32).clamp(lo, hi);
+                            }
+                        },
+                    ));
+                }
+                out.push(chip(
+                    "adjust-sigmoid",
+                    tr(mark("soft contrast curve")).to_owned(),
+                    a.curve == adjust::Contrast::Sigmoid,
+                    t,
+                    cx,
+                    |d, _| {
+                        if let Filter::Adjust(a) = &mut d.filter {
+                            a.curve = match a.curve {
+                                adjust::Contrast::Linear => adjust::Contrast::Sigmoid,
+                                adjust::Contrast::Sigmoid => adjust::Contrast::Linear,
+                            };
+                        }
+                    },
+                ));
+            }
         }
         out
     }
@@ -1146,6 +1249,7 @@ mod tests {
             Kind::Convolve,
             Kind::Despeckle,
             Kind::Hue,
+            Kind::Adjust,
         ] {
             assert_eq!(Kind::of(&k.start([1; 4], [2; 4])), k);
         }

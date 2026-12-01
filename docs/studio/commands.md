@@ -86,7 +86,7 @@ window.
 | `LoopMarked` | loop the marked frames, or stop | interface | none |
 | `SelectArea` | select an area by numbers | interface | none |
 | `Reselect` | select again | document | none |
-| `SelectByColor` | select by color | interface | none |
+| `SelectByColor` | select by color | document | `color` (text, required): the color, like ff0000; `tolerance` (number): 0 to 255 (degrees up to 180 by hue), 0 by default; `by` (text): channels (the default), hue or lab; `x` (number): with y: only the pixels joined to this one; `y` (number): with x; `op` (text): replace (the default), add, subtract or intersect |
 | `GrowSelection` | grow the selection | document | `pixels` (number): how far, 1 by default |
 | `ShrinkSelection` | shrink the selection | document | `pixels` (number): how far, 1 by default |
 | `BorderSelection` | keep the selection's border | document | `pixels` (number): how far, 1 by default |
@@ -99,7 +99,7 @@ window.
 | `TransformByNumbers` | transform by numbers | interface | none |
 | `SwapColors` | swap foreground and background | document | none |
 | `ResetColors` | default foreground and background | document | none |
-| `ReplaceColorFilter` | replace color filter | interface | none |
+| `ReplaceColorFilter` | replace color filter | document | `from` (text, required): the color to look for, like ff0000; `to` (text, required): the color it becomes; `tolerance` (number): 0 to 255, 0 by default; `distance` (text): rgb (the default) or lab; `keepAlpha` (bool): matching pixels keep their alpha; `keepLightness` (bool): matching pixels keep their lightness |
 | `InvertFilter` | invert filter | document | `lightness` (bool): invert lightness only, keeping hues |
 | `CurvesFilter` | curves filter | interface | none |
 | `ConvolveFilter` | convolution filter | interface | none |
@@ -132,4 +132,5 @@ window.
 | `LabBlend` | lab blend | interface | none |
 | `ColorPlot` | color plot | interface | none |
 | `ColorProfile` | color profile | interface | none |
-| `AlphaTools` | alpha tools | interface | none |
+| `AlphaTools` | alpha and masks | interface | none |
+| `AdjustFilter` | color adjust filter | interface | none |

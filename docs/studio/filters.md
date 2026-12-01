@@ -259,3 +259,7 @@ it should (exposure lightens the middle and keeps black, gamma keeps the ends, z
 contrast is all gray, brightness shifts everything), and that the S curve keeps 0 and
 255, steepens the middle, stays softer than the straight line near the ends and never
 goes back down.
+
+The dialog ("color adjust filter" in the command palette) has a stepper for each value
+and "soft contrast curve" for the S curve, with the live preview and "hold to see the
+original" every filter has.
