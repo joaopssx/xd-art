@@ -5,6 +5,7 @@
 pub mod assets;
 pub mod colortext;
 pub mod form;
+pub mod generating;
 pub mod slider;
 pub mod sliders;
 pub mod theme;

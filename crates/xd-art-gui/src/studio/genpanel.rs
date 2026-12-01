@@ -373,6 +373,21 @@ impl Studio {
             .id("generate-panel")
             .size_full()
             .overflow_y_scroll()
+            .child(
+                div()
+                    .flex()
+                    .flex_wrap()
+                    .gap_1()
+                    .p_1()
+                    .child(
+                        xd_art_ui::form::button("gen-noise", tr("noise...").to_owned(), t)
+                            .on_click(cx.listener(|s, _, _, cx| s.toggle_noise_dialog(cx))),
+                    )
+                    .child(
+                        xd_art_ui::form::button("gen-normals", tr("normal map...").to_owned(), t)
+                            .on_click(cx.listener(|s, _, _, cx| s.toggle_normal_dialog(cx))),
+                    ),
+            )
             .child(self.palette_generator(t, cx))
             .child(self.procedural_generator(t, cx))
             .child(self.effects(t, cx))

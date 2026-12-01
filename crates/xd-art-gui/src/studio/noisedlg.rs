@@ -17,6 +17,7 @@ use xd_art_gen::noise::field::{Field, Kind, Motion, histogram, mix_linear};
 use xd_art_gen::noise::fractal::Compose;
 use xd_art_text::{fill, mark, tr};
 use xd_art_ui::form;
+use xd_art_ui::generating::{Latest, Making, SETTLE, panel};
 use xd_art_ui::theme::{self, Palette};
 
 use super::Studio;
@@ -27,9 +28,6 @@ pub const PREVIEW: u32 = 96;
 
 /// Bars of the histogram under the preview.
 pub const BARS: usize = 16;
-
-/// How long the preview waits after a change.
-const SETTLE: Duration = Duration::from_millis(150);
 
 /// Still or moving.
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
@@ -452,7 +450,7 @@ pub struct NoiseDialog {
     /// How the preview's values spread, in [`BARS`] parts of the range.
     bars: Vec<u32>,
     /// Previews asked for; an older one that arrives late is dropped.
-    asked: u64,
+    latest: Latest,
     task: Option<Task<()>>,
     /// The presets the user saved.
     pub saved: Vec<(String, Settings)>,
@@ -461,7 +459,8 @@ pub struct NoiseDialog {
     /// Levels take the palette's colors instead of the two colors.
     pub palette: bool,
     /// The picture being made, which this stops.
-    making: Option<(Cancel, Task<()>)>,
+    making: Making,
+    make_task: Option<Task<()>>,
 }
 
 /// `values` (`0..=1`) painted from `low` to `high`, as BGRA bytes, each cell `cell`
@@ -485,10 +484,8 @@ fn painted(
 impl Studio {
     /// Opens the dialog, with the settings it had last time, or closes it.
     pub(crate) fn toggle_noise_dialog(&mut self, cx: &mut Context<Self>) {
-        if let Some(d) = self.noise_dlg.take() {
-            if let Some((c, _)) = &d.making {
-                c.cancel();
-            }
+        if let Some(mut d) = self.noise_dlg.take() {
+            d.making.stop();
             let mut store = super::noisestore::load();
             store.last = Some(d.settings);
             if let Err(e) = super::noisestore::save(&store) {
@@ -509,10 +506,11 @@ impl Studio {
             retired: Vec::new(),
             per_pixel: None,
             bars: Vec::new(),
-            asked: 0,
+            latest: Latest::default(),
             task: None,
             saved: store.presets,
-            making: None,
+            making: Making::default(),
+            make_task: None,
             place: if self.doc().is_some() {
                 Place::NewLayer
             } else {
@@ -587,8 +585,7 @@ impl Studio {
             cx.notify();
             return;
         }
-        let cancel = Cancel::new();
-        let stop = cancel.clone();
+        let stop = d.making.start();
         let task = cx.spawn(async move |this, cx| {
             let made = cx
                 .background_executor()
@@ -606,7 +603,7 @@ impl Studio {
                 .await;
             this.update(cx, |st, cx| {
                 if let Some(d) = st.noise_dlg.as_mut() {
-                    d.making = None;
+                    d.making.done();
                 }
                 let done = made.and_then(|frames| {
                     let doc = st
@@ -637,7 +634,7 @@ impl Studio {
             })
             .ok();
         });
-        d.making = Some((cancel, task));
+        d.make_task = Some(task);
         cx.notify();
     }
 
@@ -647,8 +644,8 @@ impl Studio {
         let Some(d) = self.noise_dlg.as_mut() else {
             return;
         };
-        if let Some((c, _)) = d.making.take() {
-            c.cancel();
+        if d.making.busy() {
+            d.making.stop();
             cx.notify();
             return;
         }
@@ -657,8 +654,7 @@ impl Studio {
             self.make_noise_here(cx);
             return;
         }
-        let cancel = Cancel::new();
-        let stop = cancel.clone();
+        let stop = d.making.start();
         let task = cx.spawn(async move |this, cx| {
             let made = cx
                 .background_executor()
@@ -679,7 +675,7 @@ impl Studio {
                 .await;
             this.update(cx, |st, cx| {
                 if let Some(d) = st.noise_dlg.as_mut() {
-                    d.making = None;
+                    d.making.done();
                 }
                 match made {
                     Ok(sprite) => {
@@ -696,7 +692,7 @@ impl Studio {
             })
             .ok();
         });
-        d.making = Some((cancel, task));
+        d.make_task = Some(task);
         cx.notify();
     }
 
@@ -726,8 +722,7 @@ impl Studio {
         let Some(d) = self.noise_dlg.as_mut() else {
             return;
         };
-        d.asked += 1;
-        let n = d.asked;
+        let n = d.latest.ask();
         let s = d.settings;
         d.task = Some(cx.spawn(async move |this, cx| {
             cx.background_executor().timer(SETTLE).await;
@@ -752,7 +747,7 @@ impl Studio {
                 .await;
             this.update(cx, |st, cx| {
                 if let (Some(d), Some((img, took, bars))) = (st.noise_dlg.as_mut(), made)
-                    && d.asked == n
+                    && d.latest.current(n)
                 {
                     if let Some((_, old)) = d.preview.replace((s, img)) {
                         d.retired.push(old);
@@ -1057,24 +1052,7 @@ impl Studio {
                 )
             });
         Some(
-            div()
-                .id("noise-dialog")
-                .absolute()
-                .top(px(48.0))
-                .left(px(12.0))
-                .w(px(330.0))
-                .max_h(px(640.0))
-                .overflow_y_scroll()
-                .flex()
-                .flex_col()
-                .gap_2()
-                .p_3()
-                .rounded(px(6.0))
-                .bg(t.panel)
-                .border_1()
-                .border_color(t.border)
-                .text_size(theme::size::small())
-                .child(div().text_color(t.text).child(tr("noise").to_owned()))
+            panel("noise-dialog", tr("noise").to_owned(), 330.0, t)
                 .children(picture)
                 .children(stale.then(|| {
                     div()
@@ -1097,7 +1075,7 @@ impl Studio {
                         .child(
                             form::button(
                                 "noise-make",
-                                tr(if d.making.is_some() {
+                                tr(if d.making.busy() {
                                     mark("stop")
                                 } else {
                                     mark("make")
@@ -1112,7 +1090,7 @@ impl Studio {
                                 .on_click(cx.listener(|st, _, _, cx| st.toggle_noise_dialog(cx))),
                         ),
                 )
-                .children(d.making.is_some().then(|| {
+                .children(d.making.busy().then(|| {
                     div()
                         .text_color(t.muted)
                         .child(tr("making the picture").to_owned())

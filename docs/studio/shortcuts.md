@@ -126,6 +126,7 @@ command palette (Ctrl+K) runs any of them, with or without keys.
 | color window: reset the value | `ctrl-backspace` | `cmd-backspace` |
 | hue and saturation filter | none | none |
 | noise generator | none | none |
+| normal map | none | none |
 
 ## Tools
 

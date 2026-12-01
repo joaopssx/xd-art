@@ -48,6 +48,7 @@ pub mod multi;
 pub mod newdlg;
 pub mod noisedlg;
 pub mod noisestore;
+pub mod normaldlg;
 pub mod optbar;
 pub mod overlays;
 
@@ -157,6 +158,8 @@ pub struct Studio {
     filter_dlg: Option<filterdlg::FilterDialog>,
     /// The noise generator dialog, when open.
     noise_dlg: Option<noisedlg::NoiseDialog>,
+    /// The normal map dialog, when open.
+    normal_dlg: Option<normaldlg::NormalDialog>,
     /// The work grid panel is open.
     grid_panel: bool,
     /// What the preferences are filtered by.
@@ -356,6 +359,7 @@ impl Studio {
             builtins: None,
             filter_dlg: None,
             noise_dlg: None,
+            normal_dlg: None,
             grid_panel: false,
             pref_query: String::new(),
             pref_confirm: false,
@@ -2103,6 +2107,9 @@ impl Render for Studio {
             .on_action(cx.listener(|s, _: &keys::ConvolveFilter, _, cx| {
                 s.open_filter(filterdlg::Kind::Convolve, cx);
             }))
+            .on_action(cx.listener(|s, _: &keys::NormalMap, _, cx| {
+                s.toggle_normal_dialog(cx);
+            }))
             .on_action(cx.listener(|s, _: &keys::NoiseGenerator, _, cx| {
                 s.toggle_noise_dialog(cx);
             }))
@@ -2375,6 +2382,7 @@ impl Render for Studio {
             .children(self.builtins_view(t, cx).map(gpui::deferred))
             .children(self.filter_view(t, cx).map(gpui::deferred))
             .children(self.noise_view(t, cx).map(gpui::deferred))
+            .children(self.normal_view(t, cx).map(gpui::deferred))
             .children(self.grid_panel_view(t, cx).map(gpui::deferred))
             .children(self.script_dialog_view(t, cx).map(gpui::deferred))
             .children(self.perm_prompt_view(t, cx).map(gpui::deferred))

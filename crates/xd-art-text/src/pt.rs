@@ -804,6 +804,7 @@ pub(crate) static TABLE: &[(&str, &str)] = &[
     ("gray", "cinza"),
     ("grays", "cinzas"),
     ("green", "verde"),
+    ("green points down", "verde para baixo"),
     ("grid", "grade"),
     ("group {0}", "grupo {0}"),
     (
@@ -819,6 +820,7 @@ pub(crate) static TABLE: &[(&str, &str)] = &[
     ("harmony", "harmonia"),
     ("harmony: {0}", "harmonia: {0}"),
     ("height", "altura"),
+    ("height from", "altura de"),
     (
         "hex colors have 3, 4, 6 or 8 digits",
         "cores hexadecimais têm 3, 4, 6 ou 8 dígitos",
@@ -1048,6 +1050,7 @@ pub(crate) static TABLE: &[(&str, &str)] = &[
     ("method", "método"),
     ("midnight", "meia-noite"),
     ("minutes between backups", "minutos entre cópias"),
+    ("mirror", "espelhar"),
     ("mirror both ways", "espelho nos dois sentidos"),
     ("mirror left-right", "espelho esquerda-direita"),
     ("mirror top-bottom", "espelho cima-baixo"),
@@ -1080,6 +1083,7 @@ pub(crate) static TABLE: &[(&str, &str)] = &[
     ("multiply", "multiplicar"),
     ("names", "nomes"),
     ("nearest", "vizinho mais próximo"),
+    ("nearest pixel", "pixel mais próximo"),
     ("never saved to a file", "nunca salvo em arquivo"),
     (
         "new brush from the selection or the layer",
@@ -1187,8 +1191,11 @@ pub(crate) static TABLE: &[(&str, &str)] = &[
         "noise needs a file to write, like clouds.png",
         "noise precisa de um arquivo para gravar, como nuvens.png",
     ),
+    ("noise...", "ruído..."),
     ("none", "nenhuma"),
     ("normal", "normal"),
+    ("normal map", "mapa de normais"),
+    ("normal map...", "mapa de normais..."),
     ("not a hex digit", "não é um dígito hexadecimal"),
     ("not a number", "não é um número"),
     (
@@ -1315,6 +1322,7 @@ pub(crate) static TABLE: &[(&str, &str)] = &[
     ("palette: {0} colors", "paleta: {0} cores"),
     ("palette: {0} from the image", "paleta: {0} da imagem"),
     ("pass through", "passa direto"),
+    ("past the edge", "além da borda"),
     ("past the edge: mirror", "além da borda: espelhar"),
     ("past the edge: repeat", "além da borda: repetir"),
     ("past the edge: skip", "além da borda: não mexer"),
@@ -1780,6 +1788,10 @@ pub(crate) static TABLE: &[(&str, &str)] = &[
         "a linha anterior ainda está rodando",
     ),
     (
+        "the map goes on a new layer above {0}",
+        "o mapa vai para uma camada nova acima de {0}",
+    ),
+    (
         "the most memory one document's steps may take; the oldest go first",
         "o máximo de memória dos passos de um documento; os mais antigos saem primeiro",
     ),
@@ -2004,6 +2016,7 @@ pub(crate) static TABLE: &[(&str, &str)] = &[
     ("work grid", "grade de trabalho"),
     ("work grid settings", "ajustes da grade de trabalho"),
     ("working on the preview", "preparando a prévia"),
+    ("wrap around", "dar a volta"),
     ("wrap around the edges", "dar a volta nas bordas"),
     (
         "write, move and delete files",

@@ -146,3 +146,21 @@ Engines differ on y. Some read green as up (the default here), others as down; f
 those, "flip y" stores `-y`, so green goes from light to dark the other way. Getting it
 wrong shows as light coming from below on bumps and from above on dents.
 `normal::decode` turns a stored color back into a unit vector.
+
+## One way of generating with a preview
+
+The noise dialog and the normal map dialog share their workings
+(`xd_art_ui::generating`): a counter that lets only the latest preview show
+(`Latest`), the 150 ms a preview waits for the settings to settle (`SETTLE`), a long
+job that a second press or closing the dialog stops (`Making`, which hands the job a
+cancel token and stops the one before when a new one starts), and the dialog's frame
+(`panel`). Both previews are made off the interface thread.
+
+The normal map dialog ("normal map" in the command palette) previews the active
+layer's map in the frame on screen and has the strength (half a step a click, 0 to
+16), the channel the height comes from, what lies past the edge, green pointing down
+for the engines that want it, and every frame or only this one. "Make" puts the map on
+a new layer above the active one, as one undo step.
+
+Both dialogs open from the Generate panel too, with its buttons "noise..." and
+"normal map...", which keeps the generators in one place.
