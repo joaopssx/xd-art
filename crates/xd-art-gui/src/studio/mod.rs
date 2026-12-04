@@ -51,6 +51,7 @@ pub mod gradedit;
 pub mod gradfilldlg;
 pub mod gradmapdlg;
 pub mod labdlg;
+pub mod mixdlg;
 pub mod newdlg;
 pub mod noisedlg;
 pub mod noisestore;
@@ -169,6 +170,8 @@ pub struct Studio {
     filter_dlg: Option<filterdlg::FilterDialog>,
     /// The noise generator dialog, when open.
     noise_dlg: Option<noisedlg::NoiseDialog>,
+    /// The coverage and mixes dialog, when open.
+    mix_dlg: Option<mixdlg::MixDialog>,
     /// The palette tools dialog, when open.
     paltools_dlg: Option<paltoolsdlg::ToolsDialog>,
     /// The time gradient dialog, when open.
@@ -392,6 +395,7 @@ impl Studio {
             builtins: None,
             filter_dlg: None,
             noise_dlg: None,
+            mix_dlg: None,
             paltools_dlg: None,
             time_dlg: None,
             outline_dlg: None,
@@ -2170,6 +2174,7 @@ impl Render for Studio {
             )
             .on_action(cx.listener(|s, _: &keys::TimeGradient, _, cx| s.toggle_time_dialog(cx)))
             .on_action(cx.listener(|s, _: &keys::PaletteTools, _, cx| s.toggle_tools_dialog(cx)))
+            .on_action(cx.listener(|s, _: &keys::CoverageMixes, _, cx| s.toggle_mix_dialog(cx)))
             .on_action(cx.listener(|s, _: &keys::NoiseGenerator, _, cx| {
                 s.toggle_noise_dialog(cx);
             }))
@@ -2455,6 +2460,7 @@ impl Render for Studio {
             .children(self.builtins_view(t, cx).map(gpui::deferred))
             .children(self.filter_view(t, cx).map(gpui::deferred))
             .children(self.noise_view(t, cx).map(gpui::deferred))
+            .children(self.mix_view(t, cx).map(gpui::deferred))
             .children(self.tools_view(t, cx).map(gpui::deferred))
             .children(self.time_view(t, cx).map(gpui::deferred))
             .children(self.outline_view(t, cx).map(gpui::deferred))

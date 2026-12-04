@@ -182,7 +182,7 @@ impl Studio {
         let (w, h) = doc.sprite.size();
         let target: Option<LayerId> = if d.onto_active { d.base } else { None };
         let done = paint_fill(w, h, &g, &d.fill(points))
-            .and_then(|img| put(&mut doc.sprite, &img, target, d.base, doc.frame));
+            .and_then(|img| put(&mut doc.sprite, &img, target, d.base, doc.frame, "gradient"));
         let made = match done {
             Ok(l) => {
                 doc.layer = Some(l);

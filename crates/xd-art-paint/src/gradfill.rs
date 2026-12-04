@@ -232,7 +232,7 @@ pub fn paint_fill(w: u32, h: u32, g: &Gradient, fill: &Fill) -> Result<Image> {
 }
 
 /// Writes `img` (the canvas's size) onto `layer` in `frame`, or onto a new layer
-/// called "gradient" above `above` when `layer` is `None`, only inside the selection
+/// called `name` above `above` when `layer` is `None`, only inside the selection
 /// when there is one, as one undo step called "gradient fill". Returns the layer.
 ///
 /// # Errors
@@ -245,6 +245,7 @@ pub fn put(
     layer: Option<xd_art_doc::layer::LayerId>,
     above: Option<xd_art_doc::layer::LayerId>,
     frame: usize,
+    name: &str,
 ) -> Result<xd_art_doc::layer::LayerId> {
     use xd_art_doc::image::Rect;
     use xd_art_doc::layer::Kind;
@@ -272,7 +273,7 @@ pub fn put(
             let at = above
                 .and_then(|a| s.children(parent).iter().position(|&c| c == a))
                 .map_or_else(|| s.children(parent).len(), |i| i + 1);
-            s.add_layer("gradient", parent, at)?
+            s.add_layer(name, parent, at)?
         };
         let pixels: Vec<(i32, i32, u32)> = (0..h as i32)
             .flat_map(|y| (0..w as i32).map(move |x| (x, y)))
@@ -423,7 +424,7 @@ mod tests {
             },
         )
         .unwrap();
-        let l = put(&mut s, &img, None, Some(below), 0).unwrap();
+        let l = put(&mut s, &img, None, Some(below), 0, "gradient").unwrap();
         assert_ne!(l, below);
         assert_eq!(s.image_layers().len(), 2);
         s.undo();
@@ -443,7 +444,8 @@ mod tests {
                 .unwrap(),
                 None,
                 None,
-                0
+                0,
+                "gradient"
             )
             .is_err()
         );

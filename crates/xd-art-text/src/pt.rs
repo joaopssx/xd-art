@@ -598,6 +598,7 @@ pub(crate) static TABLE: &[(&str, &str)] = &[
     ("copy key", "copiar chave"),
     ("copy the file path", "copiar o caminho do arquivo"),
     ("copy the palette as", "copiar a paleta como"),
+    ("copy the report", "copiar o relatório"),
     (
         "copy what is seen, all layers",
         "copiar o que se vê, todas as camadas",
@@ -634,6 +635,10 @@ pub(crate) static TABLE: &[(&str, &str)] = &[
     (
         "could not write {0}: {1}",
         "não foi possível gravar {0}: {1}",
+    ),
+    (
+        "coverage and dither mixes",
+        "cobertura e misturas por pontilhado",
     ),
     ("crop to the selection", "recortar na seleção"),
     ("crt curve", "curva de CRT"),
@@ -769,6 +774,10 @@ pub(crate) static TABLE: &[(&str, &str)] = &[
     (
         "every action's keys, to see and change",
         "as teclas de cada ação, para ver e mudar",
+    ),
+    (
+        "every color is in the palette",
+        "todas as cores estão na paleta",
     ),
     ("every default", "todos os padrões"),
     ("every frame", "todos os quadros"),
@@ -913,6 +922,7 @@ pub(crate) static TABLE: &[(&str, &str)] = &[
     ("hard light", "luz forte"),
     ("harmony", "harmonia"),
     ("harmony: {0}", "harmonia: {0}"),
+    ("heat map layer", "camada de mapa de calor"),
     ("height", "altura"),
     ("height from", "altura de"),
     (
@@ -943,6 +953,10 @@ pub(crate) static TABLE: &[(&str, &str)] = &[
     (
         "how often those copies are made",
         "de quanto em quanto tempo as cópias são feitas",
+    ),
+    (
+        "how well the palette covers the frame",
+        "o quanto a paleta cobre o quadro",
     ),
     (
         "hsl() takes three values and an optional alpha",
@@ -1182,6 +1196,11 @@ pub(crate) static TABLE: &[(&str, &str)] = &[
     ("mask cleared", "máscara limpa"),
     ("mask layer", "camada da máscara"),
     ("matrix", "matriz"),
+    (
+        "mean distance {0}, largest {1}, over {2} pixels",
+        "distância média {0}, maior {1}, em {2} pixels",
+    ),
+    ("measure the frame", "medir o quadro"),
     ("median cut", "median cut"),
     ("merge colors closer than", "juntar cores mais próximas que"),
     ("merge down", "mesclar para baixo"),
@@ -1503,6 +1522,10 @@ pub(crate) static TABLE: &[(&str, &str)] = &[
         "escolha uma camada para desenhar",
     ),
     (
+        "pick a pair, then a pattern to brush with",
+        "escolha um par, depois um padrão para o pincel",
+    ),
+    (
         "pick a palette color first",
         "escolha primeiro uma cor da paleta",
     ),
@@ -1624,6 +1647,7 @@ pub(crate) static TABLE: &[(&str, &str)] = &[
         "replacing, pixels keep their numbers",
         "substituindo, os pixels mantêm seus números",
     ),
+    ("report copied", "relatório copiado"),
     ("rescan", "reler"),
     ("rescan the scripts folder", "reler a pasta de scripts"),
     ("reset all", "restaurar tudo"),
@@ -1943,6 +1967,7 @@ pub(crate) static TABLE: &[(&str, &str)] = &[
         "the bottom layer is the background",
         "a camada de baixo é o fundo",
     ),
+    ("the brush draws that mix", "o pincel desenha essa mistura"),
     (
         "the color profile is not saved: viewers will read the colors as sRGB",
         "o perfil de cor não é salvo: os visualizadores vão ler as cores como sRGB",

@@ -83,3 +83,19 @@ from dark red to pale yellow as the distance grows to a chosen top value. The re
 plain text with the numbers and the worst colors. Tests check that colors in the
 palette cost nothing and clear pixels are not measured, that the color covered worst
 comes first, that the heat map is hotter where the error is larger, and the report.
+
+### Coverage and dither mixes in Studio
+
+"Coverage and dither mixes" in the command palette opens a dialog with two parts.
+"Measure the frame" measures the frame on screen against the palette and shows the
+mean and largest distance and the eight colors covered worst, each with its distance;
+a click on one adds it to the palette and measures again. "Heat map layer" puts the
+heat map on a new layer called "coverage" (full heat at a distance of 20), and "copy
+the report" puts the text report on the clipboard.
+
+The mixes grid shows, for the first 16 palette colors, what a 50% dither of each pair
+looks like from a distance (the two colors averaged). A click picks a pair; the row
+below shows its ordered patterns from all of the second color to all of the first, with
+the 2x2, 4x4 or 8x8 matrix of the color reduction. A click on a pattern makes it the
+brush: the pattern ink with the pair as the drawing and background colors, gaps filled.
+A test checks that the levels run from none of the first color through half to all.

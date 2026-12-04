@@ -269,6 +269,8 @@ actions!(
         TimeGradient,
         /// Keep part of the palette, add a built-in one, or copy it to share.
         PaletteTools,
+        /// Measure how well the palette covers the frame, and brush with dither mixes.
+        CoverageMixes,
         /// Shift the layer's pixels left, wrapping around the canvas.
         ShiftLeft,
         /// Shift the layer's pixels right, wrapping around the canvas.
@@ -512,6 +514,7 @@ pub const SHORTCUTS: &[(&str, &str, &str)] = &[
     ("", "", mark("gradient outline")),
     ("", "", mark("time gradient")),
     ("", "", mark("palette subsets and sharing")),
+    ("", "", mark("coverage and dither mixes")),
 ];
 
 /// `docs/studio/shortcuts.md`, made from [`SHORTCUTS`] and the tool keys, so the page
@@ -775,6 +778,7 @@ pub fn command(i: usize) -> Option<Box<dyn Action>> {
         130 => Box::new(GradientOutline),
         131 => Box::new(TimeGradient),
         132 => Box::new(PaletteTools),
+        133 => Box::new(CoverageMixes),
         _ => return None,
     })
 }
@@ -1128,6 +1132,7 @@ mod tests {
             ("GradientOutline", "gradient outline"),
             ("TimeGradient", "time gradient"),
             ("PaletteTools", "palette subsets and sharing"),
+            ("CoverageMixes", "coverage and dither mixes"),
         ];
         assert_eq!(pairs.len(), SHORTCUTS.len());
         for (i, (action, label)) in pairs.iter().enumerate() {
