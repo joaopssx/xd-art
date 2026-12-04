@@ -303,3 +303,39 @@ fn drawing_past_the_right_edge_comes_back_on_the_left_when_tiled_across() {
     drag(&mut input, &mut d, &mut t, (15.0, 4.0), (17.0, 4.0));
     assert_eq!(xd_art_paint::compose::frame_image(&d.sprite, 0).at(0, 4), 0);
 }
+
+#[test]
+fn a_ramp_brush_stroke_draws_only_ramp_colors_in_one_step() {
+    let mut d = Session::blank(16, 4, ColorMode::Indexed, 1).unwrap();
+    let pal: Vec<[u8; 4]> = (0..8u8).map(|i| [i * 30, i * 20, i * 10, 255]).collect();
+    d.sprite
+        .set_palette(xd_art_doc::palette::Palette::new(pal))
+        .unwrap();
+    let mut t = Tools {
+        tool: Tool::Pencil,
+        ramp_brush: Some(xd_art_paint::rampbrush::RampBrush {
+            ramp: vec![5, 2, 7],
+            drive: xd_art_paint::rampbrush::Drive::Distance { period: 6 },
+            curve: xd_art_paint::filter::curve::Curve::identity(),
+            low: 0,
+            high: 255,
+        }),
+        ..Tools::default()
+    };
+    let mut input = Input::default();
+    let before = steps(&d);
+    drag(&mut input, &mut d, &mut t, (1.0, 1.0), (14.0, 1.0));
+    assert_eq!(steps(&d), before + 1);
+    let layer = d.layer.unwrap();
+    let img = xd_art_paint::filter::cel_canvas(&d.sprite, layer, 0);
+    let drawn: std::collections::BTreeSet<u32> = (1..15).map(|x| img.at(x, 1)).collect();
+    let ramp: Vec<u32> = [5, 2, 7]
+        .iter()
+        .map(|&i| xd_art_doc::color::pack(d.sprite.palette().get(i)))
+        .collect();
+    assert!(drawn.iter().all(|v| ramp.contains(v)), "{drawn:?}");
+    assert!(
+        drawn.len() >= 2,
+        "the color moved along the ramp: {drawn:?}"
+    );
+}

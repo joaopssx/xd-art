@@ -62,6 +62,7 @@ pub mod outlinedlg;
 pub mod overlays;
 pub mod paltoolsdlg;
 pub mod profiledlg;
+pub mod rampbrushdlg;
 pub mod rampsui;
 pub mod splitdlg;
 pub mod timegraddlg;
@@ -172,6 +173,8 @@ pub struct Studio {
     filter_dlg: Option<filterdlg::FilterDialog>,
     /// The noise generator dialog, when open.
     noise_dlg: Option<noisedlg::NoiseDialog>,
+    /// The ramp brush dialog, when open.
+    rampbrush_dlg: Option<rampbrushdlg::RampBrushDialog>,
     /// The palette from pictures dialog, when open.
     celpal_dlg: Option<celpaldlg::CelPalDialog>,
     /// The coverage and mixes dialog, when open.
@@ -399,6 +402,7 @@ impl Studio {
             builtins: None,
             filter_dlg: None,
             noise_dlg: None,
+            rampbrush_dlg: None,
             celpal_dlg: None,
             mix_dlg: None,
             paltools_dlg: None,
@@ -2183,6 +2187,7 @@ impl Render for Studio {
             .on_action(
                 cx.listener(|s, _: &keys::PaletteFromPictures, _, cx| s.toggle_celpal_dialog(cx)),
             )
+            .on_action(cx.listener(|s, _: &keys::RampBrush, _, cx| s.toggle_rampbrush_dialog(cx)))
             .on_action(cx.listener(|s, _: &keys::NoiseGenerator, _, cx| {
                 s.toggle_noise_dialog(cx);
             }))
@@ -2469,6 +2474,7 @@ impl Render for Studio {
             .children(self.builtins_view(t, cx).map(gpui::deferred))
             .children(self.filter_view(t, cx).map(gpui::deferred))
             .children(self.noise_view(t, cx).map(gpui::deferred))
+            .children(self.rampbrush_view(t, cx).map(gpui::deferred))
             .children(self.celpal_view(t, cx).map(gpui::deferred))
             .children(self.mix_view(t, cx).map(gpui::deferred))
             .children(self.tools_view(t, cx).map(gpui::deferred))

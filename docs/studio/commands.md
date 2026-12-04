@@ -146,3 +146,4 @@ window.
 | `PaletteTools` | palette subsets and sharing | interface | none |
 | `CoverageMixes` | coverage and dither mixes | interface | none |
 | `PaletteFromPictures` | palette from pictures | interface | none |
+| `RampBrush` | ramp brush | interface | none |

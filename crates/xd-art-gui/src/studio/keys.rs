@@ -273,6 +273,8 @@ actions!(
         CoverageMixes,
         /// Make the palette from a cel, layer, frame or selection, or draw it as swatches.
         PaletteFromPictures,
+        /// Strokes take their color from a ramp by speed, pressure or distance.
+        RampBrush,
         /// Shift the layer's pixels left, wrapping around the canvas.
         ShiftLeft,
         /// Shift the layer's pixels right, wrapping around the canvas.
@@ -518,6 +520,7 @@ pub const SHORTCUTS: &[(&str, &str, &str)] = &[
     ("", "", mark("palette subsets and sharing")),
     ("", "", mark("coverage and dither mixes")),
     ("", "", mark("palette from pictures")),
+    ("", "", mark("ramp brush")),
 ];
 
 /// `docs/studio/shortcuts.md`, made from [`SHORTCUTS`] and the tool keys, so the page
@@ -783,6 +786,7 @@ pub fn command(i: usize) -> Option<Box<dyn Action>> {
         132 => Box::new(PaletteTools),
         133 => Box::new(CoverageMixes),
         134 => Box::new(PaletteFromPictures),
+        135 => Box::new(RampBrush),
         _ => return None,
     })
 }
@@ -1138,6 +1142,7 @@ mod tests {
             ("PaletteTools", "palette subsets and sharing"),
             ("CoverageMixes", "coverage and dither mixes"),
             ("PaletteFromPictures", "palette from pictures"),
+            ("RampBrush", "ramp brush"),
         ];
         assert_eq!(pairs.len(), SHORTCUTS.len());
         for (i, (action, label)) in pairs.iter().enumerate() {

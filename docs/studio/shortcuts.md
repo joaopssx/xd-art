@@ -144,6 +144,7 @@ command palette (Ctrl+K) runs any of them, with or without keys.
 | palette subsets and sharing | none | none |
 | coverage and dither mixes | none | none |
 | palette from pictures | none | none |
+| ramp brush | none | none |
 
 ## Tools
 

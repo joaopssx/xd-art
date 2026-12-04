@@ -153,6 +153,9 @@ pub struct Tools {
     /// Pencil and eraser strokes get thinner the faster they go, a pressure made from
     /// speed for mouse users. Off unless turned on.
     pub speed_pressure: bool,
+    /// Freehand strokes take their color from a ramp as they go (see the ramp brush
+    /// dialog); `None` when off.
+    pub ramp_brush: Option<xd_art_paint::rampbrush::RampBrush>,
     /// Which pixels the picker reads.
     pub pick_from: xd_art_paint::pick::Source,
     /// What the picker takes from them.
@@ -232,6 +235,7 @@ impl Default for Tools {
             align: xd_art_paint::brush::Align::Dab,
             fill_rule: xd_art_paint::polygon::Rule::EvenOdd,
             speed_pressure: false,
+            ramp_brush: None,
             pick_from: xd_art_paint::pick::Source::Seen,
             pick_channel: xd_art_paint::pick::Channel::Both,
             pick_size: 1,
@@ -466,6 +470,17 @@ pub struct Input {
         std::time::Instant,
         xd_art_paint::brush::Brush,
     )>,
+    /// The ramp brush in a freehand stroke, and when the stroke began.
+    pub follow: Option<(xd_art_paint::rampbrush::Follow, std::time::Instant)>,
+}
+
+/// The value palette index `i` draws with in `s`.
+fn ramp_value(s: &xd_art_doc::sprite::Sprite, i: u8) -> u32 {
+    if s.mode() == xd_art_doc::color::ColorMode::Indexed {
+        u32::from(i)
+    } else {
+        s.value(s.palette().get(usize::from(i)))
+    }
 }
 
 /// The whole sprite pixel at `p`.
@@ -686,6 +701,17 @@ impl Input {
                     sp.next(at, 0.0);
                     (sp, std::time::Instant::now(), tools.brush.clone())
                 });
+                self.follow = tools
+                    .ramp_brush
+                    .clone()
+                    .filter(|_| tool != Tool::Eraser)
+                    .map(|b| {
+                        let mut f = xd_art_paint::rampbrush::Follow::new(b);
+                        if let Some(i) = f.next(at, 0.0, None) {
+                            st.set_color(ramp_value(&doc.sprite, i));
+                        }
+                        (f, std::time::Instant::now())
+                    });
                 match (p.shift, self.last) {
                     (true, Some(from)) => st.line(&mut doc.sprite, from, at),
                     _ => st.to(&mut doc.sprite, at),
@@ -747,6 +773,12 @@ impl Input {
                         size,
                         ..brush.clone()
                     });
+                }
+                if let Some((f, start)) = &mut self.follow {
+                    let t = start.elapsed().as_secs_f64() * 1000.0;
+                    if let Some(i) = f.next(floor(q), t, None) {
+                        st.set_color(ramp_value(&doc.sprite, i));
+                    }
                 }
                 st.to(&mut doc.sprite, floor(q));
                 st.take_dirty()

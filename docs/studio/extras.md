@@ -81,3 +81,13 @@ that decision is the same as for the pressure brush. Tests check that the picks 
 the ramp, that the limits cut its ends off, that the curve shapes the value, that
 standing still gives the start and fast strokes the end, that the distance mode goes
 round, and that a given pressure picks the matching end.
+
+"Ramp brush" in the command palette opens its dialog: "strokes follow the ramp" turns
+it on for freehand strokes (not the eraser), along the locked ramp shading follows or,
+without one, the shade range. It sets what drives it (speed, pressure, or distance with
+the pixels per pass), the response curve (even, ease in, ease out, smooth, drawn as a
+row of bars) and the lowest and highest places used. Each point of the stroke sets the
+drawing color; the stroke is still one undo step. An interaction test draws a stroke
+with the distance mode on an indexed sprite and checks that it is one undo step, that
+every pixel is one of the ramp's colors and that the color moved along it; another
+checks that the curves keep their ends and bend as named.
