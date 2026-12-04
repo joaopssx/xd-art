@@ -209,3 +209,20 @@ Tests: painting an isolated pixel works out only the 3 by 3 around it and adds e
 its 8 pixel ring while the old ring stays, with only the dot as an undo step; undo
 followed by working it out again clears the ring; a width of two across and down gives a
 12 pixel diamond; and an interaction test with the pencil.
+
+## Cast shadows
+
+Was missing. `xd_art_paint::shadow` makes a shadow from a layer's silhouette (every
+pixel that is not clear), in one of eight directions and 1 to 64 steps long:
+
+- cast: the silhouette moved 1 to the length steps along the direction, the silhouette
+  itself left out, as thrown on a wall behind the object;
+- ground: lying flat on the row the silhouette stands on, each pixel landing further
+  out the higher it is (its height times the length over the silhouette's height), the
+  up and down part of the direction halved.
+
+With two colors the nearer half takes the first and the rest the second, and the result
+can be brought to the nearest palette colors. Tests: a 4 by 4 square cast right by three
+gives exactly three columns of shadow beside it; two colors split near and far; a ground
+shadow stays on the lowest row and reaches three steps out from a four high square;
+snapping; an empty picture has no shadow.

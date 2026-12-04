@@ -51,6 +51,7 @@ pub mod reduce;
 pub mod retouch;
 pub mod scale;
 pub mod select;
+pub mod shadow;
 pub mod shape;
 pub mod smudge;
 pub mod snap;
