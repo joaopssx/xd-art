@@ -48,6 +48,7 @@ pub mod multi;
 pub mod alphadlg;
 pub mod colorplot;
 pub mod gradedit;
+pub mod gradfilldlg;
 pub mod labdlg;
 pub mod newdlg;
 pub mod noisedlg;
@@ -164,6 +165,8 @@ pub struct Studio {
     filter_dlg: Option<filterdlg::FilterDialog>,
     /// The noise generator dialog, when open.
     noise_dlg: Option<noisedlg::NoiseDialog>,
+    /// The gradient fill dialog, when open.
+    fill_dlg: Option<gradfilldlg::FillDialog>,
     /// The gradient the gradient tools use, and its editor.
     gradient: gradedit::Editing,
     /// The channels dialog, when open.
@@ -377,6 +380,7 @@ impl Studio {
             builtins: None,
             filter_dlg: None,
             noise_dlg: None,
+            fill_dlg: None,
             gradient: gradedit::Editing::default(),
             split_dlg: None,
             alpha_dlg: None,
@@ -1026,6 +1030,7 @@ impl Studio {
         if let Some(e) = &self.input.error {
             self.notice = Some(e.clone().into());
         }
+        self.follow_fill_points(cx);
         cx.notify();
     }
 
@@ -2142,6 +2147,7 @@ impl Render for Studio {
             .on_action(
                 cx.listener(|s, _: &keys::GradientEditor, _, cx| s.toggle_gradient_editor(cx)),
             )
+            .on_action(cx.listener(|s, _: &keys::GradientFill, _, cx| s.toggle_fill_dialog(cx)))
             .on_action(cx.listener(|s, _: &keys::NoiseGenerator, _, cx| {
                 s.toggle_noise_dialog(cx);
             }))
@@ -2427,6 +2433,7 @@ impl Render for Studio {
             .children(self.builtins_view(t, cx).map(gpui::deferred))
             .children(self.filter_view(t, cx).map(gpui::deferred))
             .children(self.noise_view(t, cx).map(gpui::deferred))
+            .children(self.fill_view(t, cx).map(gpui::deferred))
             .children(self.gradient_view(t, cx).map(gpui::deferred))
             .children(self.channels_view(t, cx).map(gpui::deferred))
             .children(self.alpha_view(t, cx).map(gpui::deferred))

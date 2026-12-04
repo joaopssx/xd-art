@@ -259,6 +259,8 @@ actions!(
         Channels,
         /// Open or close the gradient editor.
         GradientEditor,
+        /// Fill with the edited gradient, placed by dragging on the canvas.
+        GradientFill,
         /// Shift the layer's pixels left, wrapping around the canvas.
         ShiftLeft,
         /// Shift the layer's pixels right, wrapping around the canvas.
@@ -497,6 +499,7 @@ pub const SHORTCUTS: &[(&str, &str, &str)] = &[
     ("", "", mark("lch noise filter")),
     ("", "", mark("split, join and interlace")),
     ("", "", mark("gradient editor")),
+    ("", "", mark("gradient fill")),
 ];
 
 /// `docs/studio/shortcuts.md`, made from [`SHORTCUTS`] and the tool keys, so the page
@@ -755,6 +758,7 @@ pub fn command(i: usize) -> Option<Box<dyn Action>> {
         125 => Box::new(LchNoiseFilter),
         126 => Box::new(Channels),
         127 => Box::new(GradientEditor),
+        128 => Box::new(GradientFill),
         _ => return None,
     })
 }
@@ -1103,6 +1107,7 @@ mod tests {
             ("LchNoiseFilter", "lch noise filter"),
             ("Channels", "split, join and interlace"),
             ("GradientEditor", "gradient editor"),
+            ("GradientFill", "gradient fill"),
         ];
         assert_eq!(pairs.len(), SHORTCUTS.len());
         for (i, (action, label)) in pairs.iter().enumerate() {

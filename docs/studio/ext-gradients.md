@@ -72,3 +72,19 @@ with a Bayer matrix of the color reduction's sizes or with seeded noise, the int
 saying how far into a band the pattern reaches (0 gives hard edges). A test checks the
 wrapping, that four steps give exactly four colors, and that a dithered fill is the
 same every time, uses only band colors and differs from the hard one at the edges.
+
+## The gradient fill dialog
+
+"Gradient fill" in the command palette picks the gradient tool and opens the dialog.
+While it is open, the gradient tool's drag on the canvas does not draw the old two
+color gradient: it places the fill's two points, the start and end of a linear fill,
+or the center and an edge point of a radial (circle), ellipse (the drag's width and
+height as radii) or conic one (starting toward the edge point). The fill is drawn live
+while the drag moves, using the gradient editor's gradient, and the drag's line shows
+on the canvas as a handle. Dragging again after the fill is made moves the points and
+redraws it, as do changes to the shape, repeat, bands, dither and its reach.
+
+The fill goes on a new layer above the active one by default, or onto the active layer,
+and only inside the selection when there is one. Each redraw replaces the last, so the
+fill is always one undo step; "done" keeps it, "cancel" takes it back. A test checks
+the shape each kind of drag makes.

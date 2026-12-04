@@ -137,6 +137,7 @@ command palette (Ctrl+K) runs any of them, with or without keys.
 | lch noise filter | none | none |
 | split, join and interlace | none | none |
 | gradient editor | none | none |
+| gradient fill | none | none |
 
 ## Tools
 

@@ -231,6 +231,77 @@ pub fn paint_fill(w: u32, h: u32, g: &Gradient, fill: &Fill) -> Result<Image> {
     Ok(out)
 }
 
+/// Writes `img` (the canvas's size) onto `layer` in `frame`, or onto a new layer
+/// called "gradient" above `above` when `layer` is `None`, only inside the selection
+/// when there is one, as one undo step called "gradient fill". Returns the layer.
+///
+/// # Errors
+///
+/// `img` is not the canvas's size, the layer cannot be drawn on, or a frame past the
+/// end; nothing changes then.
+pub fn put(
+    s: &mut xd_art_doc::sprite::Sprite,
+    img: &Image,
+    layer: Option<xd_art_doc::layer::LayerId>,
+    above: Option<xd_art_doc::layer::LayerId>,
+    frame: usize,
+) -> Result<xd_art_doc::layer::LayerId> {
+    use xd_art_doc::image::Rect;
+    use xd_art_doc::layer::Kind;
+    let (w, h) = s.size();
+    let invalid = |m| crate::Error::Doc(xd_art_doc::Error::Invalid(m));
+    if (img.width(), img.height()) != (w, h) {
+        return Err(invalid("the fill is not the canvas's size"));
+    }
+    if frame >= s.frame_count() {
+        return Err(crate::Error::Doc(xd_art_doc::Error::NoFrame(frame)));
+    }
+    if let Some(l) = layer
+        && !s
+            .layer(l)
+            .is_some_and(|x| x.kind == Kind::Image && !x.locked)
+    {
+        return Err(invalid("layer to draw on"));
+    }
+    s.begin("gradient fill");
+    let r = (|| {
+        let layer = if let Some(l) = layer {
+            l
+        } else {
+            let parent = above.and_then(|l| s.layer(l)).and_then(|l| l.parent);
+            let at = above
+                .and_then(|a| s.children(parent).iter().position(|&c| c == a))
+                .map_or_else(|| s.children(parent).len(), |i| i + 1);
+            s.add_layer("gradient", parent, at)?
+        };
+        let pixels: Vec<(i32, i32, u32)> = (0..h as i32)
+            .flat_map(|y| (0..w as i32).map(move |x| (x, y)))
+            .filter(|&(x, y)| s.selection().is_none_or(|m| m.contains(x, y)))
+            .map(|(x, y)| {
+                (
+                    x,
+                    y,
+                    s.value(xd_art_doc::color::unpack(img.at(x as u32, y as u32))),
+                )
+            })
+            .collect();
+        let id = s.ensure_cel(layer, frame, Rect::new(0, 0, w, h))?;
+        if let Some(at) = s.cel(layer, frame).copied()
+            && let Some(cel) = s.edit(id, Rect::new(-at.x, -at.y, w, h))
+        {
+            for &(x, y, v) in &pixels {
+                cel.set(x - at.x, y - at.y, v);
+            }
+        }
+        Ok(layer)
+    })();
+    match r {
+        Ok(_) => s.commit(),
+        Err(_) => s.rollback(),
+    }
+    r
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -335,6 +406,46 @@ mod tests {
             a,
             paint_fill(16, 4, &bw(), &banded).unwrap(),
             "the edges mix"
+        );
+    }
+
+    #[test]
+    fn put_makes_one_step_on_a_new_layer() {
+        let mut s = xd_art_doc::sprite::Sprite::new(4, 4, ColorMode::Rgba).unwrap();
+        let below = s.image_layers()[0];
+        let img = paint(
+            4,
+            4,
+            &bw(),
+            &Shape::Linear {
+                from: (0.0, 0.0),
+                to: (4.0, 0.0),
+            },
+        )
+        .unwrap();
+        let l = put(&mut s, &img, None, Some(below), 0).unwrap();
+        assert_ne!(l, below);
+        assert_eq!(s.image_layers().len(), 2);
+        s.undo();
+        assert_eq!(s.image_layers().len(), 1, "one undo step");
+        assert!(
+            put(
+                &mut s,
+                &paint(
+                    3,
+                    4,
+                    &bw(),
+                    &Shape::Linear {
+                        from: (0.0, 0.0),
+                        to: (1.0, 0.0)
+                    }
+                )
+                .unwrap(),
+                None,
+                None,
+                0
+            )
+            .is_err()
         );
     }
 }

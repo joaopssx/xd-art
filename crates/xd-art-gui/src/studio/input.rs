@@ -171,6 +171,9 @@ pub struct Tools {
     pub steps: u32,
     /// Dither between gradient bands.
     pub dither: DitherMode,
+    /// The gradient fill dialog is open: a gradient drag places its points instead
+    /// of drawing.
+    pub keyed: bool,
     /// A palette range to use as the gradient's colors instead of foreground to
     /// background.
     pub ramp: Option<(u8, u8)>,
@@ -241,6 +244,7 @@ impl Default for Tools {
             gradient: GradientShape::Linear,
             steps: 4,
             dither: DitherMode::Bayer4,
+            keyed: false,
             ramp: None,
             spray_radius: 6,
             spray_density: 12,
@@ -447,6 +451,8 @@ pub enum Active {
 pub struct Input {
     /// What is in progress.
     pub active: Active,
+    /// The points of the last gradient drag made for the gradient fill dialog.
+    pub placed: Option<((i32, i32), (i32, i32))>,
     /// Where the last stroke ended, for Shift lines.
     pub last: Option<(i32, i32)>,
     /// What went wrong last, to show in the status bar.
@@ -905,6 +911,10 @@ impl Input {
                 self.active = Active::Curve(c);
                 Rect::default()
             }
+            Active::Gradient(start, end) if tools.keyed => {
+                self.placed = Some((start, end));
+                Rect::default()
+            }
             Active::Gradient(start, end) => self.gradient(doc, tools, start, end),
             Active::Select(m, o) => {
                 let mask = match m {
@@ -973,6 +983,15 @@ impl Input {
             self.error = Some(e.to_string());
             Rect::default()
         })
+    }
+
+    /// The points of a gradient drag in progress.
+    #[must_use]
+    pub fn gradient_points(&self) -> Option<((i32, i32), (i32, i32))> {
+        match self.active {
+            Active::Gradient(a, b) => Some((a, b)),
+            _ => None,
+        }
     }
 
     /// The pixels to show over the canvas for what is in progress.
