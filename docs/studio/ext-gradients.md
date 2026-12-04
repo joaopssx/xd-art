@@ -153,3 +153,9 @@ no jump. Each frame's color then:
 The whole range is one undo step called "time gradient". Tests check that in five
 frames the first takes the first key and the last the last, that it undoes in one,
 the looping positions, and the tint and replace rules.
+
+"Time gradient" in the command palette opens the dialog on the active layer: the range
+(every frame, the frames marked in the timeline, or any tag, with the frame count
+shown), what the color does (fill; tint with any of the layer blend modes and an
+opacity, multiply to start; or replace the background color), and looping back to the
+start. It uses the gradient editor's gradient.

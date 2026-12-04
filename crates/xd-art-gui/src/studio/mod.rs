@@ -60,6 +60,7 @@ pub mod outlinedlg;
 pub mod overlays;
 pub mod profiledlg;
 pub mod splitdlg;
+pub mod timegraddlg;
 
 pub mod copydlg;
 pub mod extdlg;
@@ -167,6 +168,8 @@ pub struct Studio {
     filter_dlg: Option<filterdlg::FilterDialog>,
     /// The noise generator dialog, when open.
     noise_dlg: Option<noisedlg::NoiseDialog>,
+    /// The time gradient dialog, when open.
+    time_dlg: Option<timegraddlg::TimeDialog>,
     /// The gradient outline dialog, when open.
     outline_dlg: Option<outlinedlg::OutlineDialog>,
     /// The gradient map dialog, when open.
@@ -386,6 +389,7 @@ impl Studio {
             builtins: None,
             filter_dlg: None,
             noise_dlg: None,
+            time_dlg: None,
             outline_dlg: None,
             map_dlg: None,
             fill_dlg: None,
@@ -2160,6 +2164,7 @@ impl Render for Studio {
             .on_action(
                 cx.listener(|s, _: &keys::GradientOutline, _, cx| s.toggle_outline_dialog(cx)),
             )
+            .on_action(cx.listener(|s, _: &keys::TimeGradient, _, cx| s.toggle_time_dialog(cx)))
             .on_action(cx.listener(|s, _: &keys::NoiseGenerator, _, cx| {
                 s.toggle_noise_dialog(cx);
             }))
@@ -2445,6 +2450,7 @@ impl Render for Studio {
             .children(self.builtins_view(t, cx).map(gpui::deferred))
             .children(self.filter_view(t, cx).map(gpui::deferred))
             .children(self.noise_view(t, cx).map(gpui::deferred))
+            .children(self.time_view(t, cx).map(gpui::deferred))
             .children(self.outline_view(t, cx).map(gpui::deferred))
             .children(self.map_view(t, cx).map(gpui::deferred))
             .children(self.fill_view(t, cx).map(gpui::deferred))

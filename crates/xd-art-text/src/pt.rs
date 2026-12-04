@@ -721,6 +721,10 @@ pub(crate) static TABLE: &[(&str, &str)] = &[
         "duração dos quadros marcados",
     ),
     (
+        "each frame takes one color of the gradient editor's gradient",
+        "cada quadro pega uma cor do gradiente do editor",
+    ),
+    (
         "each tool keeps its own ink",
         "cada ferramenta guarda sua tinta",
     ),
@@ -1117,6 +1121,7 @@ pub(crate) static TABLE: &[(&str, &str)] = &[
     ("long way", "pelo caminho longo"),
     ("longer", "mais longo"),
     ("loop", "repetir"),
+    ("loop back to the start", "voltar ao início em laço"),
     ("loop in time", "fechar o laço no tempo"),
     (
         "loop the marked frames, or stop",
@@ -1150,6 +1155,7 @@ pub(crate) static TABLE: &[(&str, &str)] = &[
         "marque pelo menos três quadros para o vaivém",
     ),
     ("mark favorite", "marcar como favorita"),
+    ("marked frames", "quadros marcados"),
     (
         "marked frames at 12 frames per second",
         "quadros marcados a 12 quadros por segundo",
@@ -1593,6 +1599,7 @@ pub(crate) static TABLE: &[(&str, &str)] = &[
     ("replace color", "substituir cor"),
     ("replace color filter", "filtro de substituir cor"),
     ("replace palette", "trocar paleta"),
+    ("replace the background color", "substituir a cor de fundo"),
     (
         "replacing, pixels keep their colors",
         "substituindo, os pixels mantêm suas cores",
@@ -2074,6 +2081,7 @@ pub(crate) static TABLE: &[(&str, &str)] = &[
     ("tiled down", "ladrilhado na vertical"),
     ("tiled mode off", "modo ladrilhado desligado"),
     ("tiled preview saved", "prévia ladrilhada salva"),
+    ("time gradient", "gradiente no tempo"),
     ("tint", "tingir"),
     ("tint strength", "força da tonalidade"),
     ("tints", "claros"),

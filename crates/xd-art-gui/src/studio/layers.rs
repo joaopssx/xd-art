@@ -718,7 +718,7 @@ impl Studio {
 }
 
 /// The name of a blend mode as the panel shows it.
-fn blend_name(b: Blend) -> &'static str {
+pub(crate) fn blend_name(b: Blend) -> &'static str {
     match b {
         Blend::Normal => mark("normal"),
         Blend::Multiply => mark("multiply"),

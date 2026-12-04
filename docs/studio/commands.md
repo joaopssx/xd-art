@@ -142,3 +142,4 @@ window.
 | `GradientFill` | gradient fill | interface | none |
 | `GradientMap` | gradient map | interface | none |
 | `GradientOutline` | gradient outline | interface | none |
+| `TimeGradient` | time gradient | interface | none |
