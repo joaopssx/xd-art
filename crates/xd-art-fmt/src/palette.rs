@@ -60,7 +60,22 @@ fn from_core(p: &CorePalette) -> Palette {
 pub fn read(bytes: &[u8], format: Format, limits: &Limits) -> Result<Palette> {
     let text = || String::from_utf8_lossy(bytes).into_owned();
     let core = match format {
-        Format::Gpl => CorePalette::parse_gpl(&text()),
+        Format::Gpl => {
+            let g = crate::gpl::parse(&text())?;
+            if g.colors.len() > 256 {
+                return Err(Error::Format(format!(
+                    "{} colors, more than 256",
+                    g.colors.len()
+                )));
+            }
+            let mut p = Palette::new(g.colors.iter().map(|(c, _)| [c[0], c[1], c[2], 255]));
+            for (i, (_, name)) in g.colors.iter().enumerate() {
+                if let Some(n) = name {
+                    p.rename(i, n);
+                }
+            }
+            return Ok(p);
+        }
         Format::Hex => CorePalette::parse_hex(&text()),
         Format::Pal => CorePalette::parse_pal(&text()),
         Format::Png => {
@@ -92,30 +107,14 @@ pub fn write(p: &Palette, format: Format) -> Result<Vec<u8>> {
         .collect();
     let core = CorePalette::new("", keep.iter().map(|(_, c)| *c).collect()).map_err(Error::from)?;
     Ok(match format {
-        Format::Gpl => {
-            // The engine writes the colors; names go after them on each line, which is
-            // where GIMP keeps them.
-            let text = core.to_gpl();
-            let mut lines = text.lines();
-            let mut out = String::new();
-            for _ in 0..2 {
-                if let Some(l) = lines.next() {
-                    out += l;
-                    out.push('\n');
-                }
-            }
-            for ((i, _), line) in keep.iter().zip(lines) {
-                let name = p.entries()[*i].name.as_deref().unwrap_or("");
-                let line = if name.is_empty() {
-                    line.to_owned()
-                } else {
-                    format!("{line} {name}")
-                };
-                out += &line;
-                out.push('\n');
-            }
-            out.into_bytes()
-        }
+        Format::Gpl => crate::gpl::write(&crate::gpl::Gpl {
+            colors: keep
+                .iter()
+                .map(|(i, c)| (*c, p.entries()[*i].name.clone()))
+                .collect(),
+            ..crate::gpl::Gpl::default()
+        })
+        .into_bytes(),
         Format::Hex => core.to_hex().into_bytes(),
         Format::Pal => core.to_pal().into_bytes(),
         Format::Png => {

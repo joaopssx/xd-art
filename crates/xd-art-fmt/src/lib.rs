@@ -23,6 +23,7 @@ pub mod file;
 pub mod fli;
 pub mod formats;
 pub mod gif;
+pub mod gpl;
 pub mod grid;
 pub mod maskfile;
 pub mod pack;
