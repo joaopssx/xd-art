@@ -287,6 +287,7 @@ pub(crate) static TABLE: &[(&str, &str)] = &[
         "média da área que mantém as bordas duras",
     ),
     ("as a new palette", "como paleta nova"),
+    ("as found", "como encontradas"),
     ("as in Convert", "como no Convert"),
     ("asking lospec.com for {0}", "pedindo {0} ao lospec.com"),
     ("assign", "atribuir"),
@@ -294,6 +295,7 @@ pub(crate) static TABLE: &[(&str, &str)] = &[
         "assign keeps the numbers and changes how they are read; convert changes the numbers so the colors look the same",
         "atribuir mantém os números e muda como são lidos; converter muda os números para as cores parecerem as mesmas",
     ),
+    ("at most", "no máximo"),
     ("at most {0}", "no máximo {0}"),
     ("at the corner", "no canto"),
     ("automatic opacity: off", "opacidade automática: desligada"),
@@ -385,6 +387,7 @@ pub(crate) static TABLE: &[(&str, &str)] = &[
     ("by hue", "por matiz"),
     ("by layer", "por camada"),
     ("by layer and tag", "por camada e etiqueta"),
+    ("by lightness", "por luminosidade"),
     ("by tag", "por etiqueta"),
     ("cancel", "cancelar"),
     ("cancelled", "cancelado"),
@@ -552,6 +555,7 @@ pub(crate) static TABLE: &[(&str, &str)] = &[
     ("colors", "cores"),
     ("colors drawn", "cores desenhadas"),
     ("column", "coluna"),
+    ("columns", "colunas"),
     (
         "command needs --out <folder> or --in-place",
         "command precisa de --out <pasta> ou --in-place",
@@ -719,7 +723,12 @@ pub(crate) static TABLE: &[(&str, &str)] = &[
         "arraste para mudar o tamanho da roda",
     ),
     ("draw", "desenhar"),
+    ("draw swatches", "desenhar amostras"),
     ("draw text", "desenhar texto"),
+    (
+        "draw the palette as swatches on a new layer",
+        "desenhar a paleta como amostras numa camada nova",
+    ),
     ("drop an image here", "solte uma imagem aqui"),
     ("duplicate", "duplicar"),
     ("duplicate color", "duplicar cor"),
@@ -1169,6 +1178,7 @@ pub(crate) static TABLE: &[(&str, &str)] = &[
         "tornar a camada de baixo o fundo, ou não",
     ),
     ("make the palette", "fazer a paleta"),
+    ("make them the palette", "fazer delas a paleta"),
     ("make these the palette", "usar como paleta"),
     ("making the picture", "gerando a imagem"),
     ("manage extensions", "gerenciar extensões"),
@@ -1234,6 +1244,7 @@ pub(crate) static TABLE: &[(&str, &str)] = &[
         "cor mais comum da área; mantém as cores chapadas",
     ),
     ("most used", "mais usadas"),
+    ("most used first", "mais usadas primeiro"),
     ("motion blur across", "desfoque de movimento na horizontal"),
     ("motion blur diagonal", "desfoque de movimento na diagonal"),
     ("motion blur down", "desfoque de movimento na vertical"),
@@ -1396,6 +1407,7 @@ pub(crate) static TABLE: &[(&str, &str)] = &[
         "nothing to save: no retouches and no mask",
         "nada para salvar: sem retoques e sem máscara",
     ),
+    ("nothing to take colors from", "nada de onde tirar cores"),
     ("nothing to trim", "nada para aparar"),
     ("now {0}", "agora {0}"),
     ("octaves", "oitavas"),
@@ -1495,6 +1507,7 @@ pub(crate) static TABLE: &[(&str, &str)] = &[
     ("palette", "paleta"),
     ("palette colors", "cores da paleta"),
     ("palette from lospec.com", "paleta do lospec.com"),
+    ("palette from pictures", "paleta a partir de imagens"),
     (
         "palette of {0} colors from {1}",
         "paleta de {0} cores de {1}",
@@ -1944,6 +1957,12 @@ pub(crate) static TABLE: &[(&str, &str)] = &[
     ("swap", "trocar"),
     ("swap colors", "trocar as cores"),
     ("swap foreground and background", "trocar frente e fundo"),
+    ("swatch size", "tamanho da amostra"),
+    (
+        "swatches needs -o and a .png file",
+        "swatches precisa de -o e um arquivo .png",
+    ),
+    ("swatches needs a file", "swatches precisa de um arquivo"),
     (
         "switch between Convert and Studio",
         "alternar entre Convert e Studio",
@@ -1954,6 +1973,7 @@ pub(crate) static TABLE: &[(&str, &str)] = &[
     ("take any tint away", "tirar qualquer tom"),
     ("take back", "revogar"),
     ("take back all", "revogar todas"),
+    ("take the colors of", "pegar as cores de"),
     ("take the foreground", "usar a cor de frente"),
     ("target colors", "cores-alvo"),
     ("terrain", "terreno"),
@@ -1978,6 +1998,7 @@ pub(crate) static TABLE: &[(&str, &str)] = &[
         "a camada de baixo é o fundo",
     ),
     ("the brush draws that mix", "o pincel desenha essa mistura"),
+    ("the cel", "a célula"),
     (
         "the color profile is not saved: viewers will read the colors as sRGB",
         "o perfil de cor não é salvo: os visualizadores vão ler as cores como sRGB",
@@ -2007,6 +2028,7 @@ pub(crate) static TABLE: &[(&str, &str)] = &[
         "the first marked frame has no cel",
         "o primeiro quadro marcado não tem cel",
     ),
+    ("the frame as shown", "o quadro como aparece"),
     (
         "the gradient from the gradient editor, read by",
         "o gradiente do editor de gradiente, lido por",
@@ -2026,6 +2048,7 @@ pub(crate) static TABLE: &[(&str, &str)] = &[
         "a camada agora é o fundo",
     ),
     ("the layer under the pointer", "a camada sob o ponteiro"),
+    ("the layer, every frame", "a camada, todos os quadros"),
     (
         "the line before is still running",
         "a linha anterior ainda está rodando",
@@ -2041,6 +2064,7 @@ pub(crate) static TABLE: &[(&str, &str)] = &[
     ("the number", "o número"),
     ("the order the other way round", "a ordem ao contrário"),
     ("the palette", "a paleta"),
+    ("the palette is empty", "a paleta está vazia"),
     ("the palette is full", "a paleta está cheia"),
     (
         "the palette now has {0} colors",
@@ -2293,6 +2317,7 @@ pub(crate) static TABLE: &[(&str, &str)] = &[
     ("working on the preview", "preparando a prévia"),
     ("wrap around", "dar a volta"),
     ("wrap around the edges", "dar a volta nas bordas"),
+    ("write the index", "escrever o índice"),
     (
         "write, move and delete files",
         "gravar, mover e apagar arquivos",
@@ -2335,6 +2360,10 @@ pub(crate) static TABLE: &[(&str, &str)] = &[
     (
         "{0} colors now, {1} after, in a palette of {2}",
         "{0} cores agora, {1} depois, numa paleta de {2}",
+    ),
+    (
+        "{0} colors, more left out",
+        "{0} cores, outras ficaram de fora",
     ),
     (
         "{0} colors, past the limit of {1}",

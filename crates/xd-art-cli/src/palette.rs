@@ -1,6 +1,7 @@
 //! Palette commands. `manifest`: a document's palette listed as Markdown, CSV or JSON,
 //! with how many pixels of every frame use each color. `extract`: the colors a frame
-//! or a layer of a document shows, written as a palette file.
+//! or a layer of a document shows, written as a palette file. `swatches`: a document's
+//! palette drawn as a PNG of swatches.
 
 use std::path::PathBuf;
 
@@ -175,6 +176,51 @@ pub fn extract(mut p: lexopt::Parser) -> Result<bool, Usage> {
             )
         );
     }
+    Ok(true)
+}
+
+/// Runs `swatches <file> -o out.png [--columns N] [--cell N] [--gap N] [--labels]`.
+///
+/// # Errors
+///
+/// Bad options, a file that cannot be opened, an empty palette, or a file that
+/// cannot be written.
+pub fn swatches(mut p: lexopt::Parser) -> Result<bool, Usage> {
+    let mut input: Option<PathBuf> = None;
+    let mut out: Option<PathBuf> = None;
+    let mut layout = xd_art_paint::swatches::Layout::default();
+    let number = |p: &mut lexopt::Parser, name: &str| -> Result<u32, Usage> {
+        let v = p.value()?.string()?;
+        v.parse::<u32>()
+            .ok()
+            .filter(|n| *n <= 64)
+            .ok_or_else(|| Usage(fill(tr("{0} is not a number for --{1}"), &[&v, &name])))
+    };
+    while let Some(arg) = p.next()? {
+        match arg {
+            Short('o') | Long("out") => out = Some(p.value()?.into()),
+            Long("columns") => layout.columns = number(&mut p, "columns")?.max(1),
+            Long("cell") => layout.cell = number(&mut p, "cell")?.max(1),
+            Long("gap") => layout.gap = number(&mut p, "gap")?,
+            Long("labels") => layout.labels = true,
+            Value(v) if input.is_none() => input = Some(v.into()),
+            other => return Err(other.unexpected().into()),
+        }
+    }
+    let input = input.ok_or_else(|| Usage(tr("swatches needs a file").into()))?;
+    let out = out.ok_or_else(|| Usage(tr("swatches needs -o and a .png file").into()))?;
+    let bytes = std::fs::read(&input)
+        .map_err(|e| Usage(fill(tr("could not read {0}: {1}"), &[&input.display(), &e])))?;
+    let s = kind::open(&bytes, &input, &Limits::default())
+        .map_err(|e| Usage(fill(tr("could not open {0}: {1}"), &[&input.display(), &e])))?;
+    let colors: Vec<[u8; 4]> = s.palette().colors().collect();
+    if colors.is_empty() {
+        return Err(Usage(tr("the palette is empty").into()));
+    }
+    let img = xd_art_paint::swatches::render(&colors, &layout).map_err(|e| Usage(e.to_string()))?;
+    let data = xd_art_fmt::png::encode(&img, 1).map_err(|e| Usage(e.to_string()))?;
+    std::fs::write(&out, data)
+        .map_err(|e| Usage(fill(tr("could not write {0}: {1}"), &[&out.display(), &e])))?;
     Ok(true)
 }
 

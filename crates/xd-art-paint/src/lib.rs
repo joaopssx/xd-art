@@ -54,6 +54,7 @@ pub mod split;
 pub mod spray;
 pub mod stabilize;
 pub mod stroke;
+pub mod swatches;
 pub mod symmetry;
 pub mod text;
 pub mod tiled;

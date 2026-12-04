@@ -143,6 +143,7 @@ command palette (Ctrl+K) runs any of them, with or without keys.
 | time gradient | none | none |
 | palette subsets and sharing | none | none |
 | coverage and dither mixes | none | none |
+| palette from pictures | none | none |
 
 ## Tools
 

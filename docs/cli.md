@@ -344,3 +344,11 @@ Writes the distinct colors the frame shows (or one layer has there) as a palette
 of any palette format, by the extension. The limit runs from 1 to 256 (256 by default);
 past it the rest are left out with a note on the standard error. See
 `docs/studio/ext-palettes.md`.
+
+## swatches
+
+    xd-art-cli swatches <file> -o out.png [--columns N] [--cell N] [--gap N] [--labels]
+
+Draws the palette of any file Studio opens as a PNG of swatches (8 columns of 8 pixel
+swatches with a 1 pixel gap by default, values up to 64), with `--labels` writing each
+color's index on its swatch. An RGBA document has no palette and is refused.

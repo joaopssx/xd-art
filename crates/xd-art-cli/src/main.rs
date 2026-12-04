@@ -35,6 +35,7 @@ usage:
   xd-art-cli noise [noise options] <out>   (see docs/cli.md)
   xd-art-cli manifest <file> [-o out.md|.csv|.json]
   xd-art-cli extract <file> -o out.gpl [--frame N] [--layer NAME] [--sort seen|lightness|hue|frequency] [--limit N]
+  xd-art-cli swatches <file> -o out.png [--columns N] [--cell N] [--gap N] [--labels]
   xd-art-cli info <file>...
   xd-art-cli list <palettes|presets|samplers|metrics|dithers>
   xd-art-cli --version
@@ -112,6 +113,7 @@ uso:
   xd-art-cli noise [opções de ruído] <saída>   (veja docs/cli.md)
   xd-art-cli manifest <arquivo> [-o saída.md|.csv|.json]
   xd-art-cli extract <arquivo> -o saída.gpl [--frame N] [--layer NOME] [--sort seen|lightness|hue|frequency] [--limit N]
+  xd-art-cli swatches <arquivo> -o saída.png [--columns N] [--cell N] [--gap N] [--labels]
   xd-art-cli info <arquivo>...
   xd-art-cli list <palettes|presets|samplers|metrics|dithers>
   xd-art-cli --version
@@ -465,6 +467,7 @@ fn run() -> Result<bool, Usage> {
             "noise" => noise::run(p),
             "manifest" => palette::manifest(p),
             "extract" => palette::extract(p),
+            "swatches" => palette::swatches(p),
             "info" => {
                 let files: Vec<PathBuf> = p.raw_args()?.map(PathBuf::from).collect();
                 if files.is_empty() {

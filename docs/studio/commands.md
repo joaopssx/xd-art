@@ -145,3 +145,4 @@ window.
 | `TimeGradient` | time gradient | interface | none |
 | `PaletteTools` | palette subsets and sharing | interface | none |
 | `CoverageMixes` | coverage and dither mixes | interface | none |
+| `PaletteFromPictures` | palette from pictures | interface | none |

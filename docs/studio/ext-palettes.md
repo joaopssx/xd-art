@@ -116,3 +116,22 @@ one layer by name, into any palette format by the output's extension:
 
     xd-art-cli extract sprite.xda -o colors.gpl --sort hue --limit 32
     xd-art-cli extract sprite.xda -o hero.hex --layer hero --frame 3
+
+### Swatch layers
+
+`xd_art_paint::swatches` draws a palette as a picture: one square swatch per color in a
+grid, by the number of columns, the swatch size and the gap (clear) between swatches,
+optionally with each color's index written in its corner in small digits, dark on light
+colors and light on dark ones (swatches of 6 pixels or more). `put_swatches` puts it on
+a new layer called "palette" from the canvas's top left corner, cut at the edges, as one
+undo step. Tests check the grid size, swatch places and gaps, that the digits are where
+they should be in a contrasting ink, and the new layer.
+
+"Palette from pictures" in the command palette opens a dialog with both directions: it
+takes the colors of the active cel, the active layer in every frame, the frame as
+shown, or the selection in it, in any of the four orders and up to a limit (shown with
+the count before applying), and makes them the palette; and it draws the palette as
+swatches on a new layer with the chosen columns, swatch size and index labels. The
+command line draws them too:
+
+    xd-art-cli swatches sprite.xda -o palette.png --columns 16 --cell 8 --labels

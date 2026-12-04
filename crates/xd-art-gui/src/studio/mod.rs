@@ -46,6 +46,7 @@ pub mod moving;
 pub mod multi;
 
 pub mod alphadlg;
+pub mod celpaldlg;
 pub mod colorplot;
 pub mod gradedit;
 pub mod gradfilldlg;
@@ -170,6 +171,8 @@ pub struct Studio {
     filter_dlg: Option<filterdlg::FilterDialog>,
     /// The noise generator dialog, when open.
     noise_dlg: Option<noisedlg::NoiseDialog>,
+    /// The palette from pictures dialog, when open.
+    celpal_dlg: Option<celpaldlg::CelPalDialog>,
     /// The coverage and mixes dialog, when open.
     mix_dlg: Option<mixdlg::MixDialog>,
     /// The palette tools dialog, when open.
@@ -395,6 +398,7 @@ impl Studio {
             builtins: None,
             filter_dlg: None,
             noise_dlg: None,
+            celpal_dlg: None,
             mix_dlg: None,
             paltools_dlg: None,
             time_dlg: None,
@@ -2175,6 +2179,9 @@ impl Render for Studio {
             .on_action(cx.listener(|s, _: &keys::TimeGradient, _, cx| s.toggle_time_dialog(cx)))
             .on_action(cx.listener(|s, _: &keys::PaletteTools, _, cx| s.toggle_tools_dialog(cx)))
             .on_action(cx.listener(|s, _: &keys::CoverageMixes, _, cx| s.toggle_mix_dialog(cx)))
+            .on_action(
+                cx.listener(|s, _: &keys::PaletteFromPictures, _, cx| s.toggle_celpal_dialog(cx)),
+            )
             .on_action(cx.listener(|s, _: &keys::NoiseGenerator, _, cx| {
                 s.toggle_noise_dialog(cx);
             }))
@@ -2460,6 +2467,7 @@ impl Render for Studio {
             .children(self.builtins_view(t, cx).map(gpui::deferred))
             .children(self.filter_view(t, cx).map(gpui::deferred))
             .children(self.noise_view(t, cx).map(gpui::deferred))
+            .children(self.celpal_view(t, cx).map(gpui::deferred))
             .children(self.mix_view(t, cx).map(gpui::deferred))
             .children(self.tools_view(t, cx).map(gpui::deferred))
             .children(self.time_view(t, cx).map(gpui::deferred))
