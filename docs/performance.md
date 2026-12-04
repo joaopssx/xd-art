@@ -514,3 +514,16 @@ against 264.67 and 262.85 ms after the color picker part. Nothing of it runs at
 startup: the color window adds eight bytes to the preferences, and the noise settings
 file is read when the noise dialog opens. The release executable grew from 17.0 MB to
 17.2 MB with the color picker part.
+
+## Startup after the color, noise, gradient and palette work
+
+`scripts/measure-startup.sh 15`, median first frame, the build at the end of the color
+picker part (b771ea4) and the build after the palette part (dd21a20 and on) taking
+turns the same day: 265.43 and 264.58 ms before against 266.84 and 264.02 ms after; the
+whole run from outside 324.57 and 324.09 against 327.66 and 322.64 ms. That is no
+change. None of the new dialogs, gradients, palettes or isometric and perspective tools
+does anything at startup: each is made when it opens, and the only preferences added
+are the line angles (21 bytes by default). The release executable grew from 17.2 MB to
+18.1 MB over these parts. The extras after that (rotation compare, ramps, guides,
+outlines, shadows and the rest) add dialogs of the same kind and were not measured
+separately.
