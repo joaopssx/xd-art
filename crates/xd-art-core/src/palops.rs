@@ -97,6 +97,66 @@ pub fn distinct(pixels: impl Iterator<Item = [u8; 4]>, limit: usize) -> (Vec<[u8
     (out, false)
 }
 
+/// The order of extracted colors.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Hash)]
+pub enum Sort {
+    /// As first met, reading row by row.
+    #[default]
+    Seen,
+    /// Darkest first, by perceptual lightness (Oklab L).
+    Lightness,
+    /// Grays first (darkest first), then by hue angle from red through yellow, green
+    /// and blue.
+    Hue,
+    /// The most used first.
+    Frequency,
+}
+
+/// The distinct visible colors of `pixels` (clear ones skipped), sorted as `sort` says,
+/// at most `limit`, with whether some were left out. The order is stable: the same
+/// pixels always give the same list, ties keeping the order first met, and colors left
+/// out by the limit are the last ones in that order.
+#[must_use]
+pub fn extract(
+    pixels: impl Iterator<Item = [u8; 4]>,
+    limit: usize,
+    sort: Sort,
+) -> (Vec<[u8; 4]>, bool) {
+    let mut order: Vec<[u8; 4]> = Vec::new();
+    let mut count: std::collections::HashMap<[u8; 4], u64> = std::collections::HashMap::new();
+    for p in pixels.filter(|p| p[3] > 0) {
+        let n = count.entry(p).or_insert(0);
+        if *n == 0 {
+            order.push(p);
+        }
+        *n += 1;
+    }
+    let lab = |c: [u8; 4]| crate::ok::from_srgb(crate::ok::unit([c[0], c[1], c[2]]));
+    match sort {
+        Sort::Seen => {}
+        Sort::Lightness => order.sort_by(|a, b| lab(*a).l.total_cmp(&lab(*b).l)),
+        Sort::Hue => order.sort_by(|a, b| {
+            let key = |c: [u8; 4]| {
+                let l = lab(c);
+                let chroma = l.a.hypot(l.b);
+                if chroma < 0.02 {
+                    (0, 0.0, l.l)
+                } else {
+                    (1, l.b.atan2(l.a).to_degrees().rem_euclid(360.0), l.l)
+                }
+            };
+            let (ka, kb) = (key(*a), key(*b));
+            ka.0.cmp(&kb.0)
+                .then(ka.1.total_cmp(&kb.1))
+                .then(ka.2.total_cmp(&kb.2))
+        }),
+        Sort::Frequency => order.sort_by(|a, b| count[b].cmp(&count[a])),
+    }
+    let more = order.len() > limit;
+    order.truncate(limit);
+    (order, more)
+}
+
 /// A text form of a palette to share.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
 pub enum Share {
@@ -181,5 +241,39 @@ mod tests {
         let p = sw(&[RED, [0, 0, 255, 128]]);
         assert_eq!(share(&p, Share::Lines), "ff0000\n0000ff80\n");
         assert_eq!(share(&p, Share::Slug), "ff0000-0000ff80");
+    }
+
+    #[test]
+    fn extraction_sorts_and_is_stable() {
+        const WHITE: [u8; 4] = [255, 255, 255, 255];
+        const GREEN: [u8; 4] = [0, 200, 0, 255];
+        let px = [WHITE, RED, CLEAR, GREEN, RED, BLACK, RED, GREEN];
+        assert_eq!(
+            extract(px.into_iter(), 9, Sort::Seen),
+            (vec![WHITE, RED, GREEN, BLACK], false)
+        );
+        assert_eq!(
+            extract(px.into_iter(), 9, Sort::Lightness).0,
+            vec![BLACK, RED, GREEN, WHITE]
+        );
+        assert_eq!(
+            extract(px.into_iter(), 9, Sort::Hue).0,
+            vec![BLACK, WHITE, RED, GREEN]
+        );
+        assert_eq!(
+            extract(px.into_iter(), 9, Sort::Frequency).0,
+            vec![RED, GREEN, WHITE, BLACK]
+        );
+        assert_eq!(
+            extract(px.into_iter(), 2, Sort::Frequency),
+            (vec![RED, GREEN], true)
+        );
+        for sort in [Sort::Seen, Sort::Lightness, Sort::Hue, Sort::Frequency] {
+            assert_eq!(
+                extract(px.into_iter(), 9, sort),
+                extract(px.into_iter(), 9, sort),
+                "the same every time"
+            );
+        }
     }
 }

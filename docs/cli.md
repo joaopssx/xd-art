@@ -334,3 +334,13 @@ xd-art-cli command NormalMap strength=4 edges=wrap all=true tiles/*.xda -o norma
 Lists the palette of any file Studio opens, one row per color with its index, hex
 value, name and how many pixels of all frames use it. Without `-o` it prints Markdown;
 with it the format comes from the extension. See `docs/studio/ext-palettes.md`.
+
+## extract
+
+    xd-art-cli extract <file> -o out.gpl [--frame N] [--layer NAME]
+                       [--sort seen|lightness|hue|frequency] [--limit N]
+
+Writes the distinct colors the frame shows (or one layer has there) as a palette file
+of any palette format, by the extension. The limit runs from 1 to 256 (256 by default);
+past it the rest are left out with a note on the standard error. See
+`docs/studio/ext-palettes.md`.

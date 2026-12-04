@@ -99,3 +99,20 @@ below shows its ordered patterns from all of the second color to all of the firs
 the 2x2, 4x4 or 8x8 matrix of the color reduction. A click on a pattern makes it the
 brush: the pattern ink with the pair as the drawing and background colors, gaps filled.
 A test checks that the levels run from none of the first color through half to all.
+
+## Palettes from pictures and back
+
+`palops::extract` takes the distinct visible colors of a set of pixels (clear ones
+skipped), at most a limit, in one of four orders: as first met reading row by row, by
+perceptual lightness (darkest first), by hue (grays first, darkest first, then round
+from red through yellow, green and blue), or by frequency (most used first). The order
+is stable: the same picture always gives the same list, ties keep the order first met,
+and the colors a limit leaves out are the last ones in that order, so extractions made
+at different times can be compared line by line. A test checks each order, the limit,
+and that repeating an extraction gives the same list.
+
+The command line extracts from any file Studio opens, from the frame as shown or from
+one layer by name, into any palette format by the output's extension:
+
+    xd-art-cli extract sprite.xda -o colors.gpl --sort hue --limit 32
+    xd-art-cli extract sprite.xda -o hero.hex --layer hero --frame 3

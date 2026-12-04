@@ -806,6 +806,11 @@ pub(crate) static TABLE: &[(&str, &str)] = &[
     ),
     ("exporting {0} of {1}", "exportando {0} de {1}"),
     ("exposure", "exposição"),
+    (
+        "extract needs -o and a palette file",
+        "extract precisa de -o e um arquivo de paleta",
+    ),
+    ("extract needs a file", "extract precisa de um arquivo"),
     ("extrude edges", "estender bordas"),
     ("favorite", "favorita"),
     ("fetch from the network", "buscar na rede"),
@@ -1219,6 +1224,10 @@ pub(crate) static TABLE: &[(&str, &str)] = &[
     ("monochromatic", "monocromática"),
     ("more", "mais"),
     ("more contrast", "mais contraste"),
+    (
+        "more than {0} colors: the rest were left out",
+        "mais de {0} cores: o resto ficou de fora",
+    ),
     ("mortar", "rejunte"),
     (
         "most common color of the area; keeps flat colors",
@@ -1312,6 +1321,7 @@ pub(crate) static TABLE: &[(&str, &str)] = &[
     ("no keys", "sem teclas"),
     ("no layer", "nenhuma camada"),
     ("no layer is active", "nenhuma camada ativa"),
+    ("no layer is called {0}", "nenhuma camada se chama {0}"),
     (
         "no line {0} in the history",
         "não há a linha {0} no histórico",
@@ -2084,6 +2094,10 @@ pub(crate) static TABLE: &[(&str, &str)] = &[
     ("theme", "tema"),
     ("theme: {0}", "tema: {0}"),
     ("then add", "depois somar"),
+    (
+        "there are no visible colors there",
+        "não há cores visíveis ali",
+    ),
     ("there is no text to paste", "não há texto para colar"),
     (
         "these settings as a small JSON file",
@@ -2413,6 +2427,10 @@ pub(crate) static TABLE: &[(&str, &str)] = &[
         "{0} não é um número para --{1}",
     ),
     (
+        "{0} is not a palette format",
+        "{0} não é um formato de paleta",
+    ),
+    (
         "{0} is not a permission; read, write, fetch, serve or run",
         "{0} não é uma permissão; read, write, fetch, serve ou run",
     ),
@@ -2423,6 +2441,10 @@ pub(crate) static TABLE: &[(&str, &str)] = &[
     (
         "{0} is not an origin like 10,4",
         "{0} não é uma origem como 10,4",
+    ),
+    (
+        "{0} is not seen, lightness, hue or frequency",
+        "{0} não é seen, lightness, hue nem frequency",
     ),
     ("{0} ms", "{0} ms"),
     ("{0} ms each, {1} fps", "{0} ms cada, {1} qps"),
