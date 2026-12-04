@@ -67,6 +67,7 @@ pub mod gradient;
 pub mod harmony;
 pub mod hsl;
 pub mod io;
+pub mod manifest;
 pub mod ok;
 pub mod palette;
 pub mod par;

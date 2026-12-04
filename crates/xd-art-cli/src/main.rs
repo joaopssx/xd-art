@@ -8,6 +8,7 @@ mod batch;
 mod convert;
 mod export;
 mod noise;
+mod palette;
 #[cfg(feature = "lua")]
 mod studio;
 
@@ -32,6 +33,7 @@ usage:
   xd-art-cli shell [--on <sprite>] [--allow <list>]
   xd-art-cli export <file> -o <copy> [export options]
   xd-art-cli noise [noise options] <out>   (see docs/cli.md)
+  xd-art-cli manifest <file> [-o out.md|.csv|.json]
   xd-art-cli info <file>...
   xd-art-cli list <palettes|presets|samplers|metrics|dithers>
   xd-art-cli --version
@@ -107,6 +109,7 @@ uso:
   xd-art-cli shell [--on <sprite>] [--allow <lista>]
   xd-art-cli export <arquivo> -o <cópia> [opções de export]
   xd-art-cli noise [opções de ruído] <saída>   (veja docs/cli.md)
+  xd-art-cli manifest <arquivo> [-o saída.md|.csv|.json]
   xd-art-cli info <arquivo>...
   xd-art-cli list <palettes|presets|samplers|metrics|dithers>
   xd-art-cli --version
@@ -458,6 +461,7 @@ fn run() -> Result<bool, Usage> {
             "batch" => batch::run(p),
             "export" => export::run(p),
             "noise" => noise::run(p),
+            "manifest" => palette::manifest(p),
             "info" => {
                 let files: Vec<PathBuf> = p.raw_args()?.map(PathBuf::from).collect();
                 if files.is_empty() {

@@ -18,3 +18,19 @@ writer put them after a hex column, where they were not read back). Tests check 
 the name, columns, colors, color names and metadata come back unchanged, that comments,
 blanks, tabs and Windows line ends are accepted, and that each kind of malformed file
 names the right line.
+
+## Palette manifests
+
+`xd_art_core::manifest` lists a palette as text, one row per color with its index, its
+`#rrggbbaa` value, its name and how many pixels use it, in Markdown (a table under a
+heading), CSV (with a header row, quoted where needed) or JSON (the name and a list of
+colors, a missing name as `null`). A color listed twice in a palette counts its pixels
+on its first place. The command line writes one for any file Studio opens, counting
+the pixels of every frame as shown:
+
+    xd-art-cli manifest sprite.xda                 Markdown to the terminal
+    xd-art-cli manifest sprite.xda -o colors.csv   the format from the extension
+
+A sprite in RGBA mode has an empty palette, so its manifest has no rows. Tests check
+the counts, the hex values and that each format escapes names with commas, quotes and
+bars.

@@ -326,3 +326,11 @@ Normal maps run as the document command `NormalMap` (`strength`, `height`, `edge
 xd-art-cli command NormalMap strength=4 edges=wrap all=true tiles/*.xda -o normals
 ```
 
+
+## manifest
+
+    xd-art-cli manifest <file> [-o out.md|out.csv|out.json]
+
+Lists the palette of any file Studio opens, one row per color with its index, hex
+value, name and how many pixels of all frames use it. Without `-o` it prints Markdown;
+with it the format comes from the extension. See `docs/studio/ext-palettes.md`.

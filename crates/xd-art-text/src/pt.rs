@@ -1144,6 +1144,7 @@ pub(crate) static TABLE: &[(&str, &str)] = &[
     ("make these the palette", "usar como paleta"),
     ("making the picture", "gerando a imagem"),
     ("manage extensions", "gerenciar extensões"),
+    ("manifest needs a file", "manifest precisa de um arquivo"),
     ("marble", "mármore"),
     ("margin", "margem"),
     (
@@ -2328,6 +2329,10 @@ pub(crate) static TABLE: &[(&str, &str)] = &[
     ("{0} is already listening", "{0} já está escutando"),
     ("{0} is already loaded", "{0} já está carregado"),
     ("{0} is listening", "{0} está escutando"),
+    (
+        "{0} is not .md, .csv or .json",
+        "{0} não é .md, .csv nem .json",
+    ),
     (
         "{0} is not a built-in palette and could not be loaded: {1}",
         "{0} não é uma paleta embutida e não pôde ser carregada: {1}",

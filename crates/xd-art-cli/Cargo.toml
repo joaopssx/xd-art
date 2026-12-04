@@ -18,8 +18,10 @@ xd-art-core = { path = "../xd-art-core" }
 xd-art-text = { path = "../xd-art-text" }
 lexopt = "0.3.2"
 xd-art-lua = { path = "../xd-art-lua", optional = true }
-# Studio's documents, for `script`, `command` and `shell` (with `lua`).
-xd-art-doc = { path = "../xd-art-doc", optional = true }
+# Studio's documents, for `script`, `command`, `shell` and `manifest`.
+xd-art-doc = { path = "../xd-art-doc" }
+# Frames flattened, for `manifest`.
+xd-art-paint = { path = "../xd-art-paint" }
 # Studio's file formats, for `export`.
 xd-art-fmt = { path = "../xd-art-fmt" }
 # The noise generators, for `noise`.
@@ -31,7 +33,7 @@ default = ["lua", "jpeg", "webp"]
 jpeg = ["xd-art-fmt/jpeg"]
 webp = ["xd-art-fmt/webp"]
 # Runs Lua scripts with `run` and `--script`. Lua is compiled in, not taken from the system.
-lua = ["dep:xd-art-lua", "dep:xd-art-doc"]
+lua = ["dep:xd-art-lua"]
 # The network for document scripts (`net.fetch`, `net.serve`). Off by default.
 lua-net = ["lua", "xd-art-lua/net"]
 # Lets --lospec download palettes. Off by default, like in the engine.
