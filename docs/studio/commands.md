@@ -156,3 +156,4 @@ window.
 | `Jaggies` | jaggies | interface | none |
 | `RepeatedRegions` | repeated regions | interface | none |
 | `SwapRamps` | swap ramps | interface | none |
+| `HueShiftRamp` | hue shifted ramp | interface | none |

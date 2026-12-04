@@ -242,6 +242,10 @@ pub(crate) static TABLE: &[(&str, &str)] = &[
     ("add color", "adicionar cor"),
     ("add colors", "adicionar cores"),
     ("add reference", "adicionar referência"),
+    (
+        "add the colors to the palette",
+        "acrescentar as cores à paleta",
+    ),
     ("add to palette", "pôr na paleta"),
     ("added at the end", "adicionadas no fim"),
     ("addition", "adição"),
@@ -293,6 +297,10 @@ pub(crate) static TABLE: &[(&str, &str)] = &[
     (
         "area average that keeps edges hard",
         "média da área que mantém as bordas duras",
+    ),
+    (
+        "around the foreground color: shadows lean cool, lights warm",
+        "em torno da cor de frente: sombras puxam para o frio, luzes para o quente",
     ),
     ("as a new palette", "como paleta nova"),
     ("as found", "como encontradas"),
@@ -1011,6 +1019,7 @@ pub(crate) static TABLE: &[(&str, &str)] = &[
     ("hue and saturation", "matiz e saturação"),
     ("hue and saturation filter", "filtro de matiz e saturação"),
     ("hue shift", "desvio de matiz"),
+    ("hue shifted ramp", "rampa com desvio de matiz"),
     ("hue wheel", "roda de matiz"),
     (
         "image only, full screen (escape leaves)",
@@ -1169,6 +1178,7 @@ pub(crate) static TABLE: &[(&str, &str)] = &[
     ("lightness", "luminosidade"),
     ("lightness and color", "luminosidade e cor"),
     ("lightness only", "só a luminosidade"),
+    ("lightness spread", "espalhamento de luminosidade"),
     ("line", "linha"),
     ("line angles", "ângulos de linha"),
     ("line brush", "pincel de linha"),
@@ -1393,6 +1403,7 @@ pub(crate) static TABLE: &[(&str, &str)] = &[
         "no preset named {0}, see `xd-art-cli list presets`",
         "não existe preset chamado {0}, veja `xd-art-cli list presets`",
     ),
+    ("no preview", "sem prévia"),
     ("no profile", "sem perfil"),
     ("no reference", "nenhuma referência"),
     (
@@ -1660,6 +1671,10 @@ pub(crate) static TABLE: &[(&str, &str)] = &[
     ("presets", "predefinições"),
     ("press keys", "pressione as teclas"),
     ("preview", "prévia"),
+    (
+        "preview on the active layer in place of",
+        "prévia na camada ativa no lugar de",
+    ),
     ("preview, click for exact", "prévia, clique para o exato"),
     ("previous frame", "quadro anterior"),
     ("previous frame in the tag", "quadro anterior na etiqueta"),

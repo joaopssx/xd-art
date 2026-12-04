@@ -305,3 +305,10 @@ chosen shift at the ends (never past those hues), lightness spreads by a chosen 
 around the start, and saturation drops a little toward both ends. A test checks that
 the middle step is the starting color, that the ends lean to opposite sides with the
 shadows toward blue, and that it runs darkest first.
+
+"Hue shifted ramp" in the command palette opens the editor on the foreground color: the
+steps (3 to 12), the hue shift at the ends in degrees and the lightness spread, with the
+ramp's swatches. A preview puts the ramp in place of a locked ramp or the shade range on
+the active layer in the frame on screen, live: each change redraws it as one undo step
+replacing the last. "Keep" leaves it, "add the colors to the palette" appends the ramp,
+and "cancel" takes the preview back. Not seen running.

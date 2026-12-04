@@ -154,6 +154,7 @@ command palette (Ctrl+K) runs any of them, with or without keys.
 | jaggies | none | none |
 | repeated regions | none | none |
 | swap ramps | none | none |
+| hue shifted ramp | none | none |
 
 ## Tools
 

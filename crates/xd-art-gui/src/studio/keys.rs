@@ -293,6 +293,8 @@ actions!(
         RepeatedRegions,
         /// Recolor the active layer by swapping one ramp for another, with previews.
         SwapRamps,
+        /// Grow a ramp around the foreground color whose hue moves with the light, previewed on the sprite.
+        HueShiftRamp,
         /// Shift the layer's pixels left, wrapping around the canvas.
         ShiftLeft,
         /// Shift the layer's pixels right, wrapping around the canvas.
@@ -548,6 +550,7 @@ pub const SHORTCUTS: &[(&str, &str, &str)] = &[
     ("", "", mark("jaggies")),
     ("", "", mark("repeated regions")),
     ("", "", mark("swap ramps")),
+    ("", "", mark("hue shifted ramp")),
 ];
 
 /// `docs/studio/shortcuts.md`, made from [`SHORTCUTS`] and the tool keys, so the page
@@ -823,6 +826,7 @@ pub fn command(i: usize) -> Option<Box<dyn Action>> {
         142 => Box::new(Jaggies),
         143 => Box::new(RepeatedRegions),
         144 => Box::new(SwapRamps),
+        145 => Box::new(HueShiftRamp),
         _ => return None,
     })
 }
@@ -1188,6 +1192,7 @@ mod tests {
             ("Jaggies", "jaggies"),
             ("RepeatedRegions", "repeated regions"),
             ("SwapRamps", "swap ramps"),
+            ("HueShiftRamp", "hue shifted ramp"),
         ];
         assert_eq!(pairs.len(), SHORTCUTS.len());
         for (i, (action, label)) in pairs.iter().enumerate() {
