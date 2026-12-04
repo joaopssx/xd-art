@@ -287,6 +287,8 @@ actions!(
         BakeOutline,
         /// Make a shadow of the active layer's silhouette on a new layer under it.
         CastShadow,
+        /// Find irregular steps in the active layer's lines and fix them one by one.
+        Jaggies,
         /// Shift the layer's pixels left, wrapping around the canvas.
         ShiftLeft,
         /// Shift the layer's pixels right, wrapping around the canvas.
@@ -539,6 +541,7 @@ pub const SHORTCUTS: &[(&str, &str, &str)] = &[
     ("", "", mark("linked outline")),
     ("", "", mark("bake the linked outline")),
     ("", "", mark("cast shadow")),
+    ("", "", mark("jaggies")),
 ];
 
 /// `docs/studio/shortcuts.md`, made from [`SHORTCUTS`] and the tool keys, so the page
@@ -811,6 +814,7 @@ pub fn command(i: usize) -> Option<Box<dyn Action>> {
         139 => Box::new(LinkedOutline),
         140 => Box::new(BakeOutline),
         141 => Box::new(CastShadow),
+        142 => Box::new(Jaggies),
         _ => return None,
     })
 }
@@ -1173,6 +1177,7 @@ mod tests {
             ("LinkedOutline", "linked outline"),
             ("BakeOutline", "bake the linked outline"),
             ("CastShadow", "cast shadow"),
+            ("Jaggies", "jaggies"),
         ];
         assert_eq!(pairs.len(), SHORTCUTS.len());
         for (i, (action, label)) in pairs.iter().enumerate() {

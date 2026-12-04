@@ -249,3 +249,9 @@ and suggests a fix for each:
 Tests: a straight line with one pixel moved up a row gives exactly one suggestion, and
 fixing it gives the straight line back with only that pixel moved; a staircase with an L
 gives one corner whose fix leaves none; a 2:1 line and a straight line give nothing.
+
+"Jaggies" in the command palette searches the active layer in the frame on screen and
+opens the review: each suggestion with its kind and place, marked on the canvas by a
+square around the pixel, with "fix" and "leave"; "fix all" fixes every one still
+listed, and "look again" searches again. Each fix is one undo step, after which the
+list is searched again, since a fix moves pixels. Not seen running.

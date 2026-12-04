@@ -53,6 +53,7 @@ pub mod gradedit;
 pub mod gradfilldlg;
 pub mod gradmapdlg;
 pub mod isomode;
+pub mod jagsdlg;
 pub mod labdlg;
 pub mod linked;
 pub mod mixdlg;
@@ -178,6 +179,8 @@ pub struct Studio {
     filter_dlg: Option<filterdlg::FilterDialog>,
     /// The noise generator dialog, when open.
     noise_dlg: Option<noisedlg::NoiseDialog>,
+    /// The jaggies review, when open.
+    jags_dlg: Option<jagsdlg::JagsDialog>,
     /// The cast shadow dialog, when open.
     shadow_dlg: Option<shadowdlg::ShadowDialog>,
     /// The perspective guides dialog, when open.
@@ -423,6 +426,7 @@ impl Studio {
             builtins: None,
             filter_dlg: None,
             noise_dlg: None,
+            jags_dlg: None,
             shadow_dlg: None,
             persp_dlg: None,
             angles_dlg: None,
@@ -1503,6 +1507,7 @@ impl Studio {
             }
         }
         let iso_box = self.iso_preview();
+        let jag_marks = self.jag_marks();
         let Some(doc) = self.docs.get_mut(self.active) else {
             return self.welcome(t, cx);
         };
@@ -1732,6 +1737,18 @@ impl Studio {
                             ..persp_color
                         },
                     );
+                }
+                for &(x, y) in &jag_marks {
+                    let z = cam.zoom.max(2.0);
+                    let r = gpui::Bounds::new(
+                        b.origin
+                            + gpui::point(
+                                px(cam.origin.0 + x as f32 * cam.zoom - z * 0.5),
+                                px(cam.origin.1 + y as f32 * cam.zoom - z * 0.5),
+                            ),
+                        gpui::size(px(cam.zoom + z), px(cam.zoom + z)),
+                    );
+                    window.paint_quad(gpui::outline(r, persp_color, gpui::BorderStyle::Solid));
                 }
                 for &((x, y), c) in &iso_box {
                     let r = gpui::Bounds::new(
@@ -2315,6 +2332,7 @@ impl Render for Studio {
             .on_action(cx.listener(|s, _: &keys::LinkedOutline, _, cx| s.linked_outline(cx)))
             .on_action(cx.listener(|s, _: &keys::BakeOutline, _, cx| s.bake_outline(cx)))
             .on_action(cx.listener(|s, _: &keys::CastShadow, _, cx| s.toggle_shadow_dialog(cx)))
+            .on_action(cx.listener(|s, _: &keys::Jaggies, _, cx| s.toggle_jags_dialog(cx)))
             .on_action(cx.listener(|s, _: &keys::NoiseGenerator, _, cx| {
                 s.toggle_noise_dialog(cx);
             }))
@@ -2602,6 +2620,7 @@ impl Render for Studio {
             .children(self.builtins_view(t, cx).map(gpui::deferred))
             .children(self.filter_view(t, cx).map(gpui::deferred))
             .children(self.noise_view(t, cx).map(gpui::deferred))
+            .children(self.jags_view(t, cx).map(gpui::deferred))
             .children(self.shadow_view(t, cx).map(gpui::deferred))
             .children(self.persp_view(t, cx).map(gpui::deferred))
             .children(self.angles_view(t, cx).map(gpui::deferred))

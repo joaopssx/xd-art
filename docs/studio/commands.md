@@ -153,3 +153,4 @@ window.
 | `LinkedOutline` | linked outline | interface | none |
 | `BakeOutline` | bake the linked outline | interface | none |
 | `CastShadow` | cast shadow | interface | none |
+| `Jaggies` | jaggies | interface | none |
