@@ -110,3 +110,24 @@ alpha and lightness, and snapping.
 "Gradient map" in the command palette opens the dialog: the channel read, invert,
 keep alpha (on to start), keep lightness, snap to the palette and every frame, applied
 to the active layer with the gradient editor's gradient, one undo step per apply.
+
+## Gradient outlines
+
+`xd_art_paint::gradoutline` draws an outline around everything that is not clear, its
+color changing with the distance to the shape: the ring nearest the edge takes the
+gradient's start and the farthest its end. Settings:
+
+- width, 1 to 64 rings;
+- outside (around the shape), inside (within its edge, the canvas border counting as
+  clear) or centered (half each way, the extra ring outside);
+- the distance, which sets the corners and the neighbourhood: Manhattan steps only
+  across and down (the 4-neighbourhood, diamond corners), Chebyshev counts a diagonal
+  step as one (the 8-neighbourhood, square corners), Euclidean measures straight (round
+  corners).
+
+It goes onto a new layer called "outline" above the layer by default, so it can be
+hidden or removed, or baked into the layer itself, inside the selection, as one undo
+step. Tests check that a single pixel gets a symmetric ring of exactly the width with
+the gradient's ends at the nearest and farthest rings for every distance, that one ring
+is 8 pixels for Chebyshev and 4 for Manhattan, that an empty picture gets nothing, that
+an inside outline of a full square is its border, and that the new layer undoes in one.

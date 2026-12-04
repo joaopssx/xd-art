@@ -31,6 +31,7 @@ pub mod fonts;
 pub mod gradfill;
 pub mod gradient;
 pub mod gradmap;
+pub mod gradoutline;
 pub mod ink;
 pub mod labmix;
 pub mod line;
