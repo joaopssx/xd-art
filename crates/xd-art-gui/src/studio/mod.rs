@@ -1502,6 +1502,27 @@ impl Studio {
         };
         let cam = doc.camera;
         let lifted = self.input.floating(doc);
+        // A line's angle and length next to its end while it is dragged.
+        let line_tag = self.input.line_ends().map(|(a, b)| {
+            let r = xd_art_paint::line::readout(a, b);
+            let (x, y) = cam.to_canvas((b.0 as f32 + 1.0, b.1 as f32 + 1.0));
+            div()
+                .absolute()
+                .left(px(x + 6.0))
+                .top(px(y + 6.0))
+                .px_1()
+                .rounded(px(3.0))
+                .bg(gpui::Hsla {
+                    a: 0.85,
+                    ..t.panel.into()
+                })
+                .text_color(t.text)
+                .text_size(theme::size::small())
+                .child(fill(
+                    tr("{0} degrees, {1} px"),
+                    &[&format!("{:.1}", r.degrees), &r.pixels],
+                ))
+        });
         let grips = if self.tools.tool == tool::Tool::Move && !self.input.busy() {
             let reach = (6.0 / cam.zoom).ceil() as i32;
             doc.sprite
@@ -1769,6 +1790,7 @@ impl Studio {
             .children(pivot)
             .children(loupe)
             .children(zoom_box)
+            .children(line_tag)
             .into_any_element()
     }
 }

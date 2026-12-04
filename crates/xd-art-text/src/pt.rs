@@ -2404,6 +2404,7 @@ pub(crate) static TABLE: &[(&str, &str)] = &[
     ("{0} converted, {1} failed", "{0} convertidas, {1} com erro"),
     ("{0} degrees", "{0} graus"),
     ("{0} degrees of hue", "{0} graus de matiz"),
+    ("{0} degrees, {1} px", "{0} graus, {1} px"),
     (
         "{0} documents have unsaved changes:",
         "{0} documentos têm alterações não salvas:",

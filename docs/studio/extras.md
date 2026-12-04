@@ -91,3 +91,15 @@ drawing color; the stroke is still one undo step. An interaction test draws a st
 with the distance mode on an indexed sprite and checks that it is one undo step, that
 every pixel is one of the ramp's colors and that the color moved along it; another
 checks that the curves keep their ends and bend as named.
+
+## Angle and length while drawing lines
+
+Was partial: the status bar showed a line's pixel count, run and rise and angle, and
+Shift snapped lines to the horizontal, vertical, diagonal and 2:1 directions.
+
+Added: `line::readout` measures a line (pixels drawn, center to center length, run,
+rise and the angle counterclockwise from the right), used by the status bar and by a
+small label that now follows the end of a line while it is dragged, with its angle and
+pixel count, just below and right of the end so it does not cover it. A test checks the
+numbers for a 2:1 line (26.565 degrees), a single point and a line straight down. Not
+seen running: the label compiles, its placement was not looked at.

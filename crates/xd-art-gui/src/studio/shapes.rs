@@ -87,6 +87,21 @@ impl Drag {
         drag(self.start, self.end, self.lock, self.centered)
     }
 
+    /// The line being dragged, its end snapped as it will be drawn; `None` for boxes.
+    #[must_use]
+    pub fn line_ends(&self) -> Option<((i32, i32), (i32, i32))> {
+        (self.kind == Kind::Line).then(|| {
+            (
+                self.start,
+                if self.lock {
+                    snap(self.start, self.end)
+                } else {
+                    self.end
+                },
+            )
+        })
+    }
+
     /// What the shape measures, for the status bar: a line's pixel count, its run and
     /// rise and its angle in degrees (counterclockwise from the right, up being
     /// positive); a box's width and height.
@@ -99,13 +114,10 @@ impl Drag {
                 } else {
                     self.end
                 };
-                let (dx, dy) = (end.0 - self.start.0, end.1 - self.start.1);
-                let n = dx.abs().max(dy.abs()) + 1;
-                let deg = f64::from(-dy).atan2(f64::from(dx)).to_degrees();
-                let deg = if deg < 0.0 { deg + 360.0 } else { deg };
+                let r = xd_art_paint::line::readout(self.start, end);
                 xd_art_text::fill(
                     xd_art_text::tr("{0} px, {1} by {2}, {3} degrees"),
-                    &[&n, &dx, &dy, &format!("{deg:.1}")],
+                    &[&r.pixels, &r.run, &-r.rise, &format!("{:.1}", r.degrees)],
                 )
             }
             Kind::Rect | Kind::Ellipse => {

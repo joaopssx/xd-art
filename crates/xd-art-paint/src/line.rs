@@ -59,6 +59,35 @@ const DIRS: [(i32, i32); 16] = [
     (2, -1),
 ];
 
+/// What a line from one pixel to another measures.
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub struct Readout {
+    /// Pixels the line draws, both ends included.
+    pub pixels: u32,
+    /// Its length from center to center.
+    pub length: f64,
+    /// Across, right being positive.
+    pub run: i32,
+    /// Up, which is screen minus y, up being positive.
+    pub rise: i32,
+    /// Its angle in degrees from 0 (to the right) counterclockwise to under 360.
+    pub degrees: f64,
+}
+
+/// What the line from `a` to `b` measures.
+#[must_use]
+pub fn readout(a: (i32, i32), b: (i32, i32)) -> Readout {
+    let (dx, dy) = (b.0 - a.0, b.1 - a.1);
+    let deg = f64::from(-dy).atan2(f64::from(dx)).to_degrees();
+    Readout {
+        pixels: dx.unsigned_abs().max(dy.unsigned_abs()) + 1,
+        length: f64::from(dx).hypot(f64::from(dy)),
+        run: dx,
+        rise: -dy,
+        degrees: if deg < 0.0 { deg + 360.0 } else { deg },
+    }
+}
+
 /// The end point closest to `b` that makes a line from `a` at one of the angles pixel
 /// art likes: horizontal, vertical, the diagonals, and the 2:1 and 1:2 slopes, which
 /// draw as clean steps of two pixels.
@@ -86,6 +115,19 @@ pub fn snap(a: (i32, i32), b: (i32, i32)) -> (i32, i32) {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn readouts_measure_run_rise_length_and_angle() {
+        let r = readout((0, 0), (4, -2));
+        assert_eq!((r.pixels, r.run, r.rise), (5, 4, 2));
+        assert!((r.degrees - 26.565).abs() < 1e-3);
+        assert!((r.length - 20f64.sqrt()).abs() < 1e-9);
+        assert_eq!(readout((3, 3), (3, 3)).pixels, 1);
+        assert!(
+            (readout((0, 0), (0, 5)).degrees - 270.0).abs() < 1e-9,
+            "straight down"
+        );
+    }
 
     #[test]
     fn lines_have_no_gaps_and_no_doubles() {

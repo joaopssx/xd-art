@@ -730,6 +730,14 @@ impl Input {
 
     /// What the shape being dragged measures, for the status bar.
     #[must_use]
+    pub fn line_ends(&self) -> Option<((i32, i32), (i32, i32))> {
+        match &self.active {
+            Active::Shape(d) => d.line_ends(),
+            _ => None,
+        }
+    }
+
+    /// What the gesture in progress measures, for the status bar.
     pub fn measure(&self) -> Option<String> {
         match &self.active {
             Active::Shape(d) => Some(d.measure()),
