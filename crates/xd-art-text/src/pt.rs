@@ -211,6 +211,10 @@ pub(crate) static TABLE: &[(&str, &str)] = &[
     ("a new sprite", "um sprite novo"),
     ("a palette per frame", "uma paleta por quadro"),
     (
+        "a quarter turn needs a square canvas",
+        "um quarto de volta precisa de uma tela quadrada",
+    ),
+    (
         "a script is already running",
         "um script já está em execução",
     ),
@@ -957,6 +961,8 @@ pub(crate) static TABLE: &[(&str, &str)] = &[
     ("into one layer per color", "numa camada por cor"),
     ("invert", "inverter"),
     ("invert filter", "filtro de inverter"),
+    ("invert green", "inverter o verde"),
+    ("invert red", "inverter o vermelho"),
     ("invert the palette", "inverter a paleta"),
     ("invert the pixels", "inverter os pixels"),
     ("invert the selection", "inverter a seleção"),
@@ -1128,7 +1134,9 @@ pub(crate) static TABLE: &[(&str, &str)] = &[
     ("midnight", "meia-noite"),
     ("minutes between backups", "minutos entre cópias"),
     ("mirror", "espelhar"),
+    ("mirror across", "espelhar na horizontal"),
     ("mirror both ways", "espelho nos dois sentidos"),
+    ("mirror down", "espelhar na vertical"),
     ("mirror left-right", "espelho esquerda-direita"),
     ("mirror top-bottom", "espelho cima-baixo"),
     ("mix in", "misturar em"),
@@ -1491,6 +1499,7 @@ pub(crate) static TABLE: &[(&str, &str)] = &[
         "pôr a pixel art numa camada nova",
     ),
     ("quality", "qualidade"),
+    ("quarter turn", "quarto de volta"),
     ("quick actions bar", "barra de ações rápidas"),
     ("quit", "sair"),
     ("radial", "radial"),
@@ -2055,6 +2064,10 @@ pub(crate) static TABLE: &[(&str, &str)] = &[
     ("turn off", "desligar"),
     ("turn on", "ligar"),
     ("turn right", "girar à direita"),
+    (
+        "turn the active layer's normal map",
+        "girar o mapa de normais da camada ativa",
+    ),
     ("type Lua here", "digite Lua aqui"),
     (
         "type a name or link, enter",

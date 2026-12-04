@@ -145,6 +145,33 @@ impl Studio {
         }
     }
 
+    /// Turns the active layer's normal map as `t` says.
+    fn turn_normals(&mut self, t: xd_art_paint::normal::Turn, cx: &mut Context<Self>) {
+        let all = self.normal_dlg.as_ref().is_some_and(|d| d.all_frames);
+        let Some(doc) = self.docs.get_mut(self.active) else {
+            return;
+        };
+        let Some(layer) = doc.layer else {
+            return;
+        };
+        let frames = if all {
+            (0..doc.sprite.frame_count()).collect()
+        } else {
+            vec![doc.frame]
+        };
+        let target = xd_art_paint::filter::Target {
+            layers: vec![layer],
+            frames,
+            ..xd_art_paint::filter::Target::default()
+        };
+        if let Err(e) = xd_art_paint::normal::turn_in(&mut doc.sprite, &target, t) {
+            self.notice = Some(e.to_string().into());
+        }
+        doc.refresh();
+        doc.view.invalidate_all(&doc.sprite);
+        cx.notify();
+    }
+
     /// Makes the normal map on a new layer and closes the dialog.
     fn make_normals(&mut self, cx: &mut Context<Self>) {
         let Some(d) = self.normal_dlg.take() else {
@@ -324,6 +351,30 @@ impl Studio {
                         .child(tr("pick a direction: its color becomes the foreground").to_owned()),
                 )
                 .children(sphere)
+                .child(
+                    div()
+                        .text_color(t.muted)
+                        .child(tr("turn the active layer's normal map").to_owned()),
+                )
+                .child({
+                    use xd_art_paint::normal::Turn;
+                    div().flex().flex_wrap().gap_1().children(
+                        [
+                            (Turn::Quarter, mark("quarter turn")),
+                            (Turn::FlipX, mark("mirror across")),
+                            (Turn::FlipY, mark("mirror down")),
+                            (Turn::InvertX, mark("invert red")),
+                            (Turn::InvertY, mark("invert green")),
+                        ]
+                        .into_iter()
+                        .enumerate()
+                        .map(|(i, (turn, label))| {
+                            form::button(("normal-turn", i), tr(label).to_owned(), t).on_click(
+                                cx.listener(move |st, _, _, cx| st.turn_normals(turn, cx)),
+                            )
+                        }),
+                    )
+                })
                 .child(strength)
                 .child(smooth)
                 .child(height)

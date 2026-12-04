@@ -232,3 +232,16 @@ foreground, so normals can be painted by hand with any tool (with "green points 
 on, the picked color follows that convention too). A test checks that the middle is
 the flat `(128, 128, 255)`, that the right edge leans red and the top green, and that
 the corners are outside.
+
+### Turning normal maps
+
+Rotating or mirroring a normal map like any picture breaks it: the pixels move but the
+directions they store do not, so light comes from the wrong side. `normal::turn` moves
+both. A quarter turn clockwise turns the picture and every stored direction with it (a
+normal pointing right comes to point down); mirroring left to right flips x, top to
+bottom flips y; inverting the red or the green channel flips x or y alone without
+moving pixels, which is also how to go between the two y conventions. The normal map
+dialog has a button for each, on the active layer in the frame on screen or every
+frame, one undo step each; a quarter turn needs a square canvas. Tests check that four
+quarter turns and every other change done twice give the map back exactly, and that a
+normal leaning right leans down after a quarter turn.

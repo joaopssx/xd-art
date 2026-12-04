@@ -291,6 +291,86 @@ pub fn normals_in(
     made
 }
 
+/// A change to a normal map that keeps its meaning: the picture and the directions it
+/// stores move together.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
+pub enum Turn {
+    /// A quarter turn clockwise: the picture turns, and a normal pointing right comes
+    /// to point down.
+    Quarter,
+    /// Mirrored left to right: x changes sign.
+    FlipX,
+    /// Mirrored top to bottom: y changes sign.
+    FlipY,
+    /// Only the red channel inverted: every normal's x changes sign, the picture stays.
+    InvertX,
+    /// Only the green channel inverted: every normal's y changes sign (between the two
+    /// y conventions).
+    InvertY,
+}
+
+/// The stored color `c` with its normal moved as `t` says; clear pixels stay.
+#[must_use]
+pub fn turn_color(c: [u8; 4], t: Turn) -> [u8; 4] {
+    if c[3] == 0 {
+        return c;
+    }
+    let inv = |v: u8| 255 - v;
+    match t {
+        // Up is +y and down is -y, so right (x) turning clockwise becomes down.
+        Turn::Quarter => [c[1], inv(c[0]), c[2], c[3]],
+        Turn::FlipX | Turn::InvertX => [inv(c[0]), c[1], c[2], c[3]],
+        Turn::FlipY | Turn::InvertY => [c[0], inv(c[1]), c[2], c[3]],
+    }
+}
+
+/// `img` (RGBA, a normal map) moved as `t` says. A quarter turn needs a square picture
+/// and gives `None` otherwise.
+#[must_use]
+pub fn turn(img: &Image, t: Turn) -> Option<Image> {
+    let (w, h) = (img.width(), img.height());
+    if t == Turn::Quarter && w != h {
+        return None;
+    }
+    let mut out = img.clone();
+    for y in 0..h {
+        for x in 0..w {
+            // Where this pixel comes from.
+            let (sx, sy) = match t {
+                Turn::Quarter => (y, h - 1 - x),
+                Turn::FlipX => (w - 1 - x, y),
+                Turn::FlipY => (x, h - 1 - y),
+                Turn::InvertX | Turn::InvertY => (x, y),
+            };
+            out.set(
+                x as i32,
+                y as i32,
+                pack(turn_color(unpack(img.at(sx, sy)), t)),
+            );
+        }
+    }
+    Some(out)
+}
+
+/// Moves the normal maps of `target` as `t` says, as one undo step. Returns how many
+/// pixels changed.
+///
+/// # Errors
+///
+/// A quarter turn on a canvas that is not square, a layer that cannot be drawn on, or
+/// a frame past the end.
+pub fn turn_in(s: &mut Sprite, target: &crate::filter::Target, t: Turn) -> Result<usize> {
+    let (w, h) = s.size();
+    if t == Turn::Quarter && w != h {
+        return Err(crate::Error::Doc(xd_art_doc::Error::Invalid(
+            "a quarter turn needs a square canvas",
+        )));
+    }
+    crate::filter::apply(s, "turn normal map", target, |img| {
+        turn(img, t).unwrap_or_else(|| img.clone())
+    })
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -460,5 +540,31 @@ mod tests {
         assert!(right[0] > 230 && right[2] < 200, "leaning right: {right:?}");
         let top = unpack(h.at(16, 1));
         assert!(top[1] > 230, "leaning up: {top:?}");
+    }
+
+    #[test]
+    fn turns_keep_the_meaning_and_come_back() {
+        let bump = normal_map(
+            &picture(6, 6, |x, y| (x * 30 + y * 10) as u8),
+            &Normals::default(),
+        )
+        .unwrap();
+        let mut img = bump.clone();
+        for _ in 0..4 {
+            img = turn(&img, Turn::Quarter).unwrap();
+        }
+        assert_eq!(img, bump, "four quarter turns");
+        for t in [Turn::FlipX, Turn::FlipY, Turn::InvertX, Turn::InvertY] {
+            assert_eq!(
+                turn(&turn(&bump, t).unwrap(), t).unwrap(),
+                bump,
+                "{t:?} twice"
+            );
+        }
+        // A normal leaning right leans down after a quarter turn clockwise.
+        let right = encode([0.6, 0.0, 0.8]);
+        let after = decode(turn_color(right, Turn::Quarter));
+        assert!(after[0].abs() < 0.02 && after[1] < -0.5, "{after:?}");
+        assert!(turn(&picture(3, 2, |_, _| 0), Turn::Quarter).is_none());
     }
 }
