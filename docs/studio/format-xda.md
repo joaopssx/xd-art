@@ -72,6 +72,7 @@ files from earlier builds without the later chunks open the same.
 | `GUID` | only when there are guides: count `u32` and that many x `i32` of the vertical guides, then count `u32` and the y `i32` of the horizontal ones |
 | `GRID` | only when the sprite has a work grid: cell width `u32`, cell height `u32`, offset x `i32`, offset y `i32`, color (4 bytes RGBA, the alpha is the opacity), automatic opacity `u8` |
 | `PRSP` | only when the sprite has perspective guides: mode `u8` (0 one vanishing point, 1 two, 2 the horizon only), flags `u8` (bit 0 shown, bit 1 lines snap), then five `f32` as their IEEE bits in a `u32` each: first point x and y, second point x and y, horizon y |
+| `LINK` | only when the sprite has derived layers: a count `u32`, then for each the derived layer and its source layer (`u32` ids as in `LAYR`), the outline color (4 bytes RGBA), width `u8` (1 to 8) and whether diagonal neighbours count `u8`. Read after the layers; a link to a layer that is not in the file is dropped |
 | `THMB` | frame 0 shrunk to at most 64 pixels on a side (nearest, never enlarged): width `u32`, height `u32`, RGBA bytes. Only for previews; loading ignores it |
 | `REFS` | only when the sprite has reference images. Count `u32`, then per reference: name, kind `u8` (0 linked: a path string; 1 embedded: width `u32`, height `u32` and the RGBA bytes), x `i32`, y `i32`, scale in percent `u16`, opacity `u8`, visible `u8`, locked `u8`. Readers that do not know `REFS` skip it; the picture is the same without it |
 

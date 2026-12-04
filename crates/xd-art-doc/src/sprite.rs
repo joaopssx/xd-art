@@ -53,6 +53,8 @@ pub(crate) struct Structure {
     pub grid: Option<crate::guide::Grid>,
     /// The perspective guides.
     pub perspective: Option<crate::perspective::Perspective>,
+    /// Derived layers and what they come from.
+    pub links: Vec<crate::derived::Link>,
 }
 
 impl Structure {
@@ -192,6 +194,7 @@ impl Sprite {
                 guides: crate::guide::Guides::default(),
                 grid: None,
                 perspective: None,
+                links: Vec::new(),
             },
             images: BTreeMap::new(),
             next_image: 0,

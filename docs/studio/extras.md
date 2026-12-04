@@ -182,3 +182,15 @@ mix; placing it is one undo step on the active layer. Off, the rectangle tool is
 before. A test checks that points snap to the lattice. Not seen running: the grid,
 preview and gesture on the canvas. The tile turn has no button yet; it is in the paint
 crate for scripts and later use.
+
+## Linked outline layers
+
+Was missing (the gradient outline of X5.4 draws once, it does not follow changes).
+
+`xd_art_doc::derived` adds links from a derived layer to the layer it is worked out
+from, here an outline with a color, a width of 1 to 8 pixels and whether diagonal
+neighbours count. The link is saved in `.xda` files (`LINK` chunk, `format-xda.md`) and
+changing it is an undo step; the derived pixels themselves are not: they are worked out
+again from the source after every change, undo and redo, so they always match it.
+Tests check that a link needs both layers and is one undo step, and that a file keeps
+it with the layers it names.

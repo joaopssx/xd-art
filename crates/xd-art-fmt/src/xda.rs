@@ -134,6 +134,9 @@ pub fn save(s: &Sprite) -> Vec<u8> {
     if let Some(d) = perspective(s) {
         w.chunk(*b"PRSP", &d, false);
     }
+    if !s.links().is_empty() {
+        w.chunk(*b"LINK", &links(s), false);
+    }
     let mut meta = Vec::new();
     meta.put_u32(s.meta().len() as u32);
     for (k, v) in s.meta() {
@@ -281,6 +284,22 @@ fn perspective(s: &Sprite) -> Option<Vec<u8>> {
         d.put_u32(v.to_bits());
     }
     Some(d)
+}
+
+/// The links of derived layers: a count, then for each the derived layer and its source
+/// (`u32` ids as in `LAYR`), the color (4 bytes RGBA), the width `u8` and whether
+/// diagonals count `u8`.
+fn links(s: &Sprite) -> Vec<u8> {
+    let mut d = Vec::new();
+    d.put_u32(s.links().len() as u32);
+    for l in s.links() {
+        d.put_u32(l.layer.0);
+        d.put_u32(l.source.0);
+        d.extend(l.color);
+        d.push(l.width);
+        d.push(u8::from(l.eight));
+    }
+    d
 }
 
 fn read_references(s: &mut Sprite, f: &mut Fields, c: &Chunk, limits: &Limits) -> Result<()> {
@@ -510,7 +529,7 @@ impl Reader {
             b"INFO" | b"PALT" | b"FRAM" => 0,
             b"LAYR" | b"IMAG" => 1,
             b"CELS" => 2,
-            b"TREP" | b"LOOP" | b"PIVT" => 4,
+            b"TREP" | b"LOOP" | b"PIVT" | b"LINK" => 4,
             _ => 3,
         };
         let mut chunks: Vec<&Chunk> = chunks.iter().collect();
@@ -570,6 +589,7 @@ impl Reader {
                         auto,
                     }));
                 }
+                b"LINK" => self.links(s, &mut f, c)?,
                 b"PRSP" => {
                     use xd_art_doc::perspective::{Mode, Perspective};
                     let mode = match f.u8()? {
@@ -645,6 +665,28 @@ impl Reader {
         if self.layers.insert(id, new).is_some() {
             return Err(Error::Format(format!("layer {id} twice")));
         }
+        Ok(())
+    }
+
+    fn links(&self, s: &mut Sprite, f: &mut Fields, c: &Chunk) -> Result<()> {
+        let mut links = Vec::new();
+        for _ in 0..count(f, c, 14)? {
+            let (layer, source) = (f.u32()?, f.u32()?);
+            let color = [f.u8()?, f.u8()?, f.u8()?, f.u8()?];
+            let (width, eight) = (f.u8()?, f.u8()? != 0);
+            if let (Some(&layer), Some(&source)) =
+                (self.layers.get(&layer), self.layers.get(&source))
+            {
+                links.push(xd_art_doc::derived::Link {
+                    layer,
+                    source,
+                    color,
+                    width: width.clamp(1, 8),
+                    eight,
+                });
+            }
+        }
+        s.set_links(links);
         Ok(())
     }
 
@@ -1032,6 +1074,31 @@ pub(crate) mod tests {
         assert_eq!(back.guides(), s.guides());
         assert_eq!(back.grid(), Some(grid));
         assert_eq!(load(&plain, &Limits::default()).unwrap().grid(), None);
+    }
+
+    #[test]
+    fn derived_layer_links_are_kept() {
+        let mut s = busy();
+        let src = s.image_layers()[0];
+        let out = s.add_layer("outline", None, 0).unwrap();
+        s.set_links(vec![xd_art_doc::derived::Link {
+            layer: out,
+            source: src,
+            color: [1, 2, 3, 4],
+            width: 3,
+            eight: true,
+        }]);
+        let back = load(&save(&s), &Limits::default()).unwrap();
+        let l = back.links()[0];
+        assert_eq!((l.color, l.width, l.eight), ([1, 2, 3, 4], 3, true));
+        assert_eq!(
+            back.layer(l.layer).map(|x| x.name.as_str()),
+            Some("outline")
+        );
+        assert_eq!(
+            back.layer(l.source).map(|x| x.name.clone()),
+            s.layer(src).map(|x| x.name.clone())
+        );
     }
 
     #[test]

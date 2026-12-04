@@ -19,6 +19,7 @@
 pub mod canvas;
 pub mod cel;
 pub mod color;
+pub mod derived;
 pub mod error;
 pub mod frame;
 pub mod guide;
