@@ -171,6 +171,18 @@ impl Studio {
                     cx,
                 );
             })));
+        let (sm, sv, sp) = form::stepper("normal-smooth", o.smooth.to_string(), t);
+        let smooth = row(mark("smoothing"))
+            .child(sm.on_click(cx.listener(|st, _, _, cx| {
+                st.tweak_normals(
+                    |d| d.normals.smooth = d.normals.smooth.saturating_sub(1),
+                    cx,
+                );
+            })))
+            .child(sv)
+            .child(sp.on_click(cx.listener(|st, _, _, cx| {
+                st.tweak_normals(|d| d.normals.smooth = (d.normals.smooth + 1).min(4), cx);
+            })));
         let edges = row(mark("past the edge"))
             .child(chip(
                 ("normal-edge", 0),
@@ -250,6 +262,7 @@ impl Studio {
             panel("normal-dialog", tr("normal map").to_owned(), 300.0, t)
                 .children(picture)
                 .child(strength)
+                .child(smooth)
                 .child(height)
                 .child(edges)
                 .child(more)

@@ -53,6 +53,9 @@ pub struct Normals {
     pub edges: Edges,
     /// Which channel is the height.
     pub height: Height,
+    /// The heights are smoothed by a box this many pixels on each side (0 to 4)
+    /// before the slope is taken, which softens the steps of pixel art.
+    pub smooth: u8,
 }
 
 impl Default for Normals {
@@ -62,6 +65,7 @@ impl Default for Normals {
             flip_y: false,
             edges: Edges::Clamp,
             height: Height::Luma,
+            smooth: 0,
         }
     }
 }
@@ -117,6 +121,28 @@ fn heights(img: &Image, h: Height) -> Vec<f64> {
         .collect()
 }
 
+/// `hs` (`w` by `h`) averaged over a box `r` pixels on each side, the edges read as
+/// `e` says; `r` of 0 leaves them.
+fn smoothed(hs: &[f64], (w, h): (i64, i64), e: Edges, r: u8) -> Vec<f64> {
+    let r = i64::from(r.min(4));
+    if r == 0 {
+        return hs.to_vec();
+    }
+    let n = ((2 * r + 1) * (2 * r + 1)) as f64;
+    (0..h)
+        .flat_map(|y| (0..w).map(move |x| (x, y)))
+        .map(|(x, y)| {
+            let mut sum = 0.0;
+            for dy in -r..=r {
+                for dx in -r..=r {
+                    sum += hs[(edge(e, y + dy, h) * w + edge(e, x + dx, w)) as usize];
+                }
+            }
+            sum / n
+        })
+        .collect()
+}
+
 /// A unit normal as an opaque color.
 #[must_use]
 pub fn encode(n: [f64; 3]) -> [u8; 4] {
@@ -140,7 +166,7 @@ pub fn decode(c: [u8; 4]) -> [f64; 3] {
 /// The image cannot be made (it has no pixels).
 pub fn normal_map(img: &Image, o: &Normals) -> Result<Image> {
     let (w, h) = (i64::from(img.width()), i64::from(img.height()));
-    let hs = heights(img, o.height);
+    let hs = smoothed(&heights(img, o.height), (w, h), o.edges, o.smooth);
     let at = |x: i64, y: i64| hs[(edge(o.edges, y, h) * w + edge(o.edges, x, w)) as usize];
     let (kx, ky) = (sobel(true), sobel(false));
     let strength = o.strength.clamp(0.0, 16.0);
@@ -356,5 +382,35 @@ mod tests {
     fn colors_go_back_to_unit_normals() {
         let n = decode([128, 128, 255, 255]);
         assert!(n[0].abs() < 0.01 && n[1].abs() < 0.01 && (n[2] - 1.0).abs() < 1e-3);
+    }
+
+    #[test]
+    fn smoothing_softens_a_step() {
+        let step = picture(8, 1, |x, _| if x < 4 { 0 } else { 255 });
+        let sharp = normal_map(&step, &Normals::default()).unwrap();
+        let soft = normal_map(
+            &step,
+            &Normals {
+                smooth: 2,
+                ..Normals::default()
+            },
+        )
+        .unwrap();
+        let lean = |img: &Image, x: u32| 128 - i32::from(unpack(img.at(x, 0))[0]);
+        assert!(
+            lean(&soft, 4) < lean(&sharp, 4),
+            "a gentler slope at the step"
+        );
+        assert!(lean(&soft, 2) > lean(&sharp, 2), "spread over more pixels");
+        let flat = picture(5, 5, |_, _| 77);
+        let n = normal_map(
+            &flat,
+            &Normals {
+                smooth: 3,
+                ..Normals::default()
+            },
+        )
+        .unwrap();
+        assert!(n.pixels().all(|v| unpack(v) == [128, 128, 255, 255]));
     }
 }

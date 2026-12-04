@@ -723,6 +723,12 @@ pub const COMMANDS: &[Command] = &[
                 false,
                 "every frame instead of the one shown",
             ),
+            p(
+                "smooth",
+                Kind::Number,
+                false,
+                "0 to 4 pixels of smoothing, 0 by default",
+            ),
         ],
         run: |c, t| {
             use xd_art_paint::normal::{Edges, Height, Normals, normals_in};
@@ -747,6 +753,10 @@ pub const COMMANDS: &[Command] = &[
                 flip_y: t.get::<Option<bool>>("flip")?.unwrap_or(false),
                 edges,
                 height,
+                smooth: u8::try_from(num(t, "smooth", 0)?)
+                    .ok()
+                    .filter(|v| *v <= 4)
+                    .ok_or_else(|| fail("smooth runs from 0 to 4"))?,
             };
             let mut x = c.borrow_mut();
             let layer = x.layer.ok_or_else(|| fail("no layer is active"))?;

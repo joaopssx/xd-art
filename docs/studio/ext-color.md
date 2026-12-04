@@ -211,3 +211,13 @@ splits of the active layer (with the color limit, 16 to start), and, with layers
 in order from the sprite's list, joining three back into RGB or from L, a and b, and
 interlacing the active layer's rows or columns with the first one picked. Each works
 in the frame on screen or every frame.
+
+## More normal map controls
+
+The normal maps of `ext-wave.md` gained smoothing: the heights are averaged over a box
+of up to 4 pixels on each side before the slope is taken, which softens the hard steps
+of pixel art into rounded bumps; the edges are read the same way as for the slope. The
+strength is the z scale of the surface: how tall a height of 1 is against a pixel's
+width. Smoothing is in the normal map dialog, and `NormalMap` takes `smooth` (0 to 4)
+from scripts and the command line. A test checks that smoothing spreads a step over
+more pixels with a gentler slope, and that a flat picture stays flat.
