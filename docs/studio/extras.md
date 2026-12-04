@@ -65,3 +65,19 @@ renamed and removed. Each change to the ramps is one undo step. A test checks th
 shading along a ramp of indices 6, 2, 4 takes 2 to 4, holds at 4, goes back to 6, leaves
 a color outside the ramp, and that an empty ramp changes nothing; every ink is also
 checked to give valid values in every color mode.
+
+## Brush that follows the ramp
+
+Was missing: speed only changed the brush size (pressure from speed).
+
+`xd_art_paint::rampbrush` picks each point's color from a ramp of palette colors instead
+of fading with transparency. The driving value, 0 to 1, is the stroke's speed (slow is
+the ramp's start, fast its end), the pressure (light is the start), or the distance
+travelled (once along the ramp every so many pixels, then again). It goes through a
+response curve (the color curves' kind of curve) and is squeezed between a low and a
+high limit before it picks the entry. Pen pressure is not reported by the framework yet
+(`docs/decisions.md`), so without it the pressure mode uses pressure made from speed;
+that decision is the same as for the pressure brush. Tests check that the picks span
+the ramp, that the limits cut its ends off, that the curve shapes the value, that
+standing still gives the start and fast strokes the end, that the distance mode goes
+round, and that a given pressure picks the matching end.
