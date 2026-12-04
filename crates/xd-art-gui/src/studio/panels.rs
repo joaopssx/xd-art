@@ -28,6 +28,8 @@ pub enum Drag {
     Rail((f32, f32)),
     /// A part of the color window.
     ColorWheel(super::colorwin::Part),
+    /// Key `i` of the gradient editor's bar.
+    GradientKey(usize),
     /// The color window, held this far from its corner.
     ColorWindow((f32, f32)),
     /// The color window's size handle: where the drag started and the size then.
@@ -79,6 +81,7 @@ impl Studio {
             Drag::Minimap => self.minimap_at(e.position, cx),
             Drag::CurvePoint(i) => self.curve_drag(i, e.position, cx),
             Drag::ColorWheel(part) => self.color_window_at(part, e.position, cx),
+            Drag::GradientKey(i) => self.gradient_drag(i, e.position, cx),
             d @ (Drag::ColorWindow(_) | Drag::ColorWindowSize(..)) => {
                 self.color_window_drag(d, e.position);
             }

@@ -31,3 +31,19 @@ Each key says how the segment after it moves toward the next key: evenly, smooth
 key's color holds right up to the next key, which gives hard bands. The ends of a
 segment stay exact whatever the easing, which a test checks along with step holding
 and "in" being darker in the middle of a black to gray segment.
+
+## The gradient editor
+
+"Gradient editor" in the command palette opens the gradient the gradient tools use, on
+a bar drawn from the gradient itself with a marker for each key. Dragging a marker
+moves its key (keys stay in order, so one dragged past another trades places), a
+double click on the bar adds a key in the foreground color, and a right click on a
+marker removes it (the last key stays). The chosen key's position can be typed in
+percent, it can take the foreground color, and its easing is chosen next to it. The
+color space is chosen for the whole gradient.
+
+Gradients are kept by name with "save as...", in `gradients.json` next to the config
+file, read when the editor opens; a click on a saved one makes it the gradient being
+edited, which every gradient tool then uses. Saving under a name already there
+replaces it. A test checks that a gradient goes through its JSON and back unchanged,
+and that a file with bad values reads as the defaults instead of failing.
