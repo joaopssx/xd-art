@@ -63,6 +63,7 @@ pub mod color;
 pub mod dither;
 pub mod error;
 pub mod export;
+pub mod gradient;
 pub mod harmony;
 pub mod hsl;
 pub mod io;
