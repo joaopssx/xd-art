@@ -43,6 +43,14 @@ pub enum Ink {
         /// Steps to move toward the second end of the ramp (negative: toward the first).
         step: i8,
     },
+    /// Like [`Ink::Shade`], along a locked ramp: any palette indices in their order
+    /// (see `xd_art_core::ramps`), held at its ends.
+    ShadeAlong {
+        /// The ramp's palette indices, darkest first.
+        ramp: Vec<u8>,
+        /// Steps to move toward the ramp's end (negative: toward its start).
+        step: i8,
+    },
     /// Only pixels of exactly one value change, to the drawing color.
     Replace {
         /// The value to replace.
@@ -123,7 +131,15 @@ impl Ink {
                     old
                 }
             }
-            Self::Shade { ramp, step } => shade(s, old, *ramp, *step),
+            Self::Shade { ramp, step } => {
+                let ids: Vec<u8> = if ramp.0 <= ramp.1 {
+                    (ramp.0..=ramp.1).collect()
+                } else {
+                    (ramp.1..=ramp.0).rev().collect()
+                };
+                shade(s, old, &ids, *step)
+            }
+            Self::ShadeAlong { ramp, step } => shade(s, old, ramp, *step),
             Self::Replace { from } => {
                 if old == *from {
                     color
@@ -147,21 +163,20 @@ impl Ink {
 }
 
 /// `old` moved `step` places along the palette ramp `ramp`.
-fn shade(s: &Sprite, old: u32, ramp: (u8, u8), step: i8) -> u32 {
+fn shade(s: &Sprite, old: u32, ramp: &[u8], step: i8) -> u32 {
     let was = s.rgba(old);
     if was[3] == 0 {
         return old;
     }
-    let ids: Vec<u8> = if ramp.0 <= ramp.1 {
-        (ramp.0..=ramp.1).collect()
-    } else {
-        (ramp.1..=ramp.0).rev().collect()
-    };
     let p = s.palette();
-    let ids: Vec<u8> = ids
-        .into_iter()
+    let ids: Vec<u8> = ramp
+        .iter()
+        .copied()
         .filter(|&i| usize::from(i) < p.len())
         .collect();
+    if ids.is_empty() {
+        return old;
+    }
     let at = if s.mode() == ColorMode::Indexed {
         ids.iter().position(|&i| u32::from(i) == old)
     } else {
@@ -224,6 +239,10 @@ mod tests {
             Ink::Shade {
                 ramp: (5, 1),
                 step: -2,
+            },
+            Ink::ShadeAlong {
+                ramp: vec![6, 2, 4, 200],
+                step: 1,
             },
             Ink::Replace { from: 2 },
             Ink::Pattern {
@@ -417,5 +436,38 @@ mod tests {
             "transparent stays"
         );
         assert_eq!(Ink::LockAlpha.apply(&s, (0, 0), 1, 1, 0), 1);
+    }
+
+    #[test]
+    fn shading_along_a_locked_ramp_steps_and_holds() {
+        let mut s = Sprite::new(1, 1, ColorMode::Indexed).unwrap();
+        let pal: Vec<[u8; 4]> = (0..8u8).map(|i| [i * 30, i * 30, i * 30, 255]).collect();
+        s.set_palette(xd_art_doc::palette::Palette::new(pal.iter().copied()))
+            .unwrap();
+        let lighter = Ink::ShadeAlong {
+            ramp: vec![6, 2, 4],
+            step: 1,
+        };
+        let darker = Ink::ShadeAlong {
+            ramp: vec![6, 2, 4],
+            step: -1,
+        };
+        assert_eq!(
+            lighter.apply(&s, (0, 0), 2, 0, 0),
+            4,
+            "the middle goes to the next"
+        );
+        assert_eq!(lighter.apply(&s, (0, 0), 4, 0, 0), 4, "the end stays");
+        assert_eq!(darker.apply(&s, (0, 0), 2, 0, 0), 6);
+        assert_eq!(
+            lighter.apply(&s, (0, 0), 5, 0, 0),
+            5,
+            "not in the ramp: unchanged"
+        );
+        let empty = Ink::ShadeAlong {
+            ramp: vec![],
+            step: 1,
+        };
+        assert_eq!(empty.apply(&s, (0, 0), 3, 0, 0), 3);
     }
 }

@@ -62,6 +62,7 @@ pub mod outlinedlg;
 pub mod overlays;
 pub mod paltoolsdlg;
 pub mod profiledlg;
+pub mod rampsui;
 pub mod splitdlg;
 pub mod timegraddlg;
 

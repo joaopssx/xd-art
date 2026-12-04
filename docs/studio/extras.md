@@ -52,3 +52,16 @@ without a new part of the file format. Tests check that lightening a color in th
 middle gives the next one and the end stays, stepping back, the text form (names lose
 `=`, `;` and line breaks; parts that do not read are skipped), toggling an index in and
 out, and following a palette change.
+
+The shade ink follows a locked ramp with the new `Ink::ShadeAlong`: each stroke moves a
+pixel one step along the ramp's indices in their order (lighter toward the end, darker
+toward the start), holding at the ends; a pixel whose color is not in the ramp stays
+(in RGBA and gray sprites the closest ramp color is the starting point, as with the
+range). The shade options in the inks panel list "the range" and every ramp of the
+document: picking one makes shading follow it. "New ramp from the range" turns the
+current range into a ramp; with a ramp picked, "current color in or out" adds the
+foreground color's palette entry at the ramp's end or takes it out, and the ramp can be
+renamed and removed. Each change to the ramps is one undo step. A test checks that
+shading along a ramp of indices 6, 2, 4 takes 2 to 4, holds at 4, goes back to 6, leaves
+a color outside the ramp, and that an empty ramp changes nothing; every ink is also
+checked to give valid values in every color mode.

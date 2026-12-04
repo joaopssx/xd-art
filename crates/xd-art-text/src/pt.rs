@@ -647,6 +647,7 @@ pub(crate) static TABLE: &[(&str, &str)] = &[
     ),
     ("crop to the selection", "recortar na seleção"),
     ("crt curve", "curva de CRT"),
+    ("current color in or out", "cor atual entra ou sai"),
     ("curve", "curva"),
     ("curves", "curvas"),
     ("curves filter", "filtro de curvas"),
@@ -1280,6 +1281,10 @@ pub(crate) static TABLE: &[(&str, &str)] = &[
         "novos sprites indexados começam com esta paleta",
     ),
     ("new layer", "nova camada"),
+    (
+        "new ramp from the range",
+        "nova rampa a partir do intervalo",
+    ),
     ("new slice", "novo slice"),
     ("new sprite", "sprite novo"),
     (
@@ -1775,6 +1780,7 @@ pub(crate) static TABLE: &[(&str, &str)] = &[
     ("set the pivot", "definir o pivô"),
     ("settings", "configurações"),
     ("shade", "sombrear"),
+    ("shade along", "sombrear ao longo de"),
     ("shades", "sombras"),
     ("shape", "formato"),
     ("sharpen", "nitidez"),
@@ -2085,6 +2091,7 @@ pub(crate) static TABLE: &[(&str, &str)] = &[
         "the pixels change; the palette stays",
         "os pixels mudam; a paleta fica",
     ),
+    ("the range", "o intervalo"),
     ("the reference is locked", "a referência está travada"),
     (
         "the result, scaled, with the effects below",
@@ -2344,6 +2351,7 @@ pub(crate) static TABLE: &[(&str, &str)] = &[
         "{0} ({1} colors) from lospec.com",
         "{0} ({1} cores) do lospec.com",
     ),
+    ("{0} ({1})", "{0} ({1})"),
     ("{0} KB", "{0} KB"),
     ("{0} MB", "{0} MB"),
     ("{0} MiB", "{0} MiB"),

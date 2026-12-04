@@ -64,6 +64,8 @@ pub enum Target {
     GradientAt,
     /// The name a gradient is saved under.
     GradientName,
+    /// The new name of the locked ramp shading follows.
+    RampName,
 }
 
 /// An open field.
@@ -191,6 +193,7 @@ impl Studio {
             Target::NoisePreset => self.save_noise_preset(&f.text, cx),
             Target::GradientAt => self.gradient_typed(&f.text, cx),
             Target::GradientName => self.save_gradient(&f.text, cx),
+            Target::RampName => self.rename_ramp(&f.text, cx),
             Target::KernelWeight(_) | Target::KernelDivisor | Target::KernelBias => {
                 self.kernel_typed(&f.target, &f.text, cx);
             }

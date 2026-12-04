@@ -81,6 +81,28 @@ pub struct InkSettings {
     pub density: u8,
     /// Patterns put the background color between dots instead of leaving them.
     pub fill_gaps: bool,
+    /// Shade along this locked ramp of the document (its place in the list) instead of
+    /// the range.
+    pub locked: Option<u8>,
+}
+
+/// The locked ramps of `doc`, from its metadata.
+#[must_use]
+pub fn doc_ramps(doc: &Session) -> Vec<xd_art_core::ramps::Ramp> {
+    doc.sprite
+        .meta()
+        .iter()
+        .find(|(k, _)| k == xd_art_core::ramps::META_KEY)
+        .map(|(_, v)| xd_art_core::ramps::decode(v))
+        .unwrap_or_default()
+}
+
+/// Keeps `ramps` in `doc`'s metadata, as one undo step.
+pub fn set_doc_ramps(doc: &mut Session, ramps: &[xd_art_core::ramps::Ramp]) {
+    doc.sprite.set_meta(
+        xd_art_core::ramps::META_KEY,
+        &xd_art_core::ramps::encode(ramps),
+    );
 }
 
 impl Default for InkSettings {
@@ -92,6 +114,7 @@ impl Default for InkSettings {
             matrix: DitherMode::Bayer4,
             density: 128,
             fill_gaps: false,
+            locked: None,
         }
     }
 }
@@ -104,6 +127,16 @@ impl InkSettings {
             Kind::Alpha => Ink::Alpha,
             Kind::LockAlpha => Ink::LockAlpha,
             Kind::CopyAlpha => Ink::CopyAlpha,
+            Kind::Shade
+                if let Some(r) = self
+                    .locked
+                    .and_then(|i| doc_ramps(doc).into_iter().nth(usize::from(i))) =>
+            {
+                Ink::ShadeAlong {
+                    ramp: r.indices,
+                    step: if self.lighter { 1 } else { -1 },
+                }
+            }
             Kind::Shade => {
                 let last = doc.sprite.palette().len().saturating_sub(1).min(255) as u8;
                 Ink::Shade {
@@ -199,6 +232,7 @@ impl Studio {
         match ink.kind {
             Kind::Shade => {
                 body = body
+                    .child(self.locked_ramps_view(t, cx))
                     .child(super::optbar::stepper(
                         "ramp-from",
                         mark("from color"),
