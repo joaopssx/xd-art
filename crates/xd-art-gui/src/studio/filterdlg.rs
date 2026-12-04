@@ -40,6 +40,8 @@ pub enum Kind {
     Adjust,
     /// Reduce colors.
     Reduce,
+    /// Invert in LAB.
+    LabInvert,
 }
 
 impl Kind {
@@ -55,6 +57,7 @@ impl Kind {
             Self::Hue => mark("hue and saturation"),
             Self::Adjust => mark("color adjust"),
             Self::Reduce => mark("reduce colors"),
+            Self::LabInvert => mark("lab invert"),
         }
     }
 
@@ -70,6 +73,7 @@ impl Kind {
             Filter::Hue(..) => Self::Hue,
             Filter::Adjust(_) => Self::Adjust,
             Filter::Reduce(..) => Self::Reduce,
+            Filter::LabInvert(_) => Self::LabInvert,
         }
     }
 
@@ -89,6 +93,7 @@ impl Kind {
                 xd_art_paint::reduce::Reduce::default(),
                 xd_art_paint::reduce::Source::default(),
             ),
+            Self::LabInvert => Filter::LabInvert(xd_art_paint::filter::lab::Flip::default()),
         }
     }
 }
@@ -1145,6 +1150,30 @@ impl Studio {
                     ));
                 }
             }
+            Filter::LabInvert(flip) => {
+                use xd_art_paint::filter::lab::Flip;
+                for (i, (f, label)) in [
+                    (Flip::Lightness, mark("lightness only")),
+                    (Flip::Color, mark("color only")),
+                    (Flip::All, mark("lightness and color")),
+                ]
+                .into_iter()
+                .enumerate()
+                {
+                    out.push(chip(
+                        ("lab-flip", i),
+                        tr(label).to_owned(),
+                        *flip == f,
+                        t,
+                        cx,
+                        move |d, _| {
+                            if let Filter::LabInvert(x) = &mut d.filter {
+                                *x = f;
+                            }
+                        },
+                    ));
+                }
+            }
         }
         out
     }
@@ -1406,6 +1435,7 @@ mod tests {
             Kind::Hue,
             Kind::Adjust,
             Kind::Reduce,
+            Kind::LabInvert,
         ] {
             assert_eq!(Kind::of(&k.start([1; 4], [2; 4])), k);
         }

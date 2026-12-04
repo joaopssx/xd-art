@@ -265,3 +265,16 @@ goes back down.
 The dialog ("color adjust filter" in the command palette) has a stepper for each value
 and "soft contrast curve" for the S curve, with the live preview and "hold to see the
 original" every filter has.
+
+## Invert in LAB
+
+`filter::lab` inverts in CIELAB instead of RGB: the lightness only (`L` becomes
+`100 - L`, the hue stays, so dark becomes light without turning orange into blue), the
+color only (`a` and `b` change sign, each hue becomes its opposite at the same
+lightness; grays stay), or all three. Colors sRGB cannot show after the flip keep
+lightness and hue and lose chroma. That happens often: on a grid of 216 colors about
+140 lose some on the first flip, because the opposite of a strong sRGB color often
+lies outside sRGB, so those do not come back exactly. The others come back within 2
+steps (lightness), 6 (color) and 4 (all), the 8-bit rounding in between, which the
+tests check. In an indexed sprite the palette is inverted. "Lab invert filter" in the
+command palette has the three choices.

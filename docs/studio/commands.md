@@ -135,3 +135,4 @@ window.
 | `AlphaTools` | alpha and masks | interface | none |
 | `AdjustFilter` | color adjust filter | interface | none |
 | `ReduceColors` | reduce colors | interface | none |
+| `LabInvertFilter` | lab invert filter | interface | none |

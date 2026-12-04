@@ -18,6 +18,7 @@ pub mod curve;
 pub mod hue;
 pub mod invert;
 pub mod kernels;
+pub mod lab;
 pub mod median;
 pub mod replace;
 
@@ -125,6 +126,8 @@ pub enum Filter {
     Adjust(adjust::Adjust),
     /// Fewer colors, dithered, and where the palette comes from.
     Reduce(crate::reduce::Reduce, crate::reduce::Source),
+    /// Inversion in CIELAB.
+    LabInvert(lab::Flip),
 }
 
 impl Filter {
@@ -140,6 +143,7 @@ impl Filter {
             Self::Hue(..) => "hue and saturation",
             Self::Adjust(_) => "color adjust",
             Self::Reduce(..) => "reduce colors",
+            Self::LabInvert(_) => "lab invert",
         }
     }
 
@@ -167,6 +171,7 @@ impl Filter {
                     crate::reduce::reduce(img, &palette, r)
                 })
             }
+            Self::LabInvert(flip) => lab::invert_in(s, target, *flip),
         }
     }
 }
