@@ -285,3 +285,10 @@ darker; ramps of other lengths meet by relative place. Other colors are left, an
 is kept. Tests: swapping a ramp for another and back gives the picture back exactly,
 other colors stay, ramps of three and five meet at the ends and the middle, and alpha
 is kept.
+
+"Swap ramps" in the command palette opens the dialog: the source ramp is picked among
+the document's locked ramps (`Locked ramps` above) or the shade range, and the active
+cel is shown recolored with every other ramp side by side as variants; a click on one
+applies it to the active layer in the frame on screen or every frame, as one undo step.
+The previews are made again only when the source ramp, the frame or the document
+changes. Not seen running.

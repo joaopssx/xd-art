@@ -1727,6 +1727,10 @@ pub(crate) static TABLE: &[(&str, &str)] = &[
     ("replace palette", "trocar paleta"),
     ("replace the background color", "substituir a cor de fundo"),
     (
+        "replace the colors of this ramp",
+        "substituir as cores desta rampa",
+    ),
+    (
         "replacing, pixels keep their colors",
         "substituindo, os pixels mantêm suas cores",
     ),
@@ -2033,6 +2037,7 @@ pub(crate) static TABLE: &[(&str, &str)] = &[
     ("swap", "trocar"),
     ("swap colors", "trocar as cores"),
     ("swap foreground and background", "trocar frente e fundo"),
+    ("swap ramps", "trocar rampas"),
     ("swatch size", "tamanho da amostra"),
     (
         "swatches needs -o and a .png file",
@@ -2174,6 +2179,7 @@ pub(crate) static TABLE: &[(&str, &str)] = &[
         "os retoques são de outro tamanho de saída: limpe-os para pintar aqui",
     ),
     ("the selection", "a seleção"),
+    ("the shade range", "o intervalo de sombreamento"),
     (
         "the size of all the interface's text; boxes keep their size",
         "o tamanho de todo o texto da interface; as caixas ficam do mesmo tamanho",
@@ -2400,6 +2406,10 @@ pub(crate) static TABLE: &[(&str, &str)] = &[
     (
         "with Shift, lines lock to these angles (0 to 90 degrees, used in every direction)",
         "com Shift, as linhas travam nestes ângulos (0 a 90 graus, usados em todas as direções)",
+    ),
+    (
+        "with another, by place: {0} variants, click one to apply",
+        "por outra, por posição: {0} variantes, clique numa para aplicar",
     ),
     ("without duplicates", "sem duplicatas"),
     ("work grid", "grade de trabalho"),

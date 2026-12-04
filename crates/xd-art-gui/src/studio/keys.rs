@@ -291,6 +291,8 @@ actions!(
         Jaggies,
         /// Find copies of the selected region and carry an edit to all of them.
         RepeatedRegions,
+        /// Recolor the active layer by swapping one ramp for another, with previews.
+        SwapRamps,
         /// Shift the layer's pixels left, wrapping around the canvas.
         ShiftLeft,
         /// Shift the layer's pixels right, wrapping around the canvas.
@@ -545,6 +547,7 @@ pub const SHORTCUTS: &[(&str, &str, &str)] = &[
     ("", "", mark("cast shadow")),
     ("", "", mark("jaggies")),
     ("", "", mark("repeated regions")),
+    ("", "", mark("swap ramps")),
 ];
 
 /// `docs/studio/shortcuts.md`, made from [`SHORTCUTS`] and the tool keys, so the page
@@ -819,6 +822,7 @@ pub fn command(i: usize) -> Option<Box<dyn Action>> {
         141 => Box::new(CastShadow),
         142 => Box::new(Jaggies),
         143 => Box::new(RepeatedRegions),
+        144 => Box::new(SwapRamps),
         _ => return None,
     })
 }
@@ -1183,6 +1187,7 @@ mod tests {
             ("CastShadow", "cast shadow"),
             ("Jaggies", "jaggies"),
             ("RepeatedRegions", "repeated regions"),
+            ("SwapRamps", "swap ramps"),
         ];
         assert_eq!(pairs.len(), SHORTCUTS.len());
         for (i, (action, label)) in pairs.iter().enumerate() {

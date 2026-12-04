@@ -69,6 +69,7 @@ pub mod perspdlg;
 pub mod profiledlg;
 pub mod rampbrushdlg;
 pub mod rampsui;
+pub mod rampswapdlg;
 pub mod repeatsdlg;
 pub mod shadowdlg;
 pub mod splitdlg;
@@ -180,6 +181,8 @@ pub struct Studio {
     filter_dlg: Option<filterdlg::FilterDialog>,
     /// The noise generator dialog, when open.
     noise_dlg: Option<noisedlg::NoiseDialog>,
+    /// The ramp swap dialog, when open.
+    rampswap_dlg: Option<rampswapdlg::RampSwapDialog>,
     /// The repeated regions dialog, when open.
     repeats_dlg: Option<repeatsdlg::RepeatsDialog>,
     /// The jaggies review, when open.
@@ -429,6 +432,7 @@ impl Studio {
             builtins: None,
             filter_dlg: None,
             noise_dlg: None,
+            rampswap_dlg: None,
             repeats_dlg: None,
             jags_dlg: None,
             shadow_dlg: None,
@@ -2352,6 +2356,7 @@ impl Render for Studio {
             .on_action(
                 cx.listener(|s, _: &keys::RepeatedRegions, _, cx| s.toggle_repeats_dialog(cx)),
             )
+            .on_action(cx.listener(|s, _: &keys::SwapRamps, _, cx| s.toggle_rampswap_dialog(cx)))
             .on_action(cx.listener(|s, _: &keys::NoiseGenerator, _, cx| {
                 s.toggle_noise_dialog(cx);
             }))
@@ -2639,6 +2644,7 @@ impl Render for Studio {
             .children(self.builtins_view(t, cx).map(gpui::deferred))
             .children(self.filter_view(t, cx).map(gpui::deferred))
             .children(self.noise_view(t, cx).map(gpui::deferred))
+            .children(self.rampswap_view(t, cx).map(gpui::deferred))
             .children(self.repeats_view(t, cx).map(gpui::deferred))
             .children(self.jags_view(t, cx).map(gpui::deferred))
             .children(self.shadow_view(t, cx).map(gpui::deferred))
