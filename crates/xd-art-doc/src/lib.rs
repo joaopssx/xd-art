@@ -26,6 +26,7 @@ pub mod history;
 pub mod image;
 pub mod layer;
 pub mod palette;
+pub mod perspective;
 pub mod reference;
 pub mod selection;
 pub mod slice;

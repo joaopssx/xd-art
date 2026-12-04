@@ -51,6 +51,8 @@ pub(crate) struct Structure {
     pub guides: crate::guide::Guides,
     /// The work grid.
     pub grid: Option<crate::guide::Grid>,
+    /// The perspective guides.
+    pub perspective: Option<crate::perspective::Perspective>,
 }
 
 impl Structure {
@@ -189,6 +191,7 @@ impl Sprite {
                 pivot: None,
                 guides: crate::guide::Guides::default(),
                 grid: None,
+                perspective: None,
             },
             images: BTreeMap::new(),
             next_image: 0,

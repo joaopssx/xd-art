@@ -120,3 +120,13 @@ pixels (with an odd count the line's single pixel sits in the middle, as `line` 
 every line symmetric); the default list matches the old snapping; any other angle lands
 near it; the text reads back; and the preferences keep the list and give older files
 the defaults.
+
+## Perspective guides
+
+Was missing. `xd_art_doc::perspective` adds perspective guides to the document: one
+vanishing point, two on the horizon, or the horizon alone, with whether they are shown
+and whether lines snap to them. Points are in sprite pixels and may lie outside the
+canvas, which is usual for two points; moving the horizon moves the points with it.
+They are saved in `.xda` files in a `PRSP` chunk (`format-xda.md`), never change a
+pixel, and each change is an undo step. Tests check the undo step, the horizon, and
+that a file keeps them exactly (a file without them has no such chunk).

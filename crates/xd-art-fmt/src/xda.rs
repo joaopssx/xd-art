@@ -131,6 +131,9 @@ pub fn save(s: &Sprite) -> Vec<u8> {
         d.push(u8::from(g.auto));
         w.chunk(*b"GRID", &d, false);
     }
+    if let Some(d) = perspective(s) {
+        w.chunk(*b"PRSP", &d, false);
+    }
     let mut meta = Vec::new();
     meta.put_u32(s.meta().len() as u32);
     for (k, v) in s.meta() {
@@ -258,6 +261,26 @@ fn references(s: &Sprite) -> Vec<u8> {
         d.extend_from_slice(&[r.opacity, u8::from(r.visible), u8::from(r.locked)]);
     }
     d
+}
+
+/// The perspective guides' chunk, when there are any: the mode (0 one point, 1 two,
+/// 2 horizon), flags (bit 0 shown, bit 1 snapping), then the points and the horizon as
+/// `f32` bits: a.x, a.y, b.x, b.y, horizon.
+fn perspective(s: &Sprite) -> Option<Vec<u8>> {
+    use xd_art_doc::perspective::Mode;
+    let p = s.perspective()?;
+    let mut d = vec![
+        match p.mode {
+            Mode::One => 0,
+            Mode::Two => 1,
+            Mode::Horizon => 2,
+        },
+        u8::from(p.shown) | u8::from(p.snap) << 1,
+    ];
+    for v in [p.a.0, p.a.1, p.b.0, p.b.1, p.horizon] {
+        d.put_u32(v.to_bits());
+    }
+    Some(d)
 }
 
 fn read_references(s: &mut Sprite, f: &mut Fields, c: &Chunk, limits: &Limits) -> Result<()> {
@@ -546,6 +569,29 @@ impl Reader {
                         color,
                         auto,
                     }));
+                }
+                b"PRSP" => {
+                    use xd_art_doc::perspective::{Mode, Perspective};
+                    let mode = match f.u8()? {
+                        0 => Mode::One,
+                        1 => Mode::Two,
+                        _ => Mode::Horizon,
+                    };
+                    let flags = f.u8()?;
+                    let mut v = [0f32; 5];
+                    for x in &mut v {
+                        *x = f32::from_bits(f.u32()?);
+                    }
+                    if v.iter().all(|x| x.is_finite()) {
+                        s.set_perspective(Some(Perspective {
+                            mode,
+                            a: (v[0], v[1]),
+                            b: (v[2], v[3]),
+                            horizon: v[4],
+                            shown: flags & 1 != 0,
+                            snap: flags & 2 != 0,
+                        }));
+                    }
                 }
                 b"REFS" => read_references(s, &mut f, c, limits)?,
                 b"META" => {
@@ -986,6 +1032,19 @@ pub(crate) mod tests {
         assert_eq!(back.guides(), s.guides());
         assert_eq!(back.grid(), Some(grid));
         assert_eq!(load(&plain, &Limits::default()).unwrap().grid(), None);
+    }
+
+    #[test]
+    fn perspective_guides_are_kept() {
+        use xd_art_doc::perspective::{Mode, Perspective};
+        let mut s = busy();
+        assert!(!save(&s).windows(4).any(|w| w == b"PRSP"));
+        let mut p = Perspective::for_canvas(40, 30, Mode::Two);
+        p.a = (-17.25, 9.5);
+        p.snap = false;
+        s.set_perspective(Some(p));
+        let back = load(&save(&s), &Limits::default()).unwrap();
+        assert_eq!(back.perspective(), Some(p));
     }
 
     #[test]
