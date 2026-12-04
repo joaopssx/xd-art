@@ -172,3 +172,13 @@ two across, a box without height having only a top; a drag giving the same box f
 either corner; the mouse gesture from ground to height to placing; and a tile colored by
 its nearest corner showing, after a turn, the previous corner's color on at least 80% of
 its pixels while staying a diamond.
+
+"Isometric mode" in the command palette turns it on or off with one click. On, it
+picks the rectangle tool, draws the 2:1 grid over the canvas (a line every 4 ground
+steps each way), snaps presses to the grid's points, and makes the rectangle tool draw
+boxes with the mouse gesture above, the box shown on the canvas while it is set. The top
+takes the foreground color, the left face the background color and the right face their
+mix; placing it is one undo step on the active layer. Off, the rectangle tool is as
+before. A test checks that points snap to the lattice. Not seen running: the grid,
+preview and gesture on the canvas. The tile turn has no button yet; it is in the paint
+crate for scripts and later use.

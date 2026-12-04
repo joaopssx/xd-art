@@ -1059,6 +1059,7 @@ pub(crate) static TABLE: &[(&str, &str)] = &[
     ("invert the pixels", "inverter os pixels"),
     ("invert the selection", "inverter a seleção"),
     ("invert the wheel", "inverter a roda"),
+    ("isometric mode", "modo isométrico"),
     (
         "it changed since it was allowed, so it asks again",
         "ele mudou desde que foi permitido, então pede de novo",

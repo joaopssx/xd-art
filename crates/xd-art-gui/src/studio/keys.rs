@@ -279,6 +279,8 @@ actions!(
         LineAngles,
         /// Set up vanishing points and a horizon that lines follow.
         PerspectiveGuides,
+        /// Turn the 2:1 isometric grid, snapping and box drawing on or off.
+        IsometricMode,
         /// Shift the layer's pixels left, wrapping around the canvas.
         ShiftLeft,
         /// Shift the layer's pixels right, wrapping around the canvas.
@@ -527,6 +529,7 @@ pub const SHORTCUTS: &[(&str, &str, &str)] = &[
     ("", "", mark("ramp brush")),
     ("", "", mark("line angles")),
     ("", "", mark("perspective guides")),
+    ("", "", mark("isometric mode")),
 ];
 
 /// `docs/studio/shortcuts.md`, made from [`SHORTCUTS`] and the tool keys, so the page
@@ -795,6 +798,7 @@ pub fn command(i: usize) -> Option<Box<dyn Action>> {
         135 => Box::new(RampBrush),
         136 => Box::new(LineAngles),
         137 => Box::new(PerspectiveGuides),
+        138 => Box::new(IsometricMode),
         _ => return None,
     })
 }
@@ -1153,6 +1157,7 @@ mod tests {
             ("RampBrush", "ramp brush"),
             ("LineAngles", "line angles"),
             ("PerspectiveGuides", "perspective guides"),
+            ("IsometricMode", "isometric mode"),
         ];
         assert_eq!(pairs.len(), SHORTCUTS.len());
         for (i, (action, label)) in pairs.iter().enumerate() {

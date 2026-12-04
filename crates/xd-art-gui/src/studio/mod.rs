@@ -52,6 +52,7 @@ pub mod colorplot;
 pub mod gradedit;
 pub mod gradfilldlg;
 pub mod gradmapdlg;
+pub mod isomode;
 pub mod labdlg;
 pub mod mixdlg;
 pub mod newdlg;
@@ -199,6 +200,10 @@ pub struct Studio {
     gradient: gradedit::Editing,
     /// A drag of the perspective guides has made its first change.
     persp_dragging: bool,
+    /// Isometric mode: the 2:1 grid, snapping and boxes with the rectangle tool.
+    iso_mode: bool,
+    /// The isometric box being drawn.
+    iso_gesture: xd_art_paint::iso::Gesture,
     /// The channels dialog, when open.
     split_dlg: Option<splitdlg::SplitDialog>,
     /// The alpha tools dialog, when open.
@@ -426,6 +431,8 @@ impl Studio {
             fill_dlg: None,
             gradient: gradedit::Editing::default(),
             persp_dragging: false,
+            iso_mode: false,
+            iso_gesture: xd_art_paint::iso::Gesture::Idle,
             split_dlg: None,
             alpha_dlg: None,
             profile_dlg: None,
@@ -1091,6 +1098,9 @@ impl Studio {
         if self.grab_persp(p.at, cx) {
             return;
         }
+        if button == input::Button::Primary && self.iso_press(p.at, cx) {
+            return;
+        }
         if self.place_sprite_pivot((p.at.0.floor() as i32, p.at.1.floor() as i32), cx) {
             return;
         }
@@ -1143,6 +1153,11 @@ impl Studio {
             }
             return true;
         }
+        if let Some(p) = self.pointer(e.position, input::Button::Primary, e.modifiers)
+            && self.iso_move(p.at, cx)
+        {
+            return true;
+        }
         if !self.input.busy() {
             return false;
         }
@@ -1162,6 +1177,11 @@ impl Studio {
             if let Some(p) = self.pointer(e.position, input::Button::Primary, e.modifiers) {
                 self.script_release(&p, cx);
             }
+            return;
+        }
+        if let Some(p) = self.pointer(e.position, input::Button::Primary, e.modifiers)
+            && self.iso_release(p.at, cx)
+        {
             return;
         }
         if !self.input.busy() {
@@ -1464,6 +1484,7 @@ impl Studio {
                 window.request_animation_frame();
             }
         }
+        let iso_box = self.iso_preview();
         let Some(doc) = self.docs.get_mut(self.active) else {
             return self.welcome(t, cx);
         };
@@ -1520,6 +1541,7 @@ impl Studio {
         };
         let cam = doc.camera;
         let persp = doc.sprite.perspective().filter(|p| p.shown);
+        let iso_grid = self.iso_mode.then(|| doc.sprite.size());
         let lifted = self.input.floating(doc);
         // A line's angle and length next to its end while it is dragged.
         let line_tag = self.input.line_ends().map(|(a, b)| {
@@ -1680,6 +1702,37 @@ impl Studio {
             move |b: gpui::Bounds<gpui::Pixels>, window: &mut Window, _: &mut gpui::App| {
                 if let Some(p) = &persp {
                     perspdlg::paint(p, cam, b, window, persp_color);
+                }
+                if let Some(size) = iso_grid {
+                    isomode::paint_grid(
+                        cam,
+                        size,
+                        b,
+                        window,
+                        gpui::Hsla {
+                            a: 0.25,
+                            ..persp_color
+                        },
+                    );
+                }
+                for &((x, y), c) in &iso_box {
+                    let r = gpui::Bounds::new(
+                        b.origin
+                            + gpui::point(
+                                px(cam.origin.0 + x as f32 * cam.zoom),
+                                px(cam.origin.1 + y as f32 * cam.zoom),
+                            ),
+                        gpui::size(px(cam.zoom), px(cam.zoom)),
+                    );
+                    window.paint_quad(gpui::fill(
+                        r,
+                        gpui::Rgba {
+                            r: f32::from(c[0]) / 255.0,
+                            g: f32::from(c[1]) / 255.0,
+                            b: f32::from(c[2]) / 255.0,
+                            a: 0.8,
+                        },
+                    ));
                 }
                 for (x, y, n) in preview {
                     let at = gpui::point(
@@ -2240,6 +2293,7 @@ impl Render for Studio {
             .on_action(
                 cx.listener(|s, _: &keys::PerspectiveGuides, _, cx| s.toggle_persp_dialog(cx)),
             )
+            .on_action(cx.listener(|s, _: &keys::IsometricMode, _, cx| s.toggle_iso(cx)))
             .on_action(cx.listener(|s, _: &keys::NoiseGenerator, _, cx| {
                 s.toggle_noise_dialog(cx);
             }))

@@ -149,3 +149,4 @@ window.
 | `RampBrush` | ramp brush | interface | none |
 | `LineAngles` | line angles | interface | none |
 | `PerspectiveGuides` | perspective guides | interface | none |
+| `IsometricMode` | isometric mode | interface | none |

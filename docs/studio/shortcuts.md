@@ -147,6 +147,7 @@ command palette (Ctrl+K) runs any of them, with or without keys.
 | ramp brush | none | none |
 | line angles | none | none |
 | perspective guides | none | none |
+| isometric mode | none | none |
 
 ## Tools
 
