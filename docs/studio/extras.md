@@ -1,0 +1,33 @@
+# Extras
+
+Ideas beyond the extensions. Each section says what was already there when the idea
+came up (has, partial or missing) and what it added.
+
+## Pixel art rotation
+
+Was partial: Studio already turned the selection or the cel by any angle with two
+methods side by side in the rotate dialog: nearest neighbour, and xd-art's own pixel
+art method (`scale::rotate_clean`), which enlarges four times with Scale2x done twice,
+turns there and brings each 4x4 block back to the drawn value seen most often in it
+when it covers a quarter of the block, so a one pixel line (a four pixel band at that
+size) does not break apart, and no new colors appear.
+
+Added:
+
+- A multiple of 90 degrees is now an exact quarter turn in the pixel art method too,
+  so four of them give the image back pixel for pixel (before, the enlarging and
+  reduction could move details at exact quarters).
+- `scale::rotate_same_size` turns around the canvas center keeping the canvas size,
+  cutting the corners that leave it.
+- `RotateBy` for scripts and the command line, on the active layer in the frame shown
+  or every frame, `method` `pixelart` (the default) or `nearest`:
+
+      app.command('RotateBy', { degrees = 30, all = true })
+      xd-art-cli command RotateBy degrees=30 sprite.xda
+
+  On a canvas that is not square, a quarter turn cuts what leaves the canvas, so only
+  half turns come back exactly there.
+
+Tests: four clean quarter turns give the image back; a one pixel line going down to
+the right, turned 45 degrees, stands upright in one piece with no gap along it and
+about the diagonal's length; same size turns; and the script command.

@@ -61,7 +61,7 @@ window.
 | `ShiftRightFar` | shift the layer's pixels right by 8 | interface | none |
 | `ShiftUpFar` | shift the layer's pixels up by 8 | interface | none |
 | `ShiftDownFar` | shift the layer's pixels down by 8 | interface | none |
-| `RotateBy` | rotate by any angle | interface | none |
+| `RotateBy` | rotate by any angle | document | `degrees` (number, required): clockwise; `method` (text): pixelart (the default, keeps thin lines whole) or nearest; `all` (bool): every frame instead of the one shown |
 | `SpriteFromSelection` | new sprite from the selection, every frame | interface | none |
 | `SpriteProperties` | sprite properties | interface | none |
 | `DuplicateSprite` | duplicate sprite | document | none |

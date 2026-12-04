@@ -160,6 +160,33 @@ pub fn rotate(img: &Image, degrees: f64, clear: u32) -> Result<Image> {
     turn_into(img, degrees, clear, nw, nh)
 }
 
+/// `img` turned by `degrees` clockwise around its center on a canvas of its own size
+/// (corners that leave it are cut, uncovered places are `clear`), by the pixel art
+/// method of [`rotate_clean`] or by nearest neighbour.
+///
+/// # Errors
+///
+/// The turned image is too large.
+pub fn rotate_same_size(img: &Image, degrees: f64, clean: bool, clear: u32) -> Result<Image> {
+    let big = if clean {
+        rotate_clean(img, degrees, clear)?
+    } else {
+        rotate(img, degrees, clear)?
+    };
+    let mut out = Image::new(img.width(), img.height(), img.mode())?;
+    out.fill(clear);
+    let ox = (i64::from(big.width()) - i64::from(img.width())) / 2;
+    let oy = (i64::from(big.height()) - i64::from(img.height())) / 2;
+    for y in 0..img.height() {
+        for x in 0..img.width() {
+            if let Some(v) = big.get((i64::from(x) + ox) as i32, (i64::from(y) + oy) as i32) {
+                out.set(x as i32, y as i32, v);
+            }
+        }
+    }
+    Ok(out)
+}
+
 /// The size an image of `w` by `h` takes turned by `degrees`.
 fn turned_size(w: u32, h: u32, degrees: f64) -> (u32, u32) {
     let (sin, cos) = degrees.to_radians().sin_cos();
@@ -201,13 +228,18 @@ fn turn_into(img: &Image, degrees: f64, clear: u32, nw: u32, nh: u32) -> Result<
 /// stays `clear` otherwise. A one pixel line is a four pixel band at that size, so it
 /// does not break into pieces. Every value in the result is one
 /// of the source's, so an indexed image gets no new colors. The size is that of
-/// [`rotate`].
+/// [`rotate`]. A multiple of 90 degrees is an exact quarter turn, pixel for pixel, so
+/// four of them give the image back.
 ///
 /// # Errors
 ///
 /// The result is too large.
 pub fn rotate_clean(img: &Image, degrees: f64, clear: u32) -> Result<Image> {
     const K: u32 = 4;
+    let quarters = degrees / 90.0;
+    if (quarters - quarters.round()).abs() < 1e-9 {
+        return Ok(img.rotated(quarters.round().rem_euclid(4.0) as u8));
+    }
     let (nw, nh) = turned_size(img.width(), img.height(), degrees);
     let big = scale2x(&scale2x(img)?)?;
     let turned = turn_into(&big, degrees, clear, nw * K, nh * K)?;
@@ -595,6 +627,53 @@ mod tests {
         }
         // No turn gives the image back.
         assert_eq!(rotate_clean(&img, 0.0, 0).unwrap(), img);
+    }
+
+    #[test]
+    fn clean_quarter_turns_are_exact_and_a_diagonal_line_stays_whole() {
+        let img = image(&["1203", "0450", "6007"]);
+        let mut t = img.clone();
+        for _ in 0..4 {
+            t = rotate_clean(&t, 90.0, 0).unwrap();
+        }
+        assert_eq!(t, img, "four quarter turns");
+        assert_eq!(rotate_clean(&img, -270.0, 0).unwrap(), img.rotated(1));
+        // A one pixel line going down to the right, turned 45 degrees clockwise,
+        // stands upright in one piece.
+        let mut diag = Image::new(10, 10, ColorMode::Indexed).unwrap();
+        for i in 0..10 {
+            diag.set(i, i, 1);
+        }
+        let up = rotate_clean(&diag, 45.0, 0).unwrap();
+        let on = |x: u32, y: u32| up.at(x, y) != 0;
+        let cols: Vec<u32> = (0..up.width())
+            .filter(|&x| (0..up.height()).any(|y| on(x, y)))
+            .collect();
+        assert!(
+            !cols.is_empty() && cols.len() <= 2,
+            "upright: columns {cols:?}"
+        );
+        let rows: Vec<u32> = (0..up.height())
+            .filter(|&y| (0..up.width()).any(|x| on(x, y)))
+            .collect();
+        assert!(
+            rows.windows(2).all(|w| w[1] == w[0] + 1),
+            "no gap along it: {rows:?}"
+        );
+        assert!(
+            rows.len() >= 12,
+            "about the diagonal's length: {}",
+            rows.len()
+        );
+    }
+
+    #[test]
+    fn same_size_turns_keep_the_canvas() {
+        let img = image(&["1200", "3400", "0000", "0000"]);
+        let half = rotate_same_size(&img, 180.0, true, 0).unwrap();
+        assert_eq!(half, img.rotated(2));
+        let tilted = rotate_same_size(&img, 30.0, false, 0).unwrap();
+        assert_eq!((tilted.width(), tilted.height()), (4, 4));
     }
 
     #[test]

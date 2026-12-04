@@ -700,6 +700,54 @@ pub const COMMANDS: &[Command] = &[
         },
     },
     Command {
+        name: "RotateBy",
+        about: "turns the active layer by any angle around the canvas center, keeping the canvas",
+        params: &[
+            p("degrees", Kind::Number, true, "clockwise"),
+            p(
+                "method",
+                Kind::Text,
+                false,
+                "pixelart (the default, keeps thin lines whole) or nearest",
+            ),
+            p(
+                "all",
+                Kind::Bool,
+                false,
+                "every frame instead of the one shown",
+            ),
+        ],
+        run: |c, t| {
+            let degrees: f64 = t.get("degrees")?;
+            if !degrees.is_finite() {
+                return Err(fail("degrees must be a number"));
+            }
+            let clean = match t.get::<Option<String>>("method")?.as_deref() {
+                None | Some("pixelart") => true,
+                Some("nearest") => false,
+                Some(_) => return Err(fail("method is pixelart or nearest")),
+            };
+            let mut x = c.borrow_mut();
+            let layer = x.layer.ok_or_else(|| fail("no layer is active"))?;
+            let frames: Vec<usize> = if t.get::<Option<bool>>("all")?.unwrap_or(false) {
+                (0..x.sprite.frame_count()).collect()
+            } else {
+                vec![x.frame]
+            };
+            let target = xd_art_paint::filter::Target {
+                layers: vec![layer],
+                frames,
+                ..xd_art_paint::filter::Target::default()
+            };
+            xd_art_paint::filter::apply(&mut x.sprite, "rotate", &target, |img| {
+                xd_art_paint::scale::rotate_same_size(img, degrees, clean, 0)
+                    .unwrap_or_else(|_| img.clone())
+            })
+            .map_err(|e| fail(format!("rotate: {e}")))?;
+            Ok(())
+        },
+    },
+    Command {
         name: "NormalMap",
         about: "makes the active layer's normal map on a new layer above it",
         params: &[
@@ -955,6 +1003,30 @@ mod tests {
         assert_eq!(o.log, ["1\tnormals"]);
         let f = go("app.command('NormalMap', { height = 'blue' })").unwrap_err();
         assert!(f.message.contains("height is"), "{}", f.message);
+    }
+
+    #[test]
+    fn rotation_keeps_the_canvas_and_half_turns_are_exact() {
+        let o = go(r"
+            local img = image.new(4, 3)
+            img:set(0, 0, color.rgba(255, 0, 0))
+            sprite:newCel(sprite.layer, sprite.frame, img)
+            local red = color.rgba(255, 0, 0)
+            app.command('RotateBy', { degrees = 180 })
+            local c = sprite:cel(sprite.layer, sprite.frame)
+            print(c.image:get(3 - c.x, 2 - c.y) == red)
+            app.command('RotateBy', { degrees = 180, method = 'nearest' })
+            c = sprite:cel(sprite.layer, sprite.frame)
+            print(c.image:get(0 - c.x, 0 - c.y) == red)
+        ")
+        .unwrap();
+        assert_eq!(
+            o.log,
+            ["true", "true"],
+            "half a turn takes the corner across and back"
+        );
+        let f = go("app.command('RotateBy', { degrees = 5, method = 'smooth' })").unwrap_err();
+        assert!(f.message.contains("method is"), "{}", f.message);
     }
 
     #[test]
