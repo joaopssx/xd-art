@@ -790,6 +790,7 @@ pub(crate) static TABLE: &[(&str, &str)] = &[
     ("escape closes", "esc fecha"),
     ("even", "uniforme"),
     ("even levels", "níveis iguais"),
+    ("every 15 degrees", "a cada 15 graus"),
     (
         "every action's keys, to see and change",
         "as teclas de cada ação, para ver e mudar",
@@ -1147,6 +1148,7 @@ pub(crate) static TABLE: &[(&str, &str)] = &[
     ("lightness and color", "luminosidade e cor"),
     ("lightness only", "só a luminosidade"),
     ("line", "linha"),
+    ("line angles", "ângulos de linha"),
     ("line brush", "pincel de linha"),
     ("linear", "linear"),
     ("linear light", "luz linear"),
@@ -1324,6 +1326,10 @@ pub(crate) static TABLE: &[(&str, &str)] = &[
         "próximo modo ladrilhado: na horizontal, na vertical, nos dois, desligado",
     ),
     ("no", "não"),
+    (
+        "no angle from 0 to 90 in that",
+        "nenhum ângulo de 0 a 90 nisso",
+    ),
     ("no background layer", "sem camada de fundo"),
     ("no cel here", "nenhum cel aqui"),
     ("no cels copied", "nenhum cel copiado"),
@@ -1458,6 +1464,10 @@ pub(crate) static TABLE: &[(&str, &str)] = &[
         "only PNG images can be pasted",
         "só imagens PNG podem ser coladas",
     ),
+    (
+        "only flat, upright and diagonal",
+        "só horizontal, vertical e diagonal",
+    ),
     ("only inside the selection", "só dentro da seleção"),
     ("only joined", "só as ligadas"),
     (
@@ -1589,6 +1599,10 @@ pub(crate) static TABLE: &[(&str, &str)] = &[
     ("pivot", "pivô"),
     ("pivot at {0}, {1}", "pivô em {0}, {1}"),
     ("pixel art", "pixel art"),
+    (
+        "pixel art: flat, 2:1, diagonal, 1:2, upright",
+        "pixel art: horizontal, 2:1, diagonal, 1:2, vertical",
+    ),
     ("pixel grid", "grade de pixels"),
     ("pixel memory", "memória dos pixels"),
     ("pixel perfect", "pixel perfeito"),
@@ -2333,6 +2347,10 @@ pub(crate) static TABLE: &[(&str, &str)] = &[
     ("whole wheel", "roda inteira"),
     ("width", "largura"),
     ("window", "janela"),
+    (
+        "with Shift, lines lock to these angles (0 to 90 degrees, used in every direction)",
+        "com Shift, as linhas travam nestes ângulos (0 a 90 graus, usados em todas as direções)",
+    ),
     ("without duplicates", "sem duplicatas"),
     ("work grid", "grade de trabalho"),
     ("work grid settings", "ajustes da grade de trabalho"),
@@ -2369,6 +2387,7 @@ pub(crate) static TABLE: &[(&str, &str)] = &[
     ("{0} MB", "{0} MB"),
     ("{0} MiB", "{0} MiB"),
     ("{0} and {1} more", "{0} e mais {1}"),
+    ("{0} angles", "{0} ângulos"),
     ("{0} asks to:", "{0} pede para:"),
     ("{0} bytes", "{0} bytes"),
     ("{0} cells of {1} x {2}", "{0} células de {1} x {2}"),

@@ -66,6 +66,8 @@ pub enum Target {
     GradientName,
     /// The new name of the locked ramp shading follows.
     RampName,
+    /// The angles lines lock to.
+    LineAngles,
 }
 
 /// An open field.
@@ -194,6 +196,7 @@ impl Studio {
             Target::GradientAt => self.gradient_typed(&f.text, cx),
             Target::GradientName => self.save_gradient(&f.text, cx),
             Target::RampName => self.rename_ramp(&f.text, cx),
+            Target::LineAngles => self.typed_line_angles(&f.text, cx),
             Target::KernelWeight(_) | Target::KernelDivisor | Target::KernelBias => {
                 self.kernel_typed(&f.target, &f.text, cx);
             }

@@ -112,9 +112,129 @@ pub fn snap(a: (i32, i32), b: (i32, i32)) -> (i32, i32) {
     (a.0 + best.0 * k, a.1 + best.1 * k)
 }
 
+/// The angles lines lock to by default, in degrees from 0 to 90, each also used in the
+/// other three quarters: flat, 2:1, the diagonal, 1:2 and upright.
+pub const ANGLES: [f64; 5] = [0.0, 26.565, 45.0, 63.435, 90.0];
+
+/// The whole number step `(run, rise)` of at most 8 each way whose angle is within a
+/// hundredth of a degree of `deg` (0 to 90), so that a line at that angle draws as
+/// clean repeating steps; `None` when no small step is that close.
+#[must_use]
+pub fn clean_step(deg: f64) -> Option<(i32, i32)> {
+    for run in 0..=8i32 {
+        for rise in 0..=8i32 {
+            if (run, rise) == (0, 0) || num_gcd(run, rise) != 1 {
+                continue;
+            }
+            let a = f64::from(rise).atan2(f64::from(run)).to_degrees();
+            if (a - deg).abs() < 0.01 {
+                return Some((run, rise));
+            }
+        }
+    }
+    None
+}
+
+fn num_gcd(a: i32, b: i32) -> i32 {
+    if b == 0 { a.abs() } else { num_gcd(b, a % b) }
+}
+
+/// A direction to snap to, its whole number step when it has one, and its fit.
+type Candidate = ((f64, f64), Option<(i32, i32)>, f64);
+
+/// The end point closest to `b` that makes a line from `a` at one of `angles` (degrees,
+/// 0 to 90, mirrored into every quarter). An angle with a small whole number step (see
+/// [`clean_step`]) ends on a whole number of those steps, so 26.565 degrees gives exact
+/// 2:1 stairs; any other angle ends on the pixel nearest the exact direction. No angles
+/// leave `b` as it is.
+#[must_use]
+pub fn snap_to(a: (i32, i32), b: (i32, i32), angles: &[f64]) -> (i32, i32) {
+    let (dx, dy) = (b.0 - a.0, b.1 - a.1);
+    if (dx, dy) == (0, 0) || angles.is_empty() {
+        return b;
+    }
+    let len = f64::from(dx).hypot(f64::from(dy));
+    // Directions with screen y down; up is minus y.
+    // The best direction so far, its whole number step if any, and how well it fits.
+    let mut best: Option<Candidate> = None;
+    for &deg in angles {
+        let deg = deg.clamp(0.0, 90.0);
+        let step = clean_step(deg);
+        let (c, s) = (deg.to_radians().cos(), deg.to_radians().sin());
+        for (sx, sy) in [(1.0, 1.0), (-1.0, 1.0), (1.0, -1.0), (-1.0, -1.0)] {
+            let dir = (c * sx, -s * sy);
+            let cos = (dir.0 * f64::from(dx) + dir.1 * f64::from(dy)) / len;
+            if best.is_none_or(|(_, _, bc)| cos > bc + 1e-12) {
+                let st = step.map(|(r, u)| (r * sx as i32, -u * sy as i32));
+                best = Some((dir, st, cos));
+            }
+        }
+    }
+    let Some((dir, step, _)) = best else { return b };
+    match step {
+        Some(st) => {
+            let k = (len / f64::from(st.0).hypot(f64::from(st.1))).round() as i32;
+            (a.0 + st.0 * k, a.1 + st.1 * k)
+        }
+        None => (
+            a.0 + (dir.0 * len).round() as i32,
+            a.1 + (dir.1 * len).round() as i32,
+        ),
+    }
+}
+
+/// Angles from text: numbers from 0 to 90 separated by commas, spaces or semicolons;
+/// others are left out, the rest sorted with repeats dropped.
+#[must_use]
+pub fn parse_angles(text: &str) -> Vec<f64> {
+    let mut v: Vec<f64> = text
+        .split([',', ';', ' '])
+        .filter_map(|s| s.trim().parse::<f64>().ok())
+        .filter(|a| (0.0..=90.0).contains(a))
+        .collect();
+    v.sort_by(f64::total_cmp);
+    v.dedup_by(|a, b| (*a - *b).abs() < 1e-6);
+    v
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn a_lock_at_26_565_degrees_draws_2_to_1_stairs() {
+        assert_eq!(clean_step(26.565), Some((2, 1)));
+        assert_eq!(clean_step(63.435), Some((1, 2)));
+        assert_eq!(clean_step(30.0), None);
+        let end = snap_to((0, 0), (11, -4), &[26.565]);
+        assert_eq!(end, (10, -5), "five 2:1 steps up and to the right");
+        // Rows of two pixels; with an odd count, `line` puts the single one in the
+        // middle so the line stays symmetric.
+        let px = line((0, 0), end);
+        let rows: Vec<usize> = (0..=5)
+            .map(|r| px.iter().filter(|p| p.1 == -r).count())
+            .collect();
+        assert_eq!(rows, [2, 2, 2, 1, 2, 2]);
+        assert_eq!(
+            snap_to((0, 0), (-9, 4), &[26.565]),
+            (-8, 4),
+            "the other quarters too"
+        );
+    }
+
+    #[test]
+    fn any_angle_list_and_parsing() {
+        assert_eq!(snap_to((0, 0), (10, 1), &ANGLES), snap((0, 0), (10, 1)));
+        assert_eq!(snap_to((0, 0), (9, 8), &ANGLES), snap((0, 0), (9, 8)));
+        let e = snap_to((0, 0), (10, -5), &[30.0]);
+        let deg = f64::from(-e.1).atan2(f64::from(e.0)).to_degrees();
+        assert!((deg - 30.0).abs() < 4.0, "{e:?}");
+        assert_eq!(snap_to((0, 0), (7, 3), &[]), (7, 3));
+        assert_eq!(
+            parse_angles("45, 0;90 x 120 26.565 45"),
+            vec![0.0, 26.565, 45.0, 90.0]
+        );
+    }
 
     #[test]
     fn readouts_measure_run_rise_length_and_angle() {

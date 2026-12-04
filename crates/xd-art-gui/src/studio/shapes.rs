@@ -5,7 +5,7 @@
 //! undo step, with the brush (outlines) or pixel by pixel (filled shapes).
 
 use xd_art_doc::image::Rect;
-use xd_art_paint::line::{line, snap};
+use xd_art_paint::line::{line, snap_to};
 use xd_art_paint::shape::{drag, ellipse, rect};
 use xd_art_paint::stroke::{Options, Stroke};
 
@@ -53,6 +53,8 @@ pub struct Drag {
     pub radius: u32,
     /// Stroke options for drawing it.
     pub opts: Options,
+    /// The angles a locked line snaps to (see `line::snap_to`).
+    pub angles: Vec<f64>,
 }
 
 impl Drag {
@@ -67,7 +69,13 @@ impl Drag {
             filled,
             radius,
             opts,
+            angles: xd_art_paint::line::ANGLES.to_vec(),
         }
+    }
+
+    /// The end with the lock applied.
+    fn snapped(&self) -> (i32, i32) {
+        snap_to(self.start, self.end, &self.angles)
     }
 
     /// Follows the pointer.
@@ -93,11 +101,7 @@ impl Drag {
         (self.kind == Kind::Line).then(|| {
             (
                 self.start,
-                if self.lock {
-                    snap(self.start, self.end)
-                } else {
-                    self.end
-                },
+                if self.lock { self.snapped() } else { self.end },
             )
         })
     }
@@ -109,11 +113,7 @@ impl Drag {
     pub fn measure(&self) -> String {
         match self.kind {
             Kind::Line => {
-                let end = if self.lock {
-                    snap(self.start, self.end)
-                } else {
-                    self.end
-                };
+                let end = if self.lock { self.snapped() } else { self.end };
                 let r = xd_art_paint::line::readout(self.start, end);
                 xd_art_text::fill(
                     xd_art_text::tr("{0} px, {1} by {2}, {3} degrees"),
@@ -132,11 +132,7 @@ impl Drag {
     pub fn points(&self) -> (Vec<(i32, i32)>, bool) {
         match self.kind {
             Kind::Line => {
-                let end = if self.lock {
-                    snap(self.start, self.end)
-                } else {
-                    self.end
-                };
+                let end = if self.lock { self.snapped() } else { self.end };
                 (line(self.start, end), false)
             }
             Kind::Rect => (rect(self.area(), self.filled, self.radius), self.filled),

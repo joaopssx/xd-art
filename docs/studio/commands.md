@@ -147,3 +147,4 @@ window.
 | `CoverageMixes` | coverage and dither mixes | interface | none |
 | `PaletteFromPictures` | palette from pictures | interface | none |
 | `RampBrush` | ramp brush | interface | none |
+| `LineAngles` | line angles | interface | none |

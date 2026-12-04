@@ -46,6 +46,7 @@ pub mod moving;
 pub mod multi;
 
 pub mod alphadlg;
+pub mod anglesdlg;
 pub mod celpaldlg;
 pub mod colorplot;
 pub mod gradedit;
@@ -173,6 +174,8 @@ pub struct Studio {
     filter_dlg: Option<filterdlg::FilterDialog>,
     /// The noise generator dialog, when open.
     noise_dlg: Option<noisedlg::NoiseDialog>,
+    /// The line angles dialog, when open.
+    angles_dlg: Option<anglesdlg::AnglesDialog>,
     /// The ramp brush dialog, when open.
     rampbrush_dlg: Option<rampbrushdlg::RampBrushDialog>,
     /// The palette from pictures dialog, when open.
@@ -353,6 +356,7 @@ impl Studio {
             }
         });
         let prefs = prefs::Prefs::decode(saved);
+        let line_angles = prefs.line_angles.clone();
         xd_art_ui::theme::size::set_scale(u32::from(prefs.settings.text_scale));
         // The language file chosen last, likewise.
         if let Some(n) = prefs.lang_file.as_deref() {
@@ -377,7 +381,10 @@ impl Studio {
             prefs,
             drag: None,
             focus_mode: false,
-            tools: input::Tools::default(),
+            tools: input::Tools {
+                line_angles: line_angles.clone(),
+                ..input::Tools::default()
+            },
             input: input::Input::default(),
             canvas_bounds: std::rc::Rc::default(),
             wheel: None,
@@ -402,6 +409,7 @@ impl Studio {
             builtins: None,
             filter_dlg: None,
             noise_dlg: None,
+            angles_dlg: None,
             rampbrush_dlg: None,
             celpal_dlg: None,
             mix_dlg: None,
@@ -2210,6 +2218,7 @@ impl Render for Studio {
                 cx.listener(|s, _: &keys::PaletteFromPictures, _, cx| s.toggle_celpal_dialog(cx)),
             )
             .on_action(cx.listener(|s, _: &keys::RampBrush, _, cx| s.toggle_rampbrush_dialog(cx)))
+            .on_action(cx.listener(|s, _: &keys::LineAngles, _, cx| s.toggle_angles_dialog(cx)))
             .on_action(cx.listener(|s, _: &keys::NoiseGenerator, _, cx| {
                 s.toggle_noise_dialog(cx);
             }))
@@ -2496,6 +2505,7 @@ impl Render for Studio {
             .children(self.builtins_view(t, cx).map(gpui::deferred))
             .children(self.filter_view(t, cx).map(gpui::deferred))
             .children(self.noise_view(t, cx).map(gpui::deferred))
+            .children(self.angles_view(t, cx).map(gpui::deferred))
             .children(self.rampbrush_view(t, cx).map(gpui::deferred))
             .children(self.celpal_view(t, cx).map(gpui::deferred))
             .children(self.mix_view(t, cx).map(gpui::deferred))

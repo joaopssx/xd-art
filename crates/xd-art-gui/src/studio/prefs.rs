@@ -24,6 +24,8 @@
 //! language file (may be missing): the same, for the language file in use
 //! quick actions (may be missing): quick::Quick::encode
 //! color window (may be missing): colorwin::Window::encode
+//! line angles (may be missing): u8 count, then each angle in thousandths of a degree
+//!   (u32, little endian); missing means the default angles
 //! ```
 //!
 //! Anything damaged or of another version gives the defaults, like the rest of the
@@ -148,6 +150,8 @@ pub struct Prefs {
     pub quick: super::quick::Quick,
     /// The color window.
     pub colorwin: super::colorwin::Window,
+    /// The angles Shift locks lines to.
+    pub line_angles: Vec<f64>,
 }
 
 impl Default for Prefs {
@@ -167,6 +171,7 @@ impl Default for Prefs {
             lang_file: None,
             quick: super::quick::Quick::default(),
             colorwin: super::colorwin::Window::default(),
+            line_angles: xd_art_paint::line::ANGLES.to_vec(),
         }
     }
 }
@@ -239,6 +244,16 @@ impl Prefs {
         b.extend(lang.as_bytes());
         b.extend(self.quick.encode());
         b.extend(self.colorwin.encode());
+        let angles: Vec<u32> = self
+            .line_angles
+            .iter()
+            .take(255)
+            .map(|a| (a.clamp(0.0, 90.0) * 1000.0).round() as u32)
+            .collect();
+        b.push(angles.len() as u8);
+        for a in angles {
+            b.extend(a.to_le_bytes());
+        }
         b
     }
 
@@ -311,10 +326,24 @@ impl Prefs {
             .get(quick_at..)
             .and_then(super::quick::Quick::decode)
             .unwrap_or_default();
+        let colorwin_at = quick_at + 1 + super::quick::SLOTS;
         let colorwin = after
-            .get(quick_at + 1 + super::quick::SLOTS..)
+            .get(colorwin_at..)
             .and_then(super::colorwin::Window::decode)
             .unwrap_or_default();
+        let line_angles = after
+            .get(colorwin_at + super::colorwin::Window::BYTES..)
+            .and_then(|b| {
+                let n = usize::from(*b.first()?);
+                let list = b.get(1..1 + 4 * n)?;
+                Some(
+                    list.chunks(4)
+                        .map(|c| f64::from(u32::from_le_bytes([c[0], c[1], c[2], c[3]])) / 1000.0)
+                        .filter(|a| *a <= 90.0)
+                        .collect(),
+                )
+            })
+            .unwrap_or_else(|| xd_art_paint::line::ANGLES.to_vec());
         let overlays = after
             .get(1..)
             .and_then(super::overlays::Overlays::decode)
@@ -338,6 +367,7 @@ impl Prefs {
             lang_file,
             quick,
             colorwin,
+            line_angles,
         })
     }
 
@@ -416,6 +446,9 @@ pub fn open_docks(l: &Layout) -> Vec<Side> {
 mod tests {
     use super::*;
 
+    /// The line angles block the default preferences end with.
+    const ANGLES_BYTES: usize = 1 + 4 * xd_art_paint::line::ANGLES.len();
+
     #[test]
     fn presets_differ() {
         assert_eq!(open_docks(&Preset::Draw.layout()).len(), 3);
@@ -436,8 +469,20 @@ mod tests {
         assert_eq!(Prefs::decode(&b).keys, p.keys);
         // A file from before shortcuts ends right after the layouts.
         // After the shortcuts: settings, the recents count, flags, overlays, checker.
-        let after =
-            super::super::settings::Settings::BYTES + 1 + 1 + 4 + 8 + 1 + 6 + 1 + 1 + 1 + 1 + 6 + 8;
+        let after = super::super::settings::Settings::BYTES
+            + 1
+            + 1
+            + 4
+            + 8
+            + 1
+            + 6
+            + 1
+            + 1
+            + 1
+            + 1
+            + 6
+            + 8
+            + ANGLES_BYTES;
         let old = &b[..b.len() - (1 + 2 + 10 + 2) - after];
         let back = Prefs::decode(old);
         assert!(back.keys.is_empty());
@@ -477,7 +522,8 @@ mod tests {
                 - 1
                 - 1
                 - 1
-                - 8],
+                - 8
+                - ANGLES_BYTES],
         );
         assert_eq!(cut.settings, super::super::settings::Settings::default());
     }
@@ -501,9 +547,23 @@ mod tests {
         p.overlays.hide_all();
         let b = p.encode();
         assert_eq!(Prefs::decode(&b).overlays, p.overlays);
-        let older = Prefs::decode(&b[..b.len() - 4 - 8 - 1 - 6 - 1 - 1 - 1 - 1 - 6 - 8]);
+        let older =
+            Prefs::decode(&b[..b.len() - ANGLES_BYTES - 4 - 8 - 1 - 6 - 1 - 1 - 1 - 1 - 6 - 8]);
         assert_eq!(older.overlays, super::super::overlays::Overlays::default());
         assert_eq!(older.recents, p.recents);
+    }
+
+    #[test]
+    fn line_angles_are_kept_and_older_files_get_the_defaults() {
+        let p = Prefs {
+            line_angles: vec![0.0, 26.565, 30.0, 90.0],
+            ..Prefs::default()
+        };
+        let b = p.encode();
+        assert_eq!(Prefs::decode(&b).line_angles, p.line_angles);
+        let older = Prefs::decode(&b[..b.len() - 1 - 4 * 4]);
+        assert_eq!(older.line_angles, xd_art_paint::line::ANGLES.to_vec());
+        assert_eq!(older.colorwin, p.colorwin);
     }
 
     /// Whatever the bytes, reading gives preferences that write and read back the same.
@@ -562,7 +622,7 @@ mod tests {
         let b = p.encode();
         assert!(!Prefs::decode(&b).advanced);
         assert!(
-            Prefs::decode(&b[..b.len() - 10 - 8]).advanced,
+            Prefs::decode(&b[..b.len() - 10 - 8 - ANGLES_BYTES]).advanced,
             "older files show everything"
         );
     }
@@ -596,7 +656,9 @@ mod tests {
         p.settings.scroll_speed = 3;
         let back = Prefs::decode(&p.encode());
         assert_eq!(back.settings, p.settings);
-        let older = Prefs::decode(&p.encode()[..p.encode().len() - 1 - 6 - 1 - 1 - 1 - 1 - 6 - 8]);
+        let older = Prefs::decode(
+            &p.encode()[..p.encode().len() - 1 - 6 - 1 - 1 - 1 - 1 - 6 - 8 - ANGLES_BYTES],
+        );
         assert_eq!(
             older.settings.scroll_speed, 1,
             "a file from before has the default"
@@ -613,7 +675,7 @@ mod tests {
         let b = p.encode();
         assert_eq!(Prefs::decode(&b).recents, p.recents);
         assert!(
-            Prefs::decode(&b[..b.len() - 3 - 4 - 8 - 1 - 6 - 1 - 1 - 1 - 1 - 6 - 8])
+            Prefs::decode(&b[..b.len() - 3 - 4 - 8 - 1 - 6 - 1 - 1 - 1 - 1 - 6 - 8 - ANGLES_BYTES])
                 .recents
                 .len()
                 < 2,

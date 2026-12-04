@@ -103,3 +103,20 @@ small label that now follows the end of a line while it is dragged, with its ang
 pixel count, just below and right of the end so it does not cover it. A test checks the
 numbers for a 2:1 line (26.565 degrees), a single point and a line straight down. Not
 seen running: the label compiles, its placement was not looked at.
+
+Line angle locks: `line::snap_to` locks a line to any list of angles from 0 to 90
+degrees, each used in all four quarters. An angle with a small whole number step (up to
+8 by 8, within a hundredth of a degree) ends on a whole number of those steps, so 26.565
+degrees draws exact 2:1 stairs and 63.435 exact 1:2 ones; any other angle ends on the
+pixel nearest its direction. The default list is the one Shift used before (flat, 2:1,
+the diagonal, 1:2 and upright), so nothing changes until it is edited. "Line angles"
+in the command palette opens a dialog to type the list (numbers separated by commas,
+spaces or semicolons; anything outside 0 to 90 is left out) or take a preset: the pixel
+art angles, every 15 degrees, or only flat, upright and diagonal. The list is kept in
+the preferences (an older file gets the defaults).
+
+Tests: a lock at 26.565 degrees ends on 2:1 steps in every quarter and draws rows of two
+pixels (with an odd count the line's single pixel sits in the middle, as `line` keeps
+every line symmetric); the default list matches the old snapping; any other angle lands
+near it; the text reads back; and the preferences keep the list and give older files
+the defaults.

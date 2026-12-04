@@ -156,6 +156,8 @@ pub struct Tools {
     /// Freehand strokes take their color from a ramp as they go (see the ramp brush
     /// dialog); `None` when off.
     pub ramp_brush: Option<xd_art_paint::rampbrush::RampBrush>,
+    /// The angles Shift locks lines to, degrees from 0 to 90 (see `line::snap_to`).
+    pub line_angles: Vec<f64>,
     /// Which pixels the picker reads.
     pub pick_from: xd_art_paint::pick::Source,
     /// What the picker takes from them.
@@ -236,6 +238,7 @@ impl Default for Tools {
             fill_rule: xd_art_paint::polygon::Rule::EvenOdd,
             speed_pressure: false,
             ramp_brush: None,
+            line_angles: xd_art_paint::line::ANGLES.to_vec(),
             pick_from: xd_art_paint::pick::Source::Seen,
             pick_channel: xd_art_paint::pick::Channel::Both,
             pick_size: 1,
@@ -574,13 +577,9 @@ impl Input {
             _ => None,
         };
         if let Some(kind) = shape {
-            self.active = Active::Shape(Box::new(Drag::new(
-                kind,
-                p,
-                tools.filled,
-                tools.radius,
-                opts,
-            )));
+            let mut d = Drag::new(kind, p, tools.filled, tools.radius, opts);
+            d.angles.clone_from(&tools.line_angles);
+            self.active = Active::Shape(Box::new(d));
             return Rect::default();
         }
         match tool {
