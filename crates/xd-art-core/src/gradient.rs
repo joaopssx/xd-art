@@ -56,6 +56,39 @@ pub enum Space {
     Oklab,
 }
 
+/// How the segment after a key moves toward the next one.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Hash)]
+pub enum Ease {
+    /// Evenly.
+    #[default]
+    Linear,
+    /// Slow at both ends, quick in the middle.
+    Smooth,
+    /// Slow at the start.
+    In,
+    /// Slow at the end.
+    Out,
+    /// Not at all: the key's color holds up to the next key.
+    Step,
+}
+
+impl Ease {
+    /// Every easing, in menu order.
+    pub const ALL: [Self; 5] = [Self::Linear, Self::Smooth, Self::In, Self::Out, Self::Step];
+
+    /// How far along the colors are at `f` of the way, both 0 to 1.
+    #[must_use]
+    pub fn at(self, f: f32) -> f32 {
+        match self {
+            Self::Linear => f,
+            Self::Smooth => f * f * (3.0 - 2.0 * f),
+            Self::In => f * f,
+            Self::Out => 1.0 - (1.0 - f) * (1.0 - f),
+            Self::Step => 0.0,
+        }
+    }
+}
+
 /// A color at a position.
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub struct Key {
@@ -63,6 +96,8 @@ pub struct Key {
     pub at: f32,
     /// The color.
     pub color: [u8; 4],
+    /// How the segment after it moves.
+    pub ease: Ease,
 }
 
 impl Key {
@@ -76,6 +111,7 @@ impl Key {
                 0.0
             },
             color,
+            ease: Ease::Linear,
         }
     }
 }
@@ -124,10 +160,17 @@ impl Gradient {
         let Some(mut k) = (i < self.keys.len()).then(|| self.keys.remove(i)) else {
             return i;
         };
-        k = Key::new(at, k.color);
+        k.at = Key::new(at, k.color).at;
         let j = self.keys.partition_point(|x| x.at <= k.at);
         self.keys.insert(j, k);
         j
+    }
+
+    /// Sets how the segment after key `i` moves.
+    pub fn set_ease(&mut self, i: usize, ease: Ease) {
+        if let Some(k) = self.keys.get_mut(i) {
+            k.ease = ease;
+        }
     }
 
     /// Sets key `i`'s color.
@@ -160,7 +203,7 @@ impl Gradient {
         if span <= 0.0 {
             return b.color;
         }
-        mix(a.color, b.color, (t - a.at) / span, self.space)
+        mix(a.color, b.color, a.ease.at((t - a.at) / span), self.space)
     }
 }
 
@@ -324,5 +367,22 @@ mod tests {
         assert_ne!(short, long);
         assert_eq!(turn(350.0, 10.0, Hue::Short), 20.0);
         assert_eq!(turn(10.0, 350.0, Hue::Clockwise), -20.0);
+    }
+
+    #[test]
+    fn easings_keep_their_ends_and_step_holds() {
+        for e in Ease::ALL {
+            if e != Ease::Step {
+                assert_eq!((e.at(0.0), e.at(1.0)), (0.0, 1.0), "{e:?}");
+            }
+        }
+        assert!(Ease::In.at(0.5) < 0.5 && Ease::Out.at(0.5) > 0.5);
+        assert_eq!(Ease::Smooth.at(0.5), 0.5);
+        let mut g = two([0, 0, 0, 255], [200, 200, 200, 255]);
+        g.set_ease(0, Ease::Step);
+        assert_eq!(g.at(0.99), [0, 0, 0, 255], "held");
+        assert_eq!(g.at(1.0), [200, 200, 200, 255]);
+        g.set_ease(0, Ease::In);
+        assert!(g.at(0.5)[0] < 100);
     }
 }

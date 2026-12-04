@@ -23,3 +23,11 @@ Alpha mixes straight. Keys can be added, moved (they stay in order) and removed 
 to the last one. The tests check that the ends are exact in every space, that one key
 gives one color everywhere, that a gradient read backwards is its mirror within a
 step, that editing keeps them in order, and that the hue paths give different middles.
+
+## Easing between keys
+
+Each key says how the segment after it moves toward the next key: evenly, smooth
+(slow at both ends), in (slow at the start), out (slow at the end), or step, where the
+key's color holds right up to the next key, which gives hard bands. The ends of a
+segment stay exact whatever the easing, which a test checks along with step holding
+and "in" being darker in the middle of a black to gray segment.
