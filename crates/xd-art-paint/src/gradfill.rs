@@ -98,6 +98,139 @@ pub fn paint(w: u32, h: u32, g: &Gradient, shape: &Shape) -> Result<Image> {
     Ok(out)
 }
 
+/// What happens past the ends of the shape.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Hash)]
+pub enum Repeat {
+    /// The end colors hold.
+    #[default]
+    None,
+    /// The gradient starts again.
+    Repeat,
+    /// The gradient goes back and forth.
+    Mirror,
+}
+
+impl Repeat {
+    /// `t` brought into `0..=1` as this says.
+    #[must_use]
+    pub fn wrap(self, t: f32) -> f32 {
+        if !t.is_finite() {
+            return 0.0;
+        }
+        match self {
+            Self::None => t.clamp(0.0, 1.0),
+            Self::Repeat => t.rem_euclid(1.0),
+            Self::Mirror => {
+                let m = t.rem_euclid(2.0);
+                if m > 1.0 { 2.0 - m } else { m }
+            }
+        }
+    }
+}
+
+/// A gradient fill: the shape, what happens past its ends, bands and dithering.
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub struct Fill {
+    /// The shape.
+    pub shape: Shape,
+    /// Past the ends.
+    pub repeat: Repeat,
+    /// Flat bands, 0 or 1 for a smooth gradient.
+    pub steps: u16,
+    /// How neighbouring bands mix: none, a Bayer matrix or seeded noise (other kinds
+    /// read as none). Only with bands.
+    pub dither: crate::reduce::Dither,
+    /// How far the dither reaches into a band, 0 to 1.
+    pub intensity: f32,
+}
+
+impl Fill {
+    /// A smooth fill in `shape` with nothing else.
+    #[must_use]
+    pub fn plain(shape: Shape) -> Self {
+        Self {
+            shape,
+            repeat: Repeat::None,
+            steps: 0,
+            dither: crate::reduce::Dither::None,
+            intensity: 1.0,
+        }
+    }
+
+    /// The position along the gradient for the pixel at `(x, y)`, after repeating,
+    /// banding and dithering.
+    #[must_use]
+    pub fn position(&self, x: u32, y: u32, matrix: &[f32], side: usize) -> f32 {
+        let t = self
+            .repeat
+            .wrap(self.shape.position(x as f32 + 0.5, y as f32 + 0.5));
+        if self.steps < 2 {
+            return t;
+        }
+        let last = f32::from(self.steps - 1);
+        let scaled = t * last;
+        let low = scaled.floor();
+        let frac = scaled - low;
+        let thr = match self.dither {
+            crate::reduce::Dither::Bayer(_) if side > 0 => {
+                matrix[(y as usize % side) * side + x as usize % side]
+            }
+            crate::reduce::Dither::Random(seed) => noise(seed, x, y),
+            _ => 0.5,
+        };
+        let k = self.intensity.clamp(0.0, 1.0);
+        let up = frac > 0.5 + (thr - 0.5) * k;
+        ((low + f32::from(u8::from(up))) / last).min(1.0)
+    }
+}
+
+/// A seeded value from 0 to 1 for a pixel.
+fn noise(seed: u64, x: u32, y: u32) -> f32 {
+    let mut h = seed ^ (u64::from(x) << 32 | u64::from(y)).wrapping_mul(0x9e37_79b9_7f4a_7c15);
+    h ^= h >> 33;
+    h = h.wrapping_mul(0xff51_afd7_ed55_8ccd);
+    h ^= h >> 33;
+    (h >> 40) as f32 / (1u64 << 24) as f32
+}
+
+/// The Bayer thresholds for `d`, 0 to 1 and centered in their cells, with the side.
+fn matrix(d: crate::reduce::Dither) -> (Vec<f32>, usize) {
+    match d {
+        crate::reduce::Dither::Bayer(n) => {
+            let side = usize::from(n.clamp(2, 8)).next_power_of_two();
+            let cells = (side * side) as f32;
+            (
+                crate::reduce::bayer(side)
+                    .into_iter()
+                    .map(|v| (v as f32 + 0.5) / cells)
+                    .collect(),
+                side,
+            )
+        }
+        _ => (Vec::new(), 0),
+    }
+}
+
+/// A picture `w` by `h` filled with `g` as `fill` says.
+///
+/// # Errors
+///
+/// The size is refused.
+pub fn paint_fill(w: u32, h: u32, g: &Gradient, fill: &Fill) -> Result<Image> {
+    let mut out = Image::new(w, h, ColorMode::Rgba)?;
+    let (m, side) = matrix(fill.dither);
+    for y in 0..h {
+        for x in 0..w {
+            out.set(
+                x as i32,
+                y as i32,
+                pack(g.at(fill.position(x, y, &m, side))),
+            );
+        }
+    }
+    Ok(out)
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -166,6 +299,42 @@ mod tests {
         assert!(
             turned.position(0.0, -1.0).abs() < 1e-6,
             "starts where it says"
+        );
+    }
+
+    #[test]
+    fn repeats_bands_and_dither() {
+        assert_eq!(Repeat::Repeat.wrap(1.25), 0.25);
+        assert_eq!(Repeat::Mirror.wrap(1.25), 0.75);
+        assert_eq!(Repeat::None.wrap(-2.0), 0.0);
+        let shape = Shape::Linear {
+            from: (0.0, 0.0),
+            to: (16.0, 0.0),
+        };
+        let banded = Fill {
+            steps: 4,
+            ..Fill::plain(shape)
+        };
+        let img = paint_fill(16, 1, &bw(), &banded).unwrap();
+        let mut seen: Vec<u32> = img.pixels().collect();
+        seen.dedup();
+        assert_eq!(seen.len(), 4, "four flat bands");
+        let dithered = Fill {
+            dither: crate::reduce::Dither::Bayer(4),
+            ..banded
+        };
+        let a = paint_fill(16, 4, &bw(), &dithered).unwrap();
+        assert_eq!(
+            a,
+            paint_fill(16, 4, &bw(), &dithered).unwrap(),
+            "the same every time"
+        );
+        let colors: std::collections::HashSet<u32> = a.pixels().collect();
+        assert!(colors.len() <= 4, "still only band colors");
+        assert_ne!(
+            a,
+            paint_fill(16, 4, &bw(), &banded).unwrap(),
+            "the edges mix"
         );
     }
 }

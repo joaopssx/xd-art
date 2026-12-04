@@ -62,3 +62,13 @@ each pixel's center a position along the shape:
 
 Past either end a plain fill holds the end colors. Tests check the linear direction and
 that it is constant across, a circle and an ellipse, and the conic start and direction.
+
+### Repeating, bands and dithering
+
+Past the ends a fill can hold the end colors, start again (repeat) or go back and forth
+(mirror). With steps set to 2 or more the gradient is cut into that many flat bands,
+which is what pixel art usually wants; between two bands the pixels can be dithered
+with a Bayer matrix of the color reduction's sizes or with seeded noise, the intensity
+saying how far into a band the pattern reaches (0 gives hard edges). A test checks the
+wrapping, that four steps give exactly four colors, and that a dithered fill is the
+same every time, uses only band colors and differs from the hard one at the edges.
