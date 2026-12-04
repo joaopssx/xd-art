@@ -151,3 +151,24 @@ from several starts on both sides; level, upright and two point directions; grab
 points before the horizon and moving them keeps them level; and an interaction test
 draws a line with the line tool and checks that it heads through the point within half
 a pixel. Not seen running: the guides' drawing and dragging on the canvas.
+
+## Isometric mode
+
+Was missing (no isometric grid or tools in Studio).
+
+`xd_art_paint::iso` draws on the 2:1 isometric grid, whose ground axes go two pixels
+across for one down. A box stands on a ground rectangle (steps along each axis) and
+rises a number of pixels; its three visible faces (top, front left, front right) take
+three colors, usually light, middle and dark, with an optional outline on their edges.
+The mouse draws one in two steps (`iso::Gesture`): press and drag the ground between
+two opposite corners, release, move up for the height, and click to place it; it never
+goes below the ground. `iso::turn_tile` turns an isometric tile (a diamond twice as
+wide as high) a quarter as seen from above, top corner to the right; diamonds of pixels
+do not map one to one onto themselves, so it resamples and four turns do not give the
+tile back exactly.
+
+Tests: the faces of a box where they should be, its back edges climbing one pixel every
+two across, a box without height having only a top; a drag giving the same box from
+either corner; the mouse gesture from ground to height to placing; and a tile colored by
+its nearest corner showing, after a turn, the previous corner's color on at least 80% of
+its pixels while staying a diamond.
