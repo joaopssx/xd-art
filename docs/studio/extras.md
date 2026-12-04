@@ -275,3 +275,13 @@ too when asked, with the pixels that may differ) and marks the region and every 
 the canvas with a frame. After editing the region, "carry the region to all copies"
 copies it onto each, turned as found, as one undo step on the whole layer (the copies
 lie outside the selection). Not seen running.
+
+## Swapping whole ramps
+
+Was missing. `xd_art_paint::rampswap` recolors by whole ramps: each color of a source
+ramp becomes the color at the same place along a target ramp, darkest to darkest and
+lightest to lightest, so a character's palette changes while what was darker stays
+darker; ramps of other lengths meet by relative place. Other colors are left, and alpha
+is kept. Tests: swapping a ramp for another and back gives the picture back exactly,
+other colors stay, ramps of three and five meet at the ends and the middle, and alpha
+is kept.
