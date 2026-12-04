@@ -128,6 +128,8 @@ pub enum Filter {
     Reduce(crate::reduce::Reduce, crate::reduce::Source),
     /// Inversion in CIELAB.
     LabInvert(lab::Flip),
+    /// Seeded grain in LCH.
+    Grain(lab::Grain),
 }
 
 impl Filter {
@@ -144,6 +146,7 @@ impl Filter {
             Self::Adjust(_) => "color adjust",
             Self::Reduce(..) => "reduce colors",
             Self::LabInvert(_) => "lab invert",
+            Self::Grain(_) => "lch noise",
         }
     }
 
@@ -172,6 +175,7 @@ impl Filter {
                 })
             }
             Self::LabInvert(flip) => lab::invert_in(s, target, *flip),
+            Self::Grain(g) => lab::grain_in(s, target, g),
         }
     }
 }

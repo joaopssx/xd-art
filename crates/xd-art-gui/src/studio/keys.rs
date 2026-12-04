@@ -253,6 +253,8 @@ actions!(
         ReduceColors,
         /// Invert lightness, color or both in CIELAB.
         LabInvertFilter,
+        /// Add seeded grain to lightness, chroma and hue.
+        LchNoiseFilter,
         /// Shift the layer's pixels left, wrapping around the canvas.
         ShiftLeft,
         /// Shift the layer's pixels right, wrapping around the canvas.
@@ -488,6 +490,7 @@ pub const SHORTCUTS: &[(&str, &str, &str)] = &[
     ("", "", mark("color adjust filter")),
     ("", "", mark("reduce colors")),
     ("", "", mark("lab invert filter")),
+    ("", "", mark("lch noise filter")),
 ];
 
 /// `docs/studio/shortcuts.md`, made from [`SHORTCUTS`] and the tool keys, so the page
@@ -743,6 +746,7 @@ pub fn command(i: usize) -> Option<Box<dyn Action>> {
         122 => Box::new(AdjustFilter),
         123 => Box::new(ReduceColors),
         124 => Box::new(LabInvertFilter),
+        125 => Box::new(LchNoiseFilter),
         _ => return None,
     })
 }
@@ -1088,6 +1092,7 @@ mod tests {
             ("AdjustFilter", "color adjust filter"),
             ("ReduceColors", "reduce colors"),
             ("LabInvertFilter", "lab invert filter"),
+            ("LchNoiseFilter", "lch noise filter"),
         ];
         assert_eq!(pairs.len(), SHORTCUTS.len());
         for (i, (action, label)) in pairs.iter().enumerate() {

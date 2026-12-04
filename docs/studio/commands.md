@@ -136,3 +136,4 @@ window.
 | `AdjustFilter` | color adjust filter | interface | none |
 | `ReduceColors` | reduce colors | interface | none |
 | `LabInvertFilter` | lab invert filter | interface | none |
+| `LchNoiseFilter` | lch noise filter | interface | none |

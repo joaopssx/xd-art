@@ -16,7 +16,7 @@ use xd_art_doc::image::Image;
 use xd_art_paint::filter::{
     Channels, Filter, Target, adjust, convolve, curve, hue, invert, kernels, median, replace,
 };
-use xd_art_text::{mark, tr};
+use xd_art_text::{fill, mark, tr};
 use xd_art_ui::theme::{self, Palette};
 
 use super::Studio;
@@ -42,6 +42,8 @@ pub enum Kind {
     Reduce,
     /// Invert in LAB.
     LabInvert,
+    /// Grain in LCH.
+    Grain,
 }
 
 impl Kind {
@@ -58,6 +60,7 @@ impl Kind {
             Self::Adjust => mark("color adjust"),
             Self::Reduce => mark("reduce colors"),
             Self::LabInvert => mark("lab invert"),
+            Self::Grain => mark("lch noise"),
         }
     }
 
@@ -74,6 +77,7 @@ impl Kind {
             Filter::Adjust(_) => Self::Adjust,
             Filter::Reduce(..) => Self::Reduce,
             Filter::LabInvert(_) => Self::LabInvert,
+            Filter::Grain(_) => Self::Grain,
         }
     }
 
@@ -94,6 +98,7 @@ impl Kind {
                 xd_art_paint::reduce::Source::default(),
             ),
             Self::LabInvert => Filter::LabInvert(xd_art_paint::filter::lab::Flip::default()),
+            Self::Grain => Filter::Grain(xd_art_paint::filter::lab::Grain::default()),
         }
     }
 }
@@ -1174,6 +1179,56 @@ impl Studio {
                     ));
                 }
             }
+            Filter::Grain(g) => {
+                let rows: [(&'static str, &'static str, String, u8); 3] = [
+                    (
+                        "grain-l",
+                        mark("lightness"),
+                        format!("{:.0}", g.lightness),
+                        0,
+                    ),
+                    ("grain-c", mark("chroma"), format!("{:.0}", g.chroma), 1),
+                    ("grain-h", mark("hue"), format!("{:.0}", g.hue), 2),
+                ];
+                for (id, label, shown, field) in rows {
+                    out.push(stepper(id, label, shown, t, cx, move |d, by| {
+                        if let Filter::Grain(g) = &mut d.filter {
+                            let (v, top) = match field {
+                                0 => (&mut g.lightness, 50.0),
+                                1 => (&mut g.chroma, 50.0),
+                                _ => (&mut g.hue, 180.0),
+                            };
+                            *v = (*v + by as f32).clamp(0.0, top);
+                        }
+                    }));
+                }
+                out.push(stepper(
+                    "grain-seed",
+                    mark("seed"),
+                    g.seed.to_string(),
+                    t,
+                    cx,
+                    |d, by| {
+                        if let Filter::Grain(g) = &mut d.filter {
+                            g.seed = g.seed.saturating_add_signed(i64::from(by));
+                        }
+                    },
+                ));
+                for (i, b) in [1u8, 2, 4].into_iter().enumerate() {
+                    out.push(chip(
+                        ("grain-block", i),
+                        fill(tr("{0} px blocks"), &[&b]),
+                        g.block == b,
+                        t,
+                        cx,
+                        move |d, _| {
+                            if let Filter::Grain(g) = &mut d.filter {
+                                g.block = b;
+                            }
+                        },
+                    ));
+                }
+            }
         }
         out
     }
@@ -1436,6 +1491,7 @@ mod tests {
             Kind::Adjust,
             Kind::Reduce,
             Kind::LabInvert,
+            Kind::Grain,
         ] {
             assert_eq!(Kind::of(&k.start([1; 4], [2; 4])), k);
         }

@@ -74,6 +74,76 @@ pub fn invert_in(s: &mut Sprite, target: &Target, flip: Flip) -> Result<usize> {
     })
 }
 
+/// Grain in LCH: every pixel, or every block of pixels, moves by a seeded random
+/// amount within these limits.
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub struct Grain {
+    /// Most lightness added or taken, 0 to 50 (of 100).
+    pub lightness: f32,
+    /// Most chroma added or taken, 0 to 50.
+    pub chroma: f32,
+    /// Most degrees the hue turns either way, 0 to 180.
+    pub hue: f32,
+    /// The seed.
+    pub seed: u64,
+    /// Pixels share their grain in squares this wide: 1, 2 or 4.
+    pub block: u8,
+}
+
+impl Default for Grain {
+    fn default() -> Self {
+        Self {
+            lightness: 6.0,
+            chroma: 4.0,
+            hue: 4.0,
+            seed: 1,
+            block: 1,
+        }
+    }
+}
+
+/// A number from -1 to 1 for `(seed, x, y, k)`, the same every time.
+fn noise(seed: u64, x: u32, y: u32, k: u64) -> f64 {
+    let mut h =
+        seed ^ (u64::from(x) << 40) ^ (u64::from(y) << 16) ^ (k << 60) ^ 0x9e37_79b9_7f4a_7c15;
+    h = (h ^ (h >> 30)).wrapping_mul(0xbf58_476d_1ce4_e5b9);
+    h = (h ^ (h >> 27)).wrapping_mul(0x94d0_49bb_1331_11eb);
+    h ^= h >> 31;
+    (h >> 12) as f64 / (1u64 << 52) as f64 * 2.0 - 1.0
+}
+
+/// `img` (RGBA) with grain; clear pixels stay.
+#[must_use]
+pub fn grain(img: &Image, g: &Grain) -> Image {
+    let block = u32::from(g.block.clamp(1, 4));
+    let mut out = img.clone();
+    for y in 0..img.height() {
+        for x in 0..img.width() {
+            let c = unpack(img.at(x, y));
+            if c[3] == 0 {
+                continue;
+            }
+            let (bx, by) = (x / block, y / block);
+            let mut l = cielab::lch(cielab::from_srgb(cielab::unit([c[0], c[1], c[2]])));
+            l.l += noise(g.seed, bx, by, 0) * f64::from(g.lightness.clamp(0.0, 50.0));
+            l.c = (l.c + noise(g.seed, bx, by, 1) * f64::from(g.chroma.clamp(0.0, 50.0))).max(0.0);
+            l.h += noise(g.seed, bx, by, 2) * f64::from(g.hue.clamp(0.0, 180.0));
+            let [r, gr, b] = cielab::bytes(cielab::to_srgb(cielab::lab(l)).0);
+            out.set(x as i32, y as i32, pack([r, gr, b, c[3]]));
+        }
+    }
+    out
+}
+
+/// Adds grain to the target's cels as one undo step. Returns how many pixels changed.
+///
+/// # Errors
+///
+/// A layer cannot be drawn on, or a frame is past the end.
+pub fn grain_in(s: &mut Sprite, target: &Target, g: &Grain) -> Result<usize> {
+    apply(s, "lch noise", target, |img| grain(img, g))
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -133,5 +203,32 @@ mod tests {
             (0..3).all(|k| gray[k].abs_diff(120) <= 1),
             "grays have no color to flip"
         );
+    }
+
+    #[test]
+    fn grain_follows_its_seed_blocks_and_limits() {
+        let mut img = Image::new(8, 8, ColorMode::Rgba).unwrap();
+        img.fill(pack([120, 90, 60, 255]));
+        let none = Grain {
+            lightness: 0.0,
+            chroma: 0.0,
+            hue: 0.0,
+            ..Grain::default()
+        };
+        assert_eq!(grain(&img, &none), img, "no amplitude changes nothing");
+        let g = Grain {
+            block: 2,
+            ..Grain::default()
+        };
+        let a = grain(&img, &g);
+        assert_eq!(a, grain(&img, &g));
+        assert_ne!(a, grain(&img, &Grain { seed: 2, ..g }));
+        assert_eq!(a.at(0, 0), a.at(1, 1), "a block shares its grain");
+        let base = cielab::from_srgb(cielab::unit([120, 90, 60])).l;
+        for v in a.pixels() {
+            let c = unpack(v);
+            let l = cielab::from_srgb(cielab::unit([c[0], c[1], c[2]])).l;
+            assert!((l - base).abs() <= 6.0 + 0.5, "{l} {base}");
+        }
     }
 }

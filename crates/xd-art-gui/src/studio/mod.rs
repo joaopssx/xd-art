@@ -2133,6 +2133,9 @@ impl Render for Studio {
             .on_action(cx.listener(|s, _: &keys::NoiseGenerator, _, cx| {
                 s.toggle_noise_dialog(cx);
             }))
+            .on_action(cx.listener(|s, _: &keys::LchNoiseFilter, _, cx| {
+                s.open_filter(filterdlg::Kind::Grain, cx);
+            }))
             .on_action(cx.listener(|s, _: &keys::LabInvertFilter, _, cx| {
                 s.open_filter(filterdlg::Kind::LabInvert, cx);
             }))

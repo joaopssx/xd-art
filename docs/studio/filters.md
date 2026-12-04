@@ -278,3 +278,13 @@ lies outside sRGB, so those do not come back exactly. The others come back withi
 steps (lightness), 6 (color) and 4 (all), the 8-bit rounding in between, which the
 tests check. In an indexed sprite the palette is inverted. "Lab invert filter" in the
 command palette has the three choices.
+
+## Noise in LCH
+
+`filter::lab::grain` adds grain that keeps a color's identity: each pixel's lightness,
+chroma and hue move by a seeded random amount within chosen limits (lightness and
+chroma up to 50, hue up to 180 degrees). Pixels can share their grain in 2 or 4 pixel
+blocks, which usually suits pixel art better than single pixels. The same seed gives
+the same grain. With every limit at 0 nothing changes, which a test checks with the
+seed, the blocks and the lightness limit. "Lch noise filter" in the command palette
+opens it with the preview.
