@@ -69,6 +69,7 @@ pub mod perspdlg;
 pub mod profiledlg;
 pub mod rampbrushdlg;
 pub mod rampsui;
+pub mod repeatsdlg;
 pub mod shadowdlg;
 pub mod splitdlg;
 pub mod timegraddlg;
@@ -179,6 +180,8 @@ pub struct Studio {
     filter_dlg: Option<filterdlg::FilterDialog>,
     /// The noise generator dialog, when open.
     noise_dlg: Option<noisedlg::NoiseDialog>,
+    /// The repeated regions dialog, when open.
+    repeats_dlg: Option<repeatsdlg::RepeatsDialog>,
     /// The jaggies review, when open.
     jags_dlg: Option<jagsdlg::JagsDialog>,
     /// The cast shadow dialog, when open.
@@ -426,6 +429,7 @@ impl Studio {
             builtins: None,
             filter_dlg: None,
             noise_dlg: None,
+            repeats_dlg: None,
             jags_dlg: None,
             shadow_dlg: None,
             persp_dlg: None,
@@ -1508,6 +1512,7 @@ impl Studio {
         }
         let iso_box = self.iso_preview();
         let jag_marks = self.jag_marks();
+        let repeat_marks = self.repeat_marks();
         let Some(doc) = self.docs.get_mut(self.active) else {
             return self.welcome(t, cx);
         };
@@ -1737,6 +1742,17 @@ impl Studio {
                             ..persp_color
                         },
                     );
+                }
+                for r in &repeat_marks {
+                    let q = gpui::Bounds::new(
+                        b.origin
+                            + gpui::point(
+                                px(cam.origin.0 + r.x as f32 * cam.zoom),
+                                px(cam.origin.1 + r.y as f32 * cam.zoom),
+                            ),
+                        gpui::size(px(r.w as f32 * cam.zoom), px(r.h as f32 * cam.zoom)),
+                    );
+                    window.paint_quad(gpui::outline(q, persp_color, gpui::BorderStyle::Solid));
                 }
                 for &(x, y) in &jag_marks {
                     let z = cam.zoom.max(2.0);
@@ -2333,6 +2349,9 @@ impl Render for Studio {
             .on_action(cx.listener(|s, _: &keys::BakeOutline, _, cx| s.bake_outline(cx)))
             .on_action(cx.listener(|s, _: &keys::CastShadow, _, cx| s.toggle_shadow_dialog(cx)))
             .on_action(cx.listener(|s, _: &keys::Jaggies, _, cx| s.toggle_jags_dialog(cx)))
+            .on_action(
+                cx.listener(|s, _: &keys::RepeatedRegions, _, cx| s.toggle_repeats_dialog(cx)),
+            )
             .on_action(cx.listener(|s, _: &keys::NoiseGenerator, _, cx| {
                 s.toggle_noise_dialog(cx);
             }))
@@ -2620,6 +2639,7 @@ impl Render for Studio {
             .children(self.builtins_view(t, cx).map(gpui::deferred))
             .children(self.filter_view(t, cx).map(gpui::deferred))
             .children(self.noise_view(t, cx).map(gpui::deferred))
+            .children(self.repeats_view(t, cx).map(gpui::deferred))
             .children(self.jags_view(t, cx).map(gpui::deferred))
             .children(self.shadow_view(t, cx).map(gpui::deferred))
             .children(self.persp_view(t, cx).map(gpui::deferred))

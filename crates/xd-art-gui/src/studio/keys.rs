@@ -289,6 +289,8 @@ actions!(
         CastShadow,
         /// Find irregular steps in the active layer's lines and fix them one by one.
         Jaggies,
+        /// Find copies of the selected region and carry an edit to all of them.
+        RepeatedRegions,
         /// Shift the layer's pixels left, wrapping around the canvas.
         ShiftLeft,
         /// Shift the layer's pixels right, wrapping around the canvas.
@@ -542,6 +544,7 @@ pub const SHORTCUTS: &[(&str, &str, &str)] = &[
     ("", "", mark("bake the linked outline")),
     ("", "", mark("cast shadow")),
     ("", "", mark("jaggies")),
+    ("", "", mark("repeated regions")),
 ];
 
 /// `docs/studio/shortcuts.md`, made from [`SHORTCUTS`] and the tool keys, so the page
@@ -815,6 +818,7 @@ pub fn command(i: usize) -> Option<Box<dyn Action>> {
         140 => Box::new(BakeOutline),
         141 => Box::new(CastShadow),
         142 => Box::new(Jaggies),
+        143 => Box::new(RepeatedRegions),
         _ => return None,
     })
 }
@@ -1178,6 +1182,7 @@ mod tests {
             ("BakeOutline", "bake the linked outline"),
             ("CastShadow", "cast shadow"),
             ("Jaggies", "jaggies"),
+            ("RepeatedRegions", "repeated regions"),
         ];
         assert_eq!(pairs.len(), SHORTCUTS.len());
         for (i, (action, label)) in pairs.iter().enumerate() {

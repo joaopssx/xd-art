@@ -268,3 +268,10 @@ pixels onto every place found, each turned as it was found, so an edit made to o
 reaches all of them. Tests: a motif found plain and mirrored, an edit carried to both
 (the mirrored copy getting it on its mirrored side) with nothing else changing, the
 tolerance, and clear rectangles.
+
+"Repeated regions" in the command palette opens the dialog. With a selection, "find"
+looks for copies of its bounds in the active layer in the frame on screen (mirrored ones
+too when asked, with the pixels that may differ) and marks the region and every copy on
+the canvas with a frame. After editing the region, "carry the region to all copies"
+copies it onto each, turned as found, as one undo step on the whole layer (the copies
+lie outside the selection). Not seen running.

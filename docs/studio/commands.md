@@ -154,3 +154,4 @@ window.
 | `BakeOutline` | bake the linked outline | interface | none |
 | `CastShadow` | cast shadow | interface | none |
 | `Jaggies` | jaggies | interface | none |
+| `RepeatedRegions` | repeated regions | interface | none |

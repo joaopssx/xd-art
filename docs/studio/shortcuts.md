@@ -152,6 +152,7 @@ command palette (Ctrl+K) runs any of them, with or without keys.
 | bake the linked outline | none | none |
 | cast shadow | none | none |
 | jaggies | none | none |
+| repeated regions | none | none |
 
 ## Tools
 
