@@ -135,6 +135,8 @@ pub enum Load {
     KeepNumbers,
     /// Its colors are added at the end, as far as there is room.
     Append,
+    /// Only its colors the palette does not have yet are added at the end.
+    Merge,
 }
 
 /// Loads palette `p` into `s` as `how` says, as one undo step. Returns how many colors
@@ -156,10 +158,14 @@ pub fn load_palette(
             .set_palette_as_is(p)
             .map(|()| n)
             .map_err(|e| e.to_string()),
-        Load::Append => {
+        Load::Append | Load::Merge => {
             s.begin("add colors");
             let mut added = 0;
+            let mut have: std::collections::HashSet<_> = s.palette().colors().collect();
             for c in p.colors() {
+                if how == Load::Merge && !have.insert(c) {
+                    continue;
+                }
                 if s.palette_insert(s.palette().len(), c).is_err() {
                     break;
                 }
@@ -353,6 +359,11 @@ impl Studio {
                             "pal-append",
                             mark("added at the end"),
                             Some(Load::Append),
+                        ))
+                        .child(choice(
+                            "pal-merge",
+                            mark("merged, without duplicates"),
+                            Some(Load::Merge),
                         ))
                         .child(choice("pal-cancel", mark("Cancel"), None)),
                 )
@@ -810,6 +821,16 @@ mod tests {
             [[255, 255, 255, 255], [10, 10, 10, 255]],
             "same numbers"
         );
+        let (mut s, _) = fresh();
+        let before = s.palette().len();
+        let mut again = new.clone();
+        again.push(s.palette().get(0));
+        assert_eq!(
+            load_palette(&mut s, again, Load::Merge).unwrap(),
+            2,
+            "the duplicate is left out"
+        );
+        assert_eq!(s.palette().len(), before + 2);
         let (mut s, _) = fresh();
         assert_eq!(load_palette(&mut s, new, Load::Append).unwrap(), 2);
         assert_eq!(s.palette().len(), 4);

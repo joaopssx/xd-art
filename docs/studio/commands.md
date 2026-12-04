@@ -143,3 +143,4 @@ window.
 | `GradientMap` | gradient map | interface | none |
 | `GradientOutline` | gradient outline | interface | none |
 | `TimeGradient` | time gradient | interface | none |
+| `PaletteTools` | palette subsets and sharing | interface | none |

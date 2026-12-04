@@ -53,3 +53,18 @@ Colors are RGBA, so a clear entry is kept by every operation and only equals a c
 entry with the same numbers, never opaque black. Tests check joining with and without
 duplicates and the limit, picking, ranges past the end, used colors with a clear entry,
 distinct colors with a limit, and both share forms.
+
+### In Studio
+
+"Palette subsets and sharing" in the command palette opens a dialog that makes a new
+palette from the active one: the colors used in the frame on screen, by the active
+layer in any frame, or inside the selection; an index range; or the palette with one
+of the built-in palettes added after it, with or without duplicates. Before applying
+it says how many colors the result will have, how many did not fit, and warns past 256
+in an indexed sprite. The palette's transparent entry is always kept. Applying replaces
+the palette as one undo step, indexed pixels taking the closest kept color.
+
+The same dialog copies the palette to the clipboard to share it: as hex lines, in the
+link form palette sites use, or as GPL text. Loading a palette file now also offers
+"merged, without duplicates", which adds only the colors the palette does not have; a
+test checks that a duplicate is left out and that it is one undo step.

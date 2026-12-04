@@ -141,6 +141,7 @@ command palette (Ctrl+K) runs any of them, with or without keys.
 | gradient map | none | none |
 | gradient outline | none | none |
 | time gradient | none | none |
+| palette subsets and sharing | none | none |
 
 ## Tools
 
