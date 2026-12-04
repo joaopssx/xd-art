@@ -88,3 +88,21 @@ The fill goes on a new layer above the active one by default, or onto the active
 and only inside the selection when there is one. Each redraw replaces the last, so the
 fill is always one undo step; "done" keeps it, "cancel" takes it back. A test checks
 the shape each kind of drag makes.
+
+## Gradient maps
+
+`xd_art_paint::gradmap` rewrites colors from one channel: each pixel takes the
+gradient's color at the position given by its perceptual lightness (Oklab L), the
+average of red, green and blue, red, green or blue alone, or alpha, optionally
+inverted. That gives a whole scene a mood, or recolors a sprite along a palette ramp.
+
+- Keep alpha: the pixel's own alpha is kept (times the gradient's).
+- Keep lightness: only hue and chroma come from the gradient and each pixel keeps its
+  Oklab lightness, a recolor that does not change how light anything looks.
+- Snap to the palette: every result becomes the nearest palette color. Indexed sprites
+  always get palette colors.
+
+Clear pixels stay clear unless alpha is the channel read. It runs as one undo step on
+the chosen layers and frames, inside the selection. Tests check that black and white
+land on the ends (and swap when inverted), clear pixels, reading one channel, keeping
+alpha and lightness, and snapping.
