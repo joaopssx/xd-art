@@ -138,6 +138,7 @@ command palette (Ctrl+K) runs any of them, with or without keys.
 | split, join and interlace | none | none |
 | gradient editor | none | none |
 | gradient fill | none | none |
+| gradient map | none | none |
 
 ## Tools
 

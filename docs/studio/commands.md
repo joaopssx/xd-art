@@ -140,3 +140,4 @@ window.
 | `Channels` | split, join and interlace | interface | none |
 | `GradientEditor` | gradient editor | interface | none |
 | `GradientFill` | gradient fill | interface | none |
+| `GradientMap` | gradient map | interface | none |

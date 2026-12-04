@@ -302,6 +302,7 @@ pub(crate) static TABLE: &[(&str, &str)] = &[
         "automation server on 127.0.0.1:{0}, key {1}",
         "servidor de automação ligado em 127.0.0.1:{0}, chave {1}",
     ),
+    ("average", "média"),
     ("average of 3x3", "média de 3x3"),
     ("average of 5x5", "média de 5x5"),
     (
@@ -873,6 +874,7 @@ pub(crate) static TABLE: &[(&str, &str)] = &[
     ("gradient", "degradê"),
     ("gradient editor", "editor de gradiente"),
     ("gradient fill", "preenchimento com gradiente"),
+    ("gradient map", "mapa de gradiente"),
     ("gray", "cinza"),
     ("grays", "cinzas"),
     ("green", "verde"),
@@ -1792,6 +1794,7 @@ pub(crate) static TABLE: &[(&str, &str)] = &[
         "snap to guides and grid on or off",
         "atrair para as guias e a grade ligado ou desligado",
     ),
+    ("snap to the palette", "ajustar à paleta"),
     (
         "snapping to guides and grid off",
         "atração às guias e à grade desligada",
@@ -1927,6 +1930,10 @@ pub(crate) static TABLE: &[(&str, &str)] = &[
     (
         "the first marked frame has no cel",
         "o primeiro quadro marcado não tem cel",
+    ),
+    (
+        "the gradient from the gradient editor, read by",
+        "o gradiente do editor de gradiente, lido por",
     ),
     (
         "the grid's scale was rounded to repeat: {0} across, {1} down",

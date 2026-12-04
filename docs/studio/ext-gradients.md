@@ -106,3 +106,7 @@ Clear pixels stay clear unless alpha is the channel read. It runs as one undo st
 the chosen layers and frames, inside the selection. Tests check that black and white
 land on the ends (and swap when inverted), clear pixels, reading one channel, keeping
 alpha and lightness, and snapping.
+
+"Gradient map" in the command palette opens the dialog: the channel read, invert,
+keep alpha (on to start), keep lightness, snap to the palette and every frame, applied
+to the active layer with the gradient editor's gradient, one undo step per apply.
