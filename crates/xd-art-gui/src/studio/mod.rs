@@ -68,6 +68,7 @@ pub mod perspdlg;
 pub mod profiledlg;
 pub mod rampbrushdlg;
 pub mod rampsui;
+pub mod shadowdlg;
 pub mod splitdlg;
 pub mod timegraddlg;
 
@@ -177,6 +178,8 @@ pub struct Studio {
     filter_dlg: Option<filterdlg::FilterDialog>,
     /// The noise generator dialog, when open.
     noise_dlg: Option<noisedlg::NoiseDialog>,
+    /// The cast shadow dialog, when open.
+    shadow_dlg: Option<shadowdlg::ShadowDialog>,
     /// The perspective guides dialog, when open.
     persp_dlg: Option<perspdlg::PerspDialog>,
     /// The line angles dialog, when open.
@@ -420,6 +423,7 @@ impl Studio {
             builtins: None,
             filter_dlg: None,
             noise_dlg: None,
+            shadow_dlg: None,
             persp_dlg: None,
             angles_dlg: None,
             rampbrush_dlg: None,
@@ -2310,6 +2314,7 @@ impl Render for Studio {
             .on_action(cx.listener(|s, _: &keys::IsometricMode, _, cx| s.toggle_iso(cx)))
             .on_action(cx.listener(|s, _: &keys::LinkedOutline, _, cx| s.linked_outline(cx)))
             .on_action(cx.listener(|s, _: &keys::BakeOutline, _, cx| s.bake_outline(cx)))
+            .on_action(cx.listener(|s, _: &keys::CastShadow, _, cx| s.toggle_shadow_dialog(cx)))
             .on_action(cx.listener(|s, _: &keys::NoiseGenerator, _, cx| {
                 s.toggle_noise_dialog(cx);
             }))
@@ -2597,6 +2602,7 @@ impl Render for Studio {
             .children(self.builtins_view(t, cx).map(gpui::deferred))
             .children(self.filter_view(t, cx).map(gpui::deferred))
             .children(self.noise_view(t, cx).map(gpui::deferred))
+            .children(self.shadow_view(t, cx).map(gpui::deferred))
             .children(self.persp_view(t, cx).map(gpui::deferred))
             .children(self.angles_view(t, cx).map(gpui::deferred))
             .children(self.rampbrush_view(t, cx).map(gpui::deferred))

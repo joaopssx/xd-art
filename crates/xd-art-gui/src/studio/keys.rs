@@ -285,6 +285,8 @@ actions!(
         LinkedOutline,
         /// Keep the active linked outline's pixels and stop following its source.
         BakeOutline,
+        /// Make a shadow of the active layer's silhouette on a new layer under it.
+        CastShadow,
         /// Shift the layer's pixels left, wrapping around the canvas.
         ShiftLeft,
         /// Shift the layer's pixels right, wrapping around the canvas.
@@ -536,6 +538,7 @@ pub const SHORTCUTS: &[(&str, &str, &str)] = &[
     ("", "", mark("isometric mode")),
     ("", "", mark("linked outline")),
     ("", "", mark("bake the linked outline")),
+    ("", "", mark("cast shadow")),
 ];
 
 /// `docs/studio/shortcuts.md`, made from [`SHORTCUTS`] and the tool keys, so the page
@@ -807,6 +810,7 @@ pub fn command(i: usize) -> Option<Box<dyn Action>> {
         138 => Box::new(IsometricMode),
         139 => Box::new(LinkedOutline),
         140 => Box::new(BakeOutline),
+        141 => Box::new(CastShadow),
         _ => return None,
     })
 }
@@ -1168,6 +1172,7 @@ mod tests {
             ("IsometricMode", "isometric mode"),
             ("LinkedOutline", "linked outline"),
             ("BakeOutline", "bake the linked outline"),
+            ("CastShadow", "cast shadow"),
         ];
         assert_eq!(pairs.len(), SHORTCUTS.len());
         for (i, (action, label)) in pairs.iter().enumerate() {

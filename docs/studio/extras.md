@@ -226,3 +226,10 @@ can be brought to the nearest palette colors. Tests: a 4 by 4 square cast right 
 gives exactly three columns of shadow beside it; two colors split near and far; a ground
 shadow stays on the lowest row and reaches three steps out from a four high square;
 snapping; an empty picture has no shadow.
+
+"Cast shadow" in the command palette opens the dialog: eight direction arrows, the
+length, on the ground or cast, two colors, snap to the palette (on to start) and every
+frame. It puts the shadow of the active layer on a new layer called "shadow" just under
+it, in the background color (the foreground color for the far half with two colors), as
+one undo step. Unlike the linked outline it is made once and does not follow later
+changes; making it again replaces nothing, it adds another layer. Not seen running.

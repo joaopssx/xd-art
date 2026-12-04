@@ -221,6 +221,10 @@ pub(crate) static TABLE: &[(&str, &str)] = &[
         "a script is already running",
         "um script já está em execução",
     ),
+    (
+        "a shadow of the active layer, in the background color, on a new layer under it",
+        "uma sombra da camada ativa, na cor de fundo, numa camada nova embaixo dela",
+    ),
     ("a still GIF", "um GIF parado"),
     ("about {0} s to make", "cerca de {0} s para gerar"),
     (
@@ -420,6 +424,7 @@ pub(crate) static TABLE: &[(&str, &str)] = &[
         "canvas size, crop, turn and scale",
         "tamanho da tela, recorte, giro e escala",
     ),
+    ("cast shadow", "sombra projetada"),
     ("cel opacity", "opacidade do cel"),
     ("cell", "célula"),
     ("cell height", "altura da célula"),
@@ -1456,6 +1461,7 @@ pub(crate) static TABLE: &[(&str, &str)] = &[
         "on screens that scale, zoom keeps each sprite pixel on whole screen pixels, so it stays sharp",
         "em telas com escala, o zoom deixa cada pixel do sprite em pixels inteiros da tela, para ficar nítido",
     ),
+    ("on the ground", "no chão"),
     ("on this cel, or the selection", "neste cel, ou na seleção"),
     ("one palette", "uma paleta"),
     (
@@ -2268,6 +2274,10 @@ pub(crate) static TABLE: &[(&str, &str)] = &[
     (
         "turn the active layer's normal map",
         "girar o mapa de normais da camada ativa",
+    ),
+    (
+        "two colors, far half in the foreground color",
+        "duas cores, metade distante na cor de frente",
     ),
     ("two points", "dois pontos"),
     ("type Lua here", "digite Lua aqui"),

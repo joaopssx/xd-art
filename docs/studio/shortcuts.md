@@ -150,6 +150,7 @@ command palette (Ctrl+K) runs any of them, with or without keys.
 | isometric mode | none | none |
 | linked outline | none | none |
 | bake the linked outline | none | none |
+| cast shadow | none | none |
 
 ## Tools
 
