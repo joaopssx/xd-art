@@ -1423,6 +1423,10 @@ pub(crate) static TABLE: &[(&str, &str)] = &[
     ("per row", "por linha"),
     ("persistence", "persistência"),
     (
+        "pick a direction: its color becomes the foreground",
+        "escolha uma direção: a cor dela vira a cor de frente",
+    ),
+    (
         "pick a layer to draw on",
         "escolha uma camada para desenhar",
     ),

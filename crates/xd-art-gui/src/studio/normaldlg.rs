@@ -25,7 +25,14 @@ pub struct NormalDialog {
     retired: Vec<Arc<RenderImage>>,
     latest: Latest,
     task: Option<Task<()>>,
+    /// The hemisphere picker's picture, made once.
+    sphere: Option<Arc<RenderImage>>,
+    /// Where the picker was laid out last frame.
+    sphere_at: std::rc::Rc<std::cell::Cell<gpui::Bounds<gpui::Pixels>>>,
 }
+
+/// The hemisphere picker's side, in pixels.
+const SPHERE: u32 = 120;
 
 /// `img` as BGRA, every pixel `cell` pixels square.
 fn painted(img: &Image, cell: u32) -> RgbaImage {
@@ -57,6 +64,10 @@ impl Studio {
             retired: Vec::new(),
             latest: Latest::default(),
             task: None,
+            sphere: xd_art_paint::normal::hemisphere(SPHERE)
+                .ok()
+                .map(|img| Arc::new(RenderImage::new(vec![Frame::new(painted(&img, 1))]))),
+            sphere_at: std::rc::Rc::default(),
         });
         self.preview_normals(cx);
     }
@@ -109,6 +120,29 @@ impl Studio {
             })
             .ok();
         }));
+    }
+
+    /// Makes the normal under window point `p` on the hemisphere the foreground color.
+    fn pick_normal(&mut self, p: gpui::Point<gpui::Pixels>, cx: &mut Context<Self>) {
+        let Some(d) = self.normal_dlg.as_ref() else {
+            return;
+        };
+        let b = d.sphere_at.get();
+        let half = f32::from(b.size.width) / 2.0;
+        if half <= 0.0 {
+            return;
+        }
+        let x = f64::from((f32::from(p.x - b.origin.x) - half) / half);
+        let y = f64::from((half - f32::from(p.y - b.origin.y)) / half);
+        if let Some(n) = xd_art_paint::normal::from_disc(x, y) {
+            let n = if d.normals.flip_y {
+                [n[0], -n[1], n[2]]
+            } else {
+                n
+            };
+            self.tools.fg = xd_art_paint::normal::encode(n);
+            cx.notify();
+        }
     }
 
     /// Makes the normal map on a new layer and closes the dialog.
@@ -258,9 +292,38 @@ impl Studio {
                 .size(px(160.0))
                 .child(super::anim::picture(img.clone(), d.retired.clone()))
         });
+        let seen = d.sphere_at.clone();
+        let sphere = d.sphere.clone().map(|img| {
+            div()
+                .id("normal-sphere")
+                .size(px(SPHERE as f32))
+                .on_mouse_down(
+                    gpui::MouseButton::Left,
+                    cx.listener(|st, e: &gpui::MouseDownEvent, _, cx| {
+                        st.pick_normal(e.position, cx)
+                    }),
+                )
+                .child(
+                    gpui::canvas(
+                        move |b, _, _| seen.set(b),
+                        move |b, (), window, _| {
+                            window
+                                .paint_image(b, gpui::Corners::default(), img, 0, false)
+                                .ok();
+                        },
+                    )
+                    .size_full(),
+                )
+        });
         Some(
             panel("normal-dialog", tr("normal map").to_owned(), 300.0, t)
                 .children(picture)
+                .child(
+                    div()
+                        .text_color(t.muted)
+                        .child(tr("pick a direction: its color becomes the foreground").to_owned()),
+                )
+                .children(sphere)
                 .child(strength)
                 .child(smooth)
                 .child(height)

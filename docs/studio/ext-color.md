@@ -221,3 +221,14 @@ strength is the z scale of the surface: how tall a height of 1 is against a pixe
 width. Smoothing is in the normal map dialog, and `NormalMap` takes `smooth` (0 to 4)
 from scripts and the command line. A test checks that smoothing spreads a step over
 more pixels with a gentler slope, and that a flat picture stays flat.
+
+### Picking normals by hand
+
+The normal map dialog shows the hemisphere of normals (`normal::hemisphere`): a disc
+where each point stands for a direction, x to the right, y up and z out of the
+picture, drawn in the color that direction is stored as. It is the wheel to look up
+which color means which slope, and a picker: a click makes that direction's color the
+foreground, so normals can be painted by hand with any tool (with "green points down"
+on, the picked color follows that convention too). A test checks that the middle is
+the flat `(128, 128, 255)`, that the right edge leans red and the top green, and that
+the corners are outside.

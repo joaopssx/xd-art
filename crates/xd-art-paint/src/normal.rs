@@ -159,6 +159,37 @@ pub fn decode(c: [u8; 4]) -> [f64; 3] {
     n.map(|x| x / len)
 }
 
+/// The normal a point of the unit disc stands for, as seen from the front: `x` to the
+/// right and `y` up, both -1 to 1, and z out of the picture. `None` outside the disc.
+#[must_use]
+pub fn from_disc(x: f64, y: f64) -> Option<[f64; 3]> {
+    let r2 = x * x + y * y;
+    (r2 <= 1.0).then(|| [x, y, (1.0 - r2).sqrt()])
+}
+
+/// The hemisphere of normals, `size` pixels across: every pixel inside the disc in the
+/// color of the normal it stands for, clear outside. What the normal picker shows.
+///
+/// # Errors
+///
+/// `size` is 0.
+pub fn hemisphere(size: u32) -> Result<Image> {
+    let mut out = Image::new(size, size, ColorMode::Rgba)?;
+    let half = f64::from(size) / 2.0;
+    for y in 0..size {
+        for x in 0..size {
+            let (dx, dy) = (
+                (f64::from(x) + 0.5 - half) / half,
+                (half - f64::from(y) - 0.5) / half,
+            );
+            if let Some(n) = from_disc(dx, dy) {
+                out.set(x as i32, y as i32, pack(encode(n)));
+            }
+        }
+    }
+    Ok(out)
+}
+
 /// The normal map of `img` (RGBA): same size, every pixel opaque.
 ///
 /// # Errors
@@ -412,5 +443,22 @@ mod tests {
         )
         .unwrap();
         assert!(n.pixels().all(|v| unpack(v) == [128, 128, 255, 255]));
+    }
+
+    #[test]
+    fn the_hemisphere_shows_each_direction_in_its_color() {
+        assert_eq!(from_disc(0.0, 0.0), Some([0.0, 0.0, 1.0]));
+        assert!(from_disc(0.9, 0.9).is_none());
+        let h = hemisphere(33).unwrap();
+        assert_eq!(
+            unpack(h.at(16, 16)),
+            [128, 128, 255, 255],
+            "straight out in the middle"
+        );
+        assert_eq!(unpack(h.at(0, 0))[3], 0, "a corner is outside");
+        let right = unpack(h.at(31, 16));
+        assert!(right[0] > 230 && right[2] < 200, "leaning right: {right:?}");
+        let top = unpack(h.at(16, 1));
+        assert!(top[1] > 230, "leaning up: {top:?}");
     }
 }
