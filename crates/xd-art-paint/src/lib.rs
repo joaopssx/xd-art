@@ -24,6 +24,7 @@ pub mod brush;
 pub mod compose;
 pub mod coverage;
 pub mod curve;
+pub mod derived;
 pub mod dirty;
 pub mod error;
 pub mod fill;

@@ -281,6 +281,10 @@ actions!(
         PerspectiveGuides,
         /// Turn the 2:1 isometric grid, snapping and box drawing on or off.
         IsometricMode,
+        /// Add an outline layer that follows the active layer as it changes.
+        LinkedOutline,
+        /// Keep the active linked outline's pixels and stop following its source.
+        BakeOutline,
         /// Shift the layer's pixels left, wrapping around the canvas.
         ShiftLeft,
         /// Shift the layer's pixels right, wrapping around the canvas.
@@ -530,6 +534,8 @@ pub const SHORTCUTS: &[(&str, &str, &str)] = &[
     ("", "", mark("line angles")),
     ("", "", mark("perspective guides")),
     ("", "", mark("isometric mode")),
+    ("", "", mark("linked outline")),
+    ("", "", mark("bake the linked outline")),
 ];
 
 /// `docs/studio/shortcuts.md`, made from [`SHORTCUTS`] and the tool keys, so the page
@@ -799,6 +805,8 @@ pub fn command(i: usize) -> Option<Box<dyn Action>> {
         136 => Box::new(LineAngles),
         137 => Box::new(PerspectiveGuides),
         138 => Box::new(IsometricMode),
+        139 => Box::new(LinkedOutline),
+        140 => Box::new(BakeOutline),
         _ => return None,
     })
 }
@@ -1158,6 +1166,8 @@ mod tests {
             ("LineAngles", "line angles"),
             ("PerspectiveGuides", "perspective guides"),
             ("IsometricMode", "isometric mode"),
+            ("LinkedOutline", "linked outline"),
+            ("BakeOutline", "bake the linked outline"),
         ];
         assert_eq!(pairs.len(), SHORTCUTS.len());
         for (i, (action, label)) in pairs.iter().enumerate() {

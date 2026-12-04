@@ -150,3 +150,5 @@ window.
 | `LineAngles` | line angles | interface | none |
 | `PerspectiveGuides` | perspective guides | interface | none |
 | `IsometricMode` | isometric mode | interface | none |
+| `LinkedOutline` | linked outline | interface | none |
+| `BakeOutline` | bake the linked outline | interface | none |

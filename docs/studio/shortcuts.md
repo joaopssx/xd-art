@@ -148,6 +148,8 @@ command palette (Ctrl+K) runs any of them, with or without keys.
 | line angles | none | none |
 | perspective guides | none | none |
 | isometric mode | none | none |
+| linked outline | none | none |
+| bake the linked outline | none | none |
 
 ## Tools
 

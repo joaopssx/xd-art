@@ -194,3 +194,18 @@ changing it is an undo step; the derived pixels themselves are not: they are wor
 again from the source after every change, undo and redo, so they always match it.
 Tests check that a link needs both layers and is one undo step, and that a file keeps
 it with the layers it names.
+
+`xd_art_paint::derived` keeps them up to date. A changed rectangle of the source can only
+change the outline within the width around it, so after a stroke only that larger
+rectangle is worked out again; after an undo, a redo or a script the whole layer is.
+The derived pixels are written outside undo steps, so a stroke stays one step and undo
+never takes back only the outline. "Linked outline" in the command palette adds an
+outline layer (the foreground color, one pixel, across and down) above the active layer,
+with a cel in every frame, as one step; "bake the linked outline" on that layer keeps
+its pixels and stops following. Frames added after the link have no outline cel until
+the outline is made again.
+
+Tests: painting an isolated pixel works out only the 3 by 3 around it and adds exactly
+its 8 pixel ring while the old ring stays, with only the dot as an undo step; undo
+followed by working it out again clears the ring; a width of two across and down gives a
+12 pixel diamond; and an interaction test with the pencil.

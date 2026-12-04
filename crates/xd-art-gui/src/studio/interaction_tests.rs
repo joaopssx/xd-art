@@ -367,3 +367,35 @@ fn lines_follow_perspective_guides_unless_shift_locks_them() {
         "the line heads through the point: {end:?}, {miss}"
     );
 }
+
+#[test]
+fn a_pencil_dot_updates_the_linked_outline_without_an_extra_step() {
+    let mut d = doc();
+    let src = d.layer.unwrap();
+    let link = xd_art_paint::derived::link(&mut d.sprite, src, [0, 0, 0, 255], 1, true).unwrap();
+    d.layer = Some(src);
+    let mut t = Tools {
+        tool: Tool::Pencil,
+        ..Tools::default()
+    };
+    let mut input = Input::default();
+    let before = steps(&d);
+    let r = {
+        input.down(&mut d, &mut t, at(6.0, 6.0));
+        input.up(&mut d, &mut t, at(6.0, 6.0))
+    };
+    // What `feed` does after a gesture.
+    xd_art_paint::derived::follow(
+        &mut d.sprite,
+        src,
+        0,
+        Some(xd_art_doc::image::Rect::new(6, 6, 1, 1).union(r)),
+    );
+    assert_eq!(steps(&d), before + 1, "only the dot");
+    let img = xd_art_paint::filter::cel_canvas(&d.sprite, link.layer, 0);
+    let ring = (0..16)
+        .flat_map(|y| (0..16).map(move |x| (x, y)))
+        .filter(|&(x, y)| xd_art_doc::color::unpack(img.at(x, y))[3] > 0)
+        .count();
+    assert_eq!(ring, 8);
+}

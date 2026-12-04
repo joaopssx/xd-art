@@ -54,6 +54,7 @@ pub mod gradfilldlg;
 pub mod gradmapdlg;
 pub mod isomode;
 pub mod labdlg;
+pub mod linked;
 pub mod mixdlg;
 pub mod newdlg;
 pub mod noisedlg;
@@ -929,6 +930,10 @@ impl Studio {
         } else {
             doc.sprite.undo()
         };
+        if !doc.sprite.links().is_empty() {
+            xd_art_paint::derived::refresh_all(&mut doc.sprite);
+            doc.view.invalidate_all(&doc.sprite);
+        }
         if let Some(l) = label {
             // Go where the step changed pixels: its frame, and the canvas moves when the
             // area is out of sight.
@@ -1077,6 +1082,15 @@ impl Studio {
         let r = f(&mut self.input, doc, &mut self.tools);
         if !r.is_empty() {
             doc.view.invalidate(r);
+            if let Some(layer) = doc.layer
+                && !doc.sprite.links().is_empty()
+            {
+                let more =
+                    xd_art_paint::derived::follow(&mut doc.sprite, layer, doc.frame, Some(r));
+                if !more.is_empty() {
+                    doc.view.invalidate(more);
+                }
+            }
         }
         if let Some(e) = &self.input.error {
             self.notice = Some(e.clone().into());
@@ -2294,6 +2308,8 @@ impl Render for Studio {
                 cx.listener(|s, _: &keys::PerspectiveGuides, _, cx| s.toggle_persp_dialog(cx)),
             )
             .on_action(cx.listener(|s, _: &keys::IsometricMode, _, cx| s.toggle_iso(cx)))
+            .on_action(cx.listener(|s, _: &keys::LinkedOutline, _, cx| s.linked_outline(cx)))
+            .on_action(cx.listener(|s, _: &keys::BakeOutline, _, cx| s.bake_outline(cx)))
             .on_action(cx.listener(|s, _: &keys::NoiseGenerator, _, cx| {
                 s.toggle_noise_dialog(cx);
             }))

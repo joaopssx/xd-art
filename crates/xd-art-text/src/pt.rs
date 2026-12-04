@@ -334,6 +334,7 @@ pub(crate) static TABLE: &[(&str, &str)] = &[
     ("backward", "para trás"),
     ("bake", "assar"),
     ("bake into the layer", "assar na camada"),
+    ("bake the linked outline", "assar o contorno vinculado"),
     ("baked into a new layer", "assada numa camada nova"),
     ("balanced", "equilibrado"),
     ("bands", "faixas"),
@@ -1163,6 +1164,7 @@ pub(crate) static TABLE: &[(&str, &str)] = &[
     ("link", "ligar"),
     ("link cel", "ligar cel"),
     ("link form", "forma de link"),
+    ("linked outline", "contorno vinculado"),
     ("list every shortcut", "listar todos os atalhos"),
     ("listens", "escuta"),
     (
@@ -2030,6 +2032,10 @@ pub(crate) static TABLE: &[(&str, &str)] = &[
     ),
     ("that is not a number", "isso não é um número"),
     ("that would leave no colors", "isso deixaria nenhuma cor"),
+    (
+        "the active layer is not a linked outline",
+        "a camada ativa não é um contorno vinculado",
+    ),
     (
         "the animation, skipped frames left out",
         "a animação, sem os quadros pulados",
