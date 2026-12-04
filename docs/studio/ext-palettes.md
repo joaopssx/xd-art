@@ -68,3 +68,18 @@ The same dialog copies the palette to the clipboard to share it: as hex lines, i
 link form palette sites use, or as GPL text. Loading a palette file now also offers
 "merged, without duplicates", which adds only the colors the palette does not have; a
 test checks that a duplicate is left out and that it is one undo step.
+
+## Palette coverage
+
+`xd_art_paint::coverage` measures how well a palette represents a picture: for every
+visible pixel, the CIELAB distance (CIE76, the same measure the color reduction offers)
+to the palette's nearest color. It gives the mean and the largest distance, the
+distance at every pixel, and the picture's colors covered worst first (distance times
+pixel count), each with its nearest palette color: the colors worth adding. A distance
+of about 2.3 is the smallest difference people notice; 10 to 20 is an obvious one.
+
+The heat map draws the distances as a picture, clear where a color is in the palette,
+from dark red to pale yellow as the distance grows to a chosen top value. The report is
+plain text with the numbers and the worst colors. Tests check that colors in the
+palette cost nothing and clear pixels are not measured, that the color covered worst
+comes first, that the heat map is hotter where the error is larger, and the report.
