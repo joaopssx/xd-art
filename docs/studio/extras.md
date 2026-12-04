@@ -233,3 +233,19 @@ frame. It puts the shadow of the active layer on a new layer called "shadow" jus
 it, in the background color (the foreground color for the far half with two colors), as
 one undo step. Unlike the linked outline it is made once and does not follow later
 changes; making it again replaces nothing, it adds another layer. Not seen running.
+
+## Cleaning up jaggies
+
+Was missing. `xd_art_paint::jaggies` finds irregular steps in one pixel lines and curves
+and suggests a fix for each:
+
+- a doubled corner: a pixel with exactly two drawn neighbours, one across and one up or
+  down, touching each other at a corner, so the line turns through an L where a
+  diagonal step would do and looks thicker there; the fix clears it;
+- a bump: a pixel whose only drawn neighbours are the two diagonal ones on one side,
+  with the pixel between them clear, one pixel stuck out of a straight run; the fix
+  moves it back into the run.
+
+Tests: a straight line with one pixel moved up a row gives exactly one suggestion, and
+fixing it gives the straight line back with only that pixel moved; a staircase with an L
+gives one corner whose fix leaves none; a 2:1 line and a straight line give nothing.

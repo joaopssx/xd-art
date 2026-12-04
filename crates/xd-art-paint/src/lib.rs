@@ -36,6 +36,7 @@ pub mod gradmap;
 pub mod gradoutline;
 pub mod ink;
 pub mod iso;
+pub mod jaggies;
 pub mod labmix;
 pub mod line;
 pub mod normal;
