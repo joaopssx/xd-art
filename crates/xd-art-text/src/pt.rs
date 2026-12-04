@@ -570,6 +570,7 @@ pub(crate) static TABLE: &[(&str, &str)] = &[
     ),
     ("command palette", "paleta de comandos"),
     ("compact tool bar", "barra de ferramentas compacta"),
+    ("compare with a divider", "comparar com um divisor"),
     ("complement", "complementar"),
     ("complementary", "complementar"),
     ("conic", "cônico"),
@@ -713,6 +714,7 @@ pub(crate) static TABLE: &[(&str, &str)] = &[
         "drag on the canvas from the start (or center) to the end",
         "arraste na tela do início (ou centro) até o fim",
     ),
+    ("drag the divider", "arraste o divisor"),
     (
         "drag to move the tools",
         "arraste para mover as ferramentas",

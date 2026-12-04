@@ -2370,6 +2370,7 @@ impl Render for Studio {
                             panels::Drag::Picker(_)
                             | panels::Drag::ColorWheel(_)
                             | panels::Drag::GradientKey(_)
+                            | panels::Drag::RotateSplit
                             | panels::Drag::Minimap
                             | panels::Drag::CurvePoint(_),
                         ) => {}

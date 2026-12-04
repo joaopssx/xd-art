@@ -31,3 +31,10 @@ Added:
 Tests: four clean quarter turns give the image back; a one pixel line going down to
 the right, turned 45 degrees, stands upright in one piece with no gap along it and
 about the diagonal's length; same size turns; and the script command.
+
+The rotate dialog gained a compare view: "compare with a divider" shows both results
+in one larger box, nearest neighbour left of a divider and pixel art right of it, both
+placed the same way so details line up; dragging in the box moves the divider. Buttons
+under it pick the method to apply, as the side by side cards do. The angle steps now
+include exact quarter turns (-90 and +90) next to -15, -1, +1 and +15. Not seen
+running: the dialog compiles and its state is tested, the drawing was not looked at.

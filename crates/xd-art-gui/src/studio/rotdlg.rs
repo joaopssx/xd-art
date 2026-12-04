@@ -26,6 +26,62 @@ pub struct RotateDialog {
     source: Image,
     previews: Option<(i32, [Arc<RenderImage>; 2])>,
     retired: Vec<Arc<RenderImage>>,
+    /// Both methods in one picture split by a divider, instead of side by side.
+    pub compare: bool,
+    /// Where the divider is, 0 (all pixel art) to 1 (all nearest).
+    pub split: f32,
+    /// Where the compare picture was laid out last frame.
+    pub split_at: std::rc::Rc<std::cell::Cell<gpui::Bounds<gpui::Pixels>>>,
+}
+
+/// Both previews in one box: nearest left of the divider at `split` (0 to 1 across),
+/// pixel art right of it, each centered as `anim::picture` centers one.
+fn split_picture(
+    [plain, clean]: [Arc<RenderImage>; 2],
+    split: f32,
+    seen: std::rc::Rc<std::cell::Cell<gpui::Bounds<gpui::Pixels>>>,
+    line: gpui::Hsla,
+) -> impl IntoElement {
+    use gpui::{Bounds, ContentMask, Corners, point, size};
+    gpui::canvas(
+        move |b, _, _| seen.set(b),
+        move |b: Bounds<gpui::Pixels>, (), window: &mut gpui::Window, _: &mut gpui::App| {
+            let scale = window.scale_factor();
+            let place = |img: &Arc<RenderImage>| {
+                let s = img.size(0);
+                let (w, h) = (s.width.0 as f32 / scale, s.height.0 as f32 / scale);
+                Bounds::new(
+                    point(
+                        b.origin.x + (b.size.width - px(w)) / 2.0,
+                        b.origin.y + (b.size.height - px(h)) / 2.0,
+                    ),
+                    size(px(w), px(h)),
+                )
+            };
+            let cut = b.origin.x + b.size.width * split.clamp(0.0, 1.0);
+            let left = Bounds::new(b.origin, size(cut - b.origin.x, b.size.height));
+            let right = Bounds::new(
+                point(cut, b.origin.y),
+                size(b.origin.x + b.size.width - cut, b.size.height),
+            );
+            window.with_content_mask(Some(ContentMask { bounds: left }), |w| {
+                w.paint_image(place(&plain), Corners::default(), plain.clone(), 0, false)
+                    .ok();
+            });
+            window.with_content_mask(Some(ContentMask { bounds: right }), |w| {
+                w.paint_image(place(&clean), Corners::default(), clean.clone(), 0, false)
+                    .ok();
+            });
+            window.paint_quad(gpui::fill(
+                Bounds::new(
+                    point(cut - px(1.0), b.origin.y),
+                    size(px(2.0), b.size.height),
+                ),
+                line,
+            ));
+        },
+    )
+    .size_full()
 }
 
 /// `degrees` brought into -180..180.
@@ -84,6 +140,9 @@ impl Studio {
                     source: c.rgba,
                     previews: None,
                     retired: Vec::new(),
+                    compare: false,
+                    split: 0.5,
+                    split_at: std::rc::Rc::default(),
                 });
             }
             Err(e) => self.notice = Some(tr(&e).to_owned().into()),
@@ -94,6 +153,16 @@ impl Studio {
     fn turn_by(&mut self, by: i32, cx: &mut Context<Self>) {
         if let Some(d) = self.rotate_dlg.as_mut() {
             d.degrees = wrap_degrees(d.degrees + by);
+        }
+        cx.notify();
+    }
+
+    /// Follows a drag of the compare divider to window point `p`.
+    pub(crate) fn rotate_split_to(&mut self, p: gpui::Point<gpui::Pixels>, cx: &mut Context<Self>) {
+        if let Some(d) = self.rotate_dlg.as_mut() {
+            let b = d.split_at.get();
+            d.split =
+                (f32::from(p.x - b.origin.x) / f32::from(b.size.width).max(1.0)).clamp(0.0, 1.0);
         }
         cx.notify();
     }
@@ -154,13 +223,20 @@ impl Studio {
                 .hover(|d| d.bg(t.elevated).text_color(t.text))
                 .child(text.to_owned())
         };
-        let steps = [(-15, "-15"), (-1, "-1"), (1, "+1"), (15, "+15")]
-            .into_iter()
-            .enumerate()
-            .map(|(i, (by, label))| {
-                button(("rot-step", i), label, false)
-                    .on_click(cx.listener(move |s, _, _, cx| s.turn_by(by, cx)))
-            });
+        let steps = [
+            (-90, "-90"),
+            (-15, "-15"),
+            (-1, "-1"),
+            (1, "+1"),
+            (15, "+15"),
+            (90, "+90"),
+        ]
+        .into_iter()
+        .enumerate()
+        .map(|(i, (by, label))| {
+            button(("rot-step", i), label, false)
+                .on_click(cx.listener(move |s, _, _, cx| s.turn_by(by, cx)))
+        });
         let previews = d.previews.as_ref().map(|(_, imgs)| imgs.clone());
         let card = |i: usize,
                     label: &str,
@@ -195,8 +271,36 @@ impl Studio {
                     cx.notify();
                 }))
         };
-        let (p0, p1) = previews.map_or((None, None), |[a, b]| (Some(a), Some(b)));
+        let compare = d.compare.then(|| previews.clone()).flatten().map(|imgs| {
+            let seen = d.split_at.clone();
+            div()
+                .id("rot-compare")
+                .h(px(SIDE * 1.4))
+                .bg(t.canvas)
+                .rounded(px(4.0))
+                .on_mouse_down(
+                    gpui::MouseButton::Left,
+                    cx.listener(|s, e: &gpui::MouseDownEvent, _, cx| {
+                        s.drag = Some(super::panels::Drag::RotateSplit);
+                        s.rotate_split_to(e.position, cx);
+                    }),
+                )
+                .child(split_picture(imgs, d.split, seen, t.accent.into()))
+        });
+        let (p0, p1) = if d.compare {
+            (None, None)
+        } else {
+            previews.map_or((None, None), |[a, b]| (Some(a), Some(b)))
+        };
         let second = std::mem::take(&mut retired);
+        let pick = |i: usize, label: &str, on: bool| {
+            button(("rot-pick", i), label, on).on_click(cx.listener(move |s, _, _, cx| {
+                if let Some(d) = s.rotate_dlg.as_mut() {
+                    d.clean = i == 1;
+                }
+                cx.notify();
+            }))
+        };
         Some(
             div()
                 .absolute()
@@ -240,12 +344,39 @@ impl Studio {
                         .children(steps),
                 )
                 .child(
-                    div()
-                        .flex()
-                        .gap_2()
-                        .child(card(0, tr("nearest"), p0, !d.clean, Vec::new()))
-                        .child(card(1, tr("pixel art"), p1, d.clean, second)),
+                    button(("rot-mode", 0), tr("compare with a divider"), d.compare).on_click(
+                        cx.listener(|s, _, _, cx| {
+                            if let Some(d) = s.rotate_dlg.as_mut() {
+                                d.compare = !d.compare;
+                            }
+                            cx.notify();
+                        }),
+                    ),
                 )
+                .when_some(compare, |el, c| {
+                    el.child(c).child(
+                        div()
+                            .flex()
+                            .justify_between()
+                            .gap_2()
+                            .child(pick(0, tr("nearest"), !d.clean))
+                            .child(
+                                div()
+                                    .text_color(t.muted)
+                                    .child(tr("drag the divider").to_owned()),
+                            )
+                            .child(pick(1, tr("pixel art"), d.clean)),
+                    )
+                })
+                .when(!d.compare, |el| {
+                    el.child(
+                        div()
+                            .flex()
+                            .gap_2()
+                            .child(card(0, tr("nearest"), p0, !d.clean, Vec::new()))
+                            .child(card(1, tr("pixel art"), p1, d.clean, second)),
+                    )
+                })
                 .child(
                     div().flex().justify_end().child(
                         button(("rot-apply", 0), tr("Rotate"), true)
