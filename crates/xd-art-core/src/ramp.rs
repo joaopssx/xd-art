@@ -228,6 +228,52 @@ pub fn wheel(mode: HueMode, n: usize, s: f32, l: f32) -> Vec<[u8; 3]> {
         .collect()
 }
 
+/// Hues (Okhsl, a fraction of a turn) that shadows and lights lean toward: a cool
+/// blue and a warm yellow.
+pub const COOL: f32 = 0.733;
+/// See [`COOL`].
+pub const WARM: f32 = 0.30;
+
+/// The signed fraction of a turn from `from` to `to`, the short way.
+fn toward(from: f32, to: f32) -> f32 {
+    let d = (to - from).rem_euclid(1.0);
+    if d > 0.5 { d - 1.0 } else { d }
+}
+
+/// A ramp of `steps` colors (at least 1) around `base`, darkest first, whose hue shifts
+/// with the light: the middle step is `base` itself; toward the dark end the hue leans
+/// toward a cool blue and toward the light end toward a warm yellow, by up to `shift`
+/// (a fraction of a turn, 0 to 0.25) at the ends, never past them. Lightness spreads
+/// `spread` (0 to 1) around the base's, held inside 0.04 to 0.96; saturation drops a
+/// little toward both ends, as painters do. Works in Okhsl.
+#[must_use]
+pub fn hue_shifted(base: [u8; 3], steps: usize, shift: f32, spread: f32) -> Vec<[u8; 3]> {
+    use crate::ok::{Hsl, bytes, okhsl_from_srgb, okhsl_to_srgb, unit};
+    let steps = steps.max(1);
+    let b = okhsl_from_srgb(unit(base));
+    let (shift, spread) = (shift.clamp(0.0, 0.25), spread.clamp(0.0, 1.0));
+    let mid = (steps - 1) as f32 / 2.0;
+    (0..steps)
+        .map(|i| {
+            if mid == 0.0 || (i as f32 - mid).abs() < f32::EPSILON {
+                return base;
+            }
+            // -1 at the dark end, 1 at the light end.
+            let t = (i as f32 - mid) / mid;
+            let goal = if t < 0.0 { COOL } else { WARM };
+            let room = toward(b.h, goal);
+            let turn = room.signum() * (shift * t.abs()).min(room.abs());
+            let l = (b.l + t * spread / 2.0).clamp(0.04, 0.96);
+            let s = (b.s * (1.0 - 0.25 * t.abs())).clamp(0.0, 1.0);
+            bytes(okhsl_to_srgb(Hsl {
+                h: (b.h + turn).rem_euclid(1.0),
+                s,
+                l,
+            }))
+        })
+        .collect()
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -321,5 +367,28 @@ mod tests {
         assert_eq!(w.len(), 12);
         assert_eq!(w[0], [255, 0, 0]);
         assert_eq!(w[4], [255, 255, 0]);
+    }
+
+    #[test]
+    fn hue_shifted_ramps_keep_the_middle_and_lean_apart_at_the_ends() {
+        use crate::ok::{okhsl_from_srgb, unit};
+        let base = [200, 60, 60];
+        let r = hue_shifted(base, 7, 0.08, 0.7);
+        assert_eq!(r.len(), 7);
+        assert_eq!(r[3], base, "the middle step is the starting color");
+        let h = |c: [u8; 3]| okhsl_from_srgb(unit(c)).h;
+        let (dark, light) = (toward(h(base), h(r[0])), toward(h(base), h(r[6])));
+        assert!(
+            dark * light < 0.0,
+            "the ends lean to opposite sides: {dark} {light}"
+        );
+        assert!(
+            toward(h(base), COOL).signum() == dark.signum(),
+            "shadows toward blue"
+        );
+        let l = |c: [u8; 3]| okhsl_from_srgb(unit(c)).l;
+        assert!(r.windows(2).all(|w| l(w[0]) < l(w[1])), "darkest first");
+        assert_eq!(hue_shifted(base, 1, 0.1, 0.5), vec![base]);
+        assert_eq!(hue_shifted([10, 200, 90], 4, 0.0, 0.0).len(), 4);
     }
 }

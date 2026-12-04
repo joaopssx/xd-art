@@ -292,3 +292,16 @@ cel is shown recolored with every other ramp side by side as variants; a click o
 applies it to the active layer in the frame on screen or every frame, as one undo step.
 The previews are made again only when the source ramp, the frame or the document
 changes. Not seen running.
+
+## Hue shifted ramps
+
+Was partial: ramps could be made between two colors in several hue spaces (X1.5), but
+not grown around one color with the hue moving with the light.
+
+`ramp::hue_shifted` makes a ramp of any number of steps around a starting color, darkest
+first, in Okhsl: the middle step is the starting color itself; toward the dark end the
+hue leans toward a cool blue and toward the light end toward a warm yellow, by up to a
+chosen shift at the ends (never past those hues), lightness spreads by a chosen amount
+around the start, and saturation drops a little toward both ends. A test checks that
+the middle step is the starting color, that the ends lean to opposite sides with the
+shadows toward blue, and that it runs darkest first.
