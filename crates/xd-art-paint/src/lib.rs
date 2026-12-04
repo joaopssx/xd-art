@@ -28,6 +28,7 @@ pub mod error;
 pub mod fill;
 pub mod filter;
 pub mod fonts;
+pub mod gradfill;
 pub mod gradient;
 pub mod ink;
 pub mod labmix;

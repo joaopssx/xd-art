@@ -47,3 +47,18 @@ file, read when the editor opens; a click on a saved one makes it the gradient b
 edited, which every gradient tool then uses. Saving under a name already there
 replaces it. A test checks that a gradient goes through its JSON and back unchanged,
 and that a file with bad values reads as the defaults instead of failing.
+
+## Linear, radial and conic fills
+
+`xd_art_paint::gradfill` fills with a keyed gradient in one of three shapes, giving
+each pixel's center a position along the shape:
+
+- linear: from the start point (0) to the end point (1), the same across the line;
+- radial: from the center (0) out to an ellipse with two radii (1); equal radii make a
+  circle;
+- conic: round the center from a start angle once round, counterclockwise or
+  clockwise (angles in degrees, 0 pointing right and growing counterclockwise, as on
+  paper).
+
+Past either end a plain fill holds the end colors. Tests check the linear direction and
+that it is constant across, a circle and an ellipse, and the conic start and direction.
