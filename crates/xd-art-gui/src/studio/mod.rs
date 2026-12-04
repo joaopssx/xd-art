@@ -62,6 +62,7 @@ pub mod optbar;
 pub mod outlinedlg;
 pub mod overlays;
 pub mod paltoolsdlg;
+pub mod perspdlg;
 pub mod profiledlg;
 pub mod rampbrushdlg;
 pub mod rampsui;
@@ -174,6 +175,8 @@ pub struct Studio {
     filter_dlg: Option<filterdlg::FilterDialog>,
     /// The noise generator dialog, when open.
     noise_dlg: Option<noisedlg::NoiseDialog>,
+    /// The perspective guides dialog, when open.
+    persp_dlg: Option<perspdlg::PerspDialog>,
     /// The line angles dialog, when open.
     angles_dlg: Option<anglesdlg::AnglesDialog>,
     /// The ramp brush dialog, when open.
@@ -194,6 +197,8 @@ pub struct Studio {
     fill_dlg: Option<gradfilldlg::FillDialog>,
     /// The gradient the gradient tools use, and its editor.
     gradient: gradedit::Editing,
+    /// A drag of the perspective guides has made its first change.
+    persp_dragging: bool,
     /// The channels dialog, when open.
     split_dlg: Option<splitdlg::SplitDialog>,
     /// The alpha tools dialog, when open.
@@ -409,6 +414,7 @@ impl Studio {
             builtins: None,
             filter_dlg: None,
             noise_dlg: None,
+            persp_dlg: None,
             angles_dlg: None,
             rampbrush_dlg: None,
             celpal_dlg: None,
@@ -419,6 +425,7 @@ impl Studio {
             map_dlg: None,
             fill_dlg: None,
             gradient: gradedit::Editing::default(),
+            persp_dragging: false,
             split_dlg: None,
             alpha_dlg: None,
             profile_dlg: None,
@@ -1081,6 +1088,9 @@ impl Studio {
         if self.place_pivot((p.at.0.floor() as i32, p.at.1.floor() as i32), cx) {
             return;
         }
+        if self.grab_persp(p.at, cx) {
+            return;
+        }
         if self.place_sprite_pivot((p.at.0.floor() as i32, p.at.1.floor() as i32), cx) {
             return;
         }
@@ -1509,6 +1519,7 @@ impl Studio {
             a: 1.0,
         };
         let cam = doc.camera;
+        let persp = doc.sprite.perspective().filter(|p| p.shown);
         let lifted = self.input.floating(doc);
         // A line's angle and length next to its end while it is dragged.
         let line_tag = self.input.line_ends().map(|(a, b)| {
@@ -1661,8 +1672,15 @@ impl Studio {
         dashes.extend(selecting::ants(&brush, cam.zoom, cam.origin, 0));
         let (ant_a, ant_b) = (t.selection, t.base);
         self.split_follow(&dirty);
+        let persp_color = gpui::Hsla {
+            a: 0.45,
+            ..t.accent.into()
+        };
         let overlay =
             move |b: gpui::Bounds<gpui::Pixels>, window: &mut Window, _: &mut gpui::App| {
+                if let Some(p) = &persp {
+                    perspdlg::paint(p, cam, b, window, persp_color);
+                }
                 for (x, y, n) in preview {
                     let at = gpui::point(
                         px(cam.origin.0 + x as f32 * cam.zoom),
@@ -2219,6 +2237,9 @@ impl Render for Studio {
             )
             .on_action(cx.listener(|s, _: &keys::RampBrush, _, cx| s.toggle_rampbrush_dialog(cx)))
             .on_action(cx.listener(|s, _: &keys::LineAngles, _, cx| s.toggle_angles_dialog(cx)))
+            .on_action(
+                cx.listener(|s, _: &keys::PerspectiveGuides, _, cx| s.toggle_persp_dialog(cx)),
+            )
             .on_action(cx.listener(|s, _: &keys::NoiseGenerator, _, cx| {
                 s.toggle_noise_dialog(cx);
             }))
@@ -2408,6 +2429,7 @@ impl Render for Studio {
                             | panels::Drag::ColorWheel(_)
                             | panels::Drag::GradientKey(_)
                             | panels::Drag::RotateSplit
+                            | panels::Drag::Perspective(_)
                             | panels::Drag::Minimap
                             | panels::Drag::CurvePoint(_),
                         ) => {}
@@ -2505,6 +2527,7 @@ impl Render for Studio {
             .children(self.builtins_view(t, cx).map(gpui::deferred))
             .children(self.filter_view(t, cx).map(gpui::deferred))
             .children(self.noise_view(t, cx).map(gpui::deferred))
+            .children(self.persp_view(t, cx).map(gpui::deferred))
             .children(self.angles_view(t, cx).map(gpui::deferred))
             .children(self.rampbrush_view(t, cx).map(gpui::deferred))
             .children(self.celpal_view(t, cx).map(gpui::deferred))

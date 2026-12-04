@@ -39,6 +39,7 @@ pub mod line;
 pub mod normal;
 pub mod onion;
 pub mod palette_sort;
+pub mod perspective;
 pub mod pick;
 pub mod polygon;
 pub mod pressure;

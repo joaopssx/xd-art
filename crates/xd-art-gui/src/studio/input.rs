@@ -579,6 +579,10 @@ impl Input {
         if let Some(kind) = shape {
             let mut d = Drag::new(kind, p, tools.filled, tools.radius, opts);
             d.angles.clone_from(&tools.line_angles);
+            d.perspective = doc
+                .sprite
+                .perspective()
+                .filter(|p| p.snap && kind == super::shapes::Kind::Line);
             self.active = Active::Shape(Box::new(d));
             return Rect::default();
         }

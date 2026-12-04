@@ -32,6 +32,8 @@ pub enum Drag {
     GradientKey(usize),
     /// The rotate dialog's compare divider.
     RotateSplit,
+    /// A vanishing point or the horizon of the perspective guides.
+    Perspective(super::perspdlg::Grip),
     /// The color window, held this far from its corner.
     ColorWindow((f32, f32)),
     /// The color window's size handle: where the drag started and the size then.
@@ -85,6 +87,7 @@ impl Studio {
             Drag::ColorWheel(part) => self.color_window_at(part, e.position, cx),
             Drag::GradientKey(i) => self.gradient_drag(i, e.position, cx),
             Drag::RotateSplit => self.rotate_split_to(e.position, cx),
+            Drag::Perspective(g) => self.drag_persp(g, e.position, cx),
             d @ (Drag::ColorWindow(_) | Drag::ColorWindowSize(..)) => {
                 self.color_window_drag(d, e.position);
             }

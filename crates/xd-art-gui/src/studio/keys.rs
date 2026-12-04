@@ -277,6 +277,8 @@ actions!(
         RampBrush,
         /// Choose the angles Shift locks lines to.
         LineAngles,
+        /// Set up vanishing points and a horizon that lines follow.
+        PerspectiveGuides,
         /// Shift the layer's pixels left, wrapping around the canvas.
         ShiftLeft,
         /// Shift the layer's pixels right, wrapping around the canvas.
@@ -524,6 +526,7 @@ pub const SHORTCUTS: &[(&str, &str, &str)] = &[
     ("", "", mark("palette from pictures")),
     ("", "", mark("ramp brush")),
     ("", "", mark("line angles")),
+    ("", "", mark("perspective guides")),
 ];
 
 /// `docs/studio/shortcuts.md`, made from [`SHORTCUTS`] and the tool keys, so the page
@@ -791,6 +794,7 @@ pub fn command(i: usize) -> Option<Box<dyn Action>> {
         134 => Box::new(PaletteFromPictures),
         135 => Box::new(RampBrush),
         136 => Box::new(LineAngles),
+        137 => Box::new(PerspectiveGuides),
         _ => return None,
     })
 }
@@ -1148,6 +1152,7 @@ mod tests {
             ("PaletteFromPictures", "palette from pictures"),
             ("RampBrush", "ramp brush"),
             ("LineAngles", "line angles"),
+            ("PerspectiveGuides", "perspective guides"),
         ];
         assert_eq!(pairs.len(), SHORTCUTS.len());
         for (i, (action, label)) in pairs.iter().enumerate() {

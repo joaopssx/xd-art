@@ -715,6 +715,10 @@ pub(crate) static TABLE: &[(&str, &str)] = &[
         "arraste um ponto, clique para pôr um, botão direito para tirar",
     ),
     (
+        "drag a vanishing point or the horizon on the canvas; the line tool follows the guides (Shift locks angles instead)",
+        "arraste um ponto de fuga ou o horizonte na tela; a ferramenta de linha segue as guias (Shift trava os ângulos em vez disso)",
+    ),
+    (
         "drag again on the canvas to move the points",
         "arraste de novo na tela para mover os pontos",
     ),
@@ -964,6 +968,7 @@ pub(crate) static TABLE: &[(&str, &str)] = &[
     ("histogram", "histograma"),
     ("hold the ends", "manter as pontas"),
     ("hold to see the original", "segure para ver o original"),
+    ("horizon only", "só o horizonte"),
     (
         "how far one notch of the wheel zooms",
         "quanto um clique da roda dá de zoom",
@@ -1153,6 +1158,7 @@ pub(crate) static TABLE: &[(&str, &str)] = &[
     ("linear", "linear"),
     ("linear light", "luz linear"),
     ("linear sRGB", "sRGB linear"),
+    ("lines snap to them", "linhas se encaixam nelas"),
     ("link", "ligar"),
     ("link cel", "ligar cel"),
     ("link form", "forma de link"),
@@ -1454,6 +1460,7 @@ pub(crate) static TABLE: &[(&str, &str)] = &[
         "uma cor da paleta por região da imagem; cara de pôster",
     ),
     ("one pixel", "um pixel"),
+    ("one point", "um ponto"),
     ("one sheet", "uma folha"),
     (
         "one source pixel per output pixel; sharp, can miss thin lines",
@@ -1562,6 +1569,7 @@ pub(crate) static TABLE: &[(&str, &str)] = &[
     ("pencil", "lápis"),
     ("per row", "por linha"),
     ("persistence", "persistência"),
+    ("perspective guides", "guias de perspectiva"),
     (
         "pick a direction: its color becomes the foreground",
         "escolha uma direção: a cor dela vira a cor de frente",
@@ -1870,6 +1878,7 @@ pub(crate) static TABLE: &[(&str, &str)] = &[
         "mostrar ou esconder o painel de configurações",
     ),
     ("show the file in its folder", "mostrar o arquivo na pasta"),
+    ("show the guides", "mostrar as guias"),
     ("show the image at 100%", "mostrar a imagem em 100%"),
     ("show the report", "mostrar o relatório"),
     ("show the sprite at 100%", "mostrar o sprite em 100%"),
@@ -2253,6 +2262,7 @@ pub(crate) static TABLE: &[(&str, &str)] = &[
         "turn the active layer's normal map",
         "girar o mapa de normais da camada ativa",
     ),
+    ("two points", "dois pontos"),
     ("type Lua here", "digite Lua aqui"),
     (
         "type a name or link, enter",

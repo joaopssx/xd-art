@@ -130,3 +130,24 @@ canvas, which is usual for two points; moving the horizon moves the points with 
 They are saved in `.xda` files in a `PRSP` chunk (`format-xda.md`), never change a
 pixel, and each change is an undo step. Tests check the undo step, the horizon, and
 that a file keeps them exactly (a file without them has no such chunk).
+
+`xd_art_paint::perspective::snap` turns a line from its start to the nearest direction
+the guides allow: toward (or straight away from) each vanishing point, upright in every
+mode, and level with one point or the horizon only. Among the pixels within 3 of the
+exact end it takes the one whose line passes closest to the point it heads for, so
+rounding to whole pixels costs as little aim as it can. In Studio the line tool follows
+the guides when they are set to snap; Shift locks to the angle list instead.
+
+"Perspective guides" in the command palette opens a dialog: one point, two points or the
+horizon only (the first pick places them for the canvas: the horizon a third of the way
+down, one point in its middle, or two past each side), show the guides, lines snap to
+them, and remove. Shown guides are drawn over the canvas as the horizon and a fan of
+lines every 10 degrees from each point. A press within 8 screen pixels of a point drags
+it (along with the horizon, which the points sit on), and a press on the horizon away
+from them moves the horizon; a whole drag is one undo step.
+
+Tests: a stroke snapped toward a vanishing point runs through it within half a pixel,
+from several starts on both sides; level, upright and two point directions; grabbing
+points before the horizon and moving them keeps them level; and an interaction test
+draws a line with the line tool and checks that it heads through the point within half
+a pixel. Not seen running: the guides' drawing and dragging on the canvas.

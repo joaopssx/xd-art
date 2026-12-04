@@ -148,3 +148,4 @@ window.
 | `PaletteFromPictures` | palette from pictures | interface | none |
 | `RampBrush` | ramp brush | interface | none |
 | `LineAngles` | line angles | interface | none |
+| `PerspectiveGuides` | perspective guides | interface | none |

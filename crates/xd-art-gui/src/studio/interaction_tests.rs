@@ -339,3 +339,31 @@ fn a_ramp_brush_stroke_draws_only_ramp_colors_in_one_step() {
         "the color moved along the ramp: {drawn:?}"
     );
 }
+
+#[test]
+fn lines_follow_perspective_guides_unless_shift_locks_them() {
+    use xd_art_doc::perspective::{Mode, Perspective};
+    let mut d = Session::blank(64, 48, ColorMode::Rgba, 1).unwrap();
+    let mut p = Perspective::for_canvas(64, 48, Mode::One);
+    p.a = (40.0, 10.0);
+    d.sprite.set_perspective(Some(p));
+    let mut t = Tools {
+        tool: Tool::Line,
+        ..Tools::default()
+    };
+    let mut input = Input::default();
+    drag(&mut input, &mut d, &mut t, (4.0, 40.0), (30.0, 22.0));
+    let layer = d.layer.unwrap();
+    let img = xd_art_paint::filter::cel_canvas(&d.sprite, layer, 0);
+    let drawn: Vec<(u32, u32)> = (0..48)
+        .flat_map(|y| (0..64).map(move |x| (x, y)))
+        .filter(|&(x, y)| xd_art_doc::color::unpack(img.at(x, y))[3] > 0)
+        .collect();
+    let end = *drawn.iter().min_by_key(|p| p.1).unwrap();
+    let (ax, ay, ex, ey) = (4.5f32, 40.5f32, end.0 as f32 + 0.5, end.1 as f32 + 0.5);
+    let miss = ((40.0 - ax) * (ey - ay) - (10.0 - ay) * (ex - ax)).abs() / (ex - ax).hypot(ey - ay);
+    assert!(
+        miss <= 0.5,
+        "the line heads through the point: {end:?}, {miss}"
+    );
+}

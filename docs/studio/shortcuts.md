@@ -146,6 +146,7 @@ command palette (Ctrl+K) runs any of them, with or without keys.
 | palette from pictures | none | none |
 | ramp brush | none | none |
 | line angles | none | none |
+| perspective guides | none | none |
 
 ## Tools
 
