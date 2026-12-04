@@ -186,3 +186,22 @@ of the dithering ways, its strength, and back and forth rows for error diffusion
 these the palette" puts the even or best colors into the sprite's palette, so an
 indexed sprite can use them; reducing an indexed sprite takes the nearest palette
 index for every pixel.
+
+## Splitting into channels and interlacing
+
+`xd_art_paint::split` splits a layer, in the frames chosen, into new layers in a group
+just above it, as one undo step:
+
+- by RGB: red, green and blue, as grays or each in its own color; in color the green
+  and blue layers add over the red one, so the group looks like the original;
+- by LAB: L, a and b as grays (a and b with 128 for zero);
+- by color: one layer per distinct color, named by its hex code, up to a limit, so a
+  photo does not turn into hundreds of layers by mistake (asking for more says how many
+  it would make and changes nothing).
+
+`merge` joins three split layers back (red, green and blue, or L, a and b) onto a new
+layer, taking each layer's brightest channel so gray and colored splits both work.
+`interlace` takes the lines of two layers in turn onto a new layer, rows or columns,
+for a scanline look or a picture that changes behind a line screen. Tests split and
+join back exactly by RGB and within 3 steps by LAB, check the colored split's blend
+modes, the color limit and both ways of interlacing.

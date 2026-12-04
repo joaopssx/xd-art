@@ -13,6 +13,8 @@ pub enum Error {
     Doc(xd_art_doc::Error),
     /// The target layer is locked or is not an image layer.
     NotDrawable,
+    /// The operation would make this many layers, more than its limit.
+    TooMany(usize),
 }
 
 impl fmt::Display for Error {
@@ -20,6 +22,7 @@ impl fmt::Display for Error {
         match self {
             Self::Doc(e) => e.fmt(f),
             Self::NotDrawable => f.write_str("the layer cannot be drawn on"),
+            Self::TooMany(n) => write!(f, "that would make {n} layers, more than the limit"),
         }
     }
 }
