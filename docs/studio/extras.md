@@ -38,3 +38,17 @@ placed the same way so details line up; dragging in the box moves the divider. B
 under it pick the method to apply, as the side by side cards do. The angle steps now
 include exact quarter turns (-90 and +90) next to -15, -1, +1 and +15. Not seen
 running: the dialog compiles and its state is tested, the drawing was not looked at.
+
+## Locked ramps
+
+Was partial: the shade ink already stepped along a ramp, but only a contiguous range
+of palette indices set by its two ends.
+
+`xd_art_core::ramps` adds named ramps of any palette indices in any order, darkest
+first; a color can be in more than one. Stepping goes along the ramp and holds at its
+ends; a color not in the ramp is not in it. A document keeps its ramps in its metadata
+under `xd-art.ramps` as one line, `name=1,2,3;other=7,4,9`, so they are saved with it
+without a new part of the file format. Tests check that lightening a color in the
+middle gives the next one and the end stays, stepping back, the text form (names lose
+`=`, `;` and line breaks; parts that do not read are skipped), toggling an index in and
+out, and following a palette change.

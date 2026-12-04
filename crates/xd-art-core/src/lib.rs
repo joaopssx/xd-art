@@ -80,6 +80,7 @@ pub mod preset;
 pub mod profile;
 pub mod quant;
 pub mod ramp;
+pub mod ramps;
 #[cfg(feature = "serde")]
 pub mod recipe;
 pub mod sampling;
