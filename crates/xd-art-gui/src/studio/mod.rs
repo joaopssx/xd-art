@@ -55,6 +55,7 @@ pub mod normaldlg;
 pub mod optbar;
 pub mod overlays;
 pub mod profiledlg;
+pub mod splitdlg;
 
 pub mod copydlg;
 pub mod extdlg;
@@ -162,6 +163,8 @@ pub struct Studio {
     filter_dlg: Option<filterdlg::FilterDialog>,
     /// The noise generator dialog, when open.
     noise_dlg: Option<noisedlg::NoiseDialog>,
+    /// The channels dialog, when open.
+    split_dlg: Option<splitdlg::SplitDialog>,
     /// The alpha tools dialog, when open.
     alpha_dlg: Option<alphadlg::AlphaDialog>,
     /// The color profile dialog, when open.
@@ -371,6 +374,7 @@ impl Studio {
             builtins: None,
             filter_dlg: None,
             noise_dlg: None,
+            split_dlg: None,
             alpha_dlg: None,
             profile_dlg: None,
             plot_dlg: None,
@@ -2130,6 +2134,7 @@ impl Render for Studio {
             .on_action(cx.listener(|s, _: &keys::ColorPlot, _, cx| s.toggle_plot(cx)))
             .on_action(cx.listener(|s, _: &keys::ColorProfile, _, cx| s.toggle_profile_dialog(cx)))
             .on_action(cx.listener(|s, _: &keys::AlphaTools, _, cx| s.toggle_alpha_dialog(cx)))
+            .on_action(cx.listener(|s, _: &keys::Channels, _, cx| s.toggle_split_dialog(cx)))
             .on_action(cx.listener(|s, _: &keys::NoiseGenerator, _, cx| {
                 s.toggle_noise_dialog(cx);
             }))
@@ -2414,6 +2419,7 @@ impl Render for Studio {
             .children(self.builtins_view(t, cx).map(gpui::deferred))
             .children(self.filter_view(t, cx).map(gpui::deferred))
             .children(self.noise_view(t, cx).map(gpui::deferred))
+            .children(self.channels_view(t, cx).map(gpui::deferred))
             .children(self.alpha_view(t, cx).map(gpui::deferred))
             .children(self.profile_view(t, cx).map(gpui::deferred))
             .children(self.plot_view(t, cx).map(gpui::deferred))

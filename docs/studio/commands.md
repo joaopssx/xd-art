@@ -137,3 +137,4 @@ window.
 | `ReduceColors` | reduce colors | interface | none |
 | `LabInvertFilter` | lab invert filter | interface | none |
 | `LchNoiseFilter` | lch noise filter | interface | none |
+| `Channels` | split, join and interlace | interface | none |

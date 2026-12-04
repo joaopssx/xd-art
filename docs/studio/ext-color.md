@@ -205,3 +205,9 @@ layer, taking each layer's brightest channel so gray and colored splits both wor
 for a scanline look or a picture that changes behind a line screen. Tests split and
 join back exactly by RGB and within 3 steps by LAB, check the colored split's blend
 modes, the color limit and both ways of interlacing.
+
+"Split, join and interlace" in the command palette opens a dialog with all three: the
+splits of the active layer (with the color limit, 16 to start), and, with layers picked
+in order from the sprite's list, joining three back into RGB or from L, a and b, and
+interlacing the active layer's rows or columns with the first one picked. Each works
+in the frame on screen or every frame.

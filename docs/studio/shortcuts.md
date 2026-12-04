@@ -135,6 +135,7 @@ command palette (Ctrl+K) runs any of them, with or without keys.
 | reduce colors | none | none |
 | lab invert filter | none | none |
 | lch noise filter | none | none |
+| split, join and interlace | none | none |
 
 ## Tools
 
