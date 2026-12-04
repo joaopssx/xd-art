@@ -19,7 +19,8 @@
 //! let g = Gradient::new(vec![Key::new(0.0, [0, 0, 0, 255]), Key::new(1.0, [255, 255, 255, 255])]);
 //! assert_eq!(g.at(0.0), [0, 0, 0, 255]);
 //! assert_eq!(g.at(1.0), [255, 255, 255, 255]);
-//! let light = Gradient { space: Space::Linear, ..g.clone() };
+//! let mut light = g.clone();
+//! light.space = Space::Linear;
 //! assert!(light.at(0.5)[0] > g.at(0.5)[0], "linear light is lighter in the middle");
 //! ```
 

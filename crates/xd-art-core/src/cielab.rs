@@ -10,8 +10,9 @@
 //!
 //! let red = from_srgb([1.0, 0.0, 0.0]);
 //! assert!((red.l - 53.24).abs() < 0.01);
-//! let (back, clipped) = to_srgb(red);
-//! assert!(!clipped && (back[0] - 1.0).abs() < 1e-9);
+//! let tan = [0.5, 0.4, 0.3];
+//! let (back, clipped) = to_srgb(from_srgb(tan));
+//! assert!(!clipped && (0..3).all(|i| (back[i] - tan[i]).abs() < 1e-6));
 //! ```
 
 /// The D65 white point in XYZ, Y = 1.
