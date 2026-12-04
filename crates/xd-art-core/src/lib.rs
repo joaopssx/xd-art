@@ -70,6 +70,7 @@ pub mod io;
 pub mod manifest;
 pub mod ok;
 pub mod palette;
+pub mod palops;
 pub mod par;
 pub mod pipeline;
 pub mod pool;

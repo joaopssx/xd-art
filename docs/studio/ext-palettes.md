@@ -34,3 +34,22 @@ the pixels of every frame as shown:
 A sprite in RGBA mode has an empty palette, so its manifest has no rows. Tests check
 the counts, the hex values and that each format escapes names with commas, quotes and
 bars.
+
+## Joining, cutting and sharing palettes
+
+`xd_art_core::palops` works on lists of colors with their names:
+
+- `concat` joins palettes one after the other, optionally dropping colors already in
+  (the first keeps its place and name), and stops at a limit, saying how many colors
+  did not fit;
+- `pick` keeps the colors at chosen indices in the order given, and `range` the colors
+  of an index range;
+- `used` keeps the colors a set of pixels uses, in palette order, and `distinct` lists
+  the distinct colors of pixels in the order met, up to a limit;
+- `share` writes a palette as `rrggbb` lines or as the `rrggbb-rrggbb-...` form palette
+  sites put in their links (`rrggbbaa` for colors that are not opaque).
+
+Colors are RGBA, so a clear entry is kept by every operation and only equals a clear
+entry with the same numbers, never opaque black. Tests check joining with and without
+duplicates and the limit, picking, ranges past the end, used colors with a clear entry,
+distinct colors with a limit, and both share forms.
