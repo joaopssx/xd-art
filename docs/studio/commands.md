@@ -141,3 +141,4 @@ window.
 | `GradientEditor` | gradient editor | interface | none |
 | `GradientFill` | gradient fill | interface | none |
 | `GradientMap` | gradient map | interface | none |
+| `GradientOutline` | gradient outline | interface | none |

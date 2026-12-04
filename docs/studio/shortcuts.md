@@ -139,6 +139,7 @@ command palette (Ctrl+K) runs any of them, with or without keys.
 | gradient editor | none | none |
 | gradient fill | none | none |
 | gradient map | none | none |
+| gradient outline | none | none |
 
 ## Tools
 

@@ -131,3 +131,8 @@ step. Tests check that a single pixel gets a symmetric ring of exactly the width
 the gradient's ends at the nearest and farthest rings for every distance, that one ring
 is 8 pixels for Chebyshev and 4 for Manhattan, that an empty picture gets nothing, that
 an inside outline of a full square is its border, and that the new layer undoes in one.
+
+"Gradient outline" in the command palette opens the dialog: width, corners (square, 8
+neighbours; diamond, 4 neighbours; round), outside, inside or centered, bake into the
+layer, and every frame. It outlines the active layer with the gradient editor's
+gradient, and the new outline layer becomes the active one.

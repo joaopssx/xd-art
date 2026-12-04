@@ -263,6 +263,8 @@ actions!(
         GradientFill,
         /// Map the active layer through the edited gradient by a channel.
         GradientMap,
+        /// Outline the active layer, colored by distance from the edited gradient.
+        GradientOutline,
         /// Shift the layer's pixels left, wrapping around the canvas.
         ShiftLeft,
         /// Shift the layer's pixels right, wrapping around the canvas.
@@ -503,6 +505,7 @@ pub const SHORTCUTS: &[(&str, &str, &str)] = &[
     ("", "", mark("gradient editor")),
     ("", "", mark("gradient fill")),
     ("", "", mark("gradient map")),
+    ("", "", mark("gradient outline")),
 ];
 
 /// `docs/studio/shortcuts.md`, made from [`SHORTCUTS`] and the tool keys, so the page
@@ -763,6 +766,7 @@ pub fn command(i: usize) -> Option<Box<dyn Action>> {
         127 => Box::new(GradientEditor),
         128 => Box::new(GradientFill),
         129 => Box::new(GradientMap),
+        130 => Box::new(GradientOutline),
         _ => return None,
     })
 }
@@ -1113,6 +1117,7 @@ mod tests {
             ("GradientEditor", "gradient editor"),
             ("GradientFill", "gradient fill"),
             ("GradientMap", "gradient map"),
+            ("GradientOutline", "gradient outline"),
         ];
         assert_eq!(pairs.len(), SHORTCUTS.len());
         for (i, (action, label)) in pairs.iter().enumerate() {
