@@ -49,6 +49,7 @@ pub mod pressure;
 pub mod profile;
 pub mod rampbrush;
 pub mod reduce;
+pub mod repeats;
 pub mod retouch;
 pub mod scale;
 pub mod select;

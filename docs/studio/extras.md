@@ -255,3 +255,16 @@ opens the review: each suggestion with its kind and place, marked on the canvas 
 square around the pixel, with "fix" and "leave"; "fix all" fixes every one still
 listed, and "look again" searches again. Each fix is one undo step, after which the
 list is searched again, since a fix moves pixels. Not seen running.
+
+## Repeated regions
+
+Was missing (there is no tile counting in this series to build on, so this stands on
+its own). `xd_art_paint::repeats` finds the places in a picture that hold the same
+pixels as a chosen rectangle, mirrored left to right or top to bottom too when asked,
+with a tolerance of how many pixels may differ. Places are tried at every position in
+reading order; one that overlaps the rectangle or a place already found is skipped,
+and an entirely clear rectangle matches nothing. `propagate` copies the rectangle's
+pixels onto every place found, each turned as it was found, so an edit made to one copy
+reaches all of them. Tests: a motif found plain and mirrored, an edit carried to both
+(the mirrored copy getting it on its mirrored side) with nothing else changing, the
+tolerance, and clear rectangles.
