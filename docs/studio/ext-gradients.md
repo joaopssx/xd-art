@@ -136,3 +136,20 @@ an inside outline of a full square is its border, and that the new layer undoes 
 neighbours; diamond, 4 neighbours; round), outside, inside or centered, bake into the
 layer, and every frame. It outlines the active layer with the gradient editor's
 gradient, and the new outline layer becomes the active one.
+
+## Gradients over time
+
+`xd_art_paint::timegrad` gives each frame of a range one color from a gradient, by its
+place in the range: frame `i` of `n` sits at `i / (n - 1)`, so the first frame takes
+the first key and the last frame the last. Looping goes there and back, the middle
+frame at the far end and the last back at the start, so an animation that repeats has
+no jump. Each frame's color then:
+
+- fills the frame (inside the selection);
+- tints what is drawn there with any layer blend mode and an opacity, clear pixels
+  staying clear and alpha kept;
+- or replaces one exact color.
+
+The whole range is one undo step called "time gradient". Tests check that in five
+frames the first takes the first key and the last the last, that it undoes in one,
+the looping positions, and the tint and replace rules.

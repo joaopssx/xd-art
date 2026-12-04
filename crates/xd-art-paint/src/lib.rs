@@ -56,6 +56,7 @@ pub mod stroke;
 pub mod symmetry;
 pub mod text;
 pub mod tiled;
+pub mod timegrad;
 pub mod transform;
 
 pub use error::{Error, Result};
